@@ -143,3 +143,38 @@ func TestRegressionMinuteDeadlineAndExplicitSeconds(t *testing.T) {
 		}
 	}
 }
+
+func TestEditWorkRedirectLocationEscaped(t *testing.T) {
+	s := newTestSite(t)
+	s.seed(t, 1)
+	s.upload(t, "token-0", randomID(), "旧名称", "pic.png", tinyPNG, 200)
+	works, err := listWorks(context.Background(), s.app.db, 1)
+	if err != nil || len(works) != 1 {
+		t.Fatalf("listWorks: %v len=%d", err, len(works))
+	}
+
+	values := url.Values{
+		"csrf":         {s.csrf},
+		"action":       {"save"},
+		"title":        {"新名称"},
+		"work_version": {works[0].Filename},
+	}
+	response, err := s.client.PostForm(s.server.URL+"/s/token-0/work/1", values)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response.Body.Close()
+	if response.StatusCode != http.StatusSeeOther {
+		t.Fatalf("status = %d, want 303", response.StatusCode)
+	}
+	wantLocation := "/s/token-0?edit=1&notice=" + url.QueryEscape("作品已更新")
+	location := response.Header.Get("Location")
+	if location != wantLocation {
+		t.Fatalf("Location = %q, want %q", location, wantLocation)
+	}
+
+	page := s.get(t, location, 200)
+	if !strings.Contains(page, "作品已更新") || !strings.Contains(page, "新名称") {
+		t.Fatalf("redirected page missing notice or updated title")
+	}
+}

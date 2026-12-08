@@ -5,6 +5,7 @@ import (
 	"errors"
 	"mime"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"strings"
 )
@@ -172,5 +173,5 @@ func (a *App) editWork(w http.ResponseWriter, r *http.Request) {
 			a.logger.Warn("deleted work file could not be removed", "work_id", id, "error", err)
 		}
 	}
-	http.Redirect(w, r, "/s/"+child.Token+"?edit=1&notice="+"作品已更新", 303)
+	http.Redirect(w, r, "/s/"+url.PathEscape(child.Token)+"?edit=1&notice="+url.QueryEscape("作品已更新"), 303)
 }

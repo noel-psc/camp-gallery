@@ -47,7 +47,7 @@ services:
     command:
       - reverse-proxy
       - --from
-      - ${SITE_ADDRESS}
+      - ${SITE_ADDRESS:-}
       - --to
       - camp:8000
     volumes:
