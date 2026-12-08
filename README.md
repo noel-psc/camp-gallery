@@ -64,7 +64,7 @@ BIND_ADDR=127.0.0.1
 docker compose -f docker-compose.yml -f docker-compose.build.yml --profile tls up -d --build
 ```
 
-`TRUSTED_PROXIES` 只有在 `PUBLIC_BASE_URL=https` 且确实存在该代理时才生效；否则程序仍按 HTTP 兼容模式运行。Caddy 需要域名解析到本机并放通 TCP 80/443；不填 `TRUSTED_PROXIES` 时 Caddy 仍会终止 TLS，但应用层不额外做 HTTPS 跳转/真实 IP 解析。已有 nginx 时不用 tls profile，把 `TRUSTED_PROXIES` 改为 camp 侧看到的代理地址（宿主机 nginx + Compose 常见 `172.28.0.1/32`，裸机 `127.0.0.1/32`），并保留 `Host`、设置 `X-Forwarded-Proto` 和 `X-Forwarded-For`。
+`TRUSTED_PROXIES` 只有在 `PUBLIC_BASE_URL=https` 且确实存在该代理时才生效；否则程序仍按 HTTP 兼容模式运行。Caddy 需要域名解析到本机并放通 TCP 80/443；不填 `TRUSTED_PROXIES` 时 Caddy 仍会终止 TLS，但应用层不额外做 HTTPS 跳转/真实 IP 解析。已有 nginx 时不用 tls profile，把 `TRUSTED_PROXIES` 改为 camp 侧看到的代理地址（用 `docker network inspect` 查看 camp 所在默认网络的网关；裸机通常 `127.0.0.1/32`），并保留 `Host`、设置 `X-Forwarded-Proto` 和 `X-Forwarded-For`。
 
 `HSTS_MAX_AGE` 默认 `0`（不发送 HSTS）。开启后浏览器会把 `http://域名:8000/...` 升级为 `https://域名:8000/...`，而 8000 是明文 HTTP，旧二维码会握手失败；确认旧二维码退役或 8000 也提供 TLS 后再设为 `31536000`。
 
