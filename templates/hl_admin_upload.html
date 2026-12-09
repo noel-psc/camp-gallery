@@ -41,7 +41,7 @@
           <select id="hl-student-select" name="student_id" required>
             <option value="">请选择学生…</option>
             {{range .Students}}
-              <option value="{{.ID}}">{{.GroupName}} · {{.ClassName}} · {{.StudentCode}} · {{.Name}}</option>
+              <option value="{{.ID}}" data-group-no="{{.GroupNo}}">{{.GroupName}} · {{.ClassName}} · {{.StudentCode}} · {{.Name}}</option>
             {{end}}
           </select>
         </div>
@@ -52,7 +52,7 @@
         <input type="file" name="files" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm,.docx">
       </div>
       <ul class="hl-preview-list" data-hl-preview-list hidden></ul>
-      <div><label>代录感想或说明（选填）</label><textarea name="body" rows="3" maxlength="{{.Campaign.MaxTextChars}}"></textarea></div>
+      <div><label>代录感想或说明（选填）</label><textarea name="body" rows="3" maxlength="{{.Campaign.MaxTextChars}}"></textarea><div class="hl-char-count" data-hl-char-count>0 / {{.Campaign.MaxTextChars}} 字</div></div>
       {{if .Campaign.Archived}}<label><input type="checkbox" name="backfill_confirm" value="1" required> 确认对已归档活动执行教师补录</label>{{end}}
       <div class="hl-progress-box" data-hl-feedback hidden>
         <div class="hl-section-head"><strong data-hl-status>准备上传</strong><span data-hl-percent>0%</span></div>
@@ -95,7 +95,7 @@
         <input type="file" name="files" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm,.docx">
       </div>
       <ul class="hl-preview-list" data-hl-preview-list hidden></ul>
-      <div><label>制作/游戏记录或感想（选填）</label><textarea name="body" rows="3" maxlength="{{.Campaign.MaxTextChars}}"></textarea></div>
+      <div><label>制作/游戏记录或感想（选填）</label><textarea name="body" rows="3" maxlength="{{.Campaign.MaxTextChars}}"></textarea><div class="hl-char-count" data-hl-char-count>0 / {{.Campaign.MaxTextChars}} 字</div></div>
       <label><input type="checkbox" name="auto_draft" value="1"> 上传后直接加入本组发布草稿</label>
       {{if .Campaign.Archived}}<label><input type="checkbox" name="backfill_confirm" value="1" required> 确认对已归档活动执行教师补录</label>{{end}}
       <div class="hl-progress-box" data-hl-feedback hidden>
@@ -130,7 +130,7 @@
         <input type="file" name="files" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm,.docx">
       </div>
       <ul class="hl-preview-list" data-hl-preview-list hidden></ul>
-      <div><label>全营共同收尾记录（选填）</label><textarea name="body" rows="3" maxlength="{{.Campaign.MaxTextChars}}"></textarea></div>
+      <div><label>全营共同收尾记录（选填）</label><textarea name="body" rows="3" maxlength="{{.Campaign.MaxTextChars}}"></textarea><div class="hl-char-count" data-hl-char-count>0 / {{.Campaign.MaxTextChars}} 字</div></div>
       <label><input type="checkbox" name="auto_draft" value="1"> 上传后直接加入永坪全营草稿</label>
       {{if .Campaign.Archived}}<label><input type="checkbox" name="backfill_confirm" value="1" required> 确认对已归档活动执行教师补录</label>{{end}}
       <div class="hl-progress-box" data-hl-feedback hidden>

@@ -89,15 +89,15 @@
         <img src="{{.SharePath}}/media/{{$it.PublicID}}?size=preview" alt="{{$it.Title}}" loading="lazy" decoding="async">
       </a>
     {{else if eq $it.Kind "video"}}
-      <video controls preload="none" playsinline data-hl-video src="{{.SharePath}}/media/{{$it.PublicID}}" aria-label="{{$it.Title}}"></video>
+      <video controls preload="metadata" playsinline data-hl-video src="{{.SharePath}}/media/{{$it.PublicID}}" aria-label="{{$it.Title}}"></video>
       <div class="hl-flash hl-flash-warn video-fallback-tip" hidden>
-        当前浏览器可能不支持该视频编码，可下载后用本地播放器打开：
+        当前浏览器可能不支持该视频编码，可下载后用本地播放器打开（如微信内无法直接下载，请点右上角选择在浏览器中打开）：
         <a href="{{.SharePath}}/media/{{$it.PublicID}}?download=1">下载视频</a>
       </div>
     {{else if eq $it.Kind "doc"}}
       <div class="hl-note-card">
         <strong>Word 文档：{{$it.Title}}</strong>
-        <p class="hl-meta">{{$it.OriginalName}}</p>
+        <p class="hl-meta">{{$it.OriginalName}} · 如微信内无法直接下载，请点右上角在浏览器中打开</p>
         <a class="hl-btn hl-btn-soft hl-btn-sm" href="{{.SharePath}}/media/{{$it.PublicID}}?download=1">下载 DOCX</a>
       </div>
     {{else}}

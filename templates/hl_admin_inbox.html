@@ -41,7 +41,7 @@
         <img src="/admin/hl/assets/{{.ID}}/file?campaign={{$.Campaign.ID}}&size=preview" alt="{{.Title}}" loading="lazy">
       </a>
     {{else if eq .Kind "video"}}
-      <video controls preload="none" playsinline data-hl-video src="/admin/hl/assets/{{.ID}}/file?campaign={{$.Campaign.ID}}"></video>
+      <video controls preload="metadata" playsinline data-hl-video src="/admin/hl/assets/{{.ID}}/file?campaign={{$.Campaign.ID}}"></video>
       <div class="hl-flash hl-flash-warn video-fallback-tip" hidden>编码不兼容，<a href="/admin/hl/assets/{{.ID}}/file?campaign={{$.Campaign.ID}}&download=1">下载原视频</a></div>
     {{else if eq .Kind "doc"}}
       <div class="hl-note-card"><strong>{{.Title}}</strong><p class="hl-meta">{{.OriginalName}}</p><a class="hl-link" href="/admin/hl/assets/{{.ID}}/file?campaign={{$.Campaign.ID}}&download=1">下载 DOCX</a></div>
@@ -63,6 +63,7 @@
         <input type="hidden" name="csrf" value="{{$.CSRF}}">
         <input type="hidden" name="asset_id" value="{{.ID}}">
         <input type="hidden" name="station_id" value="{{.StationID}}">
+        <input type="hidden" name="return_to" value="/admin/hl/inbox?campaign={{$.Campaign.ID}}{{if $.StationIDFilter}}&station={{$.StationIDFilter}}{{end}}{{if $.GroupIDFilter}}&group={{$.GroupIDFilter}}{{end}}{{if $.StudentIDFilter}}&student={{$.StudentIDFilter}}{{end}}{{if $.KindFilter}}&kind={{$.KindFilter}}{{end}}{{if $.SourceFilter}}&source={{$.SourceFilter}}{{end}}">
         <button type="submit" class="hl-btn hl-btn-sm">选入本站草稿</button>
       </form>
       {{if eq .Kind "image"}}
@@ -71,11 +72,13 @@
         <input type="hidden" name="asset_id" value="{{.ID}}">
         <input type="hidden" name="station_no" value="10">
         <input type="hidden" name="role" value="greeting_card">
+        <input type="hidden" name="return_to" value="/admin/hl/inbox?campaign={{$.Campaign.ID}}{{if $.StationIDFilter}}&station={{$.StationIDFilter}}{{end}}{{if $.GroupIDFilter}}&group={{$.GroupIDFilter}}{{end}}{{if $.StudentIDFilter}}&student={{$.StudentIDFilter}}{{end}}{{if $.KindFilter}}&kind={{$.KindFilter}}{{end}}{{if $.SourceFilter}}&source={{$.SourceFilter}}{{end}}">
         <button type="submit" class="hl-text-btn">选为永坪贺卡</button>
       </form>
       {{end}}
       <form method="post" action="/admin/hl/assets/{{.ID}}?campaign={{$.Campaign.ID}}">
         <input type="hidden" name="csrf" value="{{$.CSRF}}">
+        <input type="hidden" name="return_to" value="/admin/hl/inbox?campaign={{$.Campaign.ID}}{{if $.StationIDFilter}}&station={{$.StationIDFilter}}{{end}}{{if $.GroupIDFilter}}&group={{$.GroupIDFilter}}{{end}}{{if $.StudentIDFilter}}&student={{$.StudentIDFilter}}{{end}}{{if $.KindFilter}}&kind={{$.KindFilter}}{{end}}{{if $.SourceFilter}}&source={{$.SourceFilter}}{{end}}">
         <button type="submit" class="hl-text-btn" name="action" value="delete" data-confirm="确定从素材箱删除吗？（已发布的公开快照不会失效）">删除</button>
       </form>
     </div>

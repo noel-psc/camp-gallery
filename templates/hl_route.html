@@ -14,20 +14,25 @@
   <div class="hl-panel hl-map-card">
     <div id="hl-map-viewport" class="hl-map-viewport">
       <div class="hl-zoom-controls" aria-label="3D 沙盘视角控制">
-        <button type="button" id="hl-view-3d">立体</button>
-        <button type="button" id="hl-view-top">俯视</button>
-        <button type="button" id="hl-rot-left" aria-label="向左旋转">左转</button>
-        <button type="button" id="hl-rot-right" aria-label="向右旋转">右转</button>
-        <button type="button" id="hl-zoom-in" aria-label="放大地图">放大</button>
-        <button type="button" id="hl-zoom-out" aria-label="缩小地图">缩小</button>
-        <button type="button" id="hl-zoom-reset">重置</button>
+        <button type="button" id="hl-toggle-satellite" class="is-active" aria-pressed="true" title="切换真实卫星影像与分层设色地形">卫星影像</button>
+        <button type="button" id="hl-toggle-contours" class="is-active" aria-pressed="true" title="显示或隐藏地形等高线（250m / 1000m）">等高线</button>
+        <button type="button" id="hl-view-3d" class="hl-desktop-only">立体</button>
+        <button type="button" id="hl-view-top" class="hl-desktop-only">俯视</button>
+        <button type="button" id="hl-rot-left" class="hl-desktop-only" aria-label="向左旋转">左转</button>
+        <button type="button" id="hl-rot-right" class="hl-desktop-only" aria-label="向右旋转">右转</button>
+        <button type="button" id="hl-zoom-in" class="hl-desktop-only" aria-label="放大地图">放大</button>
+        <button type="button" id="hl-zoom-out" class="hl-desktop-only" aria-label="缩小地图">缩小</button>
         <button type="button" id="hl-touch-orbit" class="hl-touch-only" aria-pressed="false">旋转视角</button>
+        <button type="button" id="hl-zoom-reset">重置</button>
       </div>
       <div id="hl-map-stage"
            class="hl-map-stage"
            role="region"
            aria-label="沪皖红联少年长征记十节点 3D 立体地形路线图"
-           data-geojson-url="{{asset "vendor/hl-region.geo.json"}}"></div>
+           data-geojson-url="{{asset "vendor/hl-region.geo.json"}}"
+           data-dem-url="{{asset "vendor/hl-dem.bin"}}"
+           data-satellite-url="{{asset "vendor/hl-satellite.webp"}}"
+           data-normal-url="{{asset "vendor/hl-normal.webp"}}"></div>
       <div id="hl-map-status" class="hl-map-status" hidden></div>
       <div id="hl-map-hint" class="hl-map-hint" aria-hidden="true">拖拽旋转 3D 沙盘 · 滚轮缩放 · 点击地标或铭牌切换站点</div>
     </div>
@@ -38,8 +43,9 @@
         <span class="hl-legend-item"><i class="hl-dot is-published" aria-hidden="true"></i>已发布成果</span>
         <span class="hl-legend-item"><i class="hl-dot" aria-hidden="true"></i>整理中</span>
         <span class="hl-legend-item"><i class="hl-dot is-finale" aria-hidden="true"></i>永坪终点</span>
+        <span id="hl-contour-note" class="hl-legend-item">等高距 250m</span>
       </div>
-      <span>路线示意，非精确行军轨迹（先静宁后六盘山）</span>
+      <span>路线示意，非精确行军轨迹（先静宁后六盘山 · Sentinel-2 卫星影像 / SRTM 高程）</span>
     </div>
 
     <div class="hl-order-bar" aria-label="按历史行进顺序切换站点">
@@ -59,21 +65,6 @@
         <strong>{{.Station.Name}}</strong>
       </button>
       {{end}}
-    </div>
-
-    <div class="hl-mobile-stations" aria-label="站点快速列表">
-      <div class="hl-station-list-grid">
-        {{range .Stations}}
-        <a class="hl-station-row-link {{if eq .Station.StationNo $.ActiveStationNo}}is-active{{end}}"
-           href="{{$.SharePath}}/station/{{.Station.StationNo}}">
-          <div>
-            <strong>{{.Station.HistoryOrder}}. {{.Station.Name}}</strong>
-            <div class="hl-meta">{{.Badge}} · {{.Station.HistTime}}</div>
-          </div>
-          <span class="hl-badge {{if .Published}}hl-badge-green{{else}}hl-badge-muted{{end}}">{{if .Published}}已发布{{else}}整理中{{end}}</span>
-        </a>
-        {{end}}
-      </div>
     </div>
   </div>
 
@@ -98,6 +89,22 @@
     </div>
     {{end}}
   </aside>
+
+  <div class="hl-mobile-stations" aria-label="站点快速列表">
+    <div class="hl-station-list-grid">
+      {{range .Stations}}
+      <a class="hl-station-row-link {{if eq .Station.StationNo $.ActiveStationNo}}is-active{{end}}"
+         data-station-no="{{.Station.StationNo}}"
+         href="{{$.SharePath}}/station/{{.Station.StationNo}}">
+        <div>
+          <strong>{{.Station.HistoryOrder}}. {{.Station.Name}}</strong>
+          <div class="hl-meta">{{.Badge}} · {{.Station.HistTime}}</div>
+        </div>
+        <span class="hl-badge {{if .Published}}hl-badge-green{{else}}hl-badge-muted{{end}}">{{if .Published}}已发布{{else}}整理中{{end}}</span>
+      </a>
+      {{end}}
+    </div>
+  </div>
 </section>
 <script type="module" src="{{asset "hl-map-three.mjs"}}"></script>
 {{end}}

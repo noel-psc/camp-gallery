@@ -30,6 +30,9 @@ var assets embed.FS
 func init() {
 	_ = mime.AddExtensionType(".mjs", "text/javascript; charset=utf-8")
 	_ = mime.AddExtensionType(".json", "application/json; charset=utf-8")
+	_ = mime.AddExtensionType(".bin", "application/octet-stream")
+	_ = mime.AddExtensionType(".jpg", "image/jpeg")
+	_ = mime.AddExtensionType(".webp", "image/webp")
 }
 
 var numberPattern = regexp.MustCompile(`^[A-Za-z0-9-]{1,32}$`)
@@ -106,7 +109,7 @@ func NewApp(c Config, logger *slog.Logger) (*App, error) {
 		uploadSlots:      make(chan struct{}, c.MaxConcurrentUploads),
 		uploadQueue:      make(chan struct{}, c.MaxConcurrentUploads+c.MaxQueuedUploads),
 		exportSlots:      make(chan struct{}, 1),
-		thumbSlots:       make(chan struct{}, 2),
+		thumbSlots:       make(chan struct{}, 1),
 		largeUploadSlots: make(chan struct{}, 4),
 		qrExportSlots:    make(chan struct{}, 1),
 		attempts:         map[string]loginAttempt{},
@@ -212,7 +215,11 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Frame-Options", "DENY")
 	w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 	if strings.HasPrefix(r.URL.Path, "/static/") {
-		w.Header().Set("Cache-Control", "public, max-age=86400")
+		if r.URL.Query().Get("v") != "" {
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		} else {
+			w.Header().Set("Cache-Control", "public, max-age=86400")
+		}
 	} else {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Robots-Tag", "noindex, nofollow")

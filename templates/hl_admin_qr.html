@@ -22,12 +22,14 @@
 </section>
 
 <div class="hl-qr-labels">
+  {{if not .StudentIDFilter}}
   <article class="hl-qr-card">
     <span class="hl-badge hl-badge-green">全班公开分享码 · 可发家长群</span>
     <h2>{{.Campaign.Title}}</h2>
     <p class="hl-meta">仅看故事与已发布成果，不含名单与个人码</p>
     <img src="/admin/hl/qr/share?campaign={{.Campaign.ID}}" alt="全班公开分享二维码">
   </article>
+  {{end}}
 
   {{if not .OnlyShare}}
     {{range .Students}}

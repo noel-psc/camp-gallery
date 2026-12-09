@@ -80,14 +80,15 @@ func (a *App) hlStudentUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.handleHLUpload(w, r, hlUploadTarget{
-		Campaign:    camp,
-		Scope:       "student",
-		StudentID:   student.ID,
-		GroupID:     grp.ID,
-		StationID:   st.ID,
-		Source:      "student",
-		IsTeacher:   false,
-		RedirectURL: "/m/" + url.PathEscape(student.Token),
+		Campaign:     camp,
+		Scope:        "student",
+		StudentID:    student.ID,
+		StudentToken: student.Token,
+		GroupID:      grp.ID,
+		StationID:    st.ID,
+		Source:       "student",
+		IsTeacher:    false,
+		RedirectURL:  "/m/" + url.PathEscape(student.Token),
 	})
 }
 
@@ -221,12 +222,14 @@ func (a *App) hlStudentMedia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	targetFile := ast.Filename
+	etag := ast.Filename
 	if r.URL.Query().Get("size") == "preview" && ast.PreviewFilename != "" {
 		targetFile = ast.PreviewFilename
+		etag = ast.Filename + "-p"
 	}
 	cacheHeader := "private, no-cache"
 	if r.URL.Query().Get("v") == ast.Filename {
 		cacheHeader = "private, max-age=3600"
 	}
-	a.serveHLFile(w, r, targetFile, ast.OriginalName, ast.MimeType, r.URL.Query().Get("download") == "1", cacheHeader, ast.Filename)
+	a.serveHLFile(w, r, targetFile, ast.OriginalName, ast.MimeType, r.URL.Query().Get("download") == "1", cacheHeader, etag)
 }

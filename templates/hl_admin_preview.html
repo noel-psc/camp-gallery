@@ -10,13 +10,36 @@
   {{if .Showcase.DraftSummary}}<p class="hl-prose">{{.Showcase.DraftSummary}}</p>{{end}}
   {{if .Showcase.DraftProcess}}<hr class="hl-divider"><h3>过程记录</h3><div class="hl-prose">{{.Showcase.DraftProcess}}</div>{{end}}
   {{if .Showcase.DraftReflection}}<hr class="hl-divider"><h3>感想记录</h3><div class="hl-prose">{{.Showcase.DraftReflection}}</div>{{end}}
+  {{if and .Showcase.IsFinale .FinaleSections}}
+    {{range .FinaleSections}}
+    <hr class="hl-divider">
+    <h3>{{.Heading}}</h3>
+    <div class="hl-media-grid">
+      {{range .Items}}
+      <article class="hl-media-item">
+        {{if eq .Kind "image"}}
+          <img src="/admin/hl/assets/{{.ID}}/file?campaign={{$.Campaign.ID}}&size=preview" alt="{{.Title}}">
+        {{else if eq .Kind "video"}}
+          <video controls preload="metadata" playsinline data-hl-video src="/admin/hl/assets/{{.ID}}/file?campaign={{$.Campaign.ID}}"></video>
+        {{else if eq .Kind "doc"}}
+          <div class="hl-note-card"><strong>{{.Title}}</strong><p class="hl-meta">{{.OriginalName}}</p></div>
+        {{else}}
+          <div class="hl-note-card"><strong>{{.Title}}</strong><div>{{.Body}}</div></div>
+        {{end}}
+        <strong>{{.Title}}</strong>
+        {{if .Caption}}<p class="hl-meta">{{.Caption}}</p>{{end}}
+      </article>
+      {{end}}
+    </div>
+    {{end}}
+  {{else}}
   <div class="hl-media-grid">
     {{range .DraftEntries}}
     <article class="hl-media-item">
       {{if eq .Asset.Kind "image"}}
         <img src="/admin/hl/assets/{{.Asset.ID}}/file?campaign={{$.Campaign.ID}}&size=preview" alt="{{.Asset.Title}}">
       {{else if eq .Asset.Kind "video"}}
-        <video controls preload="none" playsinline data-hl-video src="/admin/hl/assets/{{.Asset.ID}}/file?campaign={{$.Campaign.ID}}"></video>
+        <video controls preload="metadata" playsinline data-hl-video src="/admin/hl/assets/{{.Asset.ID}}/file?campaign={{$.Campaign.ID}}"></video>
       {{else if eq .Asset.Kind "doc"}}
         <div class="hl-note-card"><strong>{{.Asset.Title}}</strong><p class="hl-meta">{{.Asset.OriginalName}}</p></div>
       {{else}}
@@ -27,5 +50,6 @@
     </article>
     {{end}}
   </div>
+  {{end}}
 </section>
 {{end}}

@@ -58,8 +58,25 @@
     let batchId = makeId();
     let noteRequestId = makeId();
     let noteSaved = false;
+    let noteFailed = false;
     let busy = false;
     let dirty = false;
+    const maxDocMB = Number(form.dataset.maxDocMb) || 20;
+    const charCountEl = form.querySelector('[data-hl-char-count]');
+
+    function updateCharCount() {
+      if (!charCountEl || !bodyInput) return;
+      const len = Array.from(bodyInput.value || '').length;
+      charCountEl.textContent = `${len} / ${limits.maxTextChars} 字`;
+    }
+    updateCharCount();
+
+    function revokeEntryThumb(item) {
+      if (item.thumbUrl && window.URL?.revokeObjectURL) {
+        try { window.URL.revokeObjectURL(item.thumbUrl); } catch { /* ignore */ }
+        item.thumbUrl = '';
+      }
+    }
 
     function isDirty() {
       return busy || entries.some((item) => item.state !== 'saved') || (!noteSaved && Boolean(bodyInput?.value.trim()));
@@ -76,6 +93,13 @@
       entries.forEach((item) => {
         const li = document.createElement('li');
         li.className = 'hl-preview-item';
+        if (item.thumbUrl) {
+          const thumb = document.createElement('img');
+          thumb.className = 'hl-preview-thumb';
+          thumb.src = item.thumbUrl;
+          thumb.alt = item.file.name;
+          li.append(thumb);
+        }
         const info = document.createElement('span');
         const label = item.state === 'saved'
           ? '已保存'
@@ -92,6 +116,7 @@
           rm.className = 'hl-btn hl-btn-soft hl-btn-sm';
           rm.textContent = '移除';
           rm.addEventListener('click', () => {
+            revokeEntryThumb(item);
             entries = entries.filter((x) => x.id !== item.id);
             updateDirty();
             renderQueue();
@@ -101,7 +126,7 @@
         listEl.append(li);
       });
       if (retryBtn) {
-        retryBtn.hidden = busy || !entries.some((item) => item.state === 'failed');
+        retryBtn.hidden = busy || (!entries.some((item) => item.state === 'failed') && !noteFailed);
       }
     }
 
@@ -110,20 +135,32 @@
       const incoming = Array.from(fileList || []);
       if (!incoming.length) return;
       if (entries.every((item) => item.state === 'saved')) {
+        entries.forEach(revokeEntryThumb);
         entries = [];
         batchId = makeId();
       }
+      const rejected = [];
       incoming.forEach((file) => {
+        const kind = fileKind(fileExt(file.name));
+        let thumbUrl = '';
+        if (kind === 'image' && window.URL?.createObjectURL) {
+          try { thumbUrl = window.URL.createObjectURL(file); } catch { thumbUrl = ''; }
+        }
         entries.push({
           id: makeId(),
           requestId: makeId(),
           file,
-          kind: fileKind(fileExt(file.name)),
+          kind,
+          thumbUrl,
           state: 'pending',
           error: '',
         });
+        if (!kind) rejected.push(`${file.name}（格式不支持）`);
       });
       if (fileInput) fileInput.value = '';
+      if (rejected.length) {
+        showFeedback('error', '含不支持的文件格式', 0, `已识别到不支持的文件：${rejected.join('、')}，请移除后提交。`);
+      }
       updateDirty();
       renderQueue();
     }
@@ -131,7 +168,9 @@
     fileInput?.addEventListener('change', () => addFiles(fileInput.files));
     bodyInput?.addEventListener('input', () => {
       noteSaved = false;
+      noteFailed = false;
       noteRequestId = makeId();
+      updateCharCount();
       updateDirty();
     });
     titleInput?.addEventListener('input', () => {
@@ -177,6 +216,9 @@
         }
         if (item.kind === 'video' && item.file.size > limits.maxVideoMB * 1024 * 1024) {
           return `视频 ${item.file.name} 超过单段上限 ${limits.maxVideoMB} MB。`;
+        }
+        if (item.kind === 'doc' && item.file.size > maxDocMB * 1024 * 1024) {
+          return `文档 ${item.file.name} 超过上限 ${maxDocMB} MB。`;
         }
       }
       if (imgs > limits.maxSubmitImages) {
@@ -243,10 +285,13 @@
       renderQueue();
       let redirectTarget = '';
       let failCount = 0;
+      const totalQueueBytes = targetEntries.reduce((sum, x) => sum + (x.file.size || 0), 0);
+      let completedBytes = 0;
 
       try {
         for (let i = 0; i < targetEntries.length; i++) {
           const item = targetEntries[i];
+          const itemSize = item.file.size || 0;
           item.state = 'uploading';
           item.error = '';
           renderQueue();
@@ -264,9 +309,15 @@
           try {
             const resp = await sendOneXHR(fd, item.requestId, `第 ${i + 1}/${targetEntries.length} 个文件`, (pct, detail) => {
               const phase = pct === 100 ? '服务器保存中' : '传输中';
-              showFeedback('uploading', `${phase}（${i + 1}/${targetEntries.length}）`, pct, detail);
+              let overallPct = pct;
+              if (pct !== null && totalQueueBytes > 0) {
+                const sentInThis = Math.round((itemSize * pct) / 100);
+                overallPct = Math.min(100, Math.floor(((completedBytes + sentInThis) / totalQueueBytes) * 100));
+              }
+              showFeedback('uploading', `${phase}（${i + 1}/${targetEntries.length}）`, overallPct, detail);
             });
             item.state = 'saved';
+            completedBytes += itemSize;
             if (resp.redirect) redirectTarget = resp.redirect;
           } catch (err) {
             item.state = 'failed';
@@ -291,8 +342,10 @@
             showFeedback('saving', '正在保存感想文字…', 100, '服务器保存中');
             const resp = await sendOneXHR(fd, noteRequestId, '感想记录', () => {});
             noteSaved = true;
+            noteFailed = false;
             if (resp.redirect) redirectTarget = resp.redirect;
           } catch (err) {
+            noteFailed = true;
             failCount++;
             showFeedback('error', '部分内容保存失败', 0, `感想文字保存失败：${err.message}；已保存的文件已保留，可直接重试。`);
           }
@@ -303,7 +356,7 @@
         if (failCount === 0) {
           dirty = false;
           showFeedback('done', '全部保存成功', 100, `共保存 ${savedCount} 项内容，正在刷新查看…`);
-          window.location.assign(redirectTarget || form.action);
+          window.location.assign(redirectTarget || window.location?.href || form.action);
         } else {
           showFeedback('error', '部分内容保存未完成', 0, `已保存 ${savedCount} 项，另有 ${failCount} 项失败；请点击“仅重试失败项”，已保存内容不会重复。`);
         }

@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -241,12 +242,17 @@ func TestHLScenario02RosterImportTokensAndQR(t *testing.T) {
 	}
 
 	// QR ZIP download check
-	qrResp, err := s.client.Get(fmt.Sprintf("%s/admin/hl/qr-zip?campaign=%d", s.server.URL, camp.ID))
+	qrClient := *s.client
+	qrClient.Timeout = 45 * time.Second
+	qrResp, err := qrClient.Get(fmt.Sprintf("%s/admin/hl/qr-zip?campaign=%d", s.server.URL, camp.ID))
 	if err != nil {
 		t.Fatal(err)
 	}
-	zipBytes, _ := io.ReadAll(qrResp.Body)
+	zipBytes, readErr := io.ReadAll(qrResp.Body)
 	qrResp.Body.Close()
+	if readErr != nil {
+		t.Fatalf("read qr-zip body: %v", readErr)
+	}
 	if qrResp.StatusCode != 200 {
 		t.Fatalf("qr-zip = %d", qrResp.StatusCode)
 	}
@@ -699,6 +705,15 @@ func TestHLVendor3DAssetsServed(t *testing.T) {
 	if s.app.assetHashes["vendor/hl-region.geo.json"] == "" {
 		t.Fatal("missing precomputed hash for nested vendor/hl-region.geo.json")
 	}
+	if s.app.assetHashes["vendor/hl-dem.bin"] == "" {
+		t.Fatal("missing precomputed hash for nested vendor/hl-dem.bin")
+	}
+	if s.app.assetHashes["vendor/hl-satellite.webp"] == "" {
+		t.Fatal("missing precomputed hash for nested vendor/hl-satellite.webp")
+	}
+	if s.app.assetHashes["vendor/hl-normal.webp"] == "" {
+		t.Fatal("missing precomputed hash for nested vendor/hl-normal.webp")
+	}
 
 	checks := []struct {
 		path   string
@@ -706,6 +721,9 @@ func TestHLVendor3DAssetsServed(t *testing.T) {
 	}{
 		{"/static/hl-map-three.mjs", "javascript"},
 		{"/static/vendor/hl-region.geo.json", "json"},
+		{"/static/vendor/hl-dem.bin", "octet-stream"},
+		{"/static/vendor/hl-satellite.webp", "webp"},
+		{"/static/vendor/hl-normal.webp", "webp"},
 		{"/static/vendor/three.module.min.mjs", "javascript"},
 		{"/static/vendor/OrbitControls.mjs", "javascript"},
 	}
@@ -728,6 +746,7 @@ func TestHLVendor3DAssetsServed(t *testing.T) {
 	for _, removed := range []string{
 		"/static/vendor/echarts.min.js",
 		"/static/vendor/echarts-gl.min.js",
+		"/static/vendor/hl-satellite.jpg",
 		"/static/hl-map-compare.mjs",
 		"/static/hl-map-echarts.mjs",
 	} {
@@ -746,6 +765,11 @@ func TestHLVendor3DAssetsServed(t *testing.T) {
 	for _, want := range []string{
 		`hl-map-three.mjs?v=`,
 		`vendor/hl-region.geo.json?v=`,
+		`vendor/hl-dem.bin?v=`,
+		`vendor/hl-satellite.webp?v=`,
+		`vendor/hl-normal.webp?v=`,
+		`id="hl-toggle-satellite"`,
+		`id="hl-toggle-contours"`,
 	} {
 		if !strings.Contains(routeHTML, want) {
 			t.Fatalf("route page missing %q", want)
@@ -753,5 +777,136 @@ func TestHLVendor3DAssetsServed(t *testing.T) {
 	}
 	if strings.Contains(routeHTML, "data-map-engine") {
 		t.Fatal("route page should not expose temporary engine comparison switcher")
+	}
+}
+
+func TestHLJPEGExifAfterXMP(t *testing.T) {
+	exifJPEG := buildExifRotatedJPEG(t, 32, 24, 6)
+	xmpPayload := []byte("http://ns.adobe.com/xap/1.0/\x00<x:xmpmeta/>")
+	xmpSegLen := 2 + len(xmpPayload)
+	var withXMPFirst bytes.Buffer
+	withXMPFirst.Write(exifJPEG[:2]) // SOI
+	withXMPFirst.Write([]byte{0xFF, 0xE1, byte(xmpSegLen >> 8), byte(xmpSegLen)})
+	withXMPFirst.Write(xmpPayload)
+	withXMPFirst.Write(exifJPEG[2:])
+
+	if got := readJPEGExifOrientation(bytes.NewReader(withXMPFirst.Bytes())); got != 6 {
+		t.Fatalf("readJPEGExifOrientation with XMP before Exif = %d, want 6", got)
+	}
+}
+
+func TestHLRevokedStudentTokenRejected(t *testing.T) {
+	s := newTestSite(t)
+	s.login(t)
+	camp := hlDefaultCampaign(t, s.app)
+	students := hlSeedRoster(t, s, camp.ID, 1)
+	st := students[0]
+
+	if _, err := s.app.db.Exec("UPDATE hl_students SET token=? WHERE id=?", "rotated-new-token", st.ID); err != nil {
+		t.Fatal(err)
+	}
+	code, _, _ := hlUploadMultipart(t, s.client, s.server.URL+"/m/"+st.Token+"/upload", map[string]string{
+		"csrf":       s.csrf,
+		"request_id": randomID(),
+		"title":      "已失效链接提交",
+	}, "files", "photo.png", tinyPNG)
+	if code != 403 && code != 404 {
+		t.Fatalf("upload with revoked student token = %d, want 403 or 404", code)
+	}
+
+	st1, err := getHLStationByNo(context.Background(), s.app.db, camp.ID, st.StationNo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ast := HLAsset{
+		CampaignID:  camp.ID,
+		Scope:       "student",
+		StudentID:   st.ID,
+		GroupID:     st.GroupID,
+		StationID:   st1.ID,
+		Source:      "student",
+		Kind:        "note",
+		Title:       "并发撤回测试",
+		Body:        "正文",
+		BatchID:     randomID(),
+		RequestID:   randomID(),
+		ContentHash: "abc123",
+		CreatedAt:   time.Now().UTC().Format(time.RFC3339),
+	}
+	err = insertHLAssetForTarget(context.Background(), s.app.db, hlUploadTarget{
+		Campaign:     camp,
+		Scope:        "student",
+		StudentID:    st.ID,
+		GroupID:      st.GroupID,
+		StationID:    st1.ID,
+		Source:       "student",
+		StudentToken: st.Token,
+	}, &ast, time.Now().UTC())
+	if !errors.Is(err, errHLUploadClosed) {
+		t.Fatalf("insertHLAssetForTarget with stale StudentToken err = %v, want errHLUploadClosed", err)
+	}
+}
+
+func TestHLFailedPublishDoesNotBumpDraftVersion(t *testing.T) {
+	s := newTestSite(t)
+	s.login(t)
+	camp := hlDefaultCampaign(t, s.app)
+	students := hlSeedRoster(t, s, camp.ID, 1)
+
+	_, res, _ := hlUploadMultipart(t, s.client, s.server.URL+"/m/"+students[0].Token+"/upload", map[string]string{
+		"csrf": s.csrf, "request_id": randomID(), "title": "候选图",
+	}, "files", "photo.png", tinyPNG)
+	assetID := int64(res["assets"].([]any)[0].(map[string]any)["ID"].(float64))
+
+	st1, _ := getHLStationByNo(context.Background(), s.app.db, camp.ID, 1)
+	sh, _ := getHLShowcaseByStation(context.Background(), s.app.db, camp.ID, st1.ID)
+
+	// Invalid publish (empty title) returns 400 and must NOT bump draft_version.
+	s.post(t, fmt.Sprintf("/admin/hl/publish?campaign=%d&station=%d", camp.ID, st1.ID), url.Values{
+		"showcase_id":   {fmt.Sprintf("%d", sh.ID)},
+		"draft_version": {fmt.Sprintf("%d", sh.DraftVersion)},
+		"draft_title":   {""},
+		"action":        {"publish"},
+	}, 400)
+
+	// Resubmitting valid publish with the same draft_version succeeds without 409 conflict.
+	s.post(t, fmt.Sprintf("/admin/hl/publish?campaign=%d&station=%d", camp.ID, st1.ID), url.Values{
+		"showcase_id":    {fmt.Sprintf("%d", sh.ID)},
+		"draft_version":  {fmt.Sprintf("%d", sh.DraftVersion)},
+		"draft_title":    {"校验恢复后直接发布"},
+		"item_asset_id":  {fmt.Sprintf("%d", assetID)},
+		"cover_asset_id": {fmt.Sprintf("%d", assetID)},
+		"action":         {"publish"},
+	}, 303)
+}
+
+func TestHLPreviewETagDistinctFromOriginal(t *testing.T) {
+	s := newTestSite(t)
+	s.login(t)
+	camp := hlDefaultCampaign(t, s.app)
+	students := hlSeedRoster(t, s, camp.ID, 1)
+
+	_, res, _ := hlUploadMultipart(t, s.client, s.server.URL+"/m/"+students[0].Token+"/upload", map[string]string{
+		"csrf": s.csrf, "request_id": randomID(), "title": "缩略图ETag检查",
+	}, "files", "photo.jpg", buildExifRotatedJPEG(t, 40, 30, 1))
+	assetID := int64(res["assets"].([]any)[0].(map[string]any)["ID"].(float64))
+
+	origResp, err := s.client.Get(fmt.Sprintf("%s/m/%s/media/%d", s.server.URL, students[0].Token, assetID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	origResp.Body.Close()
+	prevResp, err := s.client.Get(fmt.Sprintf("%s/m/%s/media/%d?size=preview", s.server.URL, students[0].Token, assetID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	prevResp.Body.Close()
+	if origResp.StatusCode != 200 || prevResp.StatusCode != 200 {
+		t.Fatalf("media status orig=%d preview=%d", origResp.StatusCode, prevResp.StatusCode)
+	}
+	origETag := origResp.Header.Get("ETag")
+	prevETag := prevResp.Header.Get("ETag")
+	if origETag == "" || prevETag == "" || origETag == prevETag {
+		t.Fatalf("expected distinct non-empty ETags, got orig=%q preview=%q", origETag, prevETag)
 	}
 }

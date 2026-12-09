@@ -188,3 +188,49 @@ test('partial failure saves completed files and retry-failed-only keeps stable r
   assert.equal(ui.calls[2].requestId, failedRequestId);
   assert.deepEqual(ui.redirects, ['/m/tok-1']);
 });
+
+test('reflection note failure enables retry-only button without duplicating saved files', async () => {
+  let failNote = true;
+  const ui = setupUpload({
+    xhrBehavior: ({ name }) => {
+      if (failNote && name === 'note') {
+        return { status: 500, body: { error: '感想保存超时' } };
+      }
+      return { status: 200, body: { ok: true, redirect: '/m/tok-1' } };
+    },
+  });
+
+  ui.fileInput.files = [{ name: 'a.jpg', size: 1024 }];
+  ui.fileInput.listeners.change();
+  ui.bodyInput.value = '一段难忘的长征研学感想';
+  ui.bodyInput.listeners.input();
+
+  await ui.form.listeners.submit({ preventDefault() {} });
+  await new Promise((r) => setTimeout(r, 10));
+
+  assert.equal(ui.calls.length, 2);
+  assert.equal(ui.retryBtn.hidden, false);
+  assert.equal(ui.redirects.length, 0);
+
+  failNote = false;
+  await ui.retryBtn.listeners.click();
+  await new Promise((r) => setTimeout(r, 10));
+
+  assert.equal(ui.calls.length, 3);
+  assert.equal(ui.calls[2].name, 'note');
+  assert.deepEqual(ui.redirects, ['/m/tok-1']);
+});
+
+test('oversized docx (> 20 MB) is blocked before upload XHR runs', async () => {
+  const ui = setupUpload({
+    xhrBehavior: () => ({ status: 200, body: { ok: true } }),
+  });
+
+  ui.fileInput.files = [{ name: 'big-report.docx', size: 21 * 1024 * 1024 }];
+  ui.fileInput.listeners.change();
+  await ui.form.listeners.submit({ preventDefault() {} });
+  await new Promise((r) => setTimeout(r, 10));
+
+  assert.equal(ui.calls.length, 0);
+  assert.equal(ui.statusEl.textContent, '无法提交');
+});

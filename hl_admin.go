@@ -539,7 +539,9 @@ func (a *App) hlAdminStudents(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if r.URL.Query().Get("prefill_legacy") == "1" && page.RosterText == "" {
-		rows, err := a.db.QueryContext(r.Context(), "SELECT class_name, student_number, name FROM students ORDER BY activity_id DESC, class_name ASC, student_number ASC, id ASC")
+		rows, err := a.db.QueryContext(r.Context(), `SELECT class_name, student_number, name FROM students
+			WHERE activity_id = COALESCE((SELECT MAX(id) FROM activities), 1)
+			ORDER BY class_name ASC, student_number ASC, id ASC`)
 		if err == nil {
 			var lines []string
 			for rows.Next() {
@@ -593,6 +595,7 @@ func (a *App) hlAdminQR(w http.ResponseWriter, r *http.Request) {
 	page.GroupFilter, _ = strconv.Atoi(r.URL.Query().Get("group"))
 	page.ClassFilter = strings.TrimSpace(r.URL.Query().Get("class"))
 	singleID, _ := strconv.ParseInt(r.URL.Query().Get("student"), 10, 64)
+	page.StudentIDFilter = singleID
 	if !page.OnlyShare {
 		students, err := listHLStudents(r.Context(), a.db, camp.ID)
 		if err != nil {
@@ -782,8 +785,9 @@ func (a *App) hlAdminAddToDraft(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, r, err)
 		return
 	}
-	returnTo := r.FormValue("return_to")
-	if !strings.HasPrefix(returnTo, "/admin/hl") || strings.HasPrefix(returnTo, "//") {
+	returnTo := strings.TrimSpace(r.FormValue("return_to"))
+	if !(returnTo == "/admin/hl" || strings.HasPrefix(returnTo, "/admin/hl/") || strings.HasPrefix(returnTo, "/admin/hl?")) ||
+		strings.ContainsAny(returnTo, "\\\r\n") {
 		returnTo = fmt.Sprintf("/admin/hl/publish?campaign=%d&station=%d", camp.ID, targetStationID)
 	}
 	sep := "?"
@@ -813,10 +817,12 @@ func (a *App) hlAdminAssetFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	targetFile := ast.Filename
+	etag := ast.Filename
 	if r.URL.Query().Get("size") == "preview" && ast.PreviewFilename != "" {
 		targetFile = ast.PreviewFilename
+		etag = ast.Filename + "-p"
 	}
-	a.serveHLFile(w, r, targetFile, ast.OriginalName, ast.MimeType, r.URL.Query().Get("download") == "1", "private, no-cache", ast.Filename)
+	a.serveHLFile(w, r, targetFile, ast.OriginalName, ast.MimeType, r.URL.Query().Get("download") == "1", "private, no-cache", etag)
 }
 
 func (a *App) hlAdminAssetAction(w http.ResponseWriter, r *http.Request) {
@@ -825,6 +831,10 @@ func (a *App) hlAdminAssetAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !a.parseForm(w, r) {
+		return
+	}
+	if r.FormValue("action") != "delete" {
+		a.fail(w, r, 400, "无效操作")
 		return
 	}
 	assetID, err := parseID(r.PathValue("id"))
@@ -857,6 +867,15 @@ func (a *App) hlAdminAssetAction(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		a.removeHLFileIfUnreferenced(ast.Filename, ast.PreviewFilename)
+	}
+	returnTo := r.FormValue("return_to")
+	if strings.HasPrefix(returnTo, "/admin/hl/") && !strings.HasPrefix(returnTo, "//") {
+		sep := "?"
+		if strings.Contains(returnTo, "?") {
+			sep = "&"
+		}
+		http.Redirect(w, r, returnTo+sep+"notice="+url.QueryEscape("素材已移除（已发布快照不受影响）"), 303)
+		return
 	}
 	http.Redirect(w, r, fmt.Sprintf("/admin/hl/inbox?campaign=%d&notice=%s", camp.ID, url.QueryEscape("素材已移除（已发布快照不受影响）")), 303)
 }
@@ -945,6 +964,18 @@ func (a *App) hlAdminPublish(w http.ResponseWriter, r *http.Request) {
 		sh.DraftReflection = r.FormValue("draft_reflection")
 		sh.DraftCoverAssetID = coverID
 
+		if action == "publish" {
+			if _, err := saveAndPublishHLShowcase(r.Context(), a.db, camp, sh, expectedVer, items, a.now()); err != nil {
+				if errors.Is(err, errHLOptimisticLock) || errors.Is(err, errHLAssetMissing) {
+					a.fail(w, r, 409, err.Error())
+					return
+				}
+				a.fail(w, r, 400, err.Error())
+				return
+			}
+			http.Redirect(w, r, fmt.Sprintf("/admin/hl/publish?campaign=%d&station=%d&notice=%s", camp.ID, stationID, url.QueryEscape("成果已公开发布到路线页面")), 303)
+			return
+		}
 		if err := saveHLShowcaseDraft(r.Context(), a.db, sh, expectedVer, items, a.now()); err != nil {
 			if errors.Is(err, errHLOptimisticLock) || errors.Is(err, errHLAssetMissing) {
 				a.fail(w, r, 409, err.Error())
@@ -957,16 +988,8 @@ func (a *App) hlAdminPublish(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, fmt.Sprintf("/admin/hl/publish?campaign=%d&station=%d&notice=%s", camp.ID, stationID, url.QueryEscape("草稿已保存，线上公开版本不受影响")), 303)
 			return
 		}
-		if action == "publish" {
-			if _, err := publishHLShowcase(r.Context(), a.db, camp, sh.ID, expectedVer+1, a.now()); err != nil {
-				if errors.Is(err, errHLOptimisticLock) || errors.Is(err, errHLAssetMissing) {
-					a.fail(w, r, 409, err.Error())
-					return
-				}
-				a.fail(w, r, 400, err.Error())
-				return
-			}
-			http.Redirect(w, r, fmt.Sprintf("/admin/hl/publish?campaign=%d&station=%d&notice=%s", camp.ID, stationID, url.QueryEscape("成果已公开发布到路线页面")), 303)
+		if action == "save_and_preview" {
+			http.Redirect(w, r, fmt.Sprintf("/admin/hl/publish/preview?campaign=%d&station=%d", camp.ID, stationID), 303)
 			return
 		}
 		a.fail(w, r, 400, "无效操作")
@@ -1027,10 +1050,26 @@ func (a *App) hlAdminPublishPreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	page.Showcase = sh
-	page.DraftEntries, err = a.buildHLDraftEntries(r.Context(), camp.ID, sh)
+	entries, err := a.buildHLDraftEntries(r.Context(), camp.ID, sh)
 	if err != nil {
 		a.internal(w, r, err)
 		return
+	}
+	page.DraftEntries = entries
+	if sh.Scope == "camp" {
+		pubItems := make([]HLPublishItem, 0, len(entries))
+		for _, e := range entries {
+			pubItems = append(pubItems, HLPublishItem{
+				ID:           e.Asset.ID,
+				Role:         e.Role,
+				Kind:         e.Asset.Kind,
+				Title:        e.Asset.Title,
+				Body:         e.Asset.Body,
+				Caption:      e.Caption,
+				OriginalName: e.Asset.OriginalName,
+			})
+		}
+		page.FinaleSections = buildFinaleSections(pubItems)
 	}
 	a.hlRender(w, r, "hl_admin_preview", page, 200)
 }

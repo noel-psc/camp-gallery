@@ -20,7 +20,7 @@ import (
 )
 
 const (
-	hlMaxDecodePixels = 25_000_000
+	hlMaxDecodePixels = 16_000_000
 	hlMaxDecodeSide   = 12000
 	hlThumbMaxSide    = 960
 )
@@ -92,7 +92,7 @@ func readJPEGExifOrientation(r io.ReadSeeker) int {
 			if orient := parseExifAPP1Orientation(data); orient > 0 {
 				return orient
 			}
-			return 1
+			continue
 		}
 		if _, err := r.Seek(int64(segLen), io.SeekCurrent); err != nil {
 			return 1
@@ -144,13 +144,17 @@ func parseExifAPP1Orientation(data []byte) int {
 	return 1
 }
 
-func (a *App) generateHLThumbnail(srcPath, ext, dstDir string) (string, error) {
+func (a *App) generateHLThumbnail(ctx context.Context, srcPath, ext, dstDir string) (string, error) {
 	if ext != ".jpg" && ext != ".jpeg" && ext != ".png" {
 		// WebP skips server-side thumbnailing to preserve zero external deps and low memory.
 		return "", nil
 	}
-	a.thumbSlots <- struct{}{}
-	defer func() { <-a.thumbSlots }()
+	select {
+	case a.thumbSlots <- struct{}{}:
+		defer func() { <-a.thumbSlots }()
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
 
 	file, err := os.Open(srcPath)
 	if err != nil {
@@ -218,6 +222,35 @@ func (a *App) generateHLThumbnail(srcPath, ext, dstDir string) (string, error) {
 	return thumbName, nil
 }
 
+func sampleNRGBAPixel(src image.Image, x, y int) color.NRGBA {
+	switch img := src.(type) {
+	case *image.NRGBA:
+		off := img.PixOffset(x, y)
+		return color.NRGBA{R: img.Pix[off], G: img.Pix[off+1], B: img.Pix[off+2], A: img.Pix[off+3]}
+	case *image.RGBA:
+		c := img.RGBAAt(x, y)
+		if c.A == 255 {
+			return color.NRGBA{R: c.R, G: c.G, B: c.B, A: 255}
+		}
+		if c.A == 0 {
+			return color.NRGBA{}
+		}
+		return color.NRGBA{
+			R: uint8(min(255, int(c.R)*255/int(c.A))),
+			G: uint8(min(255, int(c.G)*255/int(c.A))),
+			B: uint8(min(255, int(c.B)*255/int(c.A))),
+			A: c.A,
+		}
+	case *image.YCbCr:
+		yi := img.YOffset(x, y)
+		ci := img.COffset(x, y)
+		r, g, b := color.YCbCrToRGB(img.Y[yi], img.Cb[ci], img.Cr[ci])
+		return color.NRGBA{R: r, G: g, B: b, A: 255}
+	default:
+		return color.NRGBAModel.Convert(src.At(x, y)).(color.NRGBA)
+	}
+}
+
 func downscaleNRGBA(src image.Image, dstW, dstH int) *image.NRGBA {
 	b := src.Bounds()
 	srcW, srcH := b.Dx(), b.Dy()
@@ -239,10 +272,10 @@ func downscaleNRGBA(src image.Image, dstW, dstH int) *image.NRGBA {
 			x1 := min(x0+1, srcW-1)
 			fx := sx - float64(x0)
 
-			c00 := color.NRGBAModel.Convert(src.At(b.Min.X+x0, b.Min.Y+y0)).(color.NRGBA)
-			c10 := color.NRGBAModel.Convert(src.At(b.Min.X+x1, b.Min.Y+y0)).(color.NRGBA)
-			c01 := color.NRGBAModel.Convert(src.At(b.Min.X+x0, b.Min.Y+y1)).(color.NRGBA)
-			c11 := color.NRGBAModel.Convert(src.At(b.Min.X+x1, b.Min.Y+y1)).(color.NRGBA)
+			c00 := sampleNRGBAPixel(src, b.Min.X+x0, b.Min.Y+y0)
+			c10 := sampleNRGBAPixel(src, b.Min.X+x1, b.Min.Y+y0)
+			c01 := sampleNRGBAPixel(src, b.Min.X+x0, b.Min.Y+y1)
+			c11 := sampleNRGBAPixel(src, b.Min.X+x1, b.Min.Y+y1)
 
 			w00 := (1 - fx) * (1 - fy)
 			w10 := fx * (1 - fy)

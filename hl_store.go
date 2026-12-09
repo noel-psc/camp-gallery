@@ -532,7 +532,7 @@ func splitHLRosterFields(line string) []string {
 		return strings.Split(line, "\t")
 	}
 	if strings.ContainsAny(line, ",，") {
-		return strings.FieldsFunc(line, func(r rune) bool { return r == ',' || r == '，' })
+		return strings.Split(strings.ReplaceAll(line, "，", ","), ",")
 	}
 	return strings.Fields(line)
 }
@@ -761,6 +761,60 @@ func batchHLStats(ctx context.Context, db *sql.DB, campaignID int64, scope strin
 		}
 	}
 	return images, videos, bytes, rows.Err()
+}
+
+var errHLUploadClosed = errors.New("上传已截止或个人访问码已失效，未能保存")
+
+func insertHLAssetForTarget(ctx context.Context, db *sql.DB, target hlUploadTarget, a *HLAsset, now time.Time) error {
+	if target.IsTeacher || target.Source != "student" {
+		return insertHLAsset(ctx, db, a)
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var deadline string
+	var archived int
+	var ok int
+	err = tx.QueryRowContext(ctx, `SELECT count(*), COALESCE(MAX(c.deadline),''), COALESCE(MAX(c.archived),0)
+		FROM hl_students s JOIN hl_campaigns c ON c.id=s.campaign_id
+		WHERE s.id=? AND s.token=? AND c.id=?`,
+		target.StudentID, target.StudentToken, target.Campaign.ID).Scan(&ok, &deadline, &archived)
+	if err != nil {
+		return err
+	}
+	if ok == 0 {
+		return errHLUploadClosed
+	}
+	freshCamp := HLCampaign{Deadline: deadline, Archived: archived != 0}
+	if !freshCamp.Editable(now) {
+		return errHLUploadClosed
+	}
+	var sid, gid sql.NullInt64
+	if a.StudentID > 0 {
+		sid = sql.NullInt64{Int64: a.StudentID, Valid: true}
+	}
+	if a.GroupID > 0 {
+		gid = sql.NullInt64{Int64: a.GroupID, Valid: true}
+	}
+	res, err := tx.ExecContext(ctx, `INSERT INTO hl_assets (
+		campaign_id,scope,student_id,group_id,station_id,source,kind,title,body,filename,preview_filename,original_name,mime_type,size_bytes,batch_id,request_id,content_hash,created_at
+	) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		a.CampaignID, a.Scope, sid, gid, a.StationID, a.Source, a.Kind, a.Title, a.Body,
+		a.Filename, a.PreviewFilename, a.OriginalName, a.MimeType, a.SizeBytes, a.BatchID, a.RequestID, a.ContentHash, a.CreatedAt)
+	if err != nil {
+		return err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	a.ID = id
+	return nil
 }
 
 func insertHLAsset(ctx context.Context, db *sql.DB, a *HLAsset) error {
@@ -1135,6 +1189,137 @@ func publishHLShowcase(ctx context.Context, db *sql.DB, camp HLCampaign, showcas
 	return verID, nil
 }
 
+// saveAndPublishHLShowcase validates publish constraints BEFORE saving/bumping draft_version in a single atomic transaction.
+func saveAndPublishHLShowcase(ctx context.Context, db *sql.DB, camp HLCampaign, showcase HLShowcase, expectedVersion int64, items []HLDraftItem, now time.Time) (int64, error) {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+
+	var scope string
+	var curVer int64
+	if err := tx.QueryRowContext(ctx, `SELECT scope,draft_version FROM hl_showcases WHERE id=? AND campaign_id=?`, showcase.ID, camp.ID).Scan(&scope, &curVer); err != nil {
+		return 0, err
+	}
+	if curVer != expectedVersion {
+		return 0, errHLOptimisticLock
+	}
+	title := truncate(strings.TrimSpace(showcase.DraftTitle), 120)
+	if title == "" {
+		return 0, errors.New("发布前请先填写成果标题")
+	}
+
+	seen := map[int64]bool{}
+	cleaned := make([]HLDraftItem, 0, len(items))
+	type resolvedItem struct {
+		draft HLDraftItem
+		asset HLAsset
+	}
+	resolved := make([]resolvedItem, 0, len(items))
+	var imgCount, vidCount int
+	for _, it := range items {
+		if it.AssetID <= 0 || seen[it.AssetID] {
+			continue
+		}
+		var a HLAsset
+		var deleted int
+		err := tx.QueryRowContext(ctx, `SELECT id,kind,title,body,filename,preview_filename,original_name,mime_type,deleted_by_student
+			FROM hl_assets WHERE id=? AND campaign_id=?`, it.AssetID, camp.ID).Scan(
+			&a.ID, &a.Kind, &a.Title, &a.Body, &a.Filename, &a.PreviewFilename, &a.OriginalName, &a.MimeType, &deleted)
+		if errors.Is(err, sql.ErrNoRows) || deleted != 0 {
+			return 0, errHLAssetMissing
+		}
+		if err != nil {
+			return 0, err
+		}
+		seen[it.AssetID] = true
+		cleanItem := HLDraftItem{
+			AssetID: it.AssetID,
+			Role:    validShowcaseRole(it.Role),
+			Caption: truncate(it.Caption, 300),
+		}
+		cleaned = append(cleaned, cleanItem)
+		if a.Kind == "image" {
+			imgCount++
+		} else if a.Kind == "video" {
+			vidCount++
+		}
+		resolved = append(resolved, resolvedItem{cleanItem, a})
+	}
+	if scope == "group" {
+		if imgCount > camp.MaxPublishImages || vidCount > camp.MaxPublishVideos {
+			return 0, fmt.Errorf("小组公开精选最多包含 %d 张图片和 %d 段视频（当前 %d 图、%d 视频）",
+				camp.MaxPublishImages, camp.MaxPublishVideos, imgCount, vidCount)
+		}
+	}
+	hasText := strings.TrimSpace(showcase.DraftSummary) != "" || strings.TrimSpace(showcase.DraftProcess) != "" || strings.TrimSpace(showcase.DraftReflection) != ""
+	if !hasText && len(resolved) == 0 {
+		return 0, errors.New("发布需要至少包含一段文字说明或一件素材")
+	}
+
+	coverAssetID := showcase.DraftCoverAssetID
+	if coverAssetID > 0 && !seen[coverAssetID] {
+		coverAssetID = 0
+	}
+	encoded, err := json.Marshal(cleaned)
+	if err != nil {
+		return 0, err
+	}
+	nowStr := now.In(shanghai).Format(time.RFC3339)
+
+	var nextVer int
+	if err := tx.QueryRowContext(ctx, "SELECT COALESCE(MAX(version_no),0)+1 FROM hl_publish_versions WHERE showcase_id=?", showcase.ID).Scan(&nextVer); err != nil {
+		return 0, err
+	}
+	vres, err := tx.ExecContext(ctx, `INSERT INTO hl_publish_versions (campaign_id,showcase_id,version_no,title,summary,process_note,reflection_note,published_at)
+		VALUES (?,?,?,?,?,?,?,?)`, camp.ID, showcase.ID, nextVer, title, showcase.DraftSummary, showcase.DraftProcess, showcase.DraftReflection, nowStr)
+	if err != nil {
+		return 0, err
+	}
+	verID, err := vres.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	coverPublicID := ""
+	for idx, item := range resolved {
+		pubID := randomID()[:24]
+		if item.asset.ID == coverAssetID && item.asset.Kind == "image" {
+			coverPublicID = pubID
+		}
+		if coverPublicID == "" && item.asset.Kind == "image" {
+			coverPublicID = pubID
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO hl_publish_items (
+			version_id,campaign_id,source_asset_id,public_id,role,kind,title,body,caption,filename,preview_filename,original_name,mime_type,sort_order
+		) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			verID, camp.ID, item.asset.ID, pubID, item.draft.Role, item.asset.Kind,
+			item.asset.Title, item.asset.Body, item.draft.Caption, item.asset.Filename, item.asset.PreviewFilename, item.asset.OriginalName, item.asset.MimeType, idx); err != nil {
+			return 0, err
+		}
+	}
+	if coverPublicID != "" {
+		if _, err := tx.ExecContext(ctx, "UPDATE hl_publish_versions SET cover_public_id=? WHERE id=?", coverPublicID, verID); err != nil {
+			return 0, err
+		}
+	}
+	res, err := tx.ExecContext(ctx, `UPDATE hl_showcases SET
+		draft_title=?, draft_summary=?, draft_process=?, draft_reflection=?, draft_cover_asset_id=?, draft_items_json=?, draft_version=draft_version+1, published_version_id=?, updated_at=?
+		WHERE id=? AND campaign_id=? AND draft_version=?`,
+		title, showcase.DraftSummary, showcase.DraftProcess, showcase.DraftReflection,
+		coverAssetID, string(encoded), verID, nowStr, showcase.ID, camp.ID, expectedVersion)
+	if err != nil {
+		return 0, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return 0, errHLOptimisticLock
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return verID, nil
+}
+
 func withdrawHLShowcase(ctx context.Context, db *sql.DB, campaignID, showcaseID int64, now time.Time) error {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
@@ -1155,6 +1340,53 @@ func withdrawHLShowcase(ctx context.Context, db *sql.DB, campaignID, showcaseID 
 		return err
 	}
 	return tx.Commit()
+}
+
+func loadHLPublishedVersionsMap(ctx context.Context, db *sql.DB, campaignID int64, withItems bool) (map[int64]HLPublishVersion, error) {
+	out := map[int64]HLPublishVersion{}
+	rows, err := db.QueryContext(ctx, `SELECT pv.id,pv.campaign_id,pv.showcase_id,pv.version_no,pv.title,pv.summary,pv.process_note,pv.reflection_note,pv.cover_public_id,pv.published_at,pv.withdrawn_at
+		FROM hl_publish_versions pv
+		JOIN hl_showcases sh ON sh.published_version_id=pv.id
+		WHERE sh.campaign_id=? AND pv.withdrawn_at=''`, campaignID)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var v HLPublishVersion
+		if err := rows.Scan(&v.ID, &v.CampaignID, &v.ShowcaseID, &v.VersionNo, &v.Title, &v.Summary, &v.ProcessNote, &v.ReflectionNote, &v.CoverPublicID, &v.PublishedAt, &v.WithdrawnAt); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		out[v.ID] = v
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
+	rows.Close()
+
+	if !withItems || len(out) == 0 {
+		return out, nil
+	}
+	itemRows, err := db.QueryContext(ctx, `SELECT pi.id,pi.version_id,pi.campaign_id,COALESCE(pi.source_asset_id,0),pi.public_id,pi.role,pi.kind,pi.title,pi.body,pi.caption,pi.filename,pi.preview_filename,pi.original_name,pi.mime_type,pi.sort_order
+		FROM hl_publish_items pi
+		JOIN hl_showcases sh ON sh.published_version_id=pi.version_id
+		WHERE sh.campaign_id=? ORDER BY pi.version_id ASC, pi.sort_order ASC, pi.id ASC`, campaignID)
+	if err != nil {
+		return nil, err
+	}
+	defer itemRows.Close()
+	for itemRows.Next() {
+		var it HLPublishItem
+		if err := itemRows.Scan(&it.ID, &it.VersionID, &it.CampaignID, &it.SourceAssetID, &it.PublicID, &it.Role, &it.Kind,
+			&it.Title, &it.Body, &it.Caption, &it.Filename, &it.PreviewFilename, &it.OriginalName, &it.MimeType, &it.SortOrder); err != nil {
+			return nil, err
+		}
+		v := out[it.VersionID]
+		v.Items = append(v.Items, it)
+		out[it.VersionID] = v
+	}
+	return out, itemRows.Err()
 }
 
 func getHLPublishedVersion(ctx context.Context, db *sql.DB, versionID int64) (HLPublishVersion, error) {

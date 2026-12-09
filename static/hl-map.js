@@ -23,17 +23,46 @@
     });
   });
 
-  // Lightbox for full-size photo viewing.
+  // Lightbox for full-size photo viewing with gallery prev/next cycling and scroll lock.
   const lightbox = document.getElementById('hl-lightbox');
   const lightboxImg = document.getElementById('hl-lightbox-img');
   const lightboxCaption = document.getElementById('hl-lightbox-caption');
   const lightboxOrig = document.getElementById('hl-lightbox-original');
   const lightboxClose = document.getElementById('hl-lightbox-close');
+  const lightboxPrev = document.getElementById('hl-lightbox-prev');
+  const lightboxNext = document.getElementById('hl-lightbox-next');
+  let lightboxGroup = [];
+  let lightboxIndex = 0;
+  let lastOpener = null;
+
+  function renderLightboxItem(index) {
+    if (!lightboxGroup.length) return;
+    lightboxIndex = (index + lightboxGroup.length) % lightboxGroup.length;
+    const item = lightboxGroup[lightboxIndex];
+    lightboxImg.src = item.dataset.lightboxSrc;
+    lightboxImg.alt = item.dataset.lightboxCaption || '作品大图';
+    const captionText = item.dataset.lightboxCaption || '';
+    if (lightboxCaption) {
+      lightboxCaption.textContent = lightboxGroup.length > 1
+        ? `${lightboxIndex + 1}/${lightboxGroup.length}${captionText ? ' · ' + captionText : ''}`
+        : captionText;
+    }
+    if (lightboxOrig) lightboxOrig.href = item.dataset.lightboxSrc;
+    const multi = lightboxGroup.length > 1;
+    if (lightboxPrev) lightboxPrev.hidden = !multi;
+    if (lightboxNext) lightboxNext.hidden = !multi;
+  }
 
   function closeLightbox() {
     if (!lightbox) return;
     lightbox.hidden = true;
+    document.body.style.overflow = '';
     if (lightboxImg) lightboxImg.src = '';
+    lightboxGroup = [];
+    if (lastOpener && typeof lastOpener.focus === 'function') {
+      lastOpener.focus();
+    }
+    lastOpener = null;
   }
 
   if (lightbox && lightboxImg) {
@@ -42,19 +71,32 @@
       if (!trigger) return;
       event.preventDefault();
       pauseAllVideos();
-      lightboxImg.src = trigger.dataset.lightboxSrc;
-      lightboxImg.alt = trigger.dataset.lightboxCaption || '作品大图';
-      if (lightboxCaption) lightboxCaption.textContent = trigger.dataset.lightboxCaption || '';
-      if (lightboxOrig) lightboxOrig.href = trigger.dataset.lightboxSrc;
+      lastOpener = trigger;
+      const scope = trigger.closest('.hl-media-grid, .hl-panel') || document;
+      lightboxGroup = Array.from(scope.querySelectorAll('[data-lightbox-src]'));
+      const idx = Math.max(0, lightboxGroup.indexOf(trigger));
+      renderLightboxItem(idx);
       lightbox.hidden = false;
+      document.body.style.overflow = 'hidden';
       lightboxClose?.focus?.();
     });
+    lightboxPrev?.addEventListener('click', () => renderLightboxItem(lightboxIndex - 1));
+    lightboxNext?.addEventListener('click', () => renderLightboxItem(lightboxIndex + 1));
     lightboxClose?.addEventListener('click', closeLightbox);
     lightbox.addEventListener('click', (event) => {
       if (event.target === lightbox) closeLightbox();
     });
     document.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape' && !lightbox.hidden) closeLightbox();
+      if (lightbox.hidden) return;
+      if (event.key === 'Escape') {
+        closeLightbox();
+      } else if (event.key === 'ArrowLeft' && lightboxGroup.length > 1) {
+        event.preventDefault();
+        renderLightboxItem(lightboxIndex - 1);
+      } else if (event.key === 'ArrowRight' && lightboxGroup.length > 1) {
+        event.preventDefault();
+        renderLightboxItem(lightboxIndex + 1);
+      }
     });
   }
 
@@ -100,21 +142,38 @@
     });
   }
 
-  // Projection mode keyboard navigation (Prev / Next by historical order) and overview toggle.
+  // Projection mode keyboard navigation (Prev / Next by historical order), overview toggle & fullscreen.
   const presentShell = document.getElementById('hl-present-shell');
   if (presentShell) {
     const prevLink = document.getElementById('hl-present-prev');
     const nextLink = document.getElementById('hl-present-next');
     const mapToggle = document.getElementById('hl-present-map-toggle');
     const mapBox = document.getElementById('hl-present-map');
+    const fsBtn = document.getElementById('hl-present-fullscreen');
     mapToggle?.addEventListener('click', () => {
       if (!mapBox) return;
       pauseAllVideos();
       mapBox.hidden = !mapBox.hidden;
     });
+    function toggleFullscreen() {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen?.().catch?.(() => {});
+      } else {
+        document.exitFullscreen?.().catch?.(() => {});
+      }
+    }
+    fsBtn?.addEventListener('click', toggleFullscreen);
+    document.addEventListener('fullscreenchange', () => {
+      if (fsBtn) fsBtn.textContent = document.fullscreenElement ? '退出全屏' : '全屏';
+    });
     document.addEventListener('keydown', (event) => {
-      if (event.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target.tagName)) return;
-      if (event.key === 'ArrowLeft' || event.key === 'PageUp') {
+      if (lightbox && !lightbox.hidden) return;
+      const activeEl = document.activeElement;
+      if (activeEl && ['INPUT', 'TEXTAREA', 'SELECT', 'VIDEO'].includes(activeEl.tagName)) return;
+      if (event.key === 'f' || event.key === 'F') {
+        event.preventDefault();
+        toggleFullscreen();
+      } else if (event.key === 'ArrowLeft' || event.key === 'PageUp') {
         if (prevLink) {
           pauseAllVideos();
           window.location.assign(prevLink.href);

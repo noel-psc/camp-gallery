@@ -9,35 +9,48 @@ const WORLD_D = WORLD_W * ((BBOX.latMax - BBOX.latMin) / ((BBOX.lonMax - BBOX.lo
 const STATION_GEO = {
   1: { lon: 114.62, lat: 31.83, defX: 845, defY: 495 }, // 何家冲 (河南罗山)
   2: { lon: 113.10, lat: 33.43, defX: 755, defY: 435 }, // 独树镇 (河南方城)
-  3: { lon: 110.52, lat: 33.63, defX: 620, defY: 425 }, // 庾家河 (陕西丹凤)
+  3: { lon: 110.58, lat: 33.80, defX: 620, defY: 425 }, // 庾家河 (陕西丹凤)
   4: { lon: 106.30, lat: 33.91, defX: 425, defY: 470 }, // 两当 (甘肃两当)
   5: { lon: 106.21, lat: 35.67, defX: 340, defY: 255 }, // 六盘山 (宁夏隆德，历史第6站)
   6: { lon: 105.73, lat: 35.52, defX: 230, defY: 345 }, // 静宁 (甘肃静宁，历史第5站)
-  7: { lon: 107.55, lat: 35.25, defX: 490, defY: 315 }, // 四坡村 (陕甘沿线)
+  7: { lon: 107.47, lat: 35.29, defX: 490, defY: 315 }, // 四坡村 (陕甘沿线)
   8: { lon: 106.79, lat: 35.16, defX: 385, defY: 370 }, // 安口窑 (甘肃华亭)
   9: { lon: 108.77, lat: 36.82, defX: 545, defY: 200 }, // 永宁山 (陕西志丹)
   10: { lon: 110.02, lat: 37.25, defX: 660, defY: 165 }, // 永坪 (陕西延川，终点)
 };
 
-const PROVINCE_STYLES = {
-  '河南省': { fill: 0xefe7d6, top: 0.62, border: 0xb79f7d, font: '#6F5F4A' },
-  '陕西省': { fill: 0xf7f1e3, top: 0.78, border: 0xaf9672, font: '#655642' },
-  '甘肃省': { fill: 0xece2ce, top: 0.92, border: 0xb59c78, font: '#6A5B47' },
-  '宁夏回族自治区': { fill: 0xe6dcc6, top: 0.96, border: 0xac926d, font: '#655642' },
+// Historically grounded corridor pass/valley waypoints by consecutive history_order leg.
+const LEG_PASS_WAYPOINTS = {
+  '1-2': [[114.08, 32.45], [113.52, 33.02]],
+  '2-3': [[112.15, 33.62], [111.18, 33.92]],
+  '3-4': [[109.65, 33.82], [108.55, 33.68], [107.35, 33.88]],
+  '4-5': [[105.92, 34.48], [105.75, 34.98]],
+  '5-6': [[105.98, 35.60]],
+  '6-7': [[106.82, 35.48]],
+  '7-8': [[107.12, 35.22]],
+  '8-9': [[107.68, 35.72], [108.35, 36.28]],
+  '9-10': [[109.42, 37.06]],
+};
+
+const PROVINCE_FONT = {
+  '河南省': '#6B5B46',
+  '陕西省': '#63533F',
+  '甘肃省': '#665742',
+  '宁夏回族自治区': '#63533F',
 };
 
 const LABEL_OFFSETS = {
-  5: [0, -18],   // 六盘山
-  6: [-34, 4],   // 静宁
-  7: [34, 6],    // 四坡村
-  8: [-28, 18],  // 安口窑
-  9: [-24, -6],  // 永宁山
-  10: [34, -8],  // 永坪
+  5: [0, -18],
+  6: [-34, 4],
+  7: [34, 6],
+  8: [-28, 18],
+  9: [-24, -6],
+  10: [34, -8],
 };
 
 const RIVERS = [
   {
-    width: 0.13,
+    width: 0.082,
     pts: [
       [103.5, 36.02], [104.25, 36.55], [105.6, 37.55], [106.7, 38.7],
       [110.75, 39.05], [110.48, 37.45], [110.25, 35.65], [110.28, 34.62],
@@ -45,35 +58,44 @@ const RIVERS = [
     ],
   },
   {
-    width: 0.08,
+    width: 0.055,
     pts: [
       [104.5, 35.05], [105.7, 34.58], [107.1, 34.37], [108.95, 34.42], [110.25, 34.60],
     ],
   },
   {
-    width: 0.08,
+    width: 0.055,
     pts: [
       [106.35, 33.15], [107.8, 33.05], [109.1, 32.68], [110.8, 32.55], [112.15, 32.02], [113.8, 31.1],
     ],
   },
   {
-    width: 0.075,
+    width: 0.05,
     pts: [
       [113.3, 32.38], [114.2, 32.22], [115.2, 32.32], [116.5, 32.55],
     ],
   },
 ];
 
-const MOUNTAIN_RANGES = [
-  { pts: [[106.8, 33.92], [107.4, 33.98], [108.1, 33.88], [108.85, 33.86], [109.5, 33.85], [110.1, 33.98]], scale: 0.48 },
-  { pts: [[106.1, 35.38], [106.22, 35.68], [106.18, 35.98], [106.05, 36.28]], scale: 0.42 },
-  { pts: [[104.2, 33.6], [104.9, 33.68], [105.6, 33.78]], scale: 0.45 },
-  { pts: [[111.5, 33.75], [112.2, 33.6], [114.3, 31.55], [115.1, 31.42], [115.8, 31.25]], scale: 0.36 },
+const TERRAIN_DECALS = [
+  { text: '秦岭', lon: 108.55, lat: 33.62, reliefColor: '#7D6D57', satColor: '#FBF5E6', width: 2.0, height: 0.74, dy: 0.11 },
+  { text: '黄河', lon: 111.75, lat: 35.12, reliefColor: '#51737E', satColor: '#CDE8F2', width: 2.0, height: 0.74, dy: 0.09 },
 ];
 
-const TERRAIN_DECALS = [
-  { text: '秦岭', lon: 108.55, lat: 33.55, color: '#847661', width: 2.1, height: 0.78, dy: 0.05 },
-  { text: '黄河', lon: 111.75, lat: 35.12, color: '#5A7B85', width: 2.1, height: 0.78, dy: 0.05 },
+const HYPSOMETRIC_STOPS = [
+  { elev: 0, rgb: [0xe3, 0xe8, 0xd8] },
+  { elev: 280, rgb: [0xee, 0xeb, 0xdf] },
+  { elev: 650, rgb: [0xf4, 0xec, 0xd8] },
+  { elev: 1200, rgb: [0xec, 0xdd, 0xc0] },
+  { elev: 1850, rgb: [0xdf, 0xc7, 0x9f] },
+  { elev: 2600, rgb: [0xcc, 0xaf, 0x85] },
+  { elev: 3500, rgb: [0xdc, 0xd1, 0xbe] },
+  { elev: 4500, rgb: [0xe7, 0xdf, 0xd1] },
+];
+
+const CONTOUR_LEVELS = [
+  250, 500, 750, 1000, 1250, 1500, 1750, 2000,
+  2250, 2500, 2750, 3000, 3250, 3500, 3750, 4000,
 ];
 
 function clamp(v, lo, hi) {
@@ -98,6 +120,7 @@ function readStations() {
       active: btn.classList.contains('is-active'),
       lon: clamp(base.lon + dLon, 102.4, 116.6),
       lat: clamp(base.lat + dLat, 31.0, 39.0),
+      canonical: Math.hypot(dLon, dLat) < 0.08,
     };
   });
   stations.sort((a, b) => a.historyOrder - b.historyOrder);
@@ -111,6 +134,43 @@ function lonLatToWorld(lon, lat) {
     x: (nx - 0.5) * WORLD_W,
     z: (0.5 - ny) * WORLD_D,
   };
+}
+
+function worldToLonLat(x, z) {
+  const nx = x / WORLD_W + 0.5;
+  const ny = 0.5 - z / WORLD_D;
+  return {
+    lon: BBOX.lonMin + nx * (BBOX.lonMax - BBOX.lonMin),
+    lat: BBOX.latMin + ny * (BBOX.latMax - BBOX.latMin),
+  };
+}
+
+function elevMetersToY(elevM) {
+  const norm = clamp(elevM, 0, 4600) / 4600;
+  return 0.14 + 2.55 * Math.pow(norm, 0.80);
+}
+
+function sampleHypsometricRGB(elevM, isCore, outColor) {
+  let lo = HYPSOMETRIC_STOPS[0];
+  let hi = HYPSOMETRIC_STOPS[HYPSOMETRIC_STOPS.length - 1];
+  for (let i = 0; i < HYPSOMETRIC_STOPS.length - 1; i++) {
+    if (elevM >= HYPSOMETRIC_STOPS[i].elev && elevM <= HYPSOMETRIC_STOPS[i + 1].elev) {
+      lo = HYPSOMETRIC_STOPS[i];
+      hi = HYPSOMETRIC_STOPS[i + 1];
+      break;
+    }
+  }
+  const span = Math.max(1, hi.elev - lo.elev);
+  const t = clamp((elevM - lo.elev) / span, 0, 1);
+  let r = (lo.rgb[0] + (hi.rgb[0] - lo.rgb[0]) * t) / 255;
+  let g = (lo.rgb[1] + (hi.rgb[1] - lo.rgb[1]) * t) / 255;
+  let b = (lo.rgb[2] + (hi.rgb[2] - lo.rgb[2]) * t) / 255;
+  if (!isCore) {
+    r = r * 0.64 + 0.92 * 0.36;
+    g = g * 0.64 + 0.89 * 0.36;
+    b = b * 0.64 + 0.835 * 0.36;
+  }
+  outColor.setRGB(r, g, b, THREE.SRGBColorSpace);
 }
 
 function pointInRing(lon, lat, ring) {
@@ -127,52 +187,77 @@ function pointInRing(lon, lat, ring) {
   return inside;
 }
 
-function findProvinceAt(lon, lat, features) {
+function prepareCorePolygons(features) {
+  const list = [];
   for (const feat of features) {
-    const geom = feat.geometry;
-    if (!geom) continue;
-    const polys = geom.type === 'Polygon' ? [geom.coordinates] : geom.coordinates;
-    for (const poly of polys) {
-      if (poly.length && pointInRing(lon, lat, poly[0])) {
-        let inHole = false;
-        for (let h = 1; h < poly.length; h++) {
-          if (pointInRing(lon, lat, poly[h])) {
-            inHole = true;
-            break;
-          }
-        }
-        if (!inHole) return feat.properties?.name || '';
+    if (!feat.properties?.core || !feat.geometry) continue;
+    const polys = feat.geometry.type === 'Polygon' ? [feat.geometry.coordinates] : feat.geometry.coordinates;
+    for (const rings of polys) {
+      if (!rings.length) continue;
+      let minLon = Infinity;
+      let maxLon = -Infinity;
+      let minLat = Infinity;
+      let maxLat = -Infinity;
+      for (const [lon, lat] of rings[0]) {
+        if (lon < minLon) minLon = lon;
+        if (lon > maxLon) maxLon = lon;
+        if (lat < minLat) minLat = lat;
+        if (lat > maxLat) maxLat = lat;
       }
+      list.push({ rings, minLon, maxLon, minLat, maxLat });
     }
   }
-  return '';
+  return list;
 }
 
-function elevationAt(lon, lat, features) {
-  const name = findProvinceAt(lon, lat, features);
-  return PROVINCE_STYLES[name]?.top ?? 0.34;
-}
-
-function buildProvinceShape(rings) {
-  const shape = new THREE.Shape();
-  rings[0].forEach(([lon, lat], idx) => {
-    const p = lonLatToWorld(lon, lat);
-    if (idx === 0) shape.moveTo(p.x, -p.z);
-    else shape.lineTo(p.x, -p.z);
-  });
-  for (let h = 1; h < rings.length; h++) {
-    const hole = new THREE.Path();
-    rings[h].forEach(([lon, lat], idx) => {
-      const p = lonLatToWorld(lon, lat);
-      if (idx === 0) hole.moveTo(p.x, -p.z);
-      else hole.lineTo(p.x, -p.z);
-    });
-    shape.holes.push(hole);
+function isInsideCore(lon, lat, corePolys) {
+  for (const poly of corePolys) {
+    if (lon < poly.minLon || lon > poly.maxLon || lat < poly.minLat || lat > poly.maxLat) continue;
+    if (!pointInRing(lon, lat, poly.rings[0])) continue;
+    let inHole = false;
+    for (let h = 1; h < poly.rings.length; h++) {
+      if (pointInRing(lon, lat, poly.rings[h])) {
+        inHole = true;
+        break;
+      }
+    }
+    if (!inHole) return true;
   }
-  return shape;
+  return false;
 }
 
-function makeSurfaceDecal(text, colorHex, fontPx = 42, spaced = true) {
+function parseDemBinary(buf) {
+  if (!buf || buf.byteLength < 8) throw new Error('DEM 数据不完整');
+  const view = new DataView(buf);
+  const cols = view.getUint16(0, true);
+  const rows = view.getUint16(2, true);
+  const minElev = view.getUint16(4, true);
+  const maxElev = view.getUint16(6, true);
+  if (cols < 2 || rows < 2 || buf.byteLength < 8 + cols * rows * 2) {
+    throw new Error('DEM 网格尺寸异常');
+  }
+  const grid = new Uint16Array(buf, 8, cols * rows);
+  return { cols, rows, minElev, maxElev, grid };
+}
+
+function sampleFloatGrid(arr, cols, rows, colF, rowF) {
+  const cf = clamp(colF, 0, cols - 1.0001);
+  const rf = clamp(rowF, 0, rows - 1.0001);
+  const c0 = Math.floor(cf);
+  const r0 = Math.floor(rf);
+  const c1 = Math.min(cols - 1, c0 + 1);
+  const r1 = Math.min(rows - 1, r0 + 1);
+  const fc = cf - c0;
+  const fr = rf - r0;
+  return (
+    arr[r0 * cols + c0] * (1 - fc) * (1 - fr)
+    + arr[r0 * cols + c1] * fc * (1 - fr)
+    + arr[r1 * cols + c0] * (1 - fc) * fr
+    + arr[r1 * cols + c1] * fc * fr
+  );
+}
+
+function makeSurfaceDecal(text, fillHex, strokeRGBA, fontPx = 42, spaced = true) {
   const cvs = document.createElement('canvas');
   cvs.width = 256;
   cvs.height = 96;
@@ -181,16 +266,190 @@ function makeSurfaceDecal(text, colorHex, fontPx = 42, spaced = true) {
   ctx.font = `600 ${fontPx}px "PingFang SC", "Noto Serif SC", "Microsoft YaHei", sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.lineWidth = 6;
-  ctx.strokeStyle = 'rgba(255, 252, 246, 0.78)';
+  ctx.lineWidth = 7;
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = strokeRGBA;
   const display = spaced ? text.split('').join(' ') : text;
   ctx.strokeText(display, 128, 48);
-  ctx.fillStyle = colorHex;
+  ctx.fillStyle = fillHex;
   ctx.fillText(display, 128, 48);
   const tex = new THREE.CanvasTexture(cvs);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
   return tex;
+}
+
+function buildSkirtGeometry(cols, rows, heightGrid, bottomY) {
+  const positions = [];
+  const pushQuad = (x0, y0, z0, x1, y1, z1) => {
+    positions.push(
+      x0, y0, z0, x0, bottomY, z0, x1, y1, z1,
+      x1, y1, z1, x0, bottomY, z0, x1, bottomY, z1
+    );
+  };
+  const gx = (c) => (c / (cols - 1) - 0.5) * WORLD_W;
+  const gz = (r) => (r / (rows - 1) - 0.5) * WORLD_D;
+
+  for (let c = 0; c < cols - 1; c++) {
+    const r = rows - 1;
+    pushQuad(gx(c), heightGrid[r * cols + c], gz(r), gx(c + 1), heightGrid[r * cols + c + 1], gz(r));
+  }
+  for (let c = cols - 1; c > 0; c--) {
+    pushQuad(gx(c), heightGrid[c], gz(0), gx(c - 1), heightGrid[c - 1], gz(0));
+  }
+  for (let r = 0; r < rows - 1; r++) {
+    pushQuad(gx(0), heightGrid[r * cols], gz(r), gx(0), heightGrid[(r + 1) * cols], gz(r + 1));
+  }
+  for (let r = rows - 1; r > 0; r--) {
+    const c = cols - 1;
+    pushQuad(gx(c), heightGrid[r * cols + c], gz(r), gx(c), heightGrid[(r - 1) * cols + c], gz(r - 1));
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function buildContours(dem, heightGrid) {
+  const { cols, rows, grid } = dem;
+  const minorCoords = [];
+  const midCoords = [];
+  const majorCoords = [];
+
+  const gridCoordToWorld = (colF, rowF, yLift) => {
+    const x = (colF / (cols - 1) - 0.5) * WORLD_W;
+    const z = (rowF / (rows - 1) - 0.5) * WORLD_D;
+    const y = sampleFloatGrid(heightGrid, cols, rows, colF, rowF) + yLift;
+    return [x, y, z];
+  };
+
+  const interpEdge = (edge, c, r, cN, rN, vTL, vTR, vBR, vBL, level) => {
+    switch (edge) {
+      case 0: {
+        const t = (level - vTL) / ((vTR - vTL) || 1e-6);
+        return [c + clamp(t, 0, 1) * (cN - c), r];
+      }
+      case 1: {
+        const t = (level - vTR) / ((vBR - vTR) || 1e-6);
+        return [cN, r + clamp(t, 0, 1) * (rN - r)];
+      }
+      case 2: {
+        const t = (level - vBL) / ((vBR - vBL) || 1e-6);
+        return [c + clamp(t, 0, 1) * (cN - c), rN];
+      }
+      default: {
+        const t = (level - vTL) / ((vBL - vTL) || 1e-6);
+        return [c, r + clamp(t, 0, 1) * (rN - r)];
+      }
+    }
+  };
+
+  const EDGE_TABLE = [
+    null,
+    [[3, 2]],
+    [[2, 1]],
+    [[3, 1]],
+    [[0, 1]],
+    null,
+    [[0, 2]],
+    [[3, 0]],
+    [[3, 0]],
+    [[0, 2]],
+    null,
+    [[0, 1]],
+    [[3, 1]],
+    [[2, 1]],
+    [[3, 2]],
+    null,
+  ];
+
+  const stride = cols >= 360 ? 2 : 1;
+  for (const rawLevel of CONTOUR_LEVELS) {
+    const level = rawLevel + 0.001; // avoid exact integer cell skips
+    const isMajor = rawLevel % 1000 === 0;
+    const isMid = !isMajor && rawLevel % 500 === 0;
+    const target = isMajor ? majorCoords : isMid ? midCoords : minorCoords;
+    const yLift = isMajor ? 0.022 : isMid ? 0.018 : 0.015;
+
+    for (let r = 0; r < rows - 1; r += stride) {
+      const rN = Math.min(rows - 1, r + stride);
+      const rowOff = r * cols;
+      const nextOff = rN * cols;
+      for (let c = 0; c < cols - 1; c += stride) {
+        const cN = Math.min(cols - 1, c + stride);
+        const vTL = grid[rowOff + c];
+        const vTR = grid[rowOff + cN];
+        const vBL = grid[nextOff + c];
+        const vBR = grid[nextOff + cN];
+        const minV = Math.min(vTL, vTR, vBL, vBR);
+        const maxV = Math.max(vTL, vTR, vBL, vBR);
+        if (level < minV || level >= maxV) continue;
+
+        const code = (vTL >= level ? 8 : 0) | (vTR >= level ? 4 : 0) | (vBR >= level ? 2 : 0) | (vBL >= level ? 1 : 0);
+        if (code === 0 || code === 15) continue;
+
+        let pairs;
+        if (code === 5) {
+          const avg = (vTL + vTR + vBL + vBR) * 0.25;
+          pairs = avg >= level ? [[3, 0], [2, 1]] : [[3, 2], [0, 1]];
+        } else if (code === 10) {
+          const avg = (vTL + vTR + vBL + vBR) * 0.25;
+          pairs = avg >= level ? [[0, 1], [3, 2]] : [[3, 0], [2, 1]];
+        } else {
+          pairs = EDGE_TABLE[code];
+        }
+        if (!pairs) continue;
+
+        for (const [e0, e1] of pairs) {
+          const [c0, r0] = interpEdge(e0, c, r, cN, rN, vTL, vTR, vBR, vBL, level);
+          const [c1, r1] = interpEdge(e1, c, r, cN, rN, vTL, vTR, vBR, vBL, level);
+          const p0 = gridCoordToWorld(c0, r0, yLift);
+          const p1 = gridCoordToWorld(c1, r1, yLift);
+          target.push(p0[0], p0[1], p0[2], p1[0], p1[1], p1[2]);
+        }
+      }
+    }
+  }
+
+  return { minorCoords, midCoords, majorCoords };
+}
+
+function resampleLonLatRing(ring, maxStepDeg = 0.08) {
+  const out = [];
+  for (let i = 0; i < ring.length - 1; i++) {
+    const [lon0, lat0] = ring[i];
+    const [lon1, lat1] = ring[i + 1];
+    const d = Math.hypot(lon1 - lon0, lat1 - lat0);
+    const steps = Math.max(1, Math.ceil(d / maxStepDeg));
+    for (let s = 0; s < steps; s++) {
+      const t = s / steps;
+      out.push([lon0 + (lon1 - lon0) * t, lat0 + (lat1 - lat0) * t]);
+    }
+  }
+  if (ring.length) out.push(ring[ring.length - 1]);
+  return out;
+}
+
+function buildCorridorLonLatPoints(stations) {
+  const pts = [];
+  for (let i = 0; i < stations.length; i++) {
+    const st = stations[i];
+    pts.push(new THREE.Vector3(st.lon, st.lat, 0));
+    if (i < stations.length - 1) {
+      const next = stations[i + 1];
+      if (st.canonical && next.canonical) {
+        const key = `${st.historyOrder}-${next.historyOrder}`;
+        const mids = LEG_PASS_WAYPOINTS[key];
+        if (mids) {
+          for (const [lon, lat] of mids) {
+            pts.push(new THREE.Vector3(lon, lat, 0));
+          }
+        }
+      }
+    }
+  }
+  return pts;
 }
 
 function showStatus(statusEl, msg, isError = false) {
@@ -206,7 +465,7 @@ function showStatus(statusEl, msg, isError = false) {
   statusEl.classList.toggle('is-error', isError);
 }
 
-function mountThreeScene({ container, geojson, stations, activeStationNo, onSelect }) {
+function mountThreeScene({ container, geojson, dem, stations, activeStationNo, onSelect, onContextStatus }) {
   const disposables = [];
   const trackGeo = (g) => { disposables.push(g); return g; };
   const trackMat = (m) => { disposables.push(m); return m; };
@@ -214,22 +473,27 @@ function mountThreeScene({ container, geojson, stations, activeStationNo, onSele
 
   const width = container.clientWidth || 760;
   const height = container.clientHeight || 540;
+  const isTouchDevice = () => Boolean(window.matchMedia?.('(hover: none), (pointer: coarse)')?.matches);
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouchDevice() ? 1.5 : 2));
   renderer.setSize(width, height);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate = false;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.04;
 
+  const maxAniso = renderer.capabilities.getMaxAnisotropy?.() || 8;
+  const shadowSize = isTouchDevice() ? 1024 : 2048;
+
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0xf3ece0);
-  scene.fog = new THREE.Fog(0xf3ece0, 34, 66);
+  scene.fog = new THREE.Fog(0xf3ece0, 64, 125);
 
-  const camera = new THREE.PerspectiveCamera(35, width / height, 0.5, 140);
-  const DEFAULT_CAM = new THREE.Vector3(1.5, 16.2, 18.0);
-  const DEFAULT_TARGET = new THREE.Vector3(0.0, 0.55, 0.25);
+  const camera = new THREE.PerspectiveCamera(35, width / height, 0.5, 160);
+  const DEFAULT_CAM = new THREE.Vector3(1.5, 16.0, 18.2);
+  const DEFAULT_TARGET = new THREE.Vector3(0.0, 0.75, 0.25);
   camera.position.copy(DEFAULT_CAM);
 
   const controls = new OrbitControls(camera, renderer.domElement);
@@ -238,43 +502,120 @@ function mountThreeScene({ container, geojson, stations, activeStationNo, onSele
   controls.dampingFactor = 0.075;
   controls.enablePan = true;
   controls.screenSpacePanning = false;
-  controls.minDistance = 10;
+  controls.minDistance = 5.5;
   controls.maxDistance = 40;
   controls.minPolarAngle = 0.12;
   controls.maxPolarAngle = Math.PI * 0.44;
   controls.update();
 
-  // Warm museum sand-table lighting.
-  scene.add(new THREE.HemisphereLight(0xfffdf8, 0xd8cab3, 1.05));
+  // Balanced sunlight so Sentinel-2 satellite earth & ridge shadows read naturally.
+  scene.add(new THREE.HemisphereLight(0xfffdf8, 0xd4c5ad, 0.90));
 
-  const sun = new THREE.DirectionalLight(0xfff6e8, 1.42);
-  sun.position.set(14, 22, 13);
+  const sun = new THREE.DirectionalLight(0xfff7ea, 1.54);
+  sun.position.set(17, 15, 11);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.set(shadowSize, shadowSize);
   sun.shadow.camera.near = 4;
   sun.shadow.camera.far = 55;
-  sun.shadow.camera.left = -16;
-  sun.shadow.camera.right = 16;
-  sun.shadow.camera.top = 13;
-  sun.shadow.camera.bottom = -13;
+  sun.shadow.camera.left = -13.5;
+  sun.shadow.camera.right = 13.5;
+  sun.shadow.camera.top = 10;
+  sun.shadow.camera.bottom = -10;
   sun.shadow.bias = -0.0005;
   scene.add(sun);
 
-  const rim = new THREE.DirectionalLight(0xdce6e0, 0.45);
-  rim.position.set(-14, 10, -14);
+  const rim = new THREE.DirectionalLight(0xd9e4de, 0.38);
+  rim.position.set(-15, 10, -14);
   scene.add(rim);
 
-  // Table apron / solid beveled sand-table frame.
-  const frame = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(WORLD_W + 0.9, 0.8, WORLD_D + 0.9)),
-    trackMat(new THREE.MeshStandardMaterial({ color: 0xd9ceba, roughness: 0.88, metalness: 0.04 }))
+  const features = geojson.features || [];
+  const corePolys = prepareCorePolygons(features);
+  const { cols, rows, grid } = dem;
+
+  const heightGrid = new Float32Array(cols * rows);
+  const colorArray = new Float32Array(cols * rows * 3);
+  const tmpCol = new THREE.Color();
+
+  for (let r = 0; r < rows; r++) {
+    const lat = BBOX.latMax - (BBOX.latMax - BBOX.latMin) * (r / (rows - 1));
+    for (let c = 0; c < cols; c++) {
+      const lon = BBOX.lonMin + (BBOX.lonMax - BBOX.lonMin) * (c / (cols - 1));
+      const idx = r * cols + c;
+      const elevM = grid[idx];
+      const core = isInsideCore(lon, lat, corePolys);
+      // Pure real SRTM height without artificial provincial cliffs.
+      heightGrid[idx] = elevMetersToY(elevM);
+      sampleHypsometricRGB(elevM, core, tmpCol);
+      colorArray[idx * 3] = tmpCol.r;
+      colorArray[idx * 3 + 1] = tmpCol.g;
+      colorArray[idx * 3 + 2] = tmpCol.b;
+    }
+  }
+
+  const elevMetersAt = (lon, lat) => {
+    const cf = ((lon - BBOX.lonMin) / (BBOX.lonMax - BBOX.lonMin)) * (cols - 1);
+    const rf = ((BBOX.latMax - lat) / (BBOX.latMax - BBOX.latMin)) * (rows - 1);
+    return sampleFloatGrid(grid, cols, rows, cf, rf);
+  };
+
+  const meshYAt = (lon, lat) => {
+    const cf = ((lon - BBOX.lonMin) / (BBOX.lonMax - BBOX.lonMin)) * (cols - 1);
+    const rf = ((BBOX.latMax - lat) / (BBOX.latMax - BBOX.latMin)) * (rows - 1);
+    return sampleFloatGrid(heightGrid, cols, rows, cf, rf);
+  };
+
+  // High-resolution continuous 3D topographic relief surface with dual materials.
+  const terrainGeo = trackGeo(new THREE.PlaneGeometry(WORLD_W, WORLD_D, cols - 1, rows - 1));
+  const posAttr = terrainGeo.attributes.position;
+  for (let i = 0; i < heightGrid.length; i++) {
+    posAttr.setZ(i, heightGrid[i]);
+  }
+  terrainGeo.setAttribute('color', new THREE.BufferAttribute(colorArray, 3));
+  terrainGeo.computeVertexNormals();
+
+  const satMat = trackMat(new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    normalScale: new THREE.Vector2(0.42, 0.42),
+    roughness: 0.88,
+    metalness: 0.02,
+    polygonOffset: true,
+    polygonOffsetFactor: 1,
+    polygonOffsetUnits: 1,
+  }));
+
+  const reliefMat = trackMat(new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    normalScale: new THREE.Vector2(0.42, 0.42),
+    roughness: 0.85,
+    metalness: 0.02,
+    polygonOffset: true,
+    polygonOffsetFactor: 1,
+    polygonOffsetUnits: 1,
+  }));
+
+  const terrainMesh = new THREE.Mesh(terrainGeo, reliefMat);
+  terrainMesh.rotation.x = -Math.PI / 2;
+  terrainMesh.castShadow = true;
+  terrainMesh.receiveShadow = true;
+  scene.add(terrainMesh);
+
+  const skirtMesh = new THREE.Mesh(
+    trackGeo(buildSkirtGeometry(cols, rows, heightGrid, -0.35)),
+    trackMat(new THREE.MeshStandardMaterial({ color: 0xcabaa0, roughness: 0.9, metalness: 0.03 }))
   );
-  frame.position.set(0, -0.41, 0);
+  skirtMesh.receiveShadow = true;
+  scene.add(skirtMesh);
+
+  const frame = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(WORLD_W + 0.72, 0.46, WORLD_D + 0.72)),
+    trackMat(new THREE.MeshStandardMaterial({ color: 0xb9a88e, roughness: 0.88, metalness: 0.04 }))
+  );
+  frame.position.set(0, -0.58, 0);
   frame.receiveShadow = true;
   scene.add(frame);
 
   const desk = new THREE.Mesh(
-    trackGeo(new THREE.PlaneGeometry(90, 90)),
+    trackGeo(new THREE.PlaneGeometry(92, 92)),
     trackMat(new THREE.MeshStandardMaterial({ color: 0xf3ece0, roughness: 0.96 }))
   );
   desk.rotation.x = -Math.PI / 2;
@@ -282,183 +623,154 @@ function mountThreeScene({ container, geojson, stations, activeStationNo, onSele
   desk.receiveShadow = true;
   scene.add(desk);
 
-  const features = geojson.features || [];
+  // Marching-squares contour lines (minor 250m, mid 500m, major index 1000m).
+  const contourGroup = new THREE.Group();
+  const { minorCoords, midCoords, majorCoords } = buildContours(dem, heightGrid);
+  const addContourMat = (coords, colorHex, opacity) => {
+    const geo = trackGeo(new THREE.BufferGeometry());
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(coords, 3));
+    const mat = trackMat(new THREE.LineBasicMaterial({
+      color: colorHex,
+      transparent: true,
+      opacity,
+      depthWrite: false,
+    }));
+    contourGroup.add(new THREE.LineSegments(geo, mat));
+    return mat;
+  };
+  const minorContourMat = addContourMat(minorCoords, 0xfff5de, 0.22);
+  const midContourMat = addContourMat(midCoords, 0xfff5de, 0.40);
+  const majorContourMat = addContourMat(majorCoords, 0xfff5de, 0.70);
+  scene.add(contourGroup);
 
-  // Extrude real clipped provinces.
+  // Drape real clipped provincial borders across terrain.
+  const coreBorderMat = trackMat(new THREE.LineBasicMaterial({ color: 0xf2e6cc, transparent: true, opacity: 0.85 }));
+  const outerBorderMat = trackMat(new THREE.LineBasicMaterial({ color: 0xd8d0be, transparent: true, opacity: 0.38 }));
+  const adaptiveDecals = [];
+
   for (const feat of features) {
     const props = feat.properties || {};
     const name = props.name || '';
     const isCore = Boolean(props.core);
-    const style = PROVINCE_STYLES[name];
-    const depth = isCore ? style.top : 0.34;
-    const fillHex = isCore ? style.fill : 0xe8e0cf;
-    const borderHex = isCore ? style.border : 0xd0c4ae;
-
     const geom = feat.geometry;
     if (!geom) continue;
     const polys = geom.type === 'Polygon' ? [geom.coordinates] : geom.coordinates;
-
-    const plateMat = trackMat(new THREE.MeshStandardMaterial({
-      color: fillHex,
-      roughness: isCore ? 0.78 : 0.9,
-      metalness: 0.03,
-    }));
-    const sideMat = trackMat(new THREE.MeshStandardMaterial({
-      color: isCore ? 0xd9ccb5 : 0xd5cbb8,
-      roughness: 0.88,
-      metalness: 0.04,
-    }));
-    const borderMat = trackMat(new THREE.LineBasicMaterial({
-      color: borderHex,
-      transparent: true,
-      opacity: isCore ? 0.92 : 0.65,
-    }));
+    const bMat = isCore ? coreBorderMat : outerBorderMat;
 
     for (const poly of polys) {
       if (!poly.length || poly[0].length < 4) continue;
-      const shape = buildProvinceShape(poly);
-      const extrude = trackGeo(new THREE.ExtrudeGeometry(shape, {
-        depth,
-        bevelEnabled: true,
-        bevelThickness: isCore ? 0.035 : 0.015,
-        bevelSize: isCore ? 0.028 : 0.015,
-        bevelSegments: 2,
-        curveSegments: 1,
-      }));
-      const mesh = new THREE.Mesh(extrude, [plateMat, sideMat]);
-      mesh.rotation.x = -Math.PI / 2;
-      mesh.castShadow = isCore;
-      mesh.receiveShadow = true;
-      scene.add(mesh);
-
-      const linePts = poly[0].map(([lon, lat]) => {
+      const pts = resampleLonLatRing(poly[0], 0.08).map(([lon, lat]) => {
         const w = lonLatToWorld(lon, lat);
-        return new THREE.Vector3(w.x, depth + (isCore ? 0.04 : 0.018), w.z);
+        const y = meshYAt(lon, lat) + (isCore ? 0.028 : 0.018);
+        return new THREE.Vector3(w.x, y, w.z);
       });
-      scene.add(new THREE.Line(trackGeo(new THREE.BufferGeometry().setFromPoints(linePts)), borderMat));
+      scene.add(new THREE.Line(trackGeo(new THREE.BufferGeometry().setFromPoints(pts)), bMat));
     }
 
     if (isCore && Array.isArray(props.cp)) {
       const p = lonLatToWorld(props.cp[0], props.cp[1]);
-      const tex = trackTex(makeSurfaceDecal(props.shortName || name, style.font, 42, true));
-      const decal = new THREE.Mesh(
-        trackGeo(new THREE.PlaneGeometry(2.5, 0.94)),
-        trackMat(new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }))
-      );
+      const y = meshYAt(props.cp[0], props.cp[1]) + 0.14;
+      const label = props.shortName || name;
+      const texSat = trackTex(makeSurfaceDecal(label, '#FFF9EB', 'rgba(24, 28, 25, 0.86)', 42, true));
+      const texRelief = trackTex(makeSurfaceDecal(label, PROVINCE_FONT[name] || '#655642', 'rgba(255, 252, 246, 0.84)', 42, true));
+      const decalMat = trackMat(new THREE.MeshBasicMaterial({ map: texSat, transparent: true, depthWrite: false }));
+      const decal = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(2.45, 0.92)), decalMat);
       decal.rotation.x = -Math.PI / 2;
-      decal.position.set(p.x, depth + 0.045, p.z);
+      decal.position.set(p.x, y, p.z);
       scene.add(decal);
+      adaptiveDecals.push({ mat: decalMat, texSat, texRelief });
     }
   }
 
-  // Glossy celadon-slate 3D river ribbons.
+  // Terrain-draped synthetic river ribbons (shown in cartographic relief mode; hidden in satellite mode).
+  const riverGroup = new THREE.Group();
   const riverMat = trackMat(new THREE.MeshStandardMaterial({
-    color: 0x8eb3bf,
-    roughness: 0.25,
+    color: 0x7ea7b5,
+    roughness: 0.24,
     metalness: 0.08,
   }));
   for (const river of RIVERS) {
-    const pts = river.pts.map(([lon, lat]) => {
-      const w = lonLatToWorld(lon, lat);
-      return new THREE.Vector3(w.x, elevationAt(lon, lat, features) + 0.048, w.z);
+    const basePts = river.pts.map(([lon, lat]) => new THREE.Vector3(lon, lat, 0));
+    const geoSpline = new THREE.CatmullRomCurve3(basePts, false, 'catmullrom', 0.45);
+    const drapedPts = geoSpline.getPoints(96).map((v) => {
+      const w = lonLatToWorld(v.x, v.y);
+      return new THREE.Vector3(w.x, meshYAt(v.x, v.y) + 0.02, w.z);
     });
-    const curve = new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.45);
+    const curve = new THREE.CatmullRomCurve3(drapedPts);
     const mesh = new THREE.Mesh(
-      trackGeo(new THREE.TubeGeometry(curve, 64, river.width * 0.55, 6, false)),
+      trackGeo(new THREE.TubeGeometry(curve, 96, river.width, 6, false)),
       riverMat
     );
-    mesh.scale.set(1, 0.28, 1);
-    mesh.position.y = 0.015;
+    mesh.scale.set(1, 0.24, 1);
     mesh.receiveShadow = true;
-    scene.add(mesh);
+    riverGroup.add(mesh);
   }
+  riverGroup.visible = false;
+  scene.add(riverGroup);
 
-  // Subtle surface geographic labels (秦岭 / 黄河).
+  // Geographic labels (秦岭 / 黄河 / 六盘山) with light/dark halo adaptation.
   for (const item of TERRAIN_DECALS) {
     const p = lonLatToWorld(item.lon, item.lat);
-    const y = elevationAt(item.lon, item.lat, features) + item.dy;
-    const tex = trackTex(makeSurfaceDecal(item.text, item.color, 34, false));
-    const mesh = new THREE.Mesh(
-      trackGeo(new THREE.PlaneGeometry(item.width, item.height)),
-      trackMat(new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }))
-    );
+    const y = meshYAt(item.lon, item.lat) + item.dy;
+    const texSat = trackTex(makeSurfaceDecal(item.text, item.satColor, 'rgba(24, 28, 25, 0.86)', 34, false));
+    const texRelief = trackTex(makeSurfaceDecal(item.text, item.reliefColor, 'rgba(255, 252, 246, 0.84)', 34, false));
+    const mat = trackMat(new THREE.MeshBasicMaterial({ map: texSat, transparent: true, depthWrite: false }));
+    const mesh = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(item.width, item.height)), mat);
     mesh.rotation.x = -Math.PI / 2;
     mesh.position.set(p.x, y, p.z);
     scene.add(mesh);
+    adaptiveDecals.push({ mat, texSat, texRelief });
   }
 
-  // Faceted topographic mountain clusters (秦岭 / 六盘山 / 大别山).
-  const peakBaseGeo = trackGeo(new THREE.ConeGeometry(0.45, 0.72, 5));
-  const peakMat = trackMat(new THREE.MeshStandardMaterial({
-    color: 0xddd2bd,
-    roughness: 0.9,
-    flatShading: true,
-  }));
-  for (const range of MOUNTAIN_RANGES) {
-    range.pts.forEach(([lon, lat], idx) => {
-      const w = lonLatToWorld(lon, lat);
-      const yBase = elevationAt(lon, lat, features) + 0.03;
-      const offsets = [
-        [0, 0, 1.0],
-        [-0.24, 0.16, 0.74],
-        [0.26, -0.15, 0.78],
-      ];
-      offsets.forEach(([ox, oz, s], subIdx) => {
-        const peak = new THREE.Mesh(peakBaseGeo, peakMat);
-        const hScale = range.scale * s * (0.85 + ((idx + subIdx) % 3) * 0.12);
-        peak.scale.set(1.25 * s, hScale, 1.05 * s);
-        peak.rotation.y = idx * 0.9 + subIdx * 1.4;
-        peak.position.set(w.x + ox, yBase + (0.36 * hScale) * 0.5, w.z + oz);
-        peak.castShadow = true;
-        peak.receiveShadow = true;
-        scene.add(peak);
-      });
-    });
-  }
-
-  // Long March elevated 3D vermilion route tube in exact historyOrder.
-  const routeVectors = stations.map((st) => {
-    const w = lonLatToWorld(st.lon, st.lat);
-    return new THREE.Vector3(w.x, elevationAt(st.lon, st.lat, features) + 0.24, w.z);
+  // Historically grounded Long March valley/pass corridor spline draped smoothly over real terrain.
+  const corridorLonLat = buildCorridorLonLatPoints(stations);
+  const corridorSpline = new THREE.CatmullRomCurve3(corridorLonLat, false, 'centripetal');
+  const sampledLL = corridorSpline.getPoints(240);
+  const liftedRoutePts = sampledLL.map((ll) => {
+    const w = lonLatToWorld(ll.x, ll.y);
+    return new THREE.Vector3(w.x, meshYAt(ll.x, ll.y) + 0.17, w.z);
   });
-  const routeCurve = new THREE.CatmullRomCurve3(routeVectors, false, 'catmullrom', 0.38);
+  const routeCurve = new THREE.CatmullRomCurve3(liftedRoutePts, false, 'centripetal');
+
   const routeMesh = new THREE.Mesh(
-    trackGeo(new THREE.TubeGeometry(routeCurve, 140, 0.068, 10, false)),
-    trackMat(new THREE.MeshStandardMaterial({ color: 0xbc3834, roughness: 0.42, metalness: 0.12 }))
+    trackGeo(new THREE.TubeGeometry(routeCurve, 240, 0.068, 10, false)),
+    trackMat(new THREE.MeshStandardMaterial({ color: 0xc9352f, roughness: 0.38, metalness: 0.12 }))
   );
   routeMesh.castShadow = true;
   scene.add(routeMesh);
 
-  const routeShadowCurve = new THREE.CatmullRomCurve3(
-    routeCurve.getPoints(120).map((v) => new THREE.Vector3(v.x, v.y - 0.17, v.z))
+  const tracePts = sampledLL.map((ll) => {
+    const w = lonLatToWorld(ll.x, ll.y);
+    return new THREE.Vector3(w.x, meshYAt(ll.x, ll.y) + 0.025, w.z);
+  });
+  const traceMesh = new THREE.Mesh(
+    trackGeo(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(tracePts), 160, 0.072, 6, false)),
+    trackMat(new THREE.MeshBasicMaterial({ color: 0xe68b7e, transparent: true, opacity: 0.55 }))
   );
-  const routeShadow = new THREE.Mesh(
-    trackGeo(new THREE.TubeGeometry(routeShadowCurve, 100, 0.085, 6, false)),
-    trackMat(new THREE.MeshBasicMaterial({ color: 0xd99e95, transparent: true, opacity: 0.55 }))
-  );
-  routeShadow.scale.set(1, 0.2, 1);
-  scene.add(routeShadow);
+  traceMesh.scale.set(1, 0.2, 1);
+  scene.add(traceMesh);
 
   const pulseMesh = new THREE.Mesh(
     trackGeo(new THREE.SphereGeometry(0.145, 16, 16)),
-    trackMat(new THREE.MeshBasicMaterial({ color: 0xf0c24b }))
+    trackMat(new THREE.MeshBasicMaterial({ color: 0xf7ca52 }))
   );
   scene.add(pulseMesh);
 
-  // Sculptural 3D station markers + generous picking spheres.
+  // Sculptural 3D station markers seated flush on the terrain.
   const pickTargets = [];
   const stationEntries = [];
   const pickGeo = trackGeo(new THREE.SphereGeometry(0.68, 10, 10));
   const pickMat = trackMat(new THREE.MeshBasicMaterial({ visible: false }));
-  const pedestalGeo = trackGeo(new THREE.CylinderGeometry(0.11, 0.19, 0.56, 16));
-  const headGeo = trackGeo(new THREE.SphereGeometry(0.22, 18, 18));
+  const pedestalGeo = trackGeo(new THREE.CylinderGeometry(0.105, 0.185, 0.56, 16));
+  const headGeo = trackGeo(new THREE.SphereGeometry(0.215, 18, 18));
   const discGeo = trackGeo(new THREE.CylinderGeometry(0.32, 0.34, 0.06, 20));
   const finaleRingGeo = trackGeo(new THREE.TorusGeometry(0.42, 0.036, 10, 28));
   const activeRingGeo = trackGeo(new THREE.RingGeometry(0.38, 0.5, 28));
 
   for (const st of stations) {
     const w = lonLatToWorld(st.lon, st.lat);
-    const yBase = elevationAt(st.lon, st.lat, features) + 0.04;
+    const yBase = meshYAt(st.lon, st.lat) + 0.015;
+    const elevM = Math.round(elevMetersAt(st.lon, st.lat));
     const group = new THREE.Group();
     group.position.set(w.x, yBase, w.z);
 
@@ -499,7 +811,7 @@ function mountThreeScene({ container, geojson, stations, activeStationNo, onSele
         color: 0xbc3834,
         side: THREE.DoubleSide,
         transparent: true,
-        opacity: 0.78,
+        opacity: 0.85,
       }))
     );
     activeRing.rotation.x = -Math.PI / 2;
@@ -516,6 +828,7 @@ function mountThreeScene({ container, geojson, stations, activeStationNo, onSele
     scene.add(group);
     stationEntries.push({
       st,
+      elevM,
       group,
       discMat,
       colMat,
@@ -540,11 +853,14 @@ function mountThreeScene({ container, geojson, stations, activeStationNo, onSele
     if (entry.st.published) btn.classList.add('is-published');
     if (entry.st.finale) btn.classList.add('is-finale');
     btn.dataset.stationNo = String(entry.st.stationNo);
+    btn.title = `${entry.st.name} · 海拔约 ${entry.elevM}m`;
     const numSpan = document.createElement('span');
     numSpan.className = 'hl-3d-num';
     numSpan.textContent = String(entry.st.historyOrder).padStart(2, '0');
     const nameSpan = document.createElement('span');
-    nameSpan.textContent = entry.st.name;
+    nameSpan.textContent = entry.st.stationNo !== entry.st.historyOrder
+      ? `${entry.st.name}(${entry.st.stationNo}组)`
+      : entry.st.name;
     btn.append(numSpan, nameSpan);
     btn.addEventListener('click', () => {
       applyActive(entry.st.stationNo, true);
@@ -561,9 +877,81 @@ function mountThreeScene({ container, geojson, stations, activeStationNo, onSele
     }
   }
   measureLabelBoxes();
+  document.fonts?.ready?.then(() => measureLabelBoxes());
 
   let currentStationNo = Number(activeStationNo) || stations[0].stationNo;
+  let satelliteMode = true;
+  let satTexLoaded = false;
   let tween = null;
+
+  function applySatelliteTheme(on) {
+    satelliteMode = Boolean(on);
+    terrainMesh.material = (satelliteMode && satTexLoaded) ? satMat : reliefMat;
+    riverGroup.visible = !(satelliteMode && satTexLoaded);
+
+    if (satelliteMode && satTexLoaded) {
+      minorContourMat.color.setHex(0xfff5de);
+      minorContourMat.opacity = 0.24;
+      midContourMat.color.setHex(0xfff5de);
+      midContourMat.opacity = 0.42;
+      majorContourMat.color.setHex(0xfff5de);
+      majorContourMat.opacity = 0.72;
+      coreBorderMat.color.setHex(0xf2e6cc);
+      coreBorderMat.opacity = 0.85;
+      outerBorderMat.color.setHex(0xd8d0be);
+      outerBorderMat.opacity = 0.38;
+    } else {
+      minorContourMat.color.setHex(0x8a7356);
+      minorContourMat.opacity = 0.30;
+      midContourMat.color.setHex(0x775f42);
+      midContourMat.opacity = 0.46;
+      majorContourMat.color.setHex(0x59442c);
+      majorContourMat.opacity = 0.70;
+      coreBorderMat.color.setHex(0x8e7453);
+      coreBorderMat.opacity = 0.90;
+      outerBorderMat.color.setHex(0xbcb09b);
+      outerBorderMat.opacity = 0.60;
+    }
+
+      for (const d of adaptiveDecals) {
+        d.mat.map = (satelliteMode && satTexLoaded) ? d.texSat : d.texRelief;
+        d.mat.needsUpdate = true;
+      }
+    }
+
+  function applyTextures(satTex, normalTex) {
+    if (disposed) {
+      satTex?.dispose?.();
+      normalTex?.dispose?.();
+      return;
+    }
+    if (satTex) {
+      trackTex(satTex);
+      satTex.colorSpace = THREE.SRGBColorSpace;
+      satTex.anisotropy = maxAniso;
+      satTex.minFilter = THREE.LinearMipmapLinearFilter;
+      satTex.magFilter = THREE.LinearFilter;
+      satTex.wrapS = THREE.ClampToEdgeWrapping;
+      satTex.wrapT = THREE.ClampToEdgeWrapping;
+      satMat.vertexColors = false;
+      satMat.map = satTex;
+      satMat.needsUpdate = true;
+      satTexLoaded = true;
+      applySatelliteTheme(satelliteMode);
+    }
+    if (normalTex) {
+      trackTex(normalTex);
+      normalTex.colorSpace = THREE.NoColorSpace;
+      normalTex.anisotropy = maxAniso;
+      normalTex.wrapS = THREE.ClampToEdgeWrapping;
+      normalTex.wrapT = THREE.ClampToEdgeWrapping;
+      satMat.normalMap = normalTex;
+      reliefMat.normalMap = normalTex;
+      satMat.needsUpdate = true;
+      reliefMat.needsUpdate = true;
+    }
+    renderer.shadowMap.needsUpdate = true;
+  }
 
   function tweenCamera(destPos, destTarget) {
     tween = {
@@ -619,18 +1007,25 @@ function mountThreeScene({ container, geojson, stations, activeStationNo, onSele
     if (shouldFocus) {
       gentleFocusStation(currentStationNo);
     }
+    renderer.shadowMap.needsUpdate = true;
   }
   applyActive(currentStationNo, false);
 
-  // Pointer picking without stealing drag gestures.
   const raycaster = new THREE.Raycaster();
   const pointerNDC = new THREE.Vector2();
+  const activePointers = new Set();
   let downPt = null;
 
   const onPointerDown = (e) => {
-    downPt = { x: e.clientX, y: e.clientY };
+    activePointers.add(e.pointerId);
+    if (activePointers.size > 1) {
+      downPt = null;
+      return;
+    }
+    downPt = { id: e.pointerId, x: e.clientX, y: e.clientY };
   };
   const onPointerMove = (e) => {
+    if (e.pointerType !== 'mouse' || downPt) return;
     const rect = renderer.domElement.getBoundingClientRect();
     pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
@@ -638,8 +1033,16 @@ function mountThreeScene({ container, geojson, stations, activeStationNo, onSele
     const hits = raycaster.intersectObjects(pickTargets, false);
     renderer.domElement.classList.toggle('is-hover-pin', hits.length > 0);
   };
+  const onPointerCancel = (e) => {
+    activePointers.delete(e.pointerId);
+    downPt = null;
+  };
   const onPointerUp = (e) => {
-    if (!downPt) return;
+    activePointers.delete(e.pointerId);
+    if (!downPt || downPt.id !== e.pointerId || activePointers.size > 0) {
+      downPt = null;
+      return;
+    }
     const dist = Math.hypot(e.clientX - downPt.x, e.clientY - downPt.y);
     downPt = null;
     if (dist > 6) return;
@@ -660,14 +1063,19 @@ function mountThreeScene({ container, geojson, stations, activeStationNo, onSele
   renderer.domElement.addEventListener('pointerdown', onPointerDown);
   renderer.domElement.addEventListener('pointermove', onPointerMove);
   renderer.domElement.addEventListener('pointerup', onPointerUp);
+  renderer.domElement.addEventListener('pointercancel', onPointerCancel);
 
   let touchOrbitOn = false;
   function applyTouchMode() {
-    const isCoarse = window.matchMedia?.('(pointer: coarse)')?.matches;
-    if (!isCoarse || touchOrbitOn) {
+    const coarse = isTouchDevice();
+    if (!coarse || touchOrbitOn) {
+      controls.enabled = true;
       controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
+      renderer.domElement.style.touchAction = 'none';
     } else {
-      controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN };
+      controls.enabled = false;
+      controls.touches = { ONE: null, TWO: THREE.TOUCH.DOLLY_PAN };
+      renderer.domElement.style.touchAction = 'pan-y';
     }
   }
   applyTouchMode();
@@ -686,14 +1094,64 @@ function mountThreeScene({ container, geojson, stations, activeStationNo, onSele
   const clock = new THREE.Clock();
   let rafId = 0;
   let disposed = false;
+  let inViewport = true;
+  let contextLost = false;
+
+  function scheduleRAF() {
+    if (disposed || rafId || contextLost || document.hidden || !inViewport) return;
+    rafId = window.requestAnimationFrame(renderFrame);
+  }
+  function cancelRAF() {
+    if (rafId) {
+      window.cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+  }
+
+  const onVisibility = () => {
+    if (document.hidden) cancelRAF();
+    else {
+      clock.getDelta();
+      scheduleRAF();
+    }
+  };
+  document.addEventListener('visibilitychange', onVisibility);
+
+  let io = null;
+  if ('IntersectionObserver' in window) {
+    io = new IntersectionObserver((entries) => {
+      inViewport = Boolean(entries[0]?.isIntersecting);
+      if (!inViewport) cancelRAF();
+      else {
+        clock.getDelta();
+        scheduleRAF();
+      }
+    }, { threshold: 0.05 });
+    io.observe(container);
+  }
+
+  const onContextLost = (e) => {
+    e.preventDefault();
+    contextLost = true;
+    cancelRAF();
+    onContextStatus?.('3D 上下文暂被系统回收，可刷新页面或使用下方站点列表', true);
+  };
+  const onContextRestored = () => {
+    contextLost = false;
+    renderer.shadowMap.needsUpdate = true;
+    onContextStatus?.('');
+    scheduleRAF();
+  };
+  renderer.domElement.addEventListener('webglcontextlost', onContextLost);
+  renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
 
   function relaxLabels(viewW, viewH) {
     const visible = labelNodes.filter((n) => n.visible);
-    // Keep active node settled first so its label yields last.
     visible.sort((a, b) => Number(b.entry.st.stationNo === currentStationNo) - Number(a.entry.st.stationNo === currentStationNo));
 
     const padX = 6;
     const padY = 4;
+    const topClear = viewW > 900 ? 52 : 12;
     for (let pass = 0; pass < 3; pass++) {
       for (let i = 0; i < visible.length; i++) {
         const a = visible[i];
@@ -706,13 +1164,12 @@ function mountThreeScene({ container, geojson, stations, activeStationNo, onSele
           if (Math.abs(dx) < minDx && Math.abs(dy) < minDy) {
             const overlapX = minDx - Math.abs(dx);
             const overlapY = minDy - Math.abs(dy);
-            const bFixed = false;
             const aFixed = a.entry.st.stationNo === currentStationNo;
             if (overlapY <= overlapX) {
               const dirY = dy >= 0 ? 1 : -1;
               if (aFixed) {
                 b.py += dirY * overlapY;
-              } else if (!bFixed) {
+              } else {
                 a.py -= dirY * overlapY * 0.45;
                 b.py += dirY * overlapY * 0.55;
               }
@@ -730,14 +1187,15 @@ function mountThreeScene({ container, geojson, stations, activeStationNo, onSele
       }
       for (const n of visible) {
         n.px = clamp(n.px, n.wBox * 0.5 + 10, viewW - n.wBox * 0.5 - 10);
-        n.py = clamp(n.py, n.hBox + 10, viewH - 10);
+        n.py = clamp(n.py, n.hBox + topClear, viewH - 12);
       }
     }
   }
 
   function renderFrame() {
-    if (disposed) return;
-    rafId = window.requestAnimationFrame(renderFrame);
+    rafId = 0;
+    if (disposed || contextLost || document.hidden || !inViewport) return;
+    scheduleRAF();
     const dt = Math.min(clock.getDelta(), 0.08);
     const elapsed = clock.elapsedTime;
 
@@ -778,9 +1236,10 @@ function mountThreeScene({ container, geojson, stations, activeStationNo, onSele
       node.btn.style.transform = `translate3d(${node.px.toFixed(1)}px, ${node.py.toFixed(1)}px, 0) translate(-50%, -100%)`;
     }
   }
-  renderFrame();
+  scheduleRAF();
 
   return {
+    applyTextures,
     selectStation(stationNo) {
       applyActive(stationNo, true);
     },
@@ -814,13 +1273,34 @@ function mountThreeScene({ container, geojson, stations, activeStationNo, onSele
       touchOrbitOn = Boolean(on);
       applyTouchMode();
     },
+    setContours(visible) {
+      contourGroup.visible = Boolean(visible);
+      return contourGroup.visible;
+    },
+    toggleContours() {
+      contourGroup.visible = !contourGroup.visible;
+      return contourGroup.visible;
+    },
+    setSatellite(on) {
+      applySatelliteTheme(Boolean(on));
+      return satelliteMode;
+    },
+    toggleSatellite() {
+      applySatelliteTheme(!satelliteMode);
+      return satelliteMode;
+    },
     destroy() {
       disposed = true;
-      window.cancelAnimationFrame(rafId);
+      cancelRAF();
       ro.disconnect();
+      io?.disconnect?.();
+      document.removeEventListener('visibilitychange', onVisibility);
+      renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
+      renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointermove', onPointerMove);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
+      renderer.domElement.removeEventListener('pointercancel', onPointerCancel);
       controls.dispose();
       for (const item of disposables) item?.dispose?.();
       renderer.dispose();
@@ -830,19 +1310,40 @@ function mountThreeScene({ container, geojson, stations, activeStationNo, onSele
   };
 }
 
+function syncToggleBtn(btn, on, noteEl = null) {
+  if (btn) {
+    btn.classList.toggle('is-active', on);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+  if (noteEl) {
+    noteEl.hidden = !on;
+  }
+}
+
 async function initRoute3DMap() {
   const viewport = document.getElementById('hl-map-viewport');
   const stage = document.getElementById('hl-map-stage');
   if (!viewport || !stage) return;
 
   const statusEl = document.getElementById('hl-map-status');
+  const hintEl = document.getElementById('hl-map-hint');
+  const satBtn = document.getElementById('hl-toggle-satellite');
+  const contourBtn = document.getElementById('hl-toggle-contours');
+  const contourNote = document.getElementById('hl-contour-note');
   const stations = readStations();
   if (!stations.length) return;
+
+  if (hintEl && window.matchMedia?.('(hover: none), (pointer: coarse)')?.matches) {
+    hintEl.textContent = '点击地标切站点 · 点“旋转视角”可 3D 旋转缩放';
+  }
 
   const activeStationNo = stations.find((s) => s.active)?.stationNo || stations[0].stationNo;
   showStatus(statusEl, '正在加载 3D 地形沙盘…');
 
   let controller = null;
+  let contoursOn = contourBtn?.getAttribute('aria-pressed') !== 'false';
+  let satelliteOn = satBtn?.getAttribute('aria-pressed') !== 'false';
+
   window.HLMap3D = {
     selectStation(stationNo) { controller?.selectStation?.(stationNo); },
     setView(mode) { controller?.setView?.(mode); },
@@ -850,6 +1351,24 @@ async function initRoute3DMap() {
     zoomBy(factor) { controller?.zoomBy?.(factor); },
     reset() { controller?.reset?.(); },
     setTouchOrbit(on) { controller?.setTouchOrbit?.(on); },
+    setContours(on) {
+      contoursOn = Boolean(on);
+      controller?.setContours?.(contoursOn);
+      syncToggleBtn(contourBtn, contoursOn, contourNote);
+    },
+    toggleContours() {
+      contoursOn = controller ? controller.toggleContours() : !contoursOn;
+      syncToggleBtn(contourBtn, contoursOn, contourNote);
+    },
+    setSatellite(on) {
+      satelliteOn = Boolean(on);
+      controller?.setSatellite?.(satelliteOn);
+      syncToggleBtn(satBtn, satelliteOn);
+    },
+    toggleSatellite() {
+      satelliteOn = controller ? controller.toggleSatellite() : !satelliteOn;
+      syncToggleBtn(satBtn, satelliteOn);
+    },
   };
 
   document.getElementById('hl-view-3d')?.addEventListener('click', () => controller?.setView?.('3d'));
@@ -860,31 +1379,63 @@ async function initRoute3DMap() {
   document.getElementById('hl-zoom-out')?.addEventListener('click', () => controller?.zoomBy?.(1.18));
   document.getElementById('hl-zoom-reset')?.addEventListener('click', () => controller?.reset?.());
 
+  satBtn?.addEventListener('click', () => window.HLMap3D.toggleSatellite());
+  contourBtn?.addEventListener('click', () => window.HLMap3D.toggleContours());
+
   const touchOrbitBtn = document.getElementById('hl-touch-orbit');
   touchOrbitBtn?.addEventListener('click', () => {
     const next = touchOrbitBtn.getAttribute('aria-pressed') !== 'true';
     touchOrbitBtn.setAttribute('aria-pressed', next ? 'true' : 'false');
+    touchOrbitBtn.classList.toggle('is-active', next);
     touchOrbitBtn.textContent = next ? '退出旋转' : '旋转视角';
     viewport.classList.toggle('is-orbit', next);
     controller?.setTouchOrbit?.(next);
   });
 
   try {
-    const res = await fetch(stage.dataset.geojsonUrl);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const geojson = await res.json();
+    const [geoRes, demRes] = await Promise.all([
+      fetch(stage.dataset.geojsonUrl),
+      fetch(stage.dataset.demUrl),
+    ]);
+    if (!geoRes.ok) throw new Error(`GeoJSON HTTP ${geoRes.status}`);
+    if (!demRes.ok) throw new Error(`DEM HTTP ${demRes.status}`);
+    const [geojson, demBuf] = await Promise.all([geoRes.json(), demRes.arrayBuffer()]);
+    const dem = parseDemBinary(demBuf);
+
     controller = mountThreeScene({
       container: stage,
       geojson,
+      dem,
       stations,
       activeStationNo,
       onSelect(stationNo) {
         window.__hlOnStationSelect?.(stationNo);
       },
+      onContextStatus(msg, errFlag) {
+        showStatus(statusEl, msg, errFlag);
+      },
     });
+    controller.setContours(contoursOn);
+    controller.setSatellite(satelliteOn);
+    syncToggleBtn(contourBtn, contoursOn, contourNote);
+    syncToggleBtn(satBtn, satelliteOn);
     showStatus(statusEl, '');
+
+    // Stream heavy textures asynchronously after base 3D terrain renders immediately.
+    const texLoader = new THREE.TextureLoader();
+    Promise.all([
+      texLoader.loadAsync(stage.dataset.satelliteUrl),
+      texLoader.loadAsync(stage.dataset.normalUrl),
+    ]).then(([satTex, normalTex]) => {
+      controller?.applyTextures?.(satTex, normalTex);
+    }).catch(() => {
+      // Keep crisp hypsometric relief mode gracefully if WebGL/texture load fails.
+      controller?.setSatellite?.(false);
+      syncToggleBtn(satBtn, false);
+    });
   } catch (err) {
-    showStatus(statusEl, `3D 沙盘加载失败：${err?.message || '请使用下方节点栏切换站点'}`, true);
+    viewport.classList.add('is-failed');
+    showStatus(statusEl, `3D 沙盘未能启动：请使用下方节点栏切换站点（${err?.message || 'WebGL 不可用'}）`, true);
   }
 }
 

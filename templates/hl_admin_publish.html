@@ -33,13 +33,16 @@
       <div><label for="d-proc">{{if .Showcase.IsFinale}}共同收尾说明{{else}}制作或游戏记录{{end}}</label><textarea id="d-proc" name="draft_process" rows="3">{{.Showcase.DraftProcess}}</textarea></div>
       <div><label for="d-refl">感想记录</label><textarea id="d-refl" name="draft_reflection" rows="3">{{.Showcase.DraftReflection}}</textarea></div>
 
-      <h3>已选入草稿的素材顺序（小组公开默认最多 {{.Campaign.MaxPublishImages}} 图、{{.Campaign.MaxPublishVideos}} 视频）</h3>
+      <h3>已选入草稿的素材顺序{{if .Showcase.IsFinale}}（全营汇总不设小组数量上限）{{else}}（小组公开默认最多 {{.Campaign.MaxPublishImages}} 图、{{.Campaign.MaxPublishVideos}} 视频）{{end}}</h3>
       <div id="hl-draft-items-list" class="hl-stack">
         {{range $idx, $entry := .DraftEntries}}
         <div class="hl-preview-item" data-draft-row>
           <input type="hidden" name="item_asset_id" value="{{$entry.Asset.ID}}">
+          {{if eq $entry.Asset.Kind "image"}}
+          <img class="hl-admin-thumb" src="/admin/hl/assets/{{$entry.Asset.ID}}/file?campaign={{$.Campaign.ID}}&size=preview" alt="{{$entry.Asset.Title}}" loading="lazy">
+          {{end}}
           <div class="hl-flex-1">
-            <strong>{{addInt $idx 1}}. {{$entry.Asset.Title}}</strong>
+            <strong><span data-draft-num>{{addInt $idx 1}}.</span> {{$entry.Asset.Title}}</strong>
             <div class="hl-meta">{{$entry.Asset.KindLabel}} · {{$entry.Asset.SourceLabel}}{{if $entry.Asset.StudentName}} · {{$entry.Asset.StudentName}}{{end}}</div>
             <div class="hl-flex-row">
               {{if eq $entry.Asset.Kind "image"}}
@@ -71,7 +74,7 @@
 
       <div class="hl-flex-row">
         <button type="submit" class="hl-btn hl-btn-soft" name="action" value="save_draft">保存草稿</button>
-        <a class="hl-btn hl-btn-soft" href="/admin/hl/publish/preview?campaign={{.Campaign.ID}}&station={{.Showcase.StationID}}" target="_blank" rel="noopener">预览</a>
+        <button type="submit" class="hl-btn hl-btn-soft" name="action" value="save_and_preview">保存并预览</button>
         <button type="submit" class="hl-btn" name="action" value="publish">{{if .Current.Published}}更新发布{{else}}公开发布{{end}}</button>
       </div>
     </form>
@@ -92,7 +95,10 @@
     <div class="hl-stack">
       {{range .Assets}}
       <div class="hl-preview-item">
-        <div>
+        {{if eq .Kind "image"}}
+        <img class="hl-admin-thumb" src="/admin/hl/assets/{{.ID}}/file?campaign={{$.Campaign.ID}}&size=preview" alt="{{.Title}}" loading="lazy">
+        {{end}}
+        <div class="hl-flex-1">
           <strong>{{.Title}}</strong>
           <div class="hl-meta">{{.KindLabel}} · {{.SourceLabel}}{{if .StudentName}} · {{.StudentName}}{{end}}</div>
           {{if eq .Kind "note"}}<div class="hl-meta">{{.Body}}</div>{{end}}

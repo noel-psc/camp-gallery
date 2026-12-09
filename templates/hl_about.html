@@ -36,6 +36,7 @@
       <dl class="hl-spec-list">
         <div class="hl-spec-row"><dt>图片格式与单张上限</dt><dd>JPG / PNG / WebP，单张不超过 {{.Campaign.MaxImageMB}} MB</dd></div>
         <div class="hl-spec-row"><dt>视频格式与单段上限</dt><dd>MP4 / MOV / WebM，单段不超过 {{.Campaign.MaxVideoMB}} MB</dd></div>
+        <div class="hl-spec-row"><dt>Word 文档上限</dt><dd>DOCX 文档，单个不超过 20 MB</dd></div>
         <div class="hl-spec-row"><dt>文字感想长度</dt><dd>最多 {{.Campaign.MaxTextChars}} 字，保留段落换行</dd></div>
         <div class="hl-spec-row"><dt>单次提交上限</dt><dd>最多 {{.Campaign.MaxSubmitImages}} 张图片、{{.Campaign.MaxSubmitVideos}} 段视频，合计不超过 {{.Campaign.MaxSubmitMB}} MB</dd></div>
       </dl>

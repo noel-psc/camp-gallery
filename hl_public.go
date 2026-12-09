@@ -229,6 +229,11 @@ func (a *App) loadHLRouteBundle(ctx context.Context, camp HLCampaign, withItems 
 		showcaseByStation[sh.StationID] = sh
 	}
 
+	versionsByID, err := loadHLPublishedVersionsMap(ctx, a.db, camp.ID, withItems)
+	if err != nil {
+		return nil, nil, "", 0, err
+	}
+
 	var pts []string
 	views := make([]hlStationView, 0, len(stations))
 	for _, st := range stations {
@@ -241,8 +246,7 @@ func (a *App) loadHLRouteBundle(ctx context.Context, camp HLCampaign, withItems 
 			Badge:   st.DisplayBadge(grp),
 		}
 		if sh.PublishedVersionID > 0 {
-			ver, err := getHLPublishedVersion(ctx, a.db, sh.PublishedVersionID)
-			if err == nil && ver.WithdrawnAt == "" {
+			if ver, ok := versionsByID[sh.PublishedVersionID]; ok && ver.WithdrawnAt == "" {
 				sv.Published = true
 				sv.Version = ver
 			}
@@ -468,14 +472,19 @@ func (a *App) hlPresent(w http.ResponseWriter, r *http.Request) {
 	if !found {
 		current, prev, next, _ = buildStationNeighbors(views, views[0].Station.StationNo)
 	}
+	var sections []hlFinaleSection
+	if current.Station.IsFinale && current.Published {
+		sections = buildFinaleSections(current.Version.Items)
+	}
 	a.hlRender(w, r, "hl_present", hlPage{
-		Title:       "课堂投屏 · " + current.Station.Name,
-		Campaign:    camp,
-		SharePath:   sharePath,
-		Stations:    views,
-		Current:     current,
-		PrevStation: prev,
-		NextStation: next,
+		Title:          "课堂投屏 · " + current.Station.Name,
+		Campaign:       camp,
+		SharePath:      sharePath,
+		Stations:       views,
+		Current:        current,
+		PrevStation:    prev,
+		NextStation:    next,
+		FinaleSections: sections,
 	}, 200)
 }
 

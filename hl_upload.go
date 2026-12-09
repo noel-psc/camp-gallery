@@ -24,6 +24,7 @@ type hlUploadTarget struct {
 	Campaign               HLCampaign
 	Scope                  string // student | group | camp
 	StudentID              int64
+	StudentToken           string
 	GroupID                int64
 	StationID              int64
 	Source                 string // student | teacher_for_student | teacher_group | teacher_camp
@@ -387,7 +388,7 @@ func (a *App) handleHLUpload(w http.ResponseWriter, r *http.Request, target hlUp
 		}
 
 		if item.Kind == "image" {
-			thumbName, thumbErr := a.generateHLThumbnail(item.StagePath, extension(item.Filename), stage)
+			thumbName, thumbErr := a.generateHLThumbnail(ctx, item.StagePath, extension(item.Filename), stage)
 			if thumbErr != nil {
 				a.logger.Warn("hl thumbnail skipped", "file", item.Filename, "error", thumbErr)
 			} else if thumbName != "" {
@@ -406,6 +407,10 @@ func (a *App) handleHLUpload(w http.ResponseWriter, r *http.Request, target hlUp
 				a.fail(w, r, 409, err.Error())
 				return
 			}
+			if errors.Is(err, errHLUploadClosed) {
+				a.fail(w, r, 403, err.Error())
+				return
+			}
 			a.internal(w, r, err)
 			return
 		}
@@ -421,6 +426,10 @@ func (a *App) handleHLUpload(w http.ResponseWriter, r *http.Request, target hlUp
 		if err != nil {
 			if errors.Is(err, errHLDuplicateHashMismatch) {
 				a.fail(w, r, 409, err.Error())
+				return
+			}
+			if errors.Is(err, errHLUploadClosed) {
+				a.fail(w, r, 403, err.Error())
 				return
 			}
 			a.internal(w, r, err)
@@ -530,8 +539,11 @@ func (a *App) publishHLStagedFile(ctx context.Context, stage string, target hlUp
 		ContentHash:     item.Hash,
 		CreatedAt:       created,
 	}
-	if err := insertHLAsset(ctx, a.db, &asset); err != nil {
+	if err := insertHLAssetForTarget(ctx, a.db, target, &asset, a.now()); err != nil {
 		a.removeHLFileIfUnreferenced(item.Filename, item.ThumbName)
+		if errors.Is(err, errHLUploadClosed) {
+			return HLAsset{}, err
+		}
 		existing, lookupErr := findHLAssetByRequestID(ctx, a.db, target.Campaign.ID, target.Scope, target.StudentID, target.GroupID, item.RequestID)
 		if lookupErr == nil {
 			if existing.ContentHash == item.Hash && !existing.DeletedByStudent {
@@ -571,7 +583,10 @@ func (a *App) saveHLNoteAsset(ctx context.Context, target hlUploadTarget, title,
 		ContentHash: hash,
 		CreatedAt:   created,
 	}
-	if err := insertHLAsset(ctx, a.db, &asset); err != nil {
+	if err := insertHLAssetForTarget(ctx, a.db, target, &asset, a.now()); err != nil {
+		if errors.Is(err, errHLUploadClosed) {
+			return HLAsset{}, err
+		}
 		existing, lookupErr := findHLAssetByRequestID(ctx, a.db, target.Campaign.ID, target.Scope, target.StudentID, target.GroupID, requestID)
 		if lookupErr == nil && existing.ContentHash == hash && !existing.DeletedByStudent {
 			return existing, nil
@@ -618,6 +633,10 @@ func (a *App) handleHLNoteForm(w http.ResponseWriter, r *http.Request, target hl
 	if err != nil {
 		if errors.Is(err, errHLDuplicateHashMismatch) {
 			a.fail(w, r, 409, err.Error())
+			return
+		}
+		if errors.Is(err, errHLUploadClosed) {
+			a.fail(w, r, 403, err.Error())
 			return
 		}
 		a.internal(w, r, err)

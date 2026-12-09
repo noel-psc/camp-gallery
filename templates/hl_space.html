@@ -24,7 +24,7 @@
 {{if .Editable}}
 <section class="hl-panel hl-mb">
   <h2>上传作品或写下感想</h2>
-  <p class="hl-meta">支持 JPG/PNG/WebP 图片（≤ {{.Campaign.MaxImageMB}} MB）、MP4/MOV/WebM 视频（≤ {{.Campaign.MaxVideoMB}} MB）、文字感想（≤ {{.Campaign.MaxTextChars}} 字）；每次最多 {{.Campaign.MaxSubmitImages}} 图、{{.Campaign.MaxSubmitVideos}} 视频（合计 ≤ {{.Campaign.MaxSubmitMB}} MB）。</p>
+  <p class="hl-meta">支持 JPG/PNG/WebP 图片（≤ {{.Campaign.MaxImageMB}} MB）、MP4/MOV/WebM 视频（≤ {{.Campaign.MaxVideoMB}} MB）、DOCX 文档（≤ 20 MB）、文字感想（≤ {{.Campaign.MaxTextChars}} 字）；每次最多 {{.Campaign.MaxSubmitImages}} 图、{{.Campaign.MaxSubmitVideos}} 视频（合计 ≤ {{.Campaign.MaxSubmitMB}} MB）。</p>
   <form id="hl-student-upload-form" class="hl-form" method="post" action="/m/{{.Student.Token}}/upload" enctype="multipart/form-data"
         data-hl-upload-form
         data-max-image-mb="{{.Campaign.MaxImageMB}}"
@@ -48,6 +48,7 @@
     <div>
       <label for="hl-work-body">文字感想（选填，最多 {{.Campaign.MaxTextChars}} 字）</label>
       <textarea id="hl-work-body" name="body" rows="4" maxlength="{{.Campaign.MaxTextChars}}" placeholder="写下今天的心得体会、制作过程或故事感想…"></textarea>
+      <div class="hl-char-count" data-hl-char-count>0 / {{.Campaign.MaxTextChars}} 字</div>
     </div>
     <div class="hl-progress-box" data-hl-feedback hidden>
       <div class="hl-section-head">
@@ -84,7 +85,7 @@
             <img src="/m/{{$.Student.Token}}/media/{{.ID}}?v={{.Filename}}&size=preview" alt="{{.Title}}" loading="lazy">
           </a>
         {{else if eq .Kind "video"}}
-          <video controls preload="none" playsinline data-hl-video src="/m/{{$.Student.Token}}/media/{{.ID}}?v={{.Filename}}" aria-label="{{.Title}}"></video>
+          <video controls preload="metadata" playsinline data-hl-video src="/m/{{$.Student.Token}}/media/{{.ID}}?v={{.Filename}}" aria-label="{{.Title}}"></video>
           <div class="hl-flash hl-flash-warn video-fallback-tip" hidden>
             该视频编码在当前浏览器可能无法播放，请 <a href="/m/{{$.Student.Token}}/media/{{.ID}}?v={{.Filename}}&download=1">下载查看</a>
           </div>

@@ -79,6 +79,7 @@ func (a *App) hlAdminQRZip(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, r, err)
 		return
 	}
+	_ = http.NewResponseController(w).SetWriteDeadline(a.now().Add(a.cfg.UploadTimeout))
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{
 		"filename": exportComponent(camp.Title) + "_二维码_" + a.now().In(shanghai).Format("20060102_150405") + ".zip",
@@ -86,10 +87,16 @@ func (a *App) hlAdminQRZip(w http.ResponseWriter, r *http.Request) {
 	archive := zip.NewWriter(pacedWriter{ResponseWriter: w, ctx: r.Context(), budget: a.downloadBudget})
 	sharePNG, err := qrcode.Encode(strings.TrimRight(a.cfg.PublicBaseURL, "/")+"/c/"+url.PathEscape(camp.ShareToken), qrcode.Medium, 360)
 	if err == nil {
-		_ = writeZipBytes(archive, "全班公开只读分享码.png", sharePNG)
+		if err := writeZipBytes(archive, "全班公开只读分享码.png", sharePNG); err != nil {
+			a.logger.Warn("qr zip interrupted", "error", err)
+			return
+		}
 	}
 	used := map[string]bool{}
 	for _, st := range students {
+		if r.Context().Err() != nil {
+			return
+		}
 		png, err := qrcode.Encode(strings.TrimRight(a.cfg.PublicBaseURL, "/")+"/m/"+url.PathEscape(st.Token), qrcode.Medium, 360)
 		if err != nil {
 			continue
@@ -177,6 +184,7 @@ func (a *App) hlAdminExport(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	_ = http.NewResponseController(w).SetWriteDeadline(a.now().Add(a.cfg.UploadTimeout))
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{
 		"filename": exportComponent(camp.Title) + "_全部成果_" + a.now().In(shanghai).Format("20060102_150405") + ".zip",
@@ -198,17 +206,32 @@ func (a *App) hlAdminExport(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	rw.Flush()
-	_ = writeZipBytes(archive, "学生名单.csv", rosterBuf.Bytes())
+	if err := writeZipBytes(archive, "学生名单.csv", rosterBuf.Bytes()); err != nil {
+		return
+	}
 
-	// 2. QR Codes
+	// 2. QR Codes (deduplicated)
 	baseURL := strings.TrimRight(a.cfg.PublicBaseURL, "/")
 	if sharePNG, err := qrcode.Encode(baseURL+"/c/"+url.PathEscape(camp.ShareToken), qrcode.Medium, 360); err == nil {
-		_ = writeZipBytes(archive, "二维码/全班公开只读分享码.png", sharePNG)
+		if err := writeZipBytes(archive, "二维码/全班公开只读分享码.png", sharePNG); err != nil {
+			return
+		}
 	}
+	usedQR := map[string]bool{}
 	for _, st := range students {
+		if r.Context().Err() != nil {
+			return
+		}
 		if png, err := qrcode.Encode(baseURL+"/m/"+url.PathEscape(st.Token), qrcode.Medium, 360); err == nil {
-			path := fmt.Sprintf("二维码/第%d组-%s/%s-%s-%s.png", st.GroupNo, exportComponent(st.StationName), exportComponent(st.ClassName), exportComponent(st.StudentCode), exportComponent(st.Name))
-			_ = writeZipBytes(archive, path, png)
+			base := fmt.Sprintf("二维码/第%d组-%s/%s-%s-%s", st.GroupNo, exportComponent(st.StationName), exportComponent(st.ClassName), exportComponent(st.StudentCode), exportComponent(st.Name))
+			p := base + ".png"
+			for n := 1; usedQR[p]; n++ {
+				p = fmt.Sprintf("%s_%d.png", base, n)
+			}
+			usedQR[p] = true
+			if err := writeZipBytes(archive, p, png); err != nil {
+				return
+			}
 		}
 	}
 
@@ -218,6 +241,9 @@ func (a *App) hlAdminExport(w http.ResponseWriter, r *http.Request) {
 	mw := csv.NewWriter(&manifestBuf)
 	_ = mw.Write([]string{"素材ID", "归属范围", "上传来源", "类型", "标题", "班级", "学号或编号", "姓名", "小组", "站点", "原始文件名", "导出路径", "导出状态", "已发布引用"})
 	for _, ast := range assetsList {
+		if r.Context().Err() != nil {
+			return
+		}
 		folder := fmt.Sprintf("原始素材/第%d组-%s", ast.GroupNo, exportComponent(ast.StationName))
 		if ast.Scope == "camp" {
 			folder = "原始素材/全营共同终点-永坪"
@@ -238,6 +264,9 @@ func (a *App) hlAdminExport(w http.ResponseWriter, r *http.Request) {
 			zipPath = fmt.Sprintf("%s/%d_%s", folder, ast.ID, exportComponent(ast.OriginalName))
 			status = a.copyHLFileToZip(archive, zipPath, ast.Filename, buf)
 		}
+		if r.Context().Err() != nil {
+			return
+		}
 		_ = mw.Write([]string{
 			fmt.Sprintf("%d", ast.ID), csvCell(ast.Scope), csvCell(ast.SourceLabel()), csvCell(ast.KindLabel()),
 			csvCell(ast.Title), csvCell(ast.ClassName), csvCell(ast.StudentCode), csvCell(ast.StudentName),
@@ -246,24 +275,38 @@ func (a *App) hlAdminExport(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	mw.Flush()
-	_ = writeZipBytes(archive, "素材与成果关联清单.csv", manifestBuf.Bytes())
+	if err := writeZipBytes(archive, "素材与成果关联清单.csv", manifestBuf.Bytes()); err != nil {
+		return
+	}
 
 	// 4. Published snapshots
 	for _, sv := range views {
 		if !sv.Published {
 			continue
 		}
+		if r.Context().Err() != nil {
+			return
+		}
 		dir := fmt.Sprintf("已发布成果/史%02d_第%02d站_%s", sv.Station.HistoryOrder, sv.Station.StationNo, exportComponent(sv.Station.Name))
 		summaryText := fmt.Sprintf("标题：%s\n版本：v%d\n发布时间：%s\n\n简短介绍：\n%s\n\n过程/收尾记录：\n%s\n\n感想记录：\n%s\n",
 			sv.Version.Title, sv.Version.VersionNo, sv.Version.PublishedAt, sv.Version.Summary, sv.Version.ProcessNote, sv.Version.ReflectionNote)
-		_ = writeZipBytes(archive, dir+"/成果说明.txt", []byte(summaryText))
+		if err := writeZipBytes(archive, dir+"/成果说明.txt", []byte(summaryText)); err != nil {
+			return
+		}
 		for idx, it := range sv.Version.Items {
+			if r.Context().Err() != nil {
+				return
+			}
 			if it.Kind == "note" {
 				p := fmt.Sprintf("%s/%02d_%s_%s.txt", dir, idx+1, it.PublicID[:8], exportComponent(it.Title))
-				_ = writeZipBytes(archive, p, []byte(it.Title+"\n\n"+it.Body))
+				if err := writeZipBytes(archive, p, []byte(it.Title+"\n\n"+it.Body)); err != nil {
+					return
+				}
 			} else {
 				p := fmt.Sprintf("%s/%02d_%s_%s", dir, idx+1, it.PublicID[:8], exportComponent(it.OriginalName))
-				_ = a.copyHLFileToZip(archive, p, it.Filename, buf)
+				if status := a.copyHLFileToZip(archive, p, it.Filename, buf); status == "写入中断" {
+					return
+				}
 			}
 		}
 	}

@@ -15,6 +15,7 @@
     </div>
     <div class="hl-row-gap">
       <button type="button" id="hl-present-map-toggle" class="hl-btn hl-btn-soft hl-btn-sm">全部站点</button>
+      <button type="button" id="hl-present-fullscreen" class="hl-btn hl-btn-soft hl-btn-sm">全屏</button>
       {{if .PrevStation}}<a id="hl-present-prev" class="hl-btn hl-btn-soft hl-btn-sm" href="{{.SharePath}}/present?station={{.PrevStation.StationNo}}">← 上一站：{{.PrevStation.Name}}</a>{{end}}
       {{if .NextStation}}<a id="hl-present-next" class="hl-btn hl-btn-sm" href="{{.SharePath}}/present?station={{.NextStation.StationNo}}">下一站：{{.NextStation.Name}} →</a>{{end}}
       <a class="hl-link" href="{{.SharePath}}/station/{{.Current.Station.StationNo}}">退出</a>
@@ -25,7 +26,7 @@
     <div class="hl-order-bar hl-order-bar-grid">
       {{range .Stations}}
       <a class="hl-order-btn {{if eq .Station.StationNo $.Current.Station.StationNo}}is-active{{end}}" href="{{$.SharePath}}/present?station={{.Station.StationNo}}">
-        <small>{{printf "%02d" .Station.HistoryOrder}}</small>
+        <small>{{printf "%02d" .Station.HistoryOrder}}{{if .Published}} <i class="hl-dot is-published" title="已发布"></i>{{else if .Station.IsFinale}} <i class="hl-dot is-finale" title="终点"></i>{{end}}</small>
         <strong>{{.Station.Name}}</strong>
       </a>
       {{end}}
@@ -48,13 +49,25 @@
       {{else}}
         <h2>{{.Current.Version.Title}}</h2>
         {{if .Current.Version.Summary}}<p class="hl-prose">{{.Current.Version.Summary}}</p>{{end}}
-        {{if .Current.Version.ProcessNote}}<div class="hl-prose">{{.Current.Version.ProcessNote}}</div>{{end}}
-        {{if .Current.Version.ReflectionNote}}<div class="hl-prose">{{.Current.Version.ReflectionNote}}</div>{{end}}
-        <div class="hl-media-grid">
-          {{range .Current.Version.Items}}
-            {{template "hl_public_media_item" (dict "SharePath" $.SharePath "Item" .)}}
+        {{if .Current.Version.ProcessNote}}<hr class="hl-divider"><h3>过程记录</h3><div class="hl-prose">{{.Current.Version.ProcessNote}}</div>{{end}}
+        {{if .Current.Version.ReflectionNote}}<hr class="hl-divider"><h3>感想记录</h3><div class="hl-prose">{{.Current.Version.ReflectionNote}}</div>{{end}}
+        {{if and .Current.Station.IsFinale .FinaleSections}}
+          {{range .FinaleSections}}
+            <hr class="hl-divider">
+            <h3>{{.Heading}}</h3>
+            <div class="hl-media-grid">
+              {{range .Items}}
+                {{template "hl_public_media_item" (dict "SharePath" $.SharePath "Item" .)}}
+              {{end}}
+            </div>
           {{end}}
-        </div>
+        {{else}}
+          <div class="hl-media-grid">
+            {{range .Current.Version.Items}}
+              {{template "hl_public_media_item" (dict "SharePath" $.SharePath "Item" .)}}
+            {{end}}
+          </div>
+        {{end}}
       {{end}}
     </section>
   </div>
@@ -62,10 +75,13 @@
 <div id="hl-lightbox" class="hl-lightbox" hidden role="dialog" aria-modal="true" aria-label="原图预览">
   <img id="hl-lightbox-img" class="hl-lightbox-img" src="" alt="作品原图">
   <div class="hl-lightbox-bar">
+    <button id="hl-lightbox-prev" type="button" class="hl-btn hl-btn-soft hl-btn-sm" aria-label="上一张" hidden>← 上一张</button>
     <span id="hl-lightbox-caption"></span>
+    <button id="hl-lightbox-next" type="button" class="hl-btn hl-btn-soft hl-btn-sm" aria-label="下一张" hidden>下一张 →</button>
     <a id="hl-lightbox-original" class="hl-btn hl-btn-soft hl-btn-sm" href="" target="_blank" rel="noopener">打开原图</a>
     <button id="hl-lightbox-close" type="button" class="hl-btn hl-btn-sm">关闭</button>
   </div>
+  <p class="hl-lightbox-hint">微信中可长按大图保存原图</p>
 </div>
 </body>
 </html>{{end}}
@@ -78,15 +94,21 @@
         <img src="{{.SharePath}}/media/{{$it.PublicID}}?size=preview" alt="{{$it.Title}}" loading="lazy">
       </a>
     {{else if eq $it.Kind "video"}}
-      <video controls preload="none" playsinline data-hl-video src="{{.SharePath}}/media/{{$it.PublicID}}" aria-label="{{$it.Title}}"></video>
+      <video controls preload="metadata" playsinline data-hl-video src="{{.SharePath}}/media/{{$it.PublicID}}" aria-label="{{$it.Title}}"></video>
       <div class="hl-flash hl-flash-warn video-fallback-tip" hidden>
-        当前浏览器可能不支持该视频编码，可下载观看：<a href="{{.SharePath}}/media/{{$it.PublicID}}?download=1">下载视频</a>
+        当前浏览器可能不支持该视频编码，可下载观看（微信内请点右上角选浏览器打开）：<a href="{{.SharePath}}/media/{{$it.PublicID}}?download=1">下载视频</a>
       </div>
     {{else if eq $it.Kind "doc"}}
-      <div class="hl-note-card"><strong>{{$it.Title}}</strong><p class="hl-meta">{{$it.OriginalName}}</p></div>
+      <div class="hl-note-card">
+        <strong>{{$it.Title}}</strong>
+        <p class="hl-meta">{{$it.OriginalName}}</p>
+        <a class="hl-btn hl-btn-soft hl-btn-sm" href="{{.SharePath}}/media/{{$it.PublicID}}?download=1">下载 DOCX</a>
+      </div>
     {{else}}
       <div class="hl-note-card"><strong>{{$it.Title}}</strong><div>{{$it.Body}}</div></div>
     {{end}}
-    {{if and (ne $it.Kind "note") (ne $it.Kind "doc")}}<strong>{{$it.Title}}</strong>{{end}}
+    {{if and (ne $it.Kind "note") (ne $it.Kind "doc")}}
+      <div><strong>{{$it.Title}}</strong>{{if $it.Caption}}<p class="hl-meta">{{$it.Caption}}</p>{{end}}</div>
+    {{end}}
   </article>
 {{end}}
