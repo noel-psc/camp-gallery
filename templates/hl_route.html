@@ -1,0 +1,103 @@
+{{define "content"}}
+<section class="hl-hero">
+  <h1>{{.Campaign.Title}}</h1>
+  <p class="hl-hero-intro">{{.Campaign.Intro}}</p>
+  <div class="hl-hero-meta">
+    {{if .Campaign.ActivityDate}}<span>{{.Campaign.ActivityDate}}</span>{{end}}
+    <span>{{.StatsStations}} 处历史节点</span>
+    <span>{{.StatsGroups}} 个学习小组</span>
+    {{if gt .StatsStudents 0}}<span>{{.StatsStudents}} 位同学共同创作</span>{{end}}
+  </div>
+</section>
+
+<section id="hl-map-workspace" class="hl-route-grid">
+  <div class="hl-panel hl-map-card">
+    <div id="hl-map-viewport" class="hl-map-viewport">
+      <div class="hl-zoom-controls" aria-label="3D 沙盘视角控制">
+        <button type="button" id="hl-view-3d">立体</button>
+        <button type="button" id="hl-view-top">俯视</button>
+        <button type="button" id="hl-rot-left" aria-label="向左旋转">左转</button>
+        <button type="button" id="hl-rot-right" aria-label="向右旋转">右转</button>
+        <button type="button" id="hl-zoom-in" aria-label="放大地图">放大</button>
+        <button type="button" id="hl-zoom-out" aria-label="缩小地图">缩小</button>
+        <button type="button" id="hl-zoom-reset">重置</button>
+        <button type="button" id="hl-touch-orbit" class="hl-touch-only" aria-pressed="false">旋转视角</button>
+      </div>
+      <div id="hl-map-stage"
+           class="hl-map-stage"
+           role="region"
+           aria-label="沪皖红联少年长征记十节点 3D 立体地形路线图"
+           data-geojson-url="{{asset "vendor/hl-region.geo.json"}}"></div>
+      <div id="hl-map-status" class="hl-map-status" hidden></div>
+      <div id="hl-map-hint" class="hl-map-hint" aria-hidden="true">拖拽旋转 3D 沙盘 · 滚轮缩放 · 点击地标或铭牌切换站点</div>
+    </div>
+
+    <div class="hl-map-caption">
+      <div class="hl-map-legend">
+        <span class="hl-legend-item"><i class="hl-dot is-active" aria-hidden="true"></i>当前选中</span>
+        <span class="hl-legend-item"><i class="hl-dot is-published" aria-hidden="true"></i>已发布成果</span>
+        <span class="hl-legend-item"><i class="hl-dot" aria-hidden="true"></i>整理中</span>
+        <span class="hl-legend-item"><i class="hl-dot is-finale" aria-hidden="true"></i>永坪终点</span>
+      </div>
+      <span>路线示意，非精确行军轨迹（先静宁后六盘山）</span>
+    </div>
+
+    <div class="hl-order-bar" aria-label="按历史行进顺序切换站点">
+      {{range .Stations}}
+      <button type="button"
+              class="hl-order-btn {{if eq .Station.StationNo $.ActiveStationNo}}is-active{{end}}"
+              data-station-no="{{.Station.StationNo}}"
+              data-station-select="{{.Station.StationNo}}"
+              data-history-order="{{.Station.HistoryOrder}}"
+              data-map-x="{{.Station.MapX}}"
+              data-map-y="{{.Station.MapY}}"
+              data-name="{{.Station.Name}}"
+              data-published="{{.Published}}"
+              data-finale="{{.Station.IsFinale}}"
+              aria-pressed="{{if eq .Station.StationNo $.ActiveStationNo}}true{{else}}false{{end}}">
+        <small>{{printf "%02d" .Station.HistoryOrder}}{{if ne .Station.StationNo .Station.HistoryOrder}}·{{.Station.StationNo}}组{{end}}</small>
+        <strong>{{.Station.Name}}</strong>
+      </button>
+      {{end}}
+    </div>
+
+    <div class="hl-mobile-stations" aria-label="站点快速列表">
+      <div class="hl-station-list-grid">
+        {{range .Stations}}
+        <a class="hl-station-row-link {{if eq .Station.StationNo $.ActiveStationNo}}is-active{{end}}"
+           href="{{$.SharePath}}/station/{{.Station.StationNo}}">
+          <div>
+            <strong>{{.Station.HistoryOrder}}. {{.Station.Name}}</strong>
+            <div class="hl-meta">{{.Badge}} · {{.Station.HistTime}}</div>
+          </div>
+          <span class="hl-badge {{if .Published}}hl-badge-green{{else}}hl-badge-muted{{end}}">{{if .Published}}已发布{{else}}整理中{{end}}</span>
+        </a>
+        {{end}}
+      </div>
+    </div>
+  </div>
+
+  <aside class="hl-panel hl-station-card" aria-live="polite">
+    {{range .Stations}}
+    <div data-station-panel="{{.Station.StationNo}}" {{if ne .Station.StationNo $.ActiveStationNo}}hidden{{end}}>
+      <span class="hl-badge">{{.Badge}}</span>
+      <h2>{{.Station.Name}}</h2>
+      <ul class="hl-meta-list">
+        <li>{{.Station.HistTime}} · {{.Station.Location}}</li>
+      </ul>
+      <div class="hl-prose">{{.Station.Story}}</div>
+      {{if .Station.TaskSummary}}
+      <div class="hl-task-box"><strong>课堂任务：</strong>{{.Station.TaskSummary}}</div>
+      {{end}}
+      {{if .Published}}
+      <p class="hl-meta"><strong>已发布成果：</strong>{{.Version.Title}}</p>
+      {{else}}
+      <div class="hl-empty-box hl-mb">本组成果正在整理</div>
+      {{end}}
+      <a class="hl-btn hl-btn-full" href="{{$.SharePath}}/station/{{.Station.StationNo}}">进入本站详情</a>
+    </div>
+    {{end}}
+  </aside>
+</section>
+<script type="module" src="{{asset "hl-map-three.mjs"}}"></script>
+{{end}}

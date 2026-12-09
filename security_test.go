@@ -194,7 +194,7 @@ func TestLoginRateLimitUsesForwardedClient(t *testing.T) {
 		response.Body.Close()
 		return response.StatusCode
 	}
-	for i := range 8 {
+	for i := range loginMaxFailures {
 		if status := post("198.51.100.1", "wrong"); status != http.StatusUnauthorized {
 			t.Fatalf("failure %d = %d", i+1, status)
 		}

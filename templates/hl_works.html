@@ -1,0 +1,43 @@
+{{define "content"}}
+<section class="hl-hero">
+  <div class="hl-section-head">
+    <div>
+      <h1>小组作品</h1>
+      <p class="hl-hero-intro">沿历史路线浏览各小组创作成果，点击图片可看原图，视频由浏览者主动点击播放。</p>
+    </div>
+    <a class="hl-btn hl-btn-soft hl-btn-sm" href="{{.SharePath}}/station/10">永坪全营共同终点</a>
+  </div>
+  <div class="hl-filter-bar" aria-label="按小组或站点筛选">
+    <a class="hl-filter-chip {{if and (eq .GroupFilter 0) (eq .StationFilter 0)}}is-active{{end}}" href="{{.SharePath}}/works">全部 9 组</a>
+    {{range .Groups}}
+      <a class="hl-filter-chip {{if or (eq $.GroupFilter .GroupNo) (eq $.StationFilter .StationNo)}}is-active{{end}}" href="{{$.SharePath}}/works?group={{.GroupNo}}">{{.Name}} · {{.StationName}}</a>
+    {{end}}
+  </div>
+</section>
+
+<section class="hl-works-grid">
+  {{range .Stations}}
+    {{if not .Station.IsFinale}}
+      <article class="hl-work-card">
+        {{if and .Published .Version.CoverPublicID}}
+          <a href="{{$.SharePath}}/media/{{.Version.CoverPublicID}}" data-lightbox-src="{{$.SharePath}}/media/{{.Version.CoverPublicID}}" data-lightbox-caption="{{.Version.Title}}">
+            <img class="hl-work-thumb" src="{{$.SharePath}}/media/{{.Version.CoverPublicID}}?size=preview" alt="{{.Version.Title}}" loading="lazy">
+          </a>
+        {{end}}
+        <div class="hl-work-card-body">
+          <span class="hl-badge">{{.Badge}}</span>
+          <h2>{{if .Published}}{{.Version.Title}}{{else}}{{.Group.Name}} · {{.Station.Name}}{{end}}</h2>
+          {{if .Published}}
+            {{if .Version.Summary}}<p class="hl-meta">{{.Version.Summary}}</p>{{end}}
+            <p class="hl-meta">收录 {{len .Version.Items}} 项素材 · {{dateLabel .Version.PublishedAt}}</p>
+            <a class="hl-link" href="{{$.SharePath}}/station/{{.Station.StationNo}}">查看完整成果</a>
+          {{else}}
+            <div class="hl-empty-box">本组成果正在整理</div>
+            <a class="hl-link" href="{{$.SharePath}}/station/{{.Station.StationNo}}">先看本站历史故事</a>
+          {{end}}
+        </div>
+      </article>
+    {{end}}
+  {{end}}
+</section>
+{{end}}

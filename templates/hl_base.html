@@ -1,0 +1,55 @@
+{{define "hl_base.html"}}<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>{{.Title}}</title>
+  <link rel="stylesheet" href="{{asset "hl.css"}}">
+  <script src="{{asset "hl-map.js"}}" defer></script>
+</head>
+<body class="hl-body">
+<header class="hl-header hl-no-print">
+  <div class="hl-header-inner">
+    <a class="hl-brand" href="{{.SharePath}}">
+      <svg class="hl-brand-seal" viewBox="0 0 32 32" aria-hidden="true">
+        <circle class="hl-seal-disc" cx="16" cy="16" r="15"/>
+        <path class="hl-seal-mark" d="M9 21 L14 14 L18 17 L23 10 M20 10 L23 10 L23 13"/>
+      </svg>
+      <span class="hl-brand-text">
+        <strong>{{.Campaign.Title}}</strong>
+        <small>{{if .Campaign.Subtitle}}{{.Campaign.Subtitle}}{{else}}红色研学课程成果展{{end}}</small>
+      </span>
+    </a>
+    <nav class="hl-nav" aria-label="主导航">
+      {{if not .IsStudentSpace}}
+        <a href="{{.SharePath}}" {{if eq .ActiveNav "route"}}aria-current="page"{{end}}>长征路线</a>
+        <a href="{{.SharePath}}/works" {{if eq .ActiveNav "works"}}aria-current="page"{{end}}>小组作品</a>
+        <a href="{{.SharePath}}/about" {{if eq .ActiveNav "about"}}aria-current="page"{{end}}>关于课程</a>
+        <span class="hl-nav-sep" aria-hidden="true"></span>
+        <a class="hl-nav-aux" href="{{.SharePath}}/present">课堂投屏</a>
+        <a class="hl-nav-aux" href="/admin/login?next=%2Fadmin%2Fhl">老师管理</a>
+      {{else}}
+        <a class="hl-nav-aux" href="{{.SharePath}}">全班公开成果页</a>
+      {{end}}
+    </nav>
+  </div>
+</header>
+<main class="hl-main">
+  {{if .Notice}}<div class="hl-flash hl-flash-success" role="status">{{.Notice}}</div>{{end}}
+  {{if .Error}}<div class="hl-flash hl-flash-error" role="alert">{{.Error}}</div>{{end}}
+  {{template "content" .}}
+</main>
+<footer class="hl-footer hl-no-print">
+  <span>{{.Campaign.Title}}</span>
+  <span>课程成果留存与家校回看</span>
+</footer>
+<div id="hl-lightbox" class="hl-lightbox" hidden role="dialog" aria-modal="true" aria-label="原图预览">
+  <img id="hl-lightbox-img" class="hl-lightbox-img" src="" alt="作品原图">
+  <div class="hl-lightbox-bar">
+    <span id="hl-lightbox-caption"></span>
+    <a id="hl-lightbox-original" class="hl-btn hl-btn-soft hl-btn-sm" href="" target="_blank" rel="noopener">打开原图</a>
+    <button id="hl-lightbox-close" type="button" class="hl-btn hl-btn-sm">关闭</button>
+  </div>
+</div>
+</body>
+</html>{{end}}

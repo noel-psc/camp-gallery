@@ -1,0 +1,45 @@
+{{define "content"}}
+<div class="hl-reading-wrap">
+  <section class="hl-hero">
+    <h1>{{.Campaign.Title}}</h1>
+    <p class="hl-hero-intro">{{.Campaign.Intro}}</p>
+  </section>
+
+  <article class="hl-panel hl-stack">
+    <section>
+      <h2>课程背景</h2>
+      <div class="hl-prose">{{.Campaign.AboutBG}}</div>
+    </section>
+    <hr class="hl-divider">
+    <section>
+      <h2>校本课程联系</h2>
+      <div class="hl-prose">{{.Campaign.AboutSchool}}</div>
+    </section>
+    <hr class="hl-divider">
+    <section>
+      <h2>活动方式与十站安排</h2>
+      <div class="hl-prose">{{.Campaign.AboutMethod}}</div>
+    </section>
+    <hr class="hl-divider">
+    <section>
+      <h2>资料来源说明</h2>
+      <div class="hl-prose">{{.Campaign.AboutSources}}</div>
+    </section>
+    <hr class="hl-divider">
+    <section>
+      <h2>使用说明</h2>
+      <div class="hl-prose">{{.Campaign.AboutGuide}}</div>
+    </section>
+    <hr class="hl-divider">
+    <section>
+      <h2>当前上传规范</h2>
+      <dl class="hl-spec-list">
+        <div class="hl-spec-row"><dt>图片格式与单张上限</dt><dd>JPG / PNG / WebP，单张不超过 {{.Campaign.MaxImageMB}} MB</dd></div>
+        <div class="hl-spec-row"><dt>视频格式与单段上限</dt><dd>MP4 / MOV / WebM，单段不超过 {{.Campaign.MaxVideoMB}} MB</dd></div>
+        <div class="hl-spec-row"><dt>文字感想长度</dt><dd>最多 {{.Campaign.MaxTextChars}} 字，保留段落换行</dd></div>
+        <div class="hl-spec-row"><dt>单次提交上限</dt><dd>最多 {{.Campaign.MaxSubmitImages}} 张图片、{{.Campaign.MaxSubmitVideos}} 段视频，合计不超过 {{.Campaign.MaxSubmitMB}} MB</dd></div>
+      </dl>
+    </section>
+  </article>
+</div>
+{{end}}

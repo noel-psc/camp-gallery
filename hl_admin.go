@@ -1,0 +1,1036 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"html/template"
+	"io"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+)
+
+func (a *App) registerHLAdmin(funcs template.FuncMap) error {
+	adminPages := []string{
+		"hl_admin_dash",
+		"hl_admin_campaigns",
+		"hl_admin_stations",
+		"hl_admin_groups",
+		"hl_admin_students",
+		"hl_admin_qr",
+		"hl_admin_upload",
+		"hl_admin_inbox",
+		"hl_admin_publish",
+		"hl_admin_preview",
+	}
+	for _, name := range adminPages {
+		t, err := template.New("hl_admin_base.html").Funcs(funcs).ParseFS(assets, "templates/hl_admin_base.html", "templates/"+name+".html")
+		if err != nil {
+			return err
+		}
+		a.hlViews[name] = t
+	}
+
+	a.mux.HandleFunc("GET /admin/hl", a.adminOnly(a.hlAdminDash))
+	a.mux.HandleFunc("GET /admin/hl/campaigns", a.adminOnly(a.hlAdminCampaigns))
+	a.mux.HandleFunc("POST /admin/hl/campaigns", a.adminOnly(a.hlAdminCampaigns))
+	a.mux.HandleFunc("GET /admin/hl/stations", a.adminOnly(a.hlAdminStations))
+	a.mux.HandleFunc("POST /admin/hl/stations", a.adminOnly(a.hlAdminStations))
+	a.mux.HandleFunc("GET /admin/hl/groups", a.adminOnly(a.hlAdminGroups))
+	a.mux.HandleFunc("POST /admin/hl/groups", a.adminOnly(a.hlAdminGroups))
+	a.mux.HandleFunc("GET /admin/hl/students", a.adminOnly(a.hlAdminStudents))
+	a.mux.HandleFunc("POST /admin/hl/students", a.adminOnly(a.hlAdminStudents))
+	a.mux.HandleFunc("GET /admin/hl/students/template.csv", a.adminOnly(a.hlAdminStudentTemplate))
+	a.mux.HandleFunc("GET /admin/hl/qr", a.adminOnly(a.hlAdminQR))
+	a.mux.HandleFunc("GET /admin/hl/qr/share", a.adminOnly(a.hlAdminQRShare))
+	a.mux.HandleFunc("GET /admin/hl/qr/{token}", a.adminOnly(a.hlAdminQRStudent))
+	a.mux.HandleFunc("GET /admin/hl/qr-zip", a.adminOnly(a.hlAdminQRZip))
+	a.mux.HandleFunc("GET /admin/hl/upload", a.adminOnly(a.hlAdminUpload))
+	a.mux.HandleFunc("POST /admin/hl/upload", a.adminOnly(a.hlAdminUpload))
+	a.mux.HandleFunc("GET /admin/hl/inbox", a.adminOnly(a.hlAdminInbox))
+	a.mux.HandleFunc("POST /admin/hl/inbox/add-to-draft", a.adminOnly(a.hlAdminAddToDraft))
+	a.mux.HandleFunc("GET /admin/hl/assets/{id}/file", a.adminOnly(a.hlAdminAssetFile))
+	a.mux.HandleFunc("POST /admin/hl/assets/{id}", a.adminOnly(a.hlAdminAssetAction))
+	a.mux.HandleFunc("GET /admin/hl/publish", a.adminOnly(a.hlAdminPublish))
+	a.mux.HandleFunc("POST /admin/hl/publish", a.adminOnly(a.hlAdminPublish))
+	a.mux.HandleFunc("GET /admin/hl/publish/preview", a.adminOnly(a.hlAdminPublishPreview))
+	a.mux.HandleFunc("GET /admin/hl/export", a.adminOnly(a.hlAdminExport))
+	return nil
+}
+
+func (a *App) hlAdminCampaignFromQuery(w http.ResponseWriter, r *http.Request) (HLCampaign, bool) {
+	raw := r.URL.Query().Get("campaign")
+	var camp HLCampaign
+	var err error
+	if raw != "" {
+		id, parseErr := parseID(raw)
+		if parseErr != nil {
+			a.fail(w, r, 400, "无效的活动编号")
+			return HLCampaign{}, false
+		}
+		camp, err = getHLCampaignByID(r.Context(), a.db, id)
+	} else {
+		camp, err = getDefaultHLCampaign(r.Context(), a.db)
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		a.fail(w, r, 404, "红联研学营活动不存在")
+		return HLCampaign{}, false
+	}
+	if err != nil {
+		a.internal(w, r, err)
+		return HLCampaign{}, false
+	}
+	return camp, true
+}
+
+func (a *App) hlAdminBasePage(ctx context.Context, camp HLCampaign, activeNav, adminPath, title string) (hlPage, error) {
+	campaigns, err := listHLCampaigns(ctx, a.db)
+	if err != nil {
+		return hlPage{}, err
+	}
+	for _, c := range campaigns {
+		if c.ID == camp.ID {
+			camp = c
+			break
+		}
+	}
+	groups, err := listHLGroups(ctx, a.db, camp.ID)
+	if err != nil {
+		return hlPage{}, err
+	}
+	return hlPage{
+		Title:            title,
+		ActiveNav:        activeNav,
+		Campaign:         camp,
+		Campaigns:        campaigns,
+		Groups:           groups,
+		SharePath:        "/c/" + url.PathEscape(camp.ShareToken),
+		CurrentAdminPath: adminPath,
+		PublicShareURL:   strings.TrimRight(a.cfg.PublicBaseURL, "/") + "/c/" + url.PathEscape(camp.ShareToken),
+	}, nil
+}
+
+func (a *App) hlAdminDash(w http.ResponseWriter, r *http.Request) {
+	camp, ok := a.hlAdminCampaignFromQuery(w, r)
+	if !ok {
+		return
+	}
+	page, err := a.hlAdminBasePage(r.Context(), camp, "dash", "/admin/hl", "红联科创营工作台")
+	if err != nil {
+		a.internal(w, r, err)
+		return
+	}
+	views, _, _, _, err := a.loadHLRouteBundle(r.Context(), camp, false)
+	if err != nil {
+		a.internal(w, r, err)
+		return
+	}
+	page.Stations = views
+	if free, err := diskFree(a.cfg.DataDir); err == nil {
+		page.FreeSpace = humanBytes(free)
+	} else {
+		page.FreeSpace = "暂不可用"
+	}
+	a.hlRender(w, r, "hl_admin_dash", page, 200)
+}
+
+func parsePositiveInt64(raw string, minVal, maxVal, fallback int64) int64 {
+	v, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
+	if err != nil || v < minVal || v > maxVal {
+		return fallback
+	}
+	return v
+}
+
+func (a *App) hlAdminCampaigns(w http.ResponseWriter, r *http.Request) {
+	camp, ok := a.hlAdminCampaignFromQuery(w, r)
+	if !ok {
+		return
+	}
+	if r.Method == http.MethodPost {
+		if !a.parseForm(w, r) {
+			return
+		}
+		var notice string
+		switch r.FormValue("action") {
+		case "save":
+			title := strings.TrimSpace(r.FormValue("title"))
+			deadline, err := parseDeadlineInput(r.FormValue("deadline"))
+			if title == "" || len([]rune(title)) > 80 || err != nil {
+				a.fail(w, r, 400, "请填写活动名称和有效的北京时间截止时间")
+				return
+			}
+			_, err = a.db.ExecContext(r.Context(), `UPDATE hl_campaigns SET
+				title=?, subtitle=?, intro=?, activity_date=?, deadline=?,
+				about_bg=?, about_school=?, about_method=?, about_sources=?, about_guide=?,
+				max_image_mb=?, max_video_mb=?, max_text_chars=?,
+				max_submit_images=?, max_submit_videos=?, max_submit_mb=?,
+				max_publish_images=?, max_publish_videos=?
+				WHERE id=?`,
+				title, truncate(r.FormValue("subtitle"), 120), strings.TrimSpace(r.FormValue("intro")),
+				truncate(r.FormValue("activity_date"), 80), deadline.Format(time.RFC3339),
+				strings.TrimSpace(r.FormValue("about_bg")), strings.TrimSpace(r.FormValue("about_school")),
+				strings.TrimSpace(r.FormValue("about_method")), strings.TrimSpace(r.FormValue("about_sources")),
+				strings.TrimSpace(r.FormValue("about_guide")),
+				parsePositiveInt64(r.FormValue("max_image_mb"), 1, 50, camp.MaxImageMB),
+				parsePositiveInt64(r.FormValue("max_video_mb"), 1, 200, camp.MaxVideoMB),
+				parsePositiveInt64(r.FormValue("max_text_chars"), 100, 20000, int64(camp.MaxTextChars)),
+				parsePositiveInt64(r.FormValue("max_submit_images"), 1, 30, int64(camp.MaxSubmitImages)),
+				parsePositiveInt64(r.FormValue("max_submit_videos"), 1, 10, int64(camp.MaxSubmitVideos)),
+				parsePositiveInt64(r.FormValue("max_submit_mb"), 1, 500, camp.MaxSubmitMB),
+				parsePositiveInt64(r.FormValue("max_publish_images"), 1, 30, int64(camp.MaxPublishImages)),
+				parsePositiveInt64(r.FormValue("max_publish_videos"), 1, 10, int64(camp.MaxPublishVideos)),
+				camp.ID)
+			if err != nil {
+				a.internal(w, r, err)
+				return
+			}
+			notice = "活动信息与限额设置已保存"
+		case "archive":
+			if _, err := a.db.ExecContext(r.Context(), "UPDATE hl_campaigns SET archived=1 WHERE id=?", camp.ID); err != nil {
+				a.internal(w, r, err)
+				return
+			}
+			notice = "本期活动已归档，公开页面仍可浏览"
+		case "restore":
+			if _, err := a.db.ExecContext(r.Context(), "UPDATE hl_campaigns SET archived=0 WHERE id=?", camp.ID); err != nil {
+				a.internal(w, r, err)
+				return
+			}
+			notice = "活动已重新开放"
+		case "set_default":
+			tx, err := a.db.BeginTx(r.Context(), nil)
+			if err != nil {
+				a.internal(w, r, err)
+				return
+			}
+			defer tx.Rollback()
+			if _, err := tx.ExecContext(r.Context(), "UPDATE hl_campaigns SET is_default=0"); err != nil {
+				a.internal(w, r, err)
+				return
+			}
+			if _, err := tx.ExecContext(r.Context(), "UPDATE hl_campaigns SET is_default=1 WHERE id=?", camp.ID); err != nil {
+				a.internal(w, r, err)
+				return
+			}
+			if err := tx.Commit(); err != nil {
+				a.internal(w, r, err)
+				return
+			}
+			notice = "已设为 /honglian 默认展示期"
+		case "create":
+			title := strings.TrimSpace(r.FormValue("title"))
+			deadline, err := parseDeadlineInput(r.FormValue("deadline"))
+			if title == "" || len([]rune(title)) > 80 || err != nil {
+				a.fail(w, r, 400, "请填写新活动名称和有效的北京时间截止时间")
+				return
+			}
+			tx, err := a.db.BeginTx(r.Context(), nil)
+			if err != nil {
+				a.internal(w, r, err)
+				return
+			}
+			defer tx.Rollback()
+			newID, err := seedHLCampaignTx(tx, HLCampaign{
+				Title:        title,
+				Subtitle:     camp.Subtitle,
+				Intro:        camp.Intro,
+				ActivityDate: truncate(r.FormValue("activity_date"), 80),
+				Deadline:     deadline.Format(time.RFC3339),
+				IsDefault:    r.FormValue("is_default") == "1",
+				AboutBG:      camp.AboutBG,
+				AboutSchool:  camp.AboutSchool,
+				AboutMethod:  camp.AboutMethod,
+				AboutSources: camp.AboutSources,
+				AboutGuide:   camp.AboutGuide,
+			})
+			if err != nil {
+				a.internal(w, r, err)
+				return
+			}
+			if err := tx.Commit(); err != nil {
+				a.internal(w, r, err)
+				return
+			}
+			http.Redirect(w, r, fmt.Sprintf("/admin/hl?campaign=%d&notice=%s", newID, url.QueryEscape("新一期活动已创建并初始化十站九组")), 303)
+			return
+		default:
+			a.fail(w, r, 400, "无效操作")
+			return
+		}
+		http.Redirect(w, r, fmt.Sprintf("/admin/hl/campaigns?campaign=%d&notice=%s", camp.ID, url.QueryEscape(notice)), 303)
+		return
+	}
+	page, err := a.hlAdminBasePage(r.Context(), camp, "campaigns", "/admin/hl/campaigns", "活动与限额 · 红联科创营")
+	if err != nil {
+		a.internal(w, r, err)
+		return
+	}
+	a.hlRender(w, r, "hl_admin_campaigns", page, 200)
+}
+
+func (a *App) hlAdminStations(w http.ResponseWriter, r *http.Request) {
+	camp, ok := a.hlAdminCampaignFromQuery(w, r)
+	if !ok {
+		return
+	}
+	if r.Method == http.MethodPost {
+		if !a.parseForm(w, r) {
+			return
+		}
+		stationID, err := parseID(r.FormValue("station_id"))
+		if err != nil {
+			a.fail(w, r, 400, "站点编号无效")
+			return
+		}
+		name := truncate(r.FormValue("name"), 40)
+		if name == "" {
+			a.fail(w, r, 400, "站点名称不能为空")
+			return
+		}
+		histOrder := int(parsePositiveInt64(r.FormValue("history_order"), 1, hlMaxStations, 0))
+		if histOrder == 0 {
+			a.fail(w, r, 400, "历史排序须为 1–10")
+			return
+		}
+		mapX := int(parsePositiveInt64(r.FormValue("map_x"), 20, 980, -1))
+		mapY := int(parsePositiveInt64(r.FormValue("map_y"), 20, 600, -1))
+		if mapX < 0 || mapY < 0 {
+			a.fail(w, r, 400, "地图坐标越界")
+			return
+		}
+		sourceURL := strings.TrimSpace(r.FormValue("source_url"))
+		if !validHTTPURL(sourceURL) {
+			a.fail(w, r, 400, "资料来源网址必须以 http:// 或 https:// 开头")
+			return
+		}
+		tx, err := a.db.BeginTx(r.Context(), nil)
+		if err != nil {
+			a.internal(w, r, err)
+			return
+		}
+		defer tx.Rollback()
+		var curOrder int
+		if err := tx.QueryRowContext(r.Context(), "SELECT history_order FROM hl_stations WHERE id=? AND campaign_id=?", stationID, camp.ID).Scan(&curOrder); err != nil {
+			a.fail(w, r, 404, "站点不存在")
+			return
+		}
+		if curOrder != histOrder {
+			var otherID int64
+			err := tx.QueryRowContext(r.Context(), "SELECT id FROM hl_stations WHERE campaign_id=? AND history_order=?", camp.ID, histOrder).Scan(&otherID)
+			if err == nil && otherID != stationID {
+				if _, err := tx.ExecContext(r.Context(), "UPDATE hl_stations SET history_order=? WHERE id=?", -curOrder, otherID); err != nil {
+					a.internal(w, r, err)
+					return
+				}
+				if _, err := tx.ExecContext(r.Context(), "UPDATE hl_stations SET history_order=? WHERE id=?", histOrder, stationID); err != nil {
+					a.internal(w, r, err)
+					return
+				}
+				if _, err := tx.ExecContext(r.Context(), "UPDATE hl_stations SET history_order=? WHERE id=?", curOrder, otherID); err != nil {
+					a.internal(w, r, err)
+					return
+				}
+			}
+		}
+		if _, err := tx.ExecContext(r.Context(), `UPDATE hl_stations SET
+			name=?, history_order=?, hist_time=?, location=?, map_x=?, map_y=?, story=?, source_label=?, source_url=?, task_summary=?
+			WHERE id=? AND campaign_id=?`,
+			name, histOrder, truncate(r.FormValue("hist_time"), 80), truncate(r.FormValue("location"), 120),
+			mapX, mapY, strings.TrimSpace(r.FormValue("story")), truncate(r.FormValue("source_label"), 120),
+			sourceURL, strings.TrimSpace(r.FormValue("task_summary")), stationID, camp.ID); err != nil {
+			a.internal(w, r, err)
+			return
+		}
+		if err := tx.Commit(); err != nil {
+			a.internal(w, r, err)
+			return
+		}
+		http.Redirect(w, r, fmt.Sprintf("/admin/hl/stations?campaign=%d&notice=%s", camp.ID, url.QueryEscape("站点内容已保存")), 303)
+		return
+	}
+	page, err := a.hlAdminBasePage(r.Context(), camp, "stations", "/admin/hl/stations", "十站故事维护 · 红联科创营")
+	if err != nil {
+		a.internal(w, r, err)
+		return
+	}
+	views, _, _, _, err := a.loadHLRouteBundle(r.Context(), camp, false)
+	if err != nil {
+		a.internal(w, r, err)
+		return
+	}
+	page.Stations = views
+	a.hlRender(w, r, "hl_admin_stations", page, 200)
+}
+
+func (a *App) hlAdminGroups(w http.ResponseWriter, r *http.Request) {
+	camp, ok := a.hlAdminCampaignFromQuery(w, r)
+	if !ok {
+		return
+	}
+	if r.Method == http.MethodPost {
+		if !a.parseForm(w, r) {
+			return
+		}
+		gid, err := parseID(r.FormValue("group_id"))
+		if err != nil {
+			a.fail(w, r, 400, "小组编号无效")
+			return
+		}
+		name := truncate(r.FormValue("name"), 40)
+		if name == "" {
+			a.fail(w, r, 400, "小组名称不能为空")
+			return
+		}
+		if _, err := a.db.ExecContext(r.Context(), "UPDATE hl_groups SET name=? WHERE id=? AND campaign_id=?", name, gid, camp.ID); err != nil {
+			a.internal(w, r, err)
+			return
+		}
+		http.Redirect(w, r, fmt.Sprintf("/admin/hl/groups?campaign=%d&notice=%s", camp.ID, url.QueryEscape("小组名称已更新")), 303)
+		return
+	}
+	page, err := a.hlAdminBasePage(r.Context(), camp, "groups", "/admin/hl/groups", "九组设置 · 红联科创营")
+	if err != nil {
+		a.internal(w, r, err)
+		return
+	}
+	a.hlRender(w, r, "hl_admin_groups", page, 200)
+}
+
+func (a *App) hlAdminStudentTemplate(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="honglian_roster_template.csv"`)
+	_, _ = w.Write([]byte("\xef\xbb\xbf班级,学号或编号,姓名,小组号(1-9)\n四年级1班,001,张小明,1\n四年级1班,002,李小红,2\n"))
+}
+
+func (a *App) hlAdminStudents(w http.ResponseWriter, r *http.Request) {
+	camp, ok := a.hlAdminCampaignFromQuery(w, r)
+	if !ok {
+		return
+	}
+	page, err := a.hlAdminBasePage(r.Context(), camp, "students", "/admin/hl/students", "名单与二维码 · 红联科创营")
+	if err != nil {
+		a.internal(w, r, err)
+		return
+	}
+	if r.Method == http.MethodPost {
+		ct := strings.ToLower(r.Header.Get("Content-Type"))
+		var action, rosterText string
+		var applyConflicts bool
+		var formVal func(string) string
+		if strings.HasPrefix(ct, "multipart/form-data") {
+			r.Body = http.MaxBytesReader(w, r.Body, 2<<20)
+			_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(30 * time.Second))
+			if err := r.ParseMultipartForm(4 << 20); err != nil {
+				a.fail(w, r, 400, "上传名单文件过大或格式无效")
+				return
+			}
+			if !a.validCSRF(r, r.FormValue("csrf")) {
+				a.fail(w, r, 403, "页面已过期，请刷新后重试")
+				return
+			}
+			action = r.FormValue("action")
+			rosterText = r.FormValue("roster_text")
+			applyConflicts = r.FormValue("apply_conflicts") == "1"
+			if file, _, err := r.FormFile("roster_file"); err == nil {
+				data, readErr := io.ReadAll(io.LimitReader(file, 1<<20))
+				file.Close()
+				if readErr == nil && len(strings.TrimSpace(string(data))) > 0 {
+					rosterText = string(data)
+				}
+			}
+			formVal = r.FormValue
+		} else {
+			if !a.parseForm(w, r) {
+				return
+			}
+			action = r.FormValue("action")
+			rosterText = r.FormValue("roster_text")
+			applyConflicts = r.FormValue("apply_conflicts") == "1"
+			formVal = r.FormValue
+		}
+
+		switch action {
+		case "preview":
+			page.RosterText = rosterText
+			prev, err := previewHLRoster(r.Context(), a.db, camp.ID, rosterText)
+			if err != nil {
+				page.Error = err.Error()
+			} else {
+				page.Preview = &prev
+			}
+		case "commit":
+			page.RosterText = rosterText
+			added, updated, kept, err := commitHLRoster(r.Context(), a.db, camp.ID, rosterText, applyConflicts)
+			if err != nil {
+				page.Error = err.Error()
+				if prev, pErr := previewHLRoster(r.Context(), a.db, camp.ID, rosterText); pErr == nil {
+					page.Preview = &prev
+				}
+			} else {
+				msg := fmt.Sprintf("导入完成：新增 %d 人，更新 %d 人，保留原码 %d 人", added, updated, kept)
+				http.Redirect(w, r, fmt.Sprintf("/admin/hl/students?campaign=%d&notice=%s", camp.ID, url.QueryEscape(msg)), 303)
+				return
+			}
+		case "add_one":
+			cls := truncate(formVal("class_name"), 80)
+			code := strings.TrimSpace(formVal("student_code"))
+			name := strings.Join(strings.Fields(formVal("name")), " ")
+			gno, ok := parseHLGroupNo(formVal("group_no"))
+			if cls == "" || !numberPattern.MatchString(code) || name == "" || len([]rune(name)) > 80 || !ok {
+				page.Error = "请完整填写班级、1–32位学号或编号、姓名和小组号（1–9）"
+			} else {
+				grp, err := getHLGroupByNo(r.Context(), a.db, camp.ID, gno)
+				if err != nil {
+					a.internal(w, r, err)
+					return
+				}
+				_, err = a.db.ExecContext(r.Context(), `INSERT INTO hl_students (campaign_id,class_name,student_code,name,group_id,token,created_at) VALUES (?,?,?,?,?,?,?)`,
+					camp.ID, cls, code, name, grp.ID, randomID(), a.now().In(shanghai).Format("2006-01-02T15:04:05-07:00"))
+				if err != nil {
+					if strings.Contains(err.Error(), "UNIQUE") {
+						page.Error = "该班已有相同学号或编号的学生，请勿重复新增"
+					} else {
+						a.internal(w, r, err)
+						return
+					}
+				} else {
+					http.Redirect(w, r, fmt.Sprintf("/admin/hl/students?campaign=%d&notice=%s", camp.ID, url.QueryEscape("已新增学生并生成个人二维码")), 303)
+					return
+				}
+			}
+		case "update_student":
+			sid, err := parseID(formVal("student_id"))
+			name := strings.Join(strings.Fields(formVal("name")), " ")
+			gno, ok := parseHLGroupNo(formVal("group_no"))
+			if err != nil || name == "" || len([]rune(name)) > 80 || !ok {
+				page.Error = "姓名或小组号无效（仅支持 1–9 组）"
+			} else {
+				grp, err := getHLGroupByNo(r.Context(), a.db, camp.ID, gno)
+				if err != nil {
+					a.internal(w, r, err)
+					return
+				}
+				if _, err := a.db.ExecContext(r.Context(), "UPDATE hl_students SET name=?, group_id=? WHERE id=? AND campaign_id=?", name, grp.ID, sid, camp.ID); err != nil {
+					a.internal(w, r, err)
+					return
+				}
+				http.Redirect(w, r, fmt.Sprintf("/admin/hl/students?campaign=%d&notice=%s", camp.ID, url.QueryEscape("学生信息已更新，原二维码与已提交作品保留不变")), 303)
+				return
+			}
+		case "reset_token":
+			sid, err := parseID(formVal("student_id"))
+			if err != nil {
+				page.Error = "无效学生编号"
+			} else if _, err := resetHLStudentToken(r.Context(), a.db, camp.ID, sid, a.now()); err != nil {
+				a.internal(w, r, err)
+				return
+			} else {
+				http.Redirect(w, r, fmt.Sprintf("/admin/hl/students?campaign=%d&notice=%s", camp.ID, url.QueryEscape("个人访问码已重置：旧二维码已立即失效，原作品保留，请点击“补打码”打印新标签")), 303)
+				return
+			}
+		default:
+			page.Error = "无效操作"
+		}
+	}
+
+	if r.URL.Query().Get("prefill_legacy") == "1" && page.RosterText == "" {
+		rows, err := a.db.QueryContext(r.Context(), "SELECT class_name, student_number, name FROM students ORDER BY activity_id DESC, class_name ASC, student_number ASC, id ASC")
+		if err == nil {
+			var lines []string
+			for rows.Next() {
+				var cls, num, nm string
+				if rows.Scan(&cls, &num, &nm) == nil {
+					lines = append(lines, fmt.Sprintf("%s,%s,%s,", cls, num, nm))
+				}
+			}
+			rows.Close()
+			if len(lines) > 0 {
+				page.RosterText = strings.Join(lines, "\n")
+				page.Notice = "已从原有 SWEET 活动带入名单草稿，请在每行末尾补填小组号（1–9）后先点“预览检查冲突”。"
+			}
+		}
+	}
+
+	students, err := listHLStudents(r.Context(), a.db, camp.ID)
+	if err != nil {
+		a.internal(w, r, err)
+		return
+	}
+	page.GroupFilter, _ = strconv.Atoi(r.URL.Query().Get("group"))
+	page.Search = truncate(r.URL.Query().Get("q"), 80)
+	for _, st := range students {
+		if page.GroupFilter > 0 && st.GroupNo != page.GroupFilter {
+			continue
+		}
+		if page.Search != "" && !strings.Contains(strings.ToLower(st.Name+" "+st.StudentCode+" "+st.ClassName), strings.ToLower(page.Search)) {
+			continue
+		}
+		page.Students = append(page.Students, st)
+	}
+	code := 200
+	if page.Error != "" {
+		code = 400
+	}
+	a.hlRender(w, r, "hl_admin_students", page, code)
+}
+
+func (a *App) hlAdminQR(w http.ResponseWriter, r *http.Request) {
+	camp, ok := a.hlAdminCampaignFromQuery(w, r)
+	if !ok {
+		return
+	}
+	page, err := a.hlAdminBasePage(r.Context(), camp, "students", "/admin/hl/qr", "打印二维码标签 · "+camp.Title)
+	if err != nil {
+		a.internal(w, r, err)
+		return
+	}
+	page.OnlyShare = r.URL.Query().Get("only_share") == "1"
+	page.GroupFilter, _ = strconv.Atoi(r.URL.Query().Get("group"))
+	page.ClassFilter = strings.TrimSpace(r.URL.Query().Get("class"))
+	singleID, _ := strconv.ParseInt(r.URL.Query().Get("student"), 10, 64)
+	if !page.OnlyShare {
+		students, err := listHLStudents(r.Context(), a.db, camp.ID)
+		if err != nil {
+			a.internal(w, r, err)
+			return
+		}
+		for _, st := range students {
+			if singleID > 0 && st.ID != singleID {
+				continue
+			}
+			if page.GroupFilter > 0 && st.GroupNo != page.GroupFilter {
+				continue
+			}
+			if page.ClassFilter != "" && st.ClassName != page.ClassFilter {
+				continue
+			}
+			page.Students = append(page.Students, st)
+		}
+	}
+	a.hlRender(w, r, "hl_admin_qr", page, 200)
+}
+
+func (a *App) hlAdminUpload(w http.ResponseWriter, r *http.Request) {
+	camp, ok := a.hlAdminCampaignFromQuery(w, r)
+	if !ok {
+		return
+	}
+	if r.Method == http.MethodPost {
+		mode := r.URL.Query().Get("mode")
+		var source string
+		switch mode {
+		case "student":
+			source = "teacher_for_student"
+		case "group":
+			source = "teacher_group"
+		case "camp":
+			source = "teacher_camp"
+		default:
+			a.fail(w, r, 400, "无效上传模式")
+			return
+		}
+		a.handleHLUpload(w, r, hlUploadTarget{
+			Campaign:               camp,
+			Scope:                  mode,
+			Source:                 source,
+			IsTeacher:              true,
+			RequireBackfillConfirm: camp.Archived,
+			RedirectURL:            fmt.Sprintf("/admin/hl/inbox?campaign=%d&notice=%s", camp.ID, url.QueryEscape("教师上传已保存，请核对后决定是否加入发布草稿")),
+			AllowAutoDraft:         mode == "group" || mode == "camp",
+		})
+		return
+	}
+	page, err := a.hlAdminBasePage(r.Context(), camp, "upload", "/admin/hl/upload", "教师代传 · 红联科创营")
+	if err != nil {
+		a.internal(w, r, err)
+		return
+	}
+	students, err := listHLStudents(r.Context(), a.db, camp.ID)
+	if err != nil {
+		a.internal(w, r, err)
+		return
+	}
+	page.Students = students
+	page.RequestID = randomID()
+	a.hlRender(w, r, "hl_admin_upload", page, 200)
+}
+
+func (a *App) hlAdminInbox(w http.ResponseWriter, r *http.Request) {
+	camp, ok := a.hlAdminCampaignFromQuery(w, r)
+	if !ok {
+		return
+	}
+	page, err := a.hlAdminBasePage(r.Context(), camp, "inbox", "/admin/hl/inbox", "素材收集箱 · 红联科创营")
+	if err != nil {
+		a.internal(w, r, err)
+		return
+	}
+	views, _, _, _, err := a.loadHLRouteBundle(r.Context(), camp, false)
+	if err != nil {
+		a.internal(w, r, err)
+		return
+	}
+	students, err := listHLStudents(r.Context(), a.db, camp.ID)
+	if err != nil {
+		a.internal(w, r, err)
+		return
+	}
+	page.Stations = views
+	page.Students = students
+	page.StationIDFilter, _ = strconv.ParseInt(r.URL.Query().Get("station"), 10, 64)
+	page.GroupIDFilter, _ = strconv.ParseInt(r.URL.Query().Get("group"), 10, 64)
+	page.StudentIDFilter, _ = strconv.ParseInt(r.URL.Query().Get("student"), 10, 64)
+	page.KindFilter = r.URL.Query().Get("kind")
+	page.SourceFilter = r.URL.Query().Get("source")
+
+	assetsList, err := listHLAssets(r.Context(), a.db, HLAssetFilter{
+		CampaignID: camp.ID,
+		StationID:  page.StationIDFilter,
+		GroupID:    page.GroupIDFilter,
+		StudentID:  page.StudentIDFilter,
+		Kind:       page.KindFilter,
+		Source:     page.SourceFilter,
+	})
+	if err != nil {
+		a.internal(w, r, err)
+		return
+	}
+	page.Assets = assetsList
+	a.hlRender(w, r, "hl_admin_inbox", page, 200)
+}
+
+func (a *App) hlAdminAddToDraft(w http.ResponseWriter, r *http.Request) {
+	camp, ok := a.hlAdminCampaignFromQuery(w, r)
+	if !ok {
+		return
+	}
+	if !a.parseForm(w, r) {
+		return
+	}
+	assetID, err := parseID(r.FormValue("asset_id"))
+	if err != nil {
+		a.fail(w, r, 400, "素材编号无效")
+		return
+	}
+	ast, err := getHLAsset(r.Context(), a.db, camp.ID, assetID)
+	if errors.Is(err, sql.ErrNoRows) {
+		a.fail(w, r, 404, "素材不存在")
+		return
+	}
+	if err != nil {
+		a.internal(w, r, err)
+		return
+	}
+	targetStationID := ast.StationID
+	if noRaw := r.FormValue("station_no"); noRaw != "" {
+		no, err := strconv.Atoi(noRaw)
+		if err != nil || no < 1 || no > hlMaxStations {
+			a.fail(w, r, 400, "目标站点无效")
+			return
+		}
+		st, err := getHLStationByNo(r.Context(), a.db, camp.ID, no)
+		if err != nil {
+			a.internal(w, r, err)
+			return
+		}
+		targetStationID = st.ID
+	} else if sidRaw := r.FormValue("station_id"); sidRaw != "" {
+		if sid, err := parseID(sidRaw); err == nil {
+			targetStationID = sid
+		}
+	}
+	sh, err := getHLShowcaseByStation(r.Context(), a.db, camp.ID, targetStationID)
+	if err != nil {
+		a.internal(w, r, err)
+		return
+	}
+	items := decodeHLDraftItems(sh.DraftItemsJSON)
+	role := validShowcaseRole(r.FormValue("role"))
+	exists := false
+	for i := range items {
+		if items[i].AssetID == ast.ID {
+			exists = true
+			if r.FormValue("role") != "" {
+				items[i].Role = role
+			}
+			break
+		}
+	}
+	if !exists {
+		items = append(items, HLDraftItem{AssetID: ast.ID, Role: role})
+		if sh.DraftCoverAssetID == 0 && ast.Kind == "image" {
+			sh.DraftCoverAssetID = ast.ID
+		}
+	}
+	if sh.DraftTitle == "" {
+		if sh.GroupName != "" {
+			sh.DraftTitle = sh.GroupName + " · " + sh.StationName + "成果"
+		} else {
+			sh.DraftTitle = sh.StationName + "全营成果"
+		}
+	}
+	if err := saveHLShowcaseDraft(r.Context(), a.db, sh, sh.DraftVersion, items, a.now()); err != nil {
+		if errors.Is(err, errHLOptimisticLock) {
+			a.fail(w, r, 409, err.Error())
+			return
+		}
+		a.internal(w, r, err)
+		return
+	}
+	returnTo := r.FormValue("return_to")
+	if !strings.HasPrefix(returnTo, "/admin/hl") || strings.HasPrefix(returnTo, "//") {
+		returnTo = fmt.Sprintf("/admin/hl/publish?campaign=%d&station=%d", camp.ID, targetStationID)
+	}
+	sep := "?"
+	if strings.Contains(returnTo, "?") {
+		sep = "&"
+	}
+	http.Redirect(w, r, returnTo+sep+"notice="+url.QueryEscape("已加入草稿"), 303)
+}
+
+func (a *App) hlAdminAssetFile(w http.ResponseWriter, r *http.Request) {
+	camp, ok := a.hlAdminCampaignFromQuery(w, r)
+	if !ok {
+		return
+	}
+	assetID, err := parseID(r.PathValue("id"))
+	if err != nil {
+		a.fail(w, r, 404, "素材不存在")
+		return
+	}
+	ast, err := getHLAsset(r.Context(), a.db, camp.ID, assetID)
+	if errors.Is(err, sql.ErrNoRows) || ast.Filename == "" {
+		a.fail(w, r, 404, "素材文件不存在")
+		return
+	}
+	if err != nil {
+		a.internal(w, r, err)
+		return
+	}
+	targetFile := ast.Filename
+	if r.URL.Query().Get("size") == "preview" && ast.PreviewFilename != "" {
+		targetFile = ast.PreviewFilename
+	}
+	a.serveHLFile(w, r, targetFile, ast.OriginalName, ast.MimeType, r.URL.Query().Get("download") == "1", "private, no-cache", ast.Filename)
+}
+
+func (a *App) hlAdminAssetAction(w http.ResponseWriter, r *http.Request) {
+	camp, ok := a.hlAdminCampaignFromQuery(w, r)
+	if !ok {
+		return
+	}
+	if !a.parseForm(w, r) {
+		return
+	}
+	assetID, err := parseID(r.PathValue("id"))
+	if err != nil {
+		a.fail(w, r, 404, "素材不存在")
+		return
+	}
+	ast, err := getHLAsset(r.Context(), a.db, camp.ID, assetID)
+	if errors.Is(err, sql.ErrNoRows) {
+		a.fail(w, r, 404, "素材不存在")
+		return
+	}
+	if err != nil {
+		a.internal(w, r, err)
+		return
+	}
+	var refs int
+	if err := a.db.QueryRowContext(r.Context(), "SELECT count(*) FROM hl_publish_items WHERE source_asset_id=?", assetID).Scan(&refs); err != nil {
+		a.internal(w, r, err)
+		return
+	}
+	if refs > 0 {
+		if _, err := a.db.ExecContext(r.Context(), "UPDATE hl_assets SET deleted_by_student=1 WHERE id=? AND campaign_id=?", assetID, camp.ID); err != nil {
+			a.internal(w, r, err)
+			return
+		}
+	} else {
+		if _, err := a.db.ExecContext(r.Context(), "DELETE FROM hl_assets WHERE id=? AND campaign_id=?", assetID, camp.ID); err != nil {
+			a.internal(w, r, err)
+			return
+		}
+		a.removeHLFileIfUnreferenced(ast.Filename, ast.PreviewFilename)
+	}
+	http.Redirect(w, r, fmt.Sprintf("/admin/hl/inbox?campaign=%d&notice=%s", camp.ID, url.QueryEscape("素材已移除（已发布快照不受影响）")), 303)
+}
+
+func (a *App) buildHLDraftEntries(ctx context.Context, campaignID int64, sh HLShowcase) ([]hlDraftEntry, error) {
+	draftItems := decodeHLDraftItems(sh.DraftItemsJSON)
+	out := make([]hlDraftEntry, 0, len(draftItems))
+	for _, it := range draftItems {
+		ast, err := getHLAsset(ctx, a.db, campaignID, it.AssetID)
+		if err != nil {
+			continue
+		}
+		out = append(out, hlDraftEntry{Asset: ast, Role: validShowcaseRole(it.Role), Caption: it.Caption})
+	}
+	return out, nil
+}
+
+func (a *App) resolveAdminStationID(ctx context.Context, campID int64, raw string) (int64, error) {
+	if raw != "" {
+		if id, err := parseID(raw); err == nil {
+			return id, nil
+		}
+	}
+	st, err := getHLStationByNo(ctx, a.db, campID, 1)
+	if err != nil {
+		return 0, err
+	}
+	return st.ID, nil
+}
+
+func (a *App) hlAdminPublish(w http.ResponseWriter, r *http.Request) {
+	camp, ok := a.hlAdminCampaignFromQuery(w, r)
+	if !ok {
+		return
+	}
+	stationID, err := a.resolveAdminStationID(r.Context(), camp.ID, r.URL.Query().Get("station"))
+	if err != nil {
+		a.internal(w, r, err)
+		return
+	}
+	sh, err := getHLShowcaseByStation(r.Context(), a.db, camp.ID, stationID)
+	if errors.Is(err, sql.ErrNoRows) {
+		a.fail(w, r, 404, "站点草稿不存在")
+		return
+	}
+	if err != nil {
+		a.internal(w, r, err)
+		return
+	}
+
+	if r.Method == http.MethodPost {
+		if !a.parseForm(w, r) {
+			return
+		}
+		action := r.FormValue("action")
+		if action == "withdraw" {
+			if err := withdrawHLShowcase(r.Context(), a.db, camp.ID, sh.ID, a.now()); err != nil {
+				a.internal(w, r, err)
+				return
+			}
+			http.Redirect(w, r, fmt.Sprintf("/admin/hl/publish?campaign=%d&station=%d&notice=%s", camp.ID, stationID, url.QueryEscape("已撤回公开发布，草稿、素材与历史故事完整保留")), 303)
+			return
+		}
+
+		expectedVer, err := strconv.ParseInt(r.FormValue("draft_version"), 10, 64)
+		if err != nil || expectedVer < 1 {
+			a.fail(w, r, 400, "草稿版本无效，请刷新页面")
+			return
+		}
+		var items []HLDraftItem
+		for _, rawID := range r.Form["item_asset_id"] {
+			aid, err := parseID(rawID)
+			if err != nil {
+				continue
+			}
+			items = append(items, HLDraftItem{
+				AssetID: aid,
+				Role:    validShowcaseRole(r.FormValue("item_role_" + rawID)),
+				Caption: r.FormValue("item_caption_" + rawID),
+			})
+		}
+		coverID, _ := strconv.ParseInt(r.FormValue("cover_asset_id"), 10, 64)
+		sh.DraftTitle = r.FormValue("draft_title")
+		sh.DraftSummary = r.FormValue("draft_summary")
+		sh.DraftProcess = r.FormValue("draft_process")
+		sh.DraftReflection = r.FormValue("draft_reflection")
+		sh.DraftCoverAssetID = coverID
+
+		if err := saveHLShowcaseDraft(r.Context(), a.db, sh, expectedVer, items, a.now()); err != nil {
+			if errors.Is(err, errHLOptimisticLock) || errors.Is(err, errHLAssetMissing) {
+				a.fail(w, r, 409, err.Error())
+				return
+			}
+			a.internal(w, r, err)
+			return
+		}
+		if action == "save_draft" {
+			http.Redirect(w, r, fmt.Sprintf("/admin/hl/publish?campaign=%d&station=%d&notice=%s", camp.ID, stationID, url.QueryEscape("草稿已保存，线上公开版本不受影响")), 303)
+			return
+		}
+		if action == "publish" {
+			if _, err := publishHLShowcase(r.Context(), a.db, camp, sh.ID, expectedVer+1, a.now()); err != nil {
+				if errors.Is(err, errHLOptimisticLock) || errors.Is(err, errHLAssetMissing) {
+					a.fail(w, r, 409, err.Error())
+					return
+				}
+				a.fail(w, r, 400, err.Error())
+				return
+			}
+			http.Redirect(w, r, fmt.Sprintf("/admin/hl/publish?campaign=%d&station=%d&notice=%s", camp.ID, stationID, url.QueryEscape("成果已公开发布到路线页面")), 303)
+			return
+		}
+		a.fail(w, r, 400, "无效操作")
+		return
+	}
+
+	page, err := a.hlAdminBasePage(r.Context(), camp, "publish", "/admin/hl/publish", "草稿与发布 · 红联科创营")
+	if err != nil {
+		a.internal(w, r, err)
+		return
+	}
+	views, _, _, _, err := a.loadHLRouteBundle(r.Context(), camp, false)
+	if err != nil {
+		a.internal(w, r, err)
+		return
+	}
+	page.Stations = views
+	for _, sv := range views {
+		if sv.Station.ID == stationID {
+			page.Current = sv
+			break
+		}
+	}
+	page.Showcase = sh
+	entries, err := a.buildHLDraftEntries(r.Context(), camp.ID, sh)
+	if err != nil {
+		a.internal(w, r, err)
+		return
+	}
+	page.DraftEntries = entries
+	candidates, err := listHLAssets(r.Context(), a.db, HLAssetFilter{CampaignID: camp.ID, StationID: stationID})
+	if err != nil {
+		a.internal(w, r, err)
+		return
+	}
+	page.Assets = candidates
+	a.hlRender(w, r, "hl_admin_publish", page, 200)
+}
+
+func (a *App) hlAdminPublishPreview(w http.ResponseWriter, r *http.Request) {
+	camp, ok := a.hlAdminCampaignFromQuery(w, r)
+	if !ok {
+		return
+	}
+	stationID, err := a.resolveAdminStationID(r.Context(), camp.ID, r.URL.Query().Get("station"))
+	if err != nil {
+		a.internal(w, r, err)
+		return
+	}
+	sh, err := getHLShowcaseByStation(r.Context(), a.db, camp.ID, stationID)
+	if err != nil {
+		a.internal(w, r, err)
+		return
+	}
+	page, err := a.hlAdminBasePage(r.Context(), camp, "publish", "/admin/hl/publish", "草稿内部预览 · "+sh.StationName)
+	if err != nil {
+		a.internal(w, r, err)
+		return
+	}
+	page.Showcase = sh
+	page.DraftEntries, err = a.buildHLDraftEntries(r.Context(), camp.ID, sh)
+	if err != nil {
+		a.internal(w, r, err)
+		return
+	}
+	a.hlRender(w, r, "hl_admin_preview", page, 200)
+}

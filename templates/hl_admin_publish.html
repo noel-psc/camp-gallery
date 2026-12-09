@@ -1,0 +1,114 @@
+{{define "content"}}
+<section class="hl-panel hl-mb">
+  <div class="hl-toolbar">
+    <div>
+      <h1>第{{.Showcase.StationNo}}站 · {{.Showcase.StationName}}</h1>
+      <p class="hl-meta">
+        {{if .Showcase.IsFinale}}归属：全营共同终点（永坪）{{else}}归属：{{.Showcase.GroupName}}{{end}} ·
+        {{if .Current.Published}}<span class="hl-badge hl-badge-green">当前公开：第{{.Current.Version.VersionNo}}版</span>{{else}}<span class="hl-badge hl-badge-muted">尚未公开发布</span>{{end}}
+      </p>
+    </div>
+    <form method="get" action="/admin/hl/publish" class="hl-flex-row">
+      <input type="hidden" name="campaign" value="{{.Campaign.ID}}">
+      <select name="station" aria-label="切换编辑站点">
+        {{range .Stations}}
+          <option value="{{.Station.ID}}" {{if eq .Station.ID $.Showcase.StationID}}selected{{end}}>{{.Station.HistoryOrder}}. {{.Station.Name}}（第{{.Station.StationNo}}站）{{if .Published}} · 已发布{{end}}</option>
+        {{end}}
+      </select>
+      <button type="submit" class="hl-btn hl-btn-soft hl-btn-sm">切换</button>
+    </form>
+  </div>
+</section>
+
+<div class="hl-two-col">
+  <section class="hl-panel">
+    <h2>成果草稿编辑</h2>
+    <p class="hl-meta">修改草稿不会改变已公开发布的版本，确认后点击“更新发布”即可整组切换。</p>
+    <form class="hl-form" method="post" action="/admin/hl/publish?campaign={{.Campaign.ID}}&station={{.Showcase.StationID}}">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <input type="hidden" name="showcase_id" value="{{.Showcase.ID}}">
+      <input type="hidden" name="draft_version" value="{{.Showcase.DraftVersion}}">
+      <div><label for="d-title">成果标题（发布必填）</label><input id="d-title" type="text" name="draft_title" value="{{.Showcase.DraftTitle}}" maxlength="120" required placeholder="例如：第8组安口窑古窑创意作品展"></div>
+      <div><label for="d-sum">简短介绍</label><textarea id="d-sum" name="draft_summary" rows="2">{{.Showcase.DraftSummary}}</textarea></div>
+      <div><label for="d-proc">{{if .Showcase.IsFinale}}共同收尾说明{{else}}制作或游戏记录{{end}}</label><textarea id="d-proc" name="draft_process" rows="3">{{.Showcase.DraftProcess}}</textarea></div>
+      <div><label for="d-refl">感想记录</label><textarea id="d-refl" name="draft_reflection" rows="3">{{.Showcase.DraftReflection}}</textarea></div>
+
+      <h3>已选入草稿的素材顺序（小组公开默认最多 {{.Campaign.MaxPublishImages}} 图、{{.Campaign.MaxPublishVideos}} 视频）</h3>
+      <div id="hl-draft-items-list" class="hl-stack">
+        {{range $idx, $entry := .DraftEntries}}
+        <div class="hl-preview-item" data-draft-row>
+          <input type="hidden" name="item_asset_id" value="{{$entry.Asset.ID}}">
+          <div class="hl-flex-1">
+            <strong>{{addInt $idx 1}}. {{$entry.Asset.Title}}</strong>
+            <div class="hl-meta">{{$entry.Asset.KindLabel}} · {{$entry.Asset.SourceLabel}}{{if $entry.Asset.StudentName}} · {{$entry.Asset.StudentName}}{{end}}</div>
+            <div class="hl-flex-row">
+              {{if eq $entry.Asset.Kind "image"}}
+              <label><input type="radio" name="cover_asset_id" value="{{$entry.Asset.ID}}" {{if eq $.Showcase.DraftCoverAssetID $entry.Asset.ID}}checked{{end}}> 设为封面</label>
+              {{end}}
+              {{if $.Showcase.IsFinale}}
+              <select name="item_role_{{$entry.Asset.ID}}" aria-label="永坪展示板块">
+                <option value="gallery" {{if eq $entry.Role "gallery"}}selected{{end}}>终点瞬间</option>
+                <option value="big_map" {{if eq $entry.Role "big_map"}}selected{{end}}>全营成果大地图</option>
+                <option value="group_photo" {{if eq $entry.Role "group_photo"}}selected{{end}}>集体合影</option>
+                <option value="greeting_card" {{if eq $entry.Role "greeting_card"}}selected{{end}}>新年贺卡记录</option>
+              </select>
+              {{else}}
+              <input type="hidden" name="item_role_{{$entry.Asset.ID}}" value="gallery">
+              {{end}}
+              <input type="text" name="item_caption_{{$entry.Asset.ID}}" value="{{$entry.Caption}}" placeholder="可选说明（选填）" maxlength="300">
+            </div>
+          </div>
+          <div class="hl-flex-row">
+            <button type="button" class="hl-btn hl-btn-soft hl-btn-sm" data-draft-up aria-label="上移">上移</button>
+            <button type="button" class="hl-btn hl-btn-soft hl-btn-sm" data-draft-down aria-label="下移">下移</button>
+            <button type="button" class="hl-btn hl-btn-danger hl-btn-sm" data-draft-remove>移除</button>
+          </div>
+        </div>
+        {{else}}
+        <div class="hl-empty-box">草稿暂无素材，可在右侧候选池点击“加入草稿”，或先保存纯文字草稿。</div>
+        {{end}}
+      </div>
+
+      <div class="hl-flex-row">
+        <button type="submit" class="hl-btn hl-btn-soft" name="action" value="save_draft">保存草稿</button>
+        <a class="hl-btn hl-btn-soft" href="/admin/hl/publish/preview?campaign={{.Campaign.ID}}&station={{.Showcase.StationID}}" target="_blank" rel="noopener">预览</a>
+        <button type="submit" class="hl-btn" name="action" value="publish">{{if .Current.Published}}更新发布{{else}}公开发布{{end}}</button>
+      </div>
+    </form>
+
+    {{if .Current.Published}}
+    <hr class="hl-divider">
+    <form method="post" action="/admin/hl/publish?campaign={{.Campaign.ID}}&station={{.Showcase.StationID}}">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <input type="hidden" name="showcase_id" value="{{.Showcase.ID}}">
+      <button type="submit" class="hl-text-btn" name="action" value="withdraw" data-confirm="撤回后公开页面将隐藏本组成果并恢复显示“正在整理”，草稿、素材与站点故事均会完整保留。确定撤回吗？">撤回公开展示</button>
+    </form>
+    {{end}}
+  </section>
+
+  <section class="hl-panel">
+    <h2>本站候选素材</h2>
+    <p class="hl-meta">这里汇集了本组学生提交、教师代传及小组/全营上传素材；也可以去 <a href="/admin/hl/inbox?campaign={{.Campaign.ID}}">素材收集箱</a> 跨站选用。</p>
+    <div class="hl-stack">
+      {{range .Assets}}
+      <div class="hl-preview-item">
+        <div>
+          <strong>{{.Title}}</strong>
+          <div class="hl-meta">{{.KindLabel}} · {{.SourceLabel}}{{if .StudentName}} · {{.StudentName}}{{end}}</div>
+          {{if eq .Kind "note"}}<div class="hl-meta">{{.Body}}</div>{{end}}
+        </div>
+        <form method="post" action="/admin/hl/inbox/add-to-draft?campaign={{$.Campaign.ID}}">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}">
+          <input type="hidden" name="asset_id" value="{{.ID}}">
+          <input type="hidden" name="station_id" value="{{$.Showcase.StationID}}">
+          <input type="hidden" name="return_to" value="/admin/hl/publish?campaign={{$.Campaign.ID}}&station={{$.Showcase.StationID}}">
+          <button type="submit" class="hl-btn hl-btn-soft hl-btn-sm">加入草稿</button>
+        </form>
+      </div>
+      {{else}}
+      <div class="hl-empty-box">本站暂无候选素材。</div>
+      {{end}}
+    </div>
+  </section>
+</div>
+{{end}}

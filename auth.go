@@ -155,11 +155,25 @@ func (a *App) isAdmin(r *http.Request) bool {
 	passwordHash := sha256.Sum256([]byte(a.cfg.AdminPassword))
 	return expires > a.now().Unix() && hmac.Equal([]byte(parts[2]), []byte(hex.EncodeToString(passwordHash[:])))
 }
+const (
+	loginMaxFailures = 20
+	loginLockWindow  = 5 * time.Minute
+)
+
+func safeAdminNext(raw string) string {
+	if strings.HasPrefix(raw, "/admin") && !strings.HasPrefix(raw, "//") && !strings.ContainsAny(raw, "\r\n\\") {
+		return raw
+	}
+	return "/admin"
+}
+
 func (a *App) adminOnly(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !a.isAdmin(r) {
 			if wantsJSON(r) {
 				a.fail(w, r, 401, "登录已失效，请重新登录")
+			} else if strings.HasPrefix(r.URL.Path, "/admin/hl") {
+				http.Redirect(w, r, "/admin/login?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusSeeOther)
 			} else {
 				http.Redirect(w, r, "/admin/login", http.StatusSeeOther)
 			}
@@ -183,27 +197,33 @@ func (a *App) parseForm(w http.ResponseWriter, r *http.Request) bool {
 }
 func (a *App) login(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodGet {
+		next := safeAdminNext(r.URL.Query().Get("next"))
 		if a.isAdmin(r) {
-			http.Redirect(w, r, "/admin", 303)
+			http.Redirect(w, r, next, 303)
 			return
 		}
-		a.render(w, r, "login", Page{Title: "管理入口 · SWEET少年"}, 200)
+		a.render(w, r, "login", Page{Title: "管理入口 · SWEET少年", Next: next}, 200)
 		return
 	}
 	if !a.parseForm(w, r) {
 		return
 	}
+	rawNext := r.FormValue("next")
+	if rawNext == "" {
+		rawNext = r.URL.Query().Get("next")
+	}
+	next := safeAdminNext(rawNext)
 	ip := a.clientIP(r)
 	a.loginMu.Lock()
 	attempt := a.attempts[ip]
 	now := a.now()
 	if attempt.Until.Before(now) {
-		attempt = loginAttempt{Until: now.Add(15 * time.Minute)}
+		attempt = loginAttempt{Until: now.Add(loginLockWindow)}
 	}
-	if attempt.Failures >= 8 {
+	if attempt.Failures >= loginMaxFailures {
 		a.loginMu.Unlock()
-		w.Header().Set("Retry-After", "900")
-		a.render(w, r, "login", Page{Error: "尝试次数较多，请 15 分钟后再试"}, 429)
+		w.Header().Set("Retry-After", "300")
+		a.render(w, r, "login", Page{Error: "尝试次数较多，请 5 分钟后再试", Next: next}, 429)
 		return
 	}
 	expected, provided := sha256.Sum256([]byte(a.cfg.AdminPassword)), sha256.Sum256([]byte(r.FormValue("password")))
@@ -227,14 +247,14 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 		}
 		a.attempts[ip] = attempt
 		a.loginMu.Unlock()
-		a.render(w, r, "login", Page{Error: "密码不正确，请检查后重试"}, 401)
+		a.render(w, r, "login", Page{Error: "密码不正确，请检查后重试", Next: next}, 401)
 		return
 	}
 	delete(a.attempts, ip)
 	a.loginMu.Unlock()
 	payload := fmt.Sprintf("%d|%s|%s", now.Add(12*time.Hour).Unix(), randomID(), hex.EncodeToString(expected[:]))
 	a.cookie(w, r, "camp_admin", a.sign("admin", base64.RawURLEncoding.EncodeToString([]byte(payload))), 12*3600)
-	http.Redirect(w, r, "/admin", 303)
+	http.Redirect(w, r, next, 303)
 }
 func (a *App) logout(w http.ResponseWriter, r *http.Request) {
 	if !a.parseForm(w, r) {

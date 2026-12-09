@@ -1,0 +1,71 @@
+{{define "hl_admin_base.html"}}<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Title}}</title>
+  <link rel="stylesheet" href="{{asset "hl.css"}}">
+  <script src="{{asset "hl-map.js"}}" defer></script>
+  <script src="{{asset "hl-admin.js"}}" defer></script>
+</head>
+<body class="hl-body">
+<header class="hl-header hl-no-print">
+  <div class="hl-header-inner">
+    <a class="hl-brand" href="/admin/hl?campaign={{.Campaign.ID}}">
+      <svg class="hl-brand-seal" viewBox="0 0 32 32" aria-hidden="true">
+        <circle class="hl-seal-disc" cx="16" cy="16" r="15"/>
+        <path class="hl-seal-mark" d="M9 21 L14 14 L18 17 L23 10 M20 10 L23 10 L23 13"/>
+      </svg>
+      <span class="hl-brand-text">
+        <strong>红联科创营 · 教师后台</strong>
+        <small>{{.Campaign.Title}}</small>
+      </span>
+    </a>
+    <nav class="hl-nav" aria-label="后台导航">
+      <a class="hl-nav-aux" href="{{.SharePath}}" target="_blank" rel="noopener">公开页</a>
+      <a class="hl-nav-aux" href="/admin">SWEET少年后台</a>
+      <span class="hl-nav-sep" aria-hidden="true"></span>
+      <form method="post" action="/admin/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button type="submit" class="hl-text-btn">退出</button></form>
+    </nav>
+  </div>
+</header>
+<main class="hl-main">
+  <div class="hl-no-print">
+    <nav class="hl-admin-subnav" aria-label="红联功能导航">
+      <a href="/admin/hl?campaign={{.Campaign.ID}}" {{if eq .ActiveNav "dash"}}aria-current="page"{{end}}>工作台</a>
+      <a href="/admin/hl/campaigns?campaign={{.Campaign.ID}}" {{if eq .ActiveNav "campaigns"}}aria-current="page"{{end}}>活动与限额</a>
+      <a href="/admin/hl/stations?campaign={{.Campaign.ID}}" {{if eq .ActiveNav "stations"}}aria-current="page"{{end}}>十站故事</a>
+      <a href="/admin/hl/groups?campaign={{.Campaign.ID}}" {{if eq .ActiveNav "groups"}}aria-current="page"{{end}}>九组设置</a>
+      <a href="/admin/hl/students?campaign={{.Campaign.ID}}" {{if eq .ActiveNav "students"}}aria-current="page"{{end}}>名单与二维码</a>
+      <a href="/admin/hl/upload?campaign={{.Campaign.ID}}" {{if eq .ActiveNav "upload"}}aria-current="page"{{end}}>教师代传</a>
+      <a href="/admin/hl/inbox?campaign={{.Campaign.ID}}" {{if eq .ActiveNav "inbox"}}aria-current="page"{{end}}>素材收集箱</a>
+      <a href="/admin/hl/publish?campaign={{.Campaign.ID}}" {{if eq .ActiveNav "publish"}}aria-current="page"{{end}}>草稿与发布</a>
+    </nav>
+    <div class="hl-admin-bar">
+      <form method="get" action="{{.CurrentAdminPath}}" class="hl-flex-row">
+        <label for="hl-campaign-switch">当前期数</label>
+        <select id="hl-campaign-switch" name="campaign">
+          {{range .Campaigns}}
+            <option value="{{.ID}}" {{if eq .ID $.Campaign.ID}}selected{{end}}>{{.Title}}{{if .IsDefault}}（默认）{{end}}{{if .Archived}} · 已归档{{end}}</option>
+          {{end}}
+        </select>
+        <button type="submit" class="hl-btn hl-btn-soft hl-btn-sm">切换</button>
+      </form>
+      <div class="hl-flex-row">
+        <label for="hl-group-lock">锁定本组</label>
+        <select id="hl-group-lock">
+          <option value="">不锁定（每次手动选）</option>
+          {{range .Groups}}
+            <option value="{{.GroupNo}}">{{.Name}}（第{{.StationNo}}站 {{.StationName}}）</option>
+          {{end}}
+        </select>
+        <span class="hl-badge {{if .Campaign.Editable .Now}}hl-badge-green{{else}}hl-badge-muted{{end}}">{{.Campaign.StatusLabel .Now}}</span>
+      </div>
+    </div>
+    <div id="hl-group-lock-banner" class="hl-flash hl-flash-warn" hidden></div>
+  </div>
+  {{if .Notice}}<div class="hl-flash hl-flash-success hl-no-print" role="status">{{.Notice}}</div>{{end}}
+  {{if .Error}}<div class="hl-flash hl-flash-error hl-no-print" role="alert">{{.Error}}</div>{{end}}
+  {{template "content" .}}
+</main>
+</body>
+</html>{{end}}

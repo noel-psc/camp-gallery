@@ -1,0 +1,33 @@
+{{define "content"}}
+<section class="hl-panel hl-mb">
+  <h1>9 个学习小组</h1>
+  <p class="hl-meta">前 9 站每站对应 1 个学习小组；第 10 站永坪为全营共同终点，不设第 10 组。</p>
+</section>
+
+<section class="hl-panel">
+  <div class="hl-table-wrap">
+    <table class="hl-table">
+      <thead><tr><th>组号</th><th>小组名称</th><th>对应活动站点</th><th>学生人数</th><th>成果状态</th><th>修改名称</th></tr></thead>
+      <tbody>
+        {{range .Groups}}
+        <tr>
+          <td><strong>{{.GroupNo}}</strong></td>
+          <td>{{.Name}}</td>
+          <td>第{{.StationNo}}站 {{.StationName}}（路线第{{.HistoryOrder}}站）</td>
+          <td>{{.StudentCount}} 人</td>
+          <td>{{if .Published}}<span class="hl-badge hl-badge-green">已发布</span>{{else}}<span class="hl-badge hl-badge-muted">整理中</span>{{end}}</td>
+          <td>
+            <form class="hl-flex-row" method="post" action="/admin/hl/groups?campaign={{$.Campaign.ID}}">
+              <input type="hidden" name="csrf" value="{{$.CSRF}}">
+              <input type="hidden" name="group_id" value="{{.ID}}">
+              <input type="text" name="name" value="{{.Name}}" maxlength="40" required aria-label="第{{.GroupNo}}组名称">
+              <button type="submit" class="hl-btn hl-btn-soft hl-btn-sm">保存</button>
+            </form>
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+</section>
+{{end}}

@@ -1,0 +1,37 @@
+{{define "content"}}
+<section class="hl-panel hl-mb">
+  <h1>十站故事、坐标与资料来源</h1>
+  <p class="hl-meta">点击站点标题展开编辑。活动站号（1–10）用于分组与物料，历史排序（1–10）决定地图连线与上下站切换；资料来源网址仅允许 http:// 或 https://。</p>
+</section>
+
+<div class="hl-stack">
+  {{range $idx, $sv := .Stations}}
+  {{$st := $sv.Station}}
+  <details class="hl-station-fold" {{if eq $idx 0}}open{{end}}>
+    <summary>
+      <span>{{$st.HistoryOrder}}. {{$st.Name}} · <span class="hl-meta">{{$sv.Badge}}</span></span>
+      <span class="hl-meta">{{$st.HistTime}} · {{$st.Location}}</span>
+    </summary>
+    <form class="hl-form" method="post" action="/admin/hl/stations?campaign={{$.Campaign.ID}}">
+      <input type="hidden" name="csrf" value="{{$.CSRF}}">
+      <input type="hidden" name="station_id" value="{{$st.ID}}">
+      <div class="hl-form-row">
+        <div><label>站点名称</label><input type="text" name="name" value="{{$st.Name}}" required maxlength="40"></div>
+        <div><label>历史排序 (1-10)</label><input type="number" name="history_order" min="1" max="10" value="{{$st.HistoryOrder}}" required></div>
+        <div><label>历史时间</label><input type="text" name="hist_time" value="{{$st.HistTime}}" maxlength="80"></div>
+        <div><label>地点</label><input type="text" name="location" value="{{$st.Location}}" maxlength="120"></div>
+      </div>
+      <div class="hl-form-row">
+        <div><label>地图 X (0-1000)</label><input type="number" name="map_x" min="20" max="980" value="{{$st.MapX}}" required></div>
+        <div><label>地图 Y (0-620)</label><input type="number" name="map_y" min="20" max="600" value="{{$st.MapY}}" required></div>
+        <div><label>资料来源名称</label><input type="text" name="source_label" value="{{$st.SourceLabel}}" maxlength="120"></div>
+        <div><label>资料来源网址 (可选)</label><input type="url" name="source_url" value="{{$st.SourceURL}}" placeholder="https://..."></div>
+      </div>
+      <div><label>历史背景故事</label><textarea name="story" rows="3">{{$st.Story}}</textarea></div>
+      <div><label>课堂任务摘要</label><textarea name="task_summary" rows="2">{{$st.TaskSummary}}</textarea></div>
+      <div><button type="submit" class="hl-btn hl-btn-sm">保存第{{$st.StationNo}}站</button></div>
+    </form>
+  </details>
+  {{end}}
+</div>
+{{end}}

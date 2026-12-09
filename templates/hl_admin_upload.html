@@ -1,0 +1,149 @@
+{{define "content"}}
+<section class="hl-panel hl-mb">
+  <div class="hl-section-head">
+    <div>
+      <h1>教师上传</h1>
+      <p class="hl-meta">无需借用学生二维码即可直接上传。上传结果先保存到素材库，经“草稿与发布”正式上线。</p>
+    </div>
+    <div class="hl-flex-row">
+      <a class="hl-filter-chip" href="#teacher-student">个人代传</a>
+      <a class="hl-filter-chip" href="#teacher-group">小组上传</a>
+      <a class="hl-filter-chip" href="#teacher-camp">全营上传（永坪）</a>
+    </div>
+  </div>
+  {{if .Campaign.Archived}}
+  <div class="hl-flash hl-flash-warn">当前活动已归档；教师补录时请勾选下方表单的“归档期补录确认”。</div>
+  {{end}}
+</section>
+
+<div class="hl-stack">
+  <section class="hl-panel" id="teacher-student">
+    <h2>1. 个人代传</h2>
+    <p class="hl-meta">选择学生后自动关联其小组与对应站点，并标记为“教师代传”。</p>
+    <form class="hl-form" method="post" action="/admin/hl/upload?campaign={{.Campaign.ID}}&mode=student" enctype="multipart/form-data"
+          data-hl-upload-form
+          data-max-image-mb="{{.Campaign.MaxImageMB}}"
+          data-max-video-mb="{{.Campaign.MaxVideoMB}}"
+          data-max-text-chars="{{.Campaign.MaxTextChars}}"
+          data-max-submit-images="{{.Campaign.MaxSubmitImages}}"
+          data-max-submit-videos="{{.Campaign.MaxSubmitVideos}}"
+          data-max-submit-mb="{{.Campaign.MaxSubmitMB}}"
+          data-timeout-ms="{{.UploadTimeoutMS}}">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <input type="hidden" name="request_id" value="{{.RequestID}}">
+      <div class="hl-form-row">
+        <div>
+          <label for="hl-student-filter">快速筛选学生（姓名/编号/班级/组）</label>
+          <input id="hl-student-filter" type="search" placeholder="输入姓名、编号或第X组…">
+        </div>
+        <div>
+          <label for="hl-student-select">目标学生（必选）</label>
+          <select id="hl-student-select" name="student_id" required>
+            <option value="">请选择学生…</option>
+            {{range .Students}}
+              <option value="{{.ID}}">{{.GroupName}} · {{.ClassName}} · {{.StudentCode}} · {{.Name}}</option>
+            {{end}}
+          </select>
+        </div>
+      </div>
+      <div><label>标题（选填）</label><input type="text" name="title" maxlength="100" placeholder="例如：课堂作品记录"></div>
+      <div class="hl-file-picker">
+        <label>选择图片、视频或 DOCX 文档</label>
+        <input type="file" name="files" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm,.docx">
+      </div>
+      <ul class="hl-preview-list" data-hl-preview-list hidden></ul>
+      <div><label>代录感想或说明（选填）</label><textarea name="body" rows="3" maxlength="{{.Campaign.MaxTextChars}}"></textarea></div>
+      {{if .Campaign.Archived}}<label><input type="checkbox" name="backfill_confirm" value="1" required> 确认对已归档活动执行教师补录</label>{{end}}
+      <div class="hl-progress-box" data-hl-feedback hidden>
+        <div class="hl-section-head"><strong data-hl-status>准备上传</strong><span data-hl-percent>0%</span></div>
+        <progress max="100" value="0"></progress>
+        <p class="hl-meta" data-hl-detail></p>
+      </div>
+      <div class="hl-flex-row">
+        <button type="submit" class="hl-btn">上传到该生空间</button>
+        <button type="button" class="hl-btn hl-btn-soft" data-hl-retry-failed hidden>仅重试失败项</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="hl-panel" id="teacher-group">
+    <h2>2. 小组上传</h2>
+    <p class="hl-meta">归属第 1–9 组；未锁定本组时须手动确认目标小组，避免传错组。</p>
+    <form class="hl-form" method="post" action="/admin/hl/upload?campaign={{.Campaign.ID}}&mode=group" enctype="multipart/form-data"
+          data-hl-upload-form
+          data-max-image-mb="{{.Campaign.MaxImageMB}}"
+          data-max-video-mb="{{.Campaign.MaxVideoMB}}"
+          data-max-text-chars="{{.Campaign.MaxTextChars}}"
+          data-max-submit-images="{{.Campaign.MaxSubmitImages}}"
+          data-max-submit-videos="{{.Campaign.MaxSubmitVideos}}"
+          data-max-submit-mb="{{.Campaign.MaxSubmitMB}}"
+          data-timeout-ms="{{.UploadTimeoutMS}}">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <input type="hidden" name="request_id" value="{{.RequestID}}">
+      <div>
+        <label for="hl-target-group">目标小组</label>
+        <select id="hl-target-group" name="group_id" data-hl-group-select required>
+          <option value="">请选择目标小组（必选）</option>
+          {{range .Groups}}
+            <option value="{{.ID}}" data-group-no="{{.GroupNo}}">{{.Name}} · 第{{.StationNo}}站 {{.StationName}}</option>
+          {{end}}
+        </select>
+      </div>
+      <div><label>标题（选填）</label><input type="text" name="title" maxlength="100"></div>
+      <div class="hl-file-picker">
+        <label>选择图片、视频或 DOCX 文档</label>
+        <input type="file" name="files" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm,.docx">
+      </div>
+      <ul class="hl-preview-list" data-hl-preview-list hidden></ul>
+      <div><label>制作/游戏记录或感想（选填）</label><textarea name="body" rows="3" maxlength="{{.Campaign.MaxTextChars}}"></textarea></div>
+      <label><input type="checkbox" name="auto_draft" value="1"> 上传后直接加入本组发布草稿</label>
+      {{if .Campaign.Archived}}<label><input type="checkbox" name="backfill_confirm" value="1" required> 确认对已归档活动执行教师补录</label>{{end}}
+      <div class="hl-progress-box" data-hl-feedback hidden>
+        <div class="hl-section-head"><strong data-hl-status>准备上传</strong><span data-hl-percent>0%</span></div>
+        <progress max="100" value="0"></progress>
+        <p class="hl-meta" data-hl-detail></p>
+      </div>
+      <div class="hl-flex-row">
+        <button type="submit" class="hl-btn">上传到小组素材箱</button>
+        <button type="button" class="hl-btn hl-btn-soft" data-hl-retry-failed hidden>仅重试失败项</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="hl-panel" id="teacher-camp">
+    <h2>3. 全营上传（第 10 站 · 永坪）</h2>
+    <p class="hl-meta">用于全营成果大地图、集体合影、共同收尾说明与全营新年贺卡，独立归属本期活动。</p>
+    <form class="hl-form" method="post" action="/admin/hl/upload?campaign={{.Campaign.ID}}&mode=camp" enctype="multipart/form-data"
+          data-hl-upload-form
+          data-max-image-mb="{{.Campaign.MaxImageMB}}"
+          data-max-video-mb="{{.Campaign.MaxVideoMB}}"
+          data-max-text-chars="{{.Campaign.MaxTextChars}}"
+          data-max-submit-images="{{.Campaign.MaxSubmitImages}}"
+          data-max-submit-videos="{{.Campaign.MaxSubmitVideos}}"
+          data-max-submit-mb="{{.Campaign.MaxSubmitMB}}"
+          data-timeout-ms="{{.UploadTimeoutMS}}">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <input type="hidden" name="request_id" value="{{.RequestID}}">
+      <div><label>标题（选填）</label><input type="text" name="title" maxlength="100" placeholder="例如：全营集体合影 / 成果大地图"></div>
+      <div class="hl-file-picker">
+        <label>选择全营大地图、集体合影、视频或文档</label>
+        <input type="file" name="files" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm,.docx">
+      </div>
+      <ul class="hl-preview-list" data-hl-preview-list hidden></ul>
+      <div><label>全营共同收尾记录（选填）</label><textarea name="body" rows="3" maxlength="{{.Campaign.MaxTextChars}}"></textarea></div>
+      <label><input type="checkbox" name="auto_draft" value="1"> 上传后直接加入永坪全营草稿</label>
+      {{if .Campaign.Archived}}<label><input type="checkbox" name="backfill_confirm" value="1" required> 确认对已归档活动执行教师补录</label>{{end}}
+      <div class="hl-progress-box" data-hl-feedback hidden>
+        <div class="hl-section-head"><strong data-hl-status>准备上传</strong><span data-hl-percent>0%</span></div>
+        <progress max="100" value="0"></progress>
+        <p class="hl-meta" data-hl-detail></p>
+      </div>
+      <div class="hl-flex-row">
+        <button type="submit" class="hl-btn">上传到全营素材库</button>
+        <button type="button" class="hl-btn hl-btn-soft" data-hl-retry-failed hidden>仅重试失败项</button>
+      </div>
+    </form>
+  </section>
+</div>
+<script src="{{asset "hl-upload.js"}}" defer></script>
+{{end}}

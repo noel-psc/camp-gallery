@@ -1,0 +1,45 @@
+{{define "content"}}
+<section class="hl-panel hl-mb hl-no-print">
+  <div class="hl-toolbar">
+    <div>
+      <h1>二维码打印标签（A4 排版）</h1>
+      <p class="hl-meta">个人码仅交本人、家长和必要教师；班级大群请使用全班公开分享码。</p>
+    </div>
+    <div class="hl-flex-row">
+      <form method="get" action="/admin/hl/qr" class="hl-flex-row">
+        <input type="hidden" name="campaign" value="{{.Campaign.ID}}">
+        <select name="group" aria-label="按小组筛选">
+          <option value="">全部小组</option>
+          {{range .Groups}}<option value="{{.GroupNo}}" {{if eq $.GroupFilter .GroupNo}}selected{{end}}>{{.Name}}</option>{{end}}
+        </select>
+        <input type="text" name="class" value="{{.ClassFilter}}" placeholder="按班级筛选">
+        <button type="submit" class="hl-btn hl-btn-soft hl-btn-sm">筛选</button>
+      </form>
+      <a class="hl-btn hl-btn-soft hl-btn-sm" href="/admin/hl/qr-zip?campaign={{.Campaign.ID}}">打包下载 PNG</a>
+      <button type="button" class="hl-btn hl-btn-sm" data-hl-print>打印当前页</button>
+    </div>
+  </div>
+</section>
+
+<div class="hl-qr-labels">
+  <article class="hl-qr-card">
+    <span class="hl-badge hl-badge-green">全班公开分享码 · 可发家长群</span>
+    <h2>{{.Campaign.Title}}</h2>
+    <p class="hl-meta">仅看故事与已发布成果，不含名单与个人码</p>
+    <img src="/admin/hl/qr/share?campaign={{.Campaign.ID}}" alt="全班公开分享二维码">
+  </article>
+
+  {{if not .OnlyShare}}
+    {{range .Students}}
+    <article class="hl-qr-card">
+      <span class="hl-badge">个人专属码 · 勿发大群</span>
+      <h2>{{.Name}}</h2>
+      <p>{{.ClassName}} · 编号 {{.StudentCode}}</p>
+      <p><strong>{{.GroupName}} · 第{{.StationNo}}站 {{.StationName}}</strong></p>
+      <img src="/admin/hl/qr/{{.Token}}?campaign={{$.Campaign.ID}}" alt="{{.Name}} 个人二维码">
+      <small>{{$.Campaign.Title}}</small>
+    </article>
+    {{end}}
+  {{end}}
+</div>
+{{end}}

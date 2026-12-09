@@ -1,0 +1,113 @@
+{{define "content"}}
+{{$st := .Current.Station}}
+<section class="hl-panel hl-mb">
+  <div class="hl-section-head">
+    <a class="hl-link" href="{{.SharePath}}?station={{$st.StationNo}}">返回路线图</a>
+    <div class="hl-row-gap">
+      {{if .PrevStation}}<a class="hl-btn hl-btn-soft hl-btn-sm" href="{{.SharePath}}/station/{{.PrevStation.StationNo}}">← 上一站：{{.PrevStation.Name}}</a>{{end}}
+      {{if .NextStation}}<a class="hl-btn hl-btn-soft hl-btn-sm" href="{{.SharePath}}/station/{{.NextStation.StationNo}}">下一站：{{.NextStation.Name}} →</a>{{end}}
+    </div>
+  </div>
+
+  <span class="hl-badge">{{.Current.Badge}}</span>
+  <h1>{{$st.Name}}</h1>
+
+  <div class="hl-meta-strip">
+    <span><strong>历史时间：</strong>{{$st.HistTime}}</span>
+    <span><strong>地点：</strong>{{$st.Location}}</span>
+    <span><strong>资料来源：</strong>
+      {{if $st.SourceURL}}
+        <a href="{{$st.SourceURL}}" target="_blank" rel="noopener noreferrer">{{if $st.SourceLabel}}{{$st.SourceLabel}}{{else}}{{$st.SourceURL}}{{end}}</a>
+      {{else}}
+        {{if $st.SourceLabel}}{{$st.SourceLabel}}{{else}}项目组审核资料{{end}}
+      {{end}}
+    </span>
+  </div>
+
+  <h2>历史背景故事</h2>
+  <div class="hl-prose">{{$st.Story}}</div>
+  {{if $st.TaskSummary}}
+  <div class="hl-task-box"><strong>课堂任务摘要：</strong>{{$st.TaskSummary}}</div>
+  {{end}}
+</section>
+
+<section class="hl-panel">
+  <div class="hl-section-head">
+    <h2>{{if $st.IsFinale}}全营共同终点成果（永坪）{{else}}{{.Current.Group.Name}} 成果展示{{end}}</h2>
+    {{if .Current.Published}}<span class="hl-badge hl-badge-green">第{{.Current.Version.VersionNo}}版 · {{dateLabel .Current.Version.PublishedAt}}</span>{{end}}
+  </div>
+
+  {{if not .Current.Published}}
+    <div class="hl-empty-box">
+      <strong>本组成果正在整理</strong>
+      <p>历史故事已可先行阅读，小组成果经老师整理发布后将在此展示。</p>
+    </div>
+  {{else}}
+    {{$ver := .Current.Version}}
+    <h3>{{$ver.Title}}</h3>
+    {{if $ver.Summary}}<p class="hl-prose">{{$ver.Summary}}</p>{{end}}
+    {{if $ver.ProcessNote}}
+      <hr class="hl-divider">
+      <h3>{{if $st.IsFinale}}共同收尾说明{{else}}制作或游戏记录{{end}}</h3>
+      <div class="hl-prose">{{$ver.ProcessNote}}</div>
+    {{end}}
+    {{if $ver.ReflectionNote}}
+      <hr class="hl-divider">
+      <h3>感想记录</h3>
+      <div class="hl-prose">{{$ver.ReflectionNote}}</div>
+    {{end}}
+
+    {{if $st.IsFinale}}
+      {{range $roleGroup := .FinaleSections}}
+        <h3 class="hl-mt">{{$roleGroup.Label}}</h3>
+        {{if not $roleGroup.Items}}
+          <div class="hl-empty-box">本项内容正在整理</div>
+        {{else}}
+          <div class="hl-media-grid">
+            {{range $roleGroup.Items}}
+              {{template "hl_public_media_item" (dict "SharePath" $.SharePath "Item" .)}}
+            {{end}}
+          </div>
+        {{end}}
+      {{end}}
+    {{else}}
+      <div class="hl-media-grid">
+        {{range $ver.Items}}
+          {{template "hl_public_media_item" (dict "SharePath" $.SharePath "Item" .)}}
+        {{end}}
+      </div>
+    {{end}}
+  {{end}}
+</section>
+{{end}}
+
+{{define "hl_public_media_item"}}
+  {{$it := .Item}}
+  <article class="hl-media-item">
+    {{if eq $it.Kind "image"}}
+      <a href="{{.SharePath}}/media/{{$it.PublicID}}" data-lightbox-src="{{.SharePath}}/media/{{$it.PublicID}}" data-lightbox-caption="{{$it.Title}}">
+        <img src="{{.SharePath}}/media/{{$it.PublicID}}?size=preview" alt="{{$it.Title}}" loading="lazy" decoding="async">
+      </a>
+    {{else if eq $it.Kind "video"}}
+      <video controls preload="none" playsinline data-hl-video src="{{.SharePath}}/media/{{$it.PublicID}}" aria-label="{{$it.Title}}"></video>
+      <div class="hl-flash hl-flash-warn video-fallback-tip" hidden>
+        当前浏览器可能不支持该视频编码，可下载后用本地播放器打开：
+        <a href="{{.SharePath}}/media/{{$it.PublicID}}?download=1">下载视频</a>
+      </div>
+    {{else if eq $it.Kind "doc"}}
+      <div class="hl-note-card">
+        <strong>Word 文档：{{$it.Title}}</strong>
+        <p class="hl-meta">{{$it.OriginalName}}</p>
+        <a class="hl-btn hl-btn-soft hl-btn-sm" href="{{.SharePath}}/media/{{$it.PublicID}}?download=1">下载 DOCX</a>
+      </div>
+    {{else}}
+      <div class="hl-note-card">
+        <strong>{{$it.Title}}</strong>
+        <div>{{$it.Body}}</div>
+      </div>
+    {{end}}
+    {{if and (ne $it.Kind "note") (ne $it.Kind "doc")}}
+      <div><strong>{{$it.Title}}</strong>{{if $it.Caption}}<p class="hl-meta">{{$it.Caption}}</p>{{end}}</div>
+    {{end}}
+  </article>
+{{end}}

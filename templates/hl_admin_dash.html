@@ -1,0 +1,68 @@
+{{define "content"}}
+<section class="hl-panel hl-mb">
+  <div class="hl-section-head">
+    <div>
+      <h1>{{.Campaign.Title}}</h1>
+      <p class="hl-meta">截止时间：{{.Campaign.DeadlineLabel}}（北京时间） · 可用磁盘 {{.FreeSpace}}</p>
+    </div>
+    <div class="hl-flex-row">
+      <a class="hl-btn hl-btn-sm" href="{{.SharePath}}/present" target="_blank" rel="noopener">打开教室投屏</a>
+      <a class="hl-btn hl-btn-soft hl-btn-sm" href="/admin/hl/qr?campaign={{.Campaign.ID}}">打印二维码标签</a>
+      <a class="hl-btn hl-btn-soft hl-btn-sm" href="/admin/hl/export?campaign={{.Campaign.ID}}">导出全部资料</a>
+    </div>
+  </div>
+  <div class="hl-kpi-row">
+    <div class="hl-kpi-box"><strong>{{.Campaign.SubmittedCount}} / {{.Campaign.StudentCount}}</strong><span>已提交作品学生</span></div>
+    <div class="hl-kpi-box"><strong>{{.Campaign.GroupPublished}} / 9</strong><span>已发布小组</span></div>
+    <div class="hl-kpi-box"><strong>{{.Campaign.CampAssetCount}}</strong><span>永坪全营素材</span></div>
+  </div>
+</section>
+
+<section class="hl-panel hl-mb">
+  <div class="hl-toolbar">
+    <div>
+      <h2>全班公开分享码（可发家长群）</h2>
+      <p class="hl-meta"><code>{{.PublicShareURL}}</code> · 仅含已发布成果与历史故事，不显示学生名单或个人访问码</p>
+      <div class="hl-flex-row">
+        <button type="button" class="hl-btn hl-btn-soft hl-btn-sm" data-copy-text="{{.PublicShareURL}}" data-copy-status="hl-share-copy-status">复制链接</button>
+        <a class="hl-link" href="/admin/hl/qr?campaign={{.Campaign.ID}}&only_share=1">打印分享码海报</a>
+        <span id="hl-share-copy-status" class="hl-badge hl-badge-green" hidden></span>
+      </div>
+    </div>
+    <img class="hl-qr-img-sm" src="/admin/hl/qr/share?campaign={{.Campaign.ID}}" alt="全班公开分享二维码">
+  </div>
+</section>
+
+<section class="hl-panel">
+  <div class="hl-section-head">
+    <h2>十站成果进度（按历史路线顺序）</h2>
+    <a class="hl-link" href="/admin/hl/upload?campaign={{.Campaign.ID}}">前往教师代传</a>
+  </div>
+  <div class="hl-table-wrap">
+    <table class="hl-table">
+      <thead>
+        <tr><th>路线顺序与站点</th><th>成果归属</th><th>发布状态</th><th>操作</th></tr>
+      </thead>
+      <tbody>
+        {{range .Stations}}
+        <tr>
+          <td><strong>{{.Station.HistoryOrder}}. {{.Station.Name}}</strong> <span class="hl-meta">活动第{{.Station.StationNo}}站</span></td>
+          <td>{{if .Station.IsFinale}}全营共同终点{{else}}{{.Group.Name}}{{end}}</td>
+          <td>
+            {{if .Published}}
+              <span class="hl-badge hl-badge-green">已发布 第{{.Version.VersionNo}}版</span>
+            {{else}}
+              <span class="hl-badge hl-badge-muted">未发布</span>
+            {{end}}
+          </td>
+          <td class="hl-flex-row">
+            <a class="hl-link" href="/admin/hl/inbox?campaign={{$.Campaign.ID}}&station={{.Station.ID}}">收集箱</a>
+            <a class="hl-link" href="/admin/hl/publish?campaign={{$.Campaign.ID}}&station={{.Station.ID}}">编辑与发布</a>
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+</section>
+{{end}}

@@ -1,0 +1,87 @@
+{{define "content"}}
+<section class="hl-panel hl-mb">
+  <h1>素材收集箱（{{len .Assets}} 条）</h1>
+  <form class="hl-form-row" method="get" action="/admin/hl/inbox">
+    <input type="hidden" name="campaign" value="{{.Campaign.ID}}">
+    <select name="station" aria-label="按站点筛选">
+      <option value="">全部站点</option>
+      {{range .Stations}}<option value="{{.Station.ID}}" {{if eq $.StationIDFilter .Station.ID}}selected{{end}}>第{{.Station.StationNo}}站 {{.Station.Name}}</option>{{end}}
+    </select>
+    <select name="group" aria-label="按小组筛选">
+      <option value="">全部小组</option>
+      {{range .Groups}}<option value="{{.ID}}" {{if eq $.GroupIDFilter .ID}}selected{{end}}>{{.Name}}</option>{{end}}
+    </select>
+    <select name="student" aria-label="按学生筛选">
+      <option value="">全部学生</option>
+      {{range .Students}}<option value="{{.ID}}" {{if eq $.StudentIDFilter .ID}}selected{{end}}>{{.GroupName}} · {{.Name}} ({{.StudentCode}})</option>{{end}}
+    </select>
+    <select name="kind" aria-label="按类型筛选">
+      <option value="">全部类型</option>
+      <option value="image" {{if eq .KindFilter "image"}}selected{{end}}>图片</option>
+      <option value="video" {{if eq .KindFilter "video"}}selected{{end}}>视频</option>
+      <option value="note" {{if eq .KindFilter "note"}}selected{{end}}>文字感想</option>
+      <option value="doc" {{if eq .KindFilter "doc"}}selected{{end}}>Word文档</option>
+    </select>
+    <select name="source" aria-label="按来源筛选">
+      <option value="">全部来源</option>
+      <option value="student" {{if eq .SourceFilter "student"}}selected{{end}}>学生上传</option>
+      <option value="teacher_for_student" {{if eq .SourceFilter "teacher_for_student"}}selected{{end}}>教师代传</option>
+      <option value="teacher_group" {{if eq .SourceFilter "teacher_group"}}selected{{end}}>小组上传</option>
+      <option value="teacher_camp" {{if eq .SourceFilter "teacher_camp"}}selected{{end}}>全营上传</option>
+    </select>
+    <button type="submit" class="hl-btn hl-btn-soft hl-btn-sm">筛选</button>
+  </form>
+</section>
+
+<section class="hl-media-grid">
+  {{range .Assets}}
+  <article class="hl-media-item">
+    {{if eq .Kind "image"}}
+      <a href="/admin/hl/assets/{{.ID}}/file?campaign={{$.Campaign.ID}}" target="_blank" rel="noopener">
+        <img src="/admin/hl/assets/{{.ID}}/file?campaign={{$.Campaign.ID}}&size=preview" alt="{{.Title}}" loading="lazy">
+      </a>
+    {{else if eq .Kind "video"}}
+      <video controls preload="none" playsinline data-hl-video src="/admin/hl/assets/{{.ID}}/file?campaign={{$.Campaign.ID}}"></video>
+      <div class="hl-flash hl-flash-warn video-fallback-tip" hidden>编码不兼容，<a href="/admin/hl/assets/{{.ID}}/file?campaign={{$.Campaign.ID}}&download=1">下载原视频</a></div>
+    {{else if eq .Kind "doc"}}
+      <div class="hl-note-card"><strong>{{.Title}}</strong><p class="hl-meta">{{.OriginalName}}</p><a class="hl-link" href="/admin/hl/assets/{{.ID}}/file?campaign={{$.Campaign.ID}}&download=1">下载 DOCX</a></div>
+    {{else}}
+      <div class="hl-note-card"><strong>{{.Title}}</strong><div>{{.Body}}</div></div>
+    {{end}}
+
+    <div>
+      <strong>{{.Title}}</strong>
+      <div class="hl-meta">
+        {{.SourceLabel}} · {{.KindLabel}} · 第{{.StationNo}}站 {{.StationName}}
+        {{if .StudentName}}<br>学生：{{.ClassName}} {{.StudentCode}} {{.StudentName}}（{{.GroupName}}）{{else if .GroupName}}<br>小组：{{.GroupName}}{{else}}<br>全营素材{{end}}
+      </div>
+      {{if .IsPublished}}<span class="hl-badge hl-badge-green">已在公开版本中展示</span>{{end}}
+    </div>
+
+    <div class="hl-flex-row">
+      <form method="post" action="/admin/hl/inbox/add-to-draft?campaign={{$.Campaign.ID}}">
+        <input type="hidden" name="csrf" value="{{$.CSRF}}">
+        <input type="hidden" name="asset_id" value="{{.ID}}">
+        <input type="hidden" name="station_id" value="{{.StationID}}">
+        <button type="submit" class="hl-btn hl-btn-sm">选入本站草稿</button>
+      </form>
+      {{if eq .Kind "image"}}
+      <form method="post" action="/admin/hl/inbox/add-to-draft?campaign={{$.Campaign.ID}}">
+        <input type="hidden" name="csrf" value="{{$.CSRF}}">
+        <input type="hidden" name="asset_id" value="{{.ID}}">
+        <input type="hidden" name="station_no" value="10">
+        <input type="hidden" name="role" value="greeting_card">
+        <button type="submit" class="hl-text-btn">选为永坪贺卡</button>
+      </form>
+      {{end}}
+      <form method="post" action="/admin/hl/assets/{{.ID}}?campaign={{$.Campaign.ID}}">
+        <input type="hidden" name="csrf" value="{{$.CSRF}}">
+        <button type="submit" class="hl-text-btn" name="action" value="delete" data-confirm="确定从素材箱删除吗？（已发布的公开快照不会失效）">删除</button>
+      </form>
+    </div>
+  </article>
+  {{else}}
+  <div class="hl-empty-box">当前筛选条件下暂无素材。</div>
+  {{end}}
+</section>
+{{end}}

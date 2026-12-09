@@ -1,0 +1,68 @@
+{{define "content"}}
+<div class="hl-two-col">
+  <section class="hl-panel">
+    <h2>编辑本期活动与上传限额</h2>
+    <form class="hl-form" method="post" action="/admin/hl/campaigns?campaign={{.Campaign.ID}}">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <input type="hidden" name="action" value="save">
+      <div><label for="c-title">活动名称</label><input id="c-title" type="text" name="title" value="{{.Campaign.Title}}" required maxlength="80"></div>
+      <div><label for="c-sub">副标题</label><input id="c-sub" type="text" name="subtitle" value="{{.Campaign.Subtitle}}" maxlength="120"></div>
+      <div><label for="c-date">活动日期说明</label><input id="c-date" type="text" name="activity_date" value="{{.Campaign.ActivityDate}}" maxlength="80"></div>
+      <div><label for="c-deadline">学生上传截止时间（北京时间）</label><input id="c-deadline" type="datetime-local" step="1" name="deadline" value="{{.Campaign.DeadlineInput}}" required></div>
+      <div><label for="c-intro">首页课程简介</label><textarea id="c-intro" name="intro" rows="3">{{.Campaign.Intro}}</textarea></div>
+      <div><label for="c-bg">关于课程 · 课程背景</label><textarea id="c-bg" name="about_bg" rows="3">{{.Campaign.AboutBG}}</textarea></div>
+      <div><label for="c-school">关于课程 · 校本课程联系</label><textarea id="c-school" name="about_school" rows="3">{{.Campaign.AboutSchool}}</textarea></div>
+      <div><label for="c-method">关于课程 · 活动方式</label><textarea id="c-method" name="about_method" rows="3">{{.Campaign.AboutMethod}}</textarea></div>
+      <div><label for="c-sources">关于课程 · 资料来源</label><textarea id="c-sources" name="about_sources" rows="2">{{.Campaign.AboutSources}}</textarea></div>
+      <div><label for="c-guide">关于课程 · 使用说明</label><textarea id="c-guide" name="about_guide" rows="3">{{.Campaign.AboutGuide}}</textarea></div>
+      <div class="hl-form-row">
+        <div><label for="l-img">单图上限 (MB)</label><input id="l-img" type="number" name="max_image_mb" min="1" max="50" value="{{.Campaign.MaxImageMB}}"></div>
+        <div><label for="l-vid">单视频上限 (MB)</label><input id="l-vid" type="number" name="max_video_mb" min="1" max="200" value="{{.Campaign.MaxVideoMB}}"></div>
+        <div><label for="l-txt">文字上限 (字)</label><input id="l-txt" type="number" name="max_text_chars" min="100" max="20000" value="{{.Campaign.MaxTextChars}}"></div>
+      </div>
+      <div class="hl-form-row">
+        <div><label for="l-si">单次最多图片数</label><input id="l-si" type="number" name="max_submit_images" min="1" max="30" value="{{.Campaign.MaxSubmitImages}}"></div>
+        <div><label for="l-sv">单次最多视频数</label><input id="l-sv" type="number" name="max_submit_videos" min="1" max="10" value="{{.Campaign.MaxSubmitVideos}}"></div>
+        <div><label for="l-smb">单次总大小 (MB)</label><input id="l-smb" type="number" name="max_submit_mb" min="1" max="500" value="{{.Campaign.MaxSubmitMB}}"></div>
+      </div>
+      <div class="hl-form-row">
+        <div><label for="l-pi">小组精选图片上限</label><input id="l-pi" type="number" name="max_publish_images" min="1" max="30" value="{{.Campaign.MaxPublishImages}}"></div>
+        <div><label for="l-pv">小组精选视频上限</label><input id="l-pv" type="number" name="max_publish_videos" min="1" max="10" value="{{.Campaign.MaxPublishVideos}}"></div>
+      </div>
+      <button type="submit" class="hl-btn">保存设置</button>
+    </form>
+
+    <hr class="hl-divider">
+    <div class="hl-flex-row">
+      <form method="post" action="/admin/hl/campaigns?campaign={{.Campaign.ID}}">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        {{if .Campaign.Archived}}
+          <button type="submit" class="hl-btn hl-btn-green hl-btn-sm" name="action" value="restore">重新开放活动</button>
+        {{else}}
+          <button type="submit" class="hl-btn hl-btn-soft hl-btn-sm" name="action" value="archive" data-confirm="归档后将停止学生端及常规修改，已发布页面仍可查看。确定归档吗？">归档本期活动</button>
+        {{end}}
+      </form>
+      {{if not .Campaign.IsDefault}}
+      <form method="post" action="/admin/hl/campaigns?campaign={{.Campaign.ID}}">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <button type="submit" class="hl-btn hl-btn-soft hl-btn-sm" name="action" value="set_default">设为 /honglian 默认展示期</button>
+      </form>
+      {{end}}
+    </div>
+  </section>
+
+  <section class="hl-panel">
+    <h2>新建一期研学营</h2>
+    <p class="hl-meta">用于彩排隔离或下一届活动：新建后自动初始化独立分享码、十站故事框架和 9 个小组，不覆盖或影响往期数据。</p>
+    <form class="hl-form" method="post" action="/admin/hl/campaigns?campaign={{.Campaign.ID}}">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <input type="hidden" name="action" value="create">
+      <div><label for="n-title">新活动名称</label><input id="n-title" type="text" name="title" required maxlength="80" placeholder="例如：2026 沪皖红联正式营"></div>
+      <div><label for="n-date">活动日期</label><input id="n-date" type="text" name="activity_date" maxlength="80" placeholder="例如：2026年12月19日"></div>
+      <div><label for="n-deadline">上传截止时间（北京时间）</label><input id="n-deadline" type="datetime-local" step="1" name="deadline" required></div>
+      <label><input type="checkbox" name="is_default" value="1"> 创建后立即设为 /honglian 默认展示期</label>
+      <button type="submit" class="hl-btn">创建新一期活动</button>
+    </form>
+  </section>
+</div>
+{{end}}

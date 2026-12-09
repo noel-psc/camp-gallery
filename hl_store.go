@@ -1,0 +1,1197 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+type hlStationSeed struct {
+	StationNo    int
+	HistoryOrder int
+	Name         string
+	HistTime     string
+	Location     string
+	MapX         int
+	MapY         int
+	Story        string
+	SourceLabel  string
+	SourceURL    string
+	TaskSummary  string
+	IsFinale     bool
+}
+
+var defaultHLStations = []hlStationSeed{
+	{1, 1, "何家冲", "1934年11月", "河南省罗山县何家冲", 845, 495, "红二十五军从鄂豫皖出发长征的起点之一，少年队伍在这里整装集结，认识信念与团结的意义。", "中国军网党史资料（待项目组核定）", "", "结合集结出发故事完成第1站创意作品与体会记录。", false},
+	{2, 2, "独树镇", "1934年11月", "河南省方城县独树镇", 755, 435, "面对严寒雨雪与险峻形势，红军将士在独树镇顽强突围，展现沉着应对困难的勇气。", "地方党史资料（待项目组核定）", "", "记录第2站合作挑战过程、作品照片与心得。", false},
+	{3, 3, "庾家河", "1934年12月", "陕西省丹凤县庾家河", 620, 425, "部队深入秦岭山区开展群众工作与战斗休整，在艰苦环境中坚持学习与互助。", "红色故事汇编（待项目组核定）", "", "整理第3站主题创作、实践记录与感想。", false},
+	{4, 4, "两当", "1935年春至1936年", "甘肃省两当县", 425, 470, "两当地区留下重要的革命足迹，体现严谨细致的工作作风与对理想的坚守。", "甘肃党史资料（待项目组核定）", "", "展示第4站设计作品、制作过程与感悟。", false},
+	{5, 6, "六盘山", "1935年10月", "宁夏回族自治区隆德县六盘山", 340, 255, "红军翻越长征途中最后一座高山，留下“不到长城非好汉”的壮阔诗篇与豪情。", "党史文献资料（待项目组核定）", "", "围绕翻越难关主题提交第5组作品、视频或感想。", false},
+	{6, 5, "静宁", "1935年10月", "甘肃省静宁县", 230, 345, "红军主力途经静宁界石铺一带休整会师，按历史行进顺序先过静宁、再翻六盘山。", "长征路线资料（待项目组核定）", "", "记录第6组在历史第5站节点的研究创作与体会。", false},
+	{7, 7, "四坡村", "1935年", "陕西省永寿县/陕甘沿线四坡村", 490, 315, "队伍穿行陕甘黄土高原村落，与当地群众鱼水相依、互帮互助。", "地方志资料（待项目组核定）", "", "上传第7站小组制作照片、过程记录与心得。", false},
+	{8, 8, "安口窑", "1935年", "甘肃省华亭市安口镇", 385, 370, "千年古窑炉火不熄，见证红军艰苦奋斗、自力更生的手艺精神与巧思。", "地方文化资料（待项目组核定）", "", "提交第8站主题作品、手工记录与感想。", false},
+	{9, 9, "永宁山", "1935年", "陕西省志丹县永宁山", 545, 200, "山寨险峻、红旗高扬，红军将士以坚毅的意志守护胜利的火种。", "陕北党史资料（待项目组核定）", "", "分享第9站创作作品、表演视频与团队感悟。", false},
+	{10, 10, "永坪", "1935年9月", "陕西省延川县永坪镇", 660, 165, "长征胜利会师的重要节点，也是本次“沪皖红联 · 少年长征记”全营汇合的共同终点。", "会师史料（待项目组核定）", "", "汇总全营成果大地图、集体合影、共同收尾说明与新年贺卡。", true},
+}
+
+func migrateHL(tx *sql.Tx, c Config) error {
+	schema := `CREATE TABLE IF NOT EXISTS hl_campaigns (
+	id INTEGER PRIMARY KEY,
+	slug TEXT UNIQUE NOT NULL,
+	share_token TEXT UNIQUE NOT NULL,
+	title TEXT NOT NULL,
+	subtitle TEXT NOT NULL DEFAULT '',
+	intro TEXT NOT NULL DEFAULT '',
+	activity_date TEXT NOT NULL DEFAULT '',
+	deadline TEXT NOT NULL,
+	archived INTEGER NOT NULL DEFAULT 0,
+	is_default INTEGER NOT NULL DEFAULT 0,
+	about_bg TEXT NOT NULL DEFAULT '',
+	about_school TEXT NOT NULL DEFAULT '',
+	about_method TEXT NOT NULL DEFAULT '',
+	about_sources TEXT NOT NULL DEFAULT '',
+	about_guide TEXT NOT NULL DEFAULT '',
+	max_image_mb INTEGER NOT NULL DEFAULT 10,
+	max_video_mb INTEGER NOT NULL DEFAULT 50,
+	max_text_chars INTEGER NOT NULL DEFAULT 3000,
+	max_submit_images INTEGER NOT NULL DEFAULT 6,
+	max_submit_videos INTEGER NOT NULL DEFAULT 2,
+	max_submit_mb INTEGER NOT NULL DEFAULT 200,
+	max_publish_images INTEGER NOT NULL DEFAULT 6,
+	max_publish_videos INTEGER NOT NULL DEFAULT 2,
+	created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS hl_stations (
+	id INTEGER PRIMARY KEY,
+	campaign_id INTEGER NOT NULL REFERENCES hl_campaigns(id),
+	station_no INTEGER NOT NULL,
+	history_order INTEGER NOT NULL,
+	name TEXT NOT NULL,
+	hist_time TEXT NOT NULL DEFAULT '',
+	location TEXT NOT NULL DEFAULT '',
+	map_x INTEGER NOT NULL,
+	map_y INTEGER NOT NULL,
+	story TEXT NOT NULL DEFAULT '',
+	source_label TEXT NOT NULL DEFAULT '',
+	source_url TEXT NOT NULL DEFAULT '',
+	task_summary TEXT NOT NULL DEFAULT '',
+	is_finale INTEGER NOT NULL DEFAULT 0,
+	UNIQUE(campaign_id, station_no),
+	UNIQUE(campaign_id, history_order)
+);
+CREATE TABLE IF NOT EXISTS hl_groups (
+	id INTEGER PRIMARY KEY,
+	campaign_id INTEGER NOT NULL REFERENCES hl_campaigns(id),
+	group_no INTEGER NOT NULL,
+	name TEXT NOT NULL,
+	station_id INTEGER NOT NULL REFERENCES hl_stations(id),
+	UNIQUE(campaign_id, group_no)
+);
+CREATE TABLE IF NOT EXISTS hl_students (
+	id INTEGER PRIMARY KEY,
+	campaign_id INTEGER NOT NULL REFERENCES hl_campaigns(id),
+	class_name TEXT NOT NULL,
+	student_code TEXT NOT NULL,
+	name TEXT NOT NULL,
+	group_id INTEGER NOT NULL REFERENCES hl_groups(id),
+	token TEXT UNIQUE NOT NULL,
+	token_reset_at TEXT NOT NULL DEFAULT '',
+	created_at TEXT NOT NULL,
+	UNIQUE(campaign_id, class_name, student_code)
+);
+CREATE TABLE IF NOT EXISTS hl_assets (
+	id INTEGER PRIMARY KEY,
+	campaign_id INTEGER NOT NULL REFERENCES hl_campaigns(id),
+	scope TEXT NOT NULL,
+	student_id INTEGER REFERENCES hl_students(id),
+	group_id INTEGER REFERENCES hl_groups(id),
+	station_id INTEGER NOT NULL REFERENCES hl_stations(id),
+	source TEXT NOT NULL,
+	kind TEXT NOT NULL,
+	title TEXT NOT NULL DEFAULT '',
+	body TEXT NOT NULL DEFAULT '',
+	filename TEXT NOT NULL DEFAULT '',
+	preview_filename TEXT NOT NULL DEFAULT '',
+	original_name TEXT NOT NULL DEFAULT '',
+	mime_type TEXT NOT NULL DEFAULT '',
+	size_bytes INTEGER NOT NULL DEFAULT 0,
+	batch_id TEXT NOT NULL DEFAULT '',
+	request_id TEXT NOT NULL DEFAULT '',
+	content_hash TEXT NOT NULL DEFAULT '',
+	deleted_by_student INTEGER NOT NULL DEFAULT 0,
+	created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS hl_showcases (
+	id INTEGER PRIMARY KEY,
+	campaign_id INTEGER NOT NULL REFERENCES hl_campaigns(id),
+	scope TEXT NOT NULL,
+	group_id INTEGER REFERENCES hl_groups(id),
+	station_id INTEGER NOT NULL REFERENCES hl_stations(id),
+	draft_title TEXT NOT NULL DEFAULT '',
+	draft_summary TEXT NOT NULL DEFAULT '',
+	draft_process TEXT NOT NULL DEFAULT '',
+	draft_reflection TEXT NOT NULL DEFAULT '',
+	draft_cover_asset_id INTEGER NOT NULL DEFAULT 0,
+	draft_items_json TEXT NOT NULL DEFAULT '[]',
+	draft_version INTEGER NOT NULL DEFAULT 1,
+	published_version_id INTEGER REFERENCES hl_publish_versions(id) ON DELETE SET NULL,
+	updated_at TEXT NOT NULL,
+	UNIQUE(campaign_id, station_id)
+);
+CREATE TABLE IF NOT EXISTS hl_publish_versions (
+	id INTEGER PRIMARY KEY,
+	campaign_id INTEGER NOT NULL REFERENCES hl_campaigns(id),
+	showcase_id INTEGER NOT NULL REFERENCES hl_showcases(id) ON DELETE CASCADE,
+	version_no INTEGER NOT NULL,
+	title TEXT NOT NULL,
+	summary TEXT NOT NULL DEFAULT '',
+	process_note TEXT NOT NULL DEFAULT '',
+	reflection_note TEXT NOT NULL DEFAULT '',
+	cover_public_id TEXT NOT NULL DEFAULT '',
+	published_at TEXT NOT NULL,
+	withdrawn_at TEXT NOT NULL DEFAULT '',
+	UNIQUE(showcase_id, version_no)
+);
+CREATE TABLE IF NOT EXISTS hl_publish_items (
+	id INTEGER PRIMARY KEY,
+	version_id INTEGER NOT NULL REFERENCES hl_publish_versions(id) ON DELETE CASCADE,
+	campaign_id INTEGER NOT NULL REFERENCES hl_campaigns(id),
+	source_asset_id INTEGER REFERENCES hl_assets(id) ON DELETE SET NULL,
+	public_id TEXT UNIQUE NOT NULL,
+	role TEXT NOT NULL DEFAULT 'gallery',
+	kind TEXT NOT NULL,
+	title TEXT NOT NULL DEFAULT '',
+	body TEXT NOT NULL DEFAULT '',
+	caption TEXT NOT NULL DEFAULT '',
+	filename TEXT NOT NULL DEFAULT '',
+	preview_filename TEXT NOT NULL DEFAULT '',
+	original_name TEXT NOT NULL DEFAULT '',
+	mime_type TEXT NOT NULL DEFAULT '',
+	sort_order INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS hl_students_campaign_idx ON hl_students(campaign_id, group_id, class_name, student_code);
+CREATE INDEX IF NOT EXISTS hl_assets_lookup_idx ON hl_assets(campaign_id, scope, group_id, station_id, deleted_by_student, id DESC);
+CREATE INDEX IF NOT EXISTS hl_assets_student_idx ON hl_assets(student_id, deleted_by_student, id DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS hl_assets_idempotency_idx ON hl_assets(campaign_id, scope, COALESCE(student_id,0), COALESCE(group_id,0), request_id) WHERE request_id<>'';
+CREATE INDEX IF NOT EXISTS hl_publish_items_version_idx ON hl_publish_items(version_id, sort_order, id);`
+	if _, err := tx.Exec(schema); err != nil {
+		return err
+	}
+	var count int
+	if err := tx.QueryRow("SELECT count(*) FROM hl_campaigns").Scan(&count); err != nil {
+		return err
+	}
+	if count == 0 {
+		deadline := c.DefaultDeadline
+		if parsed, err := time.Parse(time.RFC3339, deadline); err != nil || parsed.Before(time.Date(2026, 12, 31, 0, 0, 0, 0, shanghai)) {
+			deadline = "2026-12-31T23:59:59+08:00"
+		}
+		_, err := seedHLCampaignTx(tx, HLCampaign{
+			Slug:             "honglian-2026",
+			ShareToken:       randomID()[:24],
+			Title:            "沪皖红联 · 少年长征记",
+			Subtitle:         "十站红色足迹 · 九组科创共创",
+			Intro:            "沿着何家冲到永坪的十个历史节点，9个学习小组用照片、视频、制作记录和故事感想，把课内探究与课后回看留存在同一张长征路线图上。",
+			ActivityDate:     "2026年12月",
+			Deadline:         deadline,
+			IsDefault:        true,
+			AboutBG:          "“沪皖红联 · 少年长征记”以红二十五军等红色长征足迹为主线，结合四年级学生认知特点，用 10 个代表性节点串联起历史故事与线下科创挑战。",
+			AboutSchool:      "本网站承接校本综合实践与跨学科课程记录：课堂上以小组协作、手工制作、游戏闯关和情景演绎为主，网站负责过程留存、教师精选发布与课后回看。",
+			AboutMethod:      "全营设置 10 个活动节点与 9 个学生小组（前 9 站每站对应 1 组，第 10 站永坪为全营共同终点）。每位同学拥有独立个人二维码，先由本人或老师上传素材，再经老师整理并发布到公开路线。",
+			AboutSources:     "各站历史时间、地点和背景故事均由项目组审核后在后台维护，并保留可点击资料来源链接；路线连线仅作课程路线示意，不作为精确行军轨迹。",
+			AboutGuide:       "学生与家长扫描个人码即可查看小组与站点、上传作品或回看下载（开放期结束后自动转为只读）；教师可通过“老师管理”登录后台完成名单导入、代传、草稿编辑、发布与投屏。",
+			MaxImageMB:       10,
+			MaxVideoMB:       50,
+			MaxTextChars:     3000,
+			MaxSubmitImages:  6,
+			MaxSubmitVideos:  2,
+			MaxSubmitMB:      200,
+			MaxPublishImages: 6,
+			MaxPublishVideos: 2,
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func seedHLCampaignTx(tx *sql.Tx, cfg HLCampaign) (int64, error) {
+	nowStr := time.Now().In(shanghai).Format(time.RFC3339)
+	if cfg.ShareToken == "" {
+		cfg.ShareToken = randomID()[:24]
+	}
+	if cfg.Slug == "" {
+		cfg.Slug = "hl-" + randomID()[:8]
+	}
+	if cfg.MaxImageMB <= 0 {
+		cfg.MaxImageMB = 10
+	}
+	if cfg.MaxVideoMB <= 0 {
+		cfg.MaxVideoMB = 50
+	}
+	if cfg.MaxTextChars <= 0 {
+		cfg.MaxTextChars = 3000
+	}
+	if cfg.MaxSubmitImages <= 0 {
+		cfg.MaxSubmitImages = 6
+	}
+	if cfg.MaxSubmitVideos <= 0 {
+		cfg.MaxSubmitVideos = 2
+	}
+	if cfg.MaxSubmitMB <= 0 {
+		cfg.MaxSubmitMB = 200
+	}
+	if cfg.MaxPublishImages <= 0 {
+		cfg.MaxPublishImages = 6
+	}
+	if cfg.MaxPublishVideos <= 0 {
+		cfg.MaxPublishVideos = 2
+	}
+	if cfg.IsDefault {
+		if _, err := tx.Exec("UPDATE hl_campaigns SET is_default=0"); err != nil {
+			return 0, err
+		}
+	}
+	res, err := tx.Exec(`INSERT INTO hl_campaigns (
+		slug,share_token,title,subtitle,intro,activity_date,deadline,archived,is_default,
+		about_bg,about_school,about_method,about_sources,about_guide,
+		max_image_mb,max_video_mb,max_text_chars,max_submit_images,max_submit_videos,max_submit_mb,max_publish_images,max_publish_videos,created_at
+	) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		cfg.Slug, cfg.ShareToken, cfg.Title, cfg.Subtitle, cfg.Intro, cfg.ActivityDate, cfg.Deadline, boolToInt(cfg.Archived), boolToInt(cfg.IsDefault),
+		cfg.AboutBG, cfg.AboutSchool, cfg.AboutMethod, cfg.AboutSources, cfg.AboutGuide,
+		cfg.MaxImageMB, cfg.MaxVideoMB, cfg.MaxTextChars, cfg.MaxSubmitImages, cfg.MaxSubmitVideos, cfg.MaxSubmitMB, cfg.MaxPublishImages, cfg.MaxPublishVideos, nowStr)
+	if err != nil {
+		return 0, err
+	}
+	campaignID, err := res.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	stationIDs := make(map[int]int64, len(defaultHLStations))
+	for _, st := range defaultHLStations {
+		sres, err := tx.Exec(`INSERT INTO hl_stations (campaign_id,station_no,history_order,name,hist_time,location,map_x,map_y,story,source_label,source_url,task_summary,is_finale)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			campaignID, st.StationNo, st.HistoryOrder, st.Name, st.HistTime, st.Location, st.MapX, st.MapY, st.Story, st.SourceLabel, st.SourceURL, st.TaskSummary, boolToInt(st.IsFinale))
+		if err != nil {
+			return 0, err
+		}
+		sid, err := sres.LastInsertId()
+		if err != nil {
+			return 0, err
+		}
+		stationIDs[st.StationNo] = sid
+	}
+	for g := 1; g <= hlMaxGroups; g++ {
+		sid := stationIDs[g]
+		gres, err := tx.Exec("INSERT INTO hl_groups (campaign_id,group_no,name,station_id) VALUES (?,?,?,?)", campaignID, g, fmt.Sprintf("第%d组", g), sid)
+		if err != nil {
+			return 0, err
+		}
+		gid, err := gres.LastInsertId()
+		if err != nil {
+			return 0, err
+		}
+		if _, err := tx.Exec(`INSERT INTO hl_showcases (campaign_id,scope,group_id,station_id,updated_at) VALUES (?,?,?,?,?)`,
+			campaignID, "group", gid, sid, nowStr); err != nil {
+			return 0, err
+		}
+	}
+	// Station 10 (永坪): camp-wide showcase only, never creates group 10.
+	if _, err := tx.Exec(`INSERT INTO hl_showcases (campaign_id,scope,group_id,station_id,updated_at) VALUES (?, 'camp', NULL, ?, ?)`,
+		campaignID, stationIDs[10], nowStr); err != nil {
+		return 0, err
+	}
+	return campaignID, nil
+}
+
+func boolToInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+func scanHLCampaign(scanner interface{ Scan(...any) error }) (HLCampaign, error) {
+	var c HLCampaign
+	var archived, isDefault int
+	err := scanner.Scan(
+		&c.ID, &c.Slug, &c.ShareToken, &c.Title, &c.Subtitle, &c.Intro, &c.ActivityDate, &c.Deadline, &archived, &isDefault,
+		&c.AboutBG, &c.AboutSchool, &c.AboutMethod, &c.AboutSources, &c.AboutGuide,
+		&c.MaxImageMB, &c.MaxVideoMB, &c.MaxTextChars, &c.MaxSubmitImages, &c.MaxSubmitVideos, &c.MaxSubmitMB, &c.MaxPublishImages, &c.MaxPublishVideos, &c.CreatedAt,
+	)
+	c.Archived = archived != 0
+	c.IsDefault = isDefault != 0
+	return c, err
+}
+
+const hlCampaignColumns = `id,slug,share_token,title,subtitle,intro,activity_date,deadline,archived,is_default,
+about_bg,about_school,about_method,about_sources,about_guide,
+max_image_mb,max_video_mb,max_text_chars,max_submit_images,max_submit_videos,max_submit_mb,max_publish_images,max_publish_videos,created_at`
+
+func getDefaultHLCampaign(ctx context.Context, db *sql.DB) (HLCampaign, error) {
+	row := db.QueryRowContext(ctx, "SELECT "+hlCampaignColumns+" FROM hl_campaigns ORDER BY is_default DESC, archived ASC, id DESC LIMIT 1")
+	return scanHLCampaign(row)
+}
+
+func getHLCampaignByShare(ctx context.Context, db *sql.DB, share string) (HLCampaign, error) {
+	row := db.QueryRowContext(ctx, "SELECT "+hlCampaignColumns+" FROM hl_campaigns WHERE share_token=?", share)
+	return scanHLCampaign(row)
+}
+
+func getHLCampaignByID(ctx context.Context, db *sql.DB, id int64) (HLCampaign, error) {
+	row := db.QueryRowContext(ctx, "SELECT "+hlCampaignColumns+" FROM hl_campaigns WHERE id=?", id)
+	return scanHLCampaign(row)
+}
+
+func listHLCampaigns(ctx context.Context, db *sql.DB) ([]HLCampaign, error) {
+	rows, err := db.QueryContext(ctx, `SELECT `+hlCampaignColumns+`,
+		(SELECT count(*) FROM hl_students WHERE campaign_id=hl_campaigns.id),
+		(SELECT count(DISTINCT student_id) FROM hl_assets WHERE campaign_id=hl_campaigns.id AND student_id IS NOT NULL AND deleted_by_student=0),
+		(SELECT count(*) FROM hl_showcases WHERE campaign_id=hl_campaigns.id AND scope='group' AND published_version_id IS NOT NULL),
+		(SELECT count(*) FROM hl_assets WHERE campaign_id=hl_campaigns.id AND scope='camp' AND deleted_by_student=0)
+		FROM hl_campaigns ORDER BY is_default DESC, id DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var list []HLCampaign
+	for rows.Next() {
+		var c HLCampaign
+		var archived, isDefault int
+		if err := rows.Scan(
+			&c.ID, &c.Slug, &c.ShareToken, &c.Title, &c.Subtitle, &c.Intro, &c.ActivityDate, &c.Deadline, &archived, &isDefault,
+			&c.AboutBG, &c.AboutSchool, &c.AboutMethod, &c.AboutSources, &c.AboutGuide,
+			&c.MaxImageMB, &c.MaxVideoMB, &c.MaxTextChars, &c.MaxSubmitImages, &c.MaxSubmitVideos, &c.MaxSubmitMB, &c.MaxPublishImages, &c.MaxPublishVideos, &c.CreatedAt,
+			&c.StudentCount, &c.SubmittedCount, &c.GroupPublished, &c.CampAssetCount,
+		); err != nil {
+			return nil, err
+		}
+		c.Archived = archived != 0
+		c.IsDefault = isDefault != 0
+		list = append(list, c)
+	}
+	return list, rows.Err()
+}
+
+func listHLStationsByHistory(ctx context.Context, db *sql.DB, campaignID int64) ([]HLStation, error) {
+	rows, err := db.QueryContext(ctx, `SELECT id,campaign_id,station_no,history_order,name,hist_time,location,map_x,map_y,story,source_label,source_url,task_summary,is_finale
+		FROM hl_stations WHERE campaign_id=? ORDER BY history_order ASC, station_no ASC`, campaignID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var list []HLStation
+	for rows.Next() {
+		var s HLStation
+		var finale int
+		if err := rows.Scan(&s.ID, &s.CampaignID, &s.StationNo, &s.HistoryOrder, &s.Name, &s.HistTime, &s.Location, &s.MapX, &s.MapY, &s.Story, &s.SourceLabel, &s.SourceURL, &s.TaskSummary, &finale); err != nil {
+			return nil, err
+		}
+		s.IsFinale = finale != 0
+		list = append(list, s)
+	}
+	return list, rows.Err()
+}
+
+func getHLStationByNo(ctx context.Context, db *sql.DB, campaignID int64, stationNo int) (HLStation, error) {
+	var s HLStation
+	var finale int
+	err := db.QueryRowContext(ctx, `SELECT id,campaign_id,station_no,history_order,name,hist_time,location,map_x,map_y,story,source_label,source_url,task_summary,is_finale
+		FROM hl_stations WHERE campaign_id=? AND station_no=?`, campaignID, stationNo).Scan(
+		&s.ID, &s.CampaignID, &s.StationNo, &s.HistoryOrder, &s.Name, &s.HistTime, &s.Location, &s.MapX, &s.MapY, &s.Story, &s.SourceLabel, &s.SourceURL, &s.TaskSummary, &finale)
+	s.IsFinale = finale != 0
+	return s, err
+}
+
+func listHLGroups(ctx context.Context, db *sql.DB, campaignID int64) ([]HLGroup, error) {
+	rows, err := db.QueryContext(ctx, `SELECT g.id,g.campaign_id,g.group_no,g.name,g.station_id,
+		st.station_no,st.name,st.history_order,
+		COALESCE(sh.published_version_id,0) > 0,
+		COALESCE(sh.draft_title,''),
+		(SELECT count(*) FROM hl_students s WHERE s.group_id=g.id)
+		FROM hl_groups g
+		JOIN hl_stations st ON st.id=g.station_id
+		LEFT JOIN hl_showcases sh ON sh.campaign_id=g.campaign_id AND sh.station_id=g.station_id
+		WHERE g.campaign_id=? ORDER BY g.group_no ASC`, campaignID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var list []HLGroup
+	for rows.Next() {
+		var g HLGroup
+		var pub int
+		if err := rows.Scan(&g.ID, &g.CampaignID, &g.GroupNo, &g.Name, &g.StationID, &g.StationNo, &g.StationName, &g.HistoryOrder, &pub, &g.DraftTitle, &g.StudentCount); err != nil {
+			return nil, err
+		}
+		g.Published = pub != 0
+		list = append(list, g)
+	}
+	return list, rows.Err()
+}
+
+func getHLGroupByNo(ctx context.Context, db *sql.DB, campaignID int64, groupNo int) (HLGroup, error) {
+	var g HLGroup
+	err := db.QueryRowContext(ctx, `SELECT g.id,g.campaign_id,g.group_no,g.name,g.station_id,st.station_no,st.name,st.history_order
+		FROM hl_groups g JOIN hl_stations st ON st.id=g.station_id WHERE g.campaign_id=? AND g.group_no=?`, campaignID, groupNo).Scan(
+		&g.ID, &g.CampaignID, &g.GroupNo, &g.Name, &g.StationID, &g.StationNo, &g.StationName, &g.HistoryOrder)
+	return g, err
+}
+
+func getHLStudentByToken(ctx context.Context, db *sql.DB, token string) (HLStudent, error) {
+	var s HLStudent
+	err := db.QueryRowContext(ctx, `SELECT s.id,s.campaign_id,s.class_name,s.student_code,s.name,s.group_id,s.token,s.token_reset_at,s.created_at,
+		g.group_no,g.name,st.station_no,st.name
+		FROM hl_students s
+		JOIN hl_groups g ON g.id=s.group_id
+		JOIN hl_stations st ON st.id=g.station_id
+		WHERE s.token=?`, token).Scan(
+		&s.ID, &s.CampaignID, &s.ClassName, &s.StudentCode, &s.Name, &s.GroupID, &s.Token, &s.TokenResetAt, &s.CreatedAt,
+		&s.GroupNo, &s.GroupName, &s.StationNo, &s.StationName)
+	return s, err
+}
+
+func getHLStudentByID(ctx context.Context, db *sql.DB, campaignID, studentID int64) (HLStudent, error) {
+	var s HLStudent
+	err := db.QueryRowContext(ctx, `SELECT s.id,s.campaign_id,s.class_name,s.student_code,s.name,s.group_id,s.token,s.token_reset_at,s.created_at,
+		g.group_no,g.name,st.station_no,st.name
+		FROM hl_students s
+		JOIN hl_groups g ON g.id=s.group_id
+		JOIN hl_stations st ON st.id=g.station_id
+		WHERE s.campaign_id=? AND s.id=?`, campaignID, studentID).Scan(
+		&s.ID, &s.CampaignID, &s.ClassName, &s.StudentCode, &s.Name, &s.GroupID, &s.Token, &s.TokenResetAt, &s.CreatedAt,
+		&s.GroupNo, &s.GroupName, &s.StationNo, &s.StationName)
+	return s, err
+}
+
+func listHLStudents(ctx context.Context, db *sql.DB, campaignID int64) ([]HLStudent, error) {
+	rows, err := db.QueryContext(ctx, `SELECT s.id,s.campaign_id,s.class_name,s.student_code,s.name,s.group_id,s.token,s.token_reset_at,s.created_at,
+		g.group_no,g.name,st.station_no,st.name,
+		(SELECT count(*) FROM hl_assets a WHERE a.student_id=s.id AND a.deleted_by_student=0)
+		FROM hl_students s
+		JOIN hl_groups g ON g.id=s.group_id
+		JOIN hl_stations st ON st.id=g.station_id
+		WHERE s.campaign_id=?
+		ORDER BY g.group_no ASC, s.class_name ASC, s.student_code ASC, s.id ASC`, campaignID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var list []HLStudent
+	for rows.Next() {
+		var s HLStudent
+		if err := rows.Scan(&s.ID, &s.CampaignID, &s.ClassName, &s.StudentCode, &s.Name, &s.GroupID, &s.Token, &s.TokenResetAt, &s.CreatedAt,
+			&s.GroupNo, &s.GroupName, &s.StationNo, &s.StationName, &s.AssetCount); err != nil {
+			return nil, err
+		}
+		list = append(list, s)
+	}
+	return list, rows.Err()
+}
+
+type HLRosterRow struct {
+	Line        int
+	ClassName   string
+	StudentCode string
+	Name        string
+	GroupNo     int
+	Status      string // new | unchanged | update_conflict | error
+	Detail      string
+	ExistingID  int64
+}
+
+type HLRosterPreview struct {
+	Rows          []HLRosterRow
+	NewCount      int
+	Unchanged     int
+	ConflictCount int
+	ErrorCount    int
+}
+
+func parseHLGroupNo(raw string) (int, bool) {
+	s := strings.TrimSpace(raw)
+	s = strings.TrimPrefix(s, "第")
+	s = strings.TrimSuffix(s, "组")
+	s = strings.TrimSpace(s)
+	n, err := strconv.Atoi(s)
+	if err != nil || n < 1 || n > hlMaxGroups {
+		return 0, false
+	}
+	return n, true
+}
+
+func splitHLRosterFields(line string) []string {
+	if strings.ContainsRune(line, '\t') {
+		return strings.Split(line, "\t")
+	}
+	if strings.ContainsAny(line, ",，") {
+		return strings.FieldsFunc(line, func(r rune) bool { return r == ',' || r == '，' })
+	}
+	return strings.Fields(line)
+}
+
+func parseHLRoster(raw string) ([]HLRosterRow, error) {
+	if !utf8.ValidString(raw) {
+		return nil, errors.New("名单内容不是有效的 UTF-8 文本；如使用 Excel/WPS 导出，请另存为 UTF-8 CSV 或直接复制粘贴表格")
+	}
+	raw = strings.TrimPrefix(raw, "\xef\xbb\xbf")
+	var rows []HLRosterRow
+	for i, line := range strings.Split(strings.ReplaceAll(raw, "\r\n", "\n"), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		parts := splitHLRosterFields(line)
+		for idx := range parts {
+			parts[idx] = strings.TrimSpace(strings.Trim(parts[idx], `"`))
+		}
+		// Skip header line only when it is genuinely a header (not a class name like "四年级1班").
+		if i == 0 && len(parts) >= 3 {
+			validGroup := false
+			if len(parts) >= 4 {
+				_, validGroup = parseHLGroupNo(parts[3])
+			}
+			if !validGroup && (strings.TrimSpace(parts[0]) == "班级" || strings.Contains(parts[1], "学号") || strings.Contains(parts[1], "编号") || strings.Contains(parts[2], "姓名")) {
+				continue
+			}
+		}
+		row := HLRosterRow{Line: i + 1}
+		if len(parts) < 4 {
+			row.Status = "error"
+			row.Detail = "缺项：请按“班级, 学号或编号, 姓名, 小组号(1-9)”四列填写"
+			rows = append(rows, row)
+			continue
+		}
+		row.ClassName = parts[0]
+		row.StudentCode = parts[1]
+		row.Name = strings.Join(strings.Fields(parts[2]), " ")
+		groupNo, ok := parseHLGroupNo(parts[3])
+		row.GroupNo = groupNo
+		switch {
+		case row.ClassName == "" || len([]rune(row.ClassName)) > 80:
+			row.Status = "error"
+			row.Detail = "班级须为 1–80 个字"
+		case !numberPattern.MatchString(row.StudentCode):
+			row.Status = "error"
+			row.Detail = "学号或活动编号须为 1–32 位字母、数字或连字符"
+		case row.Name == "" || len([]rune(row.Name)) > 80:
+			row.Status = "error"
+			row.Detail = "姓名须为 1–80 个字"
+		case !ok:
+			row.Status = "error"
+			row.Detail = "非法组号：仅允许 1–9 组（第10站永坪不设小组）"
+		}
+		rows = append(rows, row)
+	}
+	if len(rows) == 0 {
+		return nil, errors.New("请填写至少一行学生名单")
+	}
+	if len(rows) > 300 {
+		return nil, errors.New("单次最多导入 300 行学生名单")
+	}
+	return rows, nil
+}
+
+func previewHLRoster(ctx context.Context, db *sql.DB, campaignID int64, raw string) (HLRosterPreview, error) {
+	parsed, err := parseHLRoster(raw)
+	if err != nil {
+		return HLRosterPreview{}, err
+	}
+	existing, err := listHLStudents(ctx, db, campaignID)
+	if err != nil {
+		return HLRosterPreview{}, err
+	}
+	byKey := make(map[string]HLStudent, len(existing))
+	for _, s := range existing {
+		byKey[s.ClassName+"\x00"+s.StudentCode] = s
+	}
+	seen := map[string]int{}
+	var out HLRosterPreview
+	for _, row := range parsed {
+		if row.Status == "error" {
+			out.ErrorCount++
+			out.Rows = append(out.Rows, row)
+			continue
+		}
+		key := row.ClassName + "\x00" + row.StudentCode
+		if firstLine, dup := seen[key]; dup {
+			row.Status = "error"
+			row.Detail = fmt.Sprintf("批内同班同号重复（与第 %d 行冲突）", firstLine)
+			out.ErrorCount++
+			out.Rows = append(out.Rows, row)
+			continue
+		}
+		seen[key] = row.Line
+		if old, exists := byKey[key]; exists {
+			row.ExistingID = old.ID
+			if old.Name == row.Name && old.GroupNo == row.GroupNo {
+				row.Status = "unchanged"
+				row.Detail = "保留原个人空间与二维码"
+				out.Unchanged++
+			} else {
+				row.Status = "update_conflict"
+				row.Detail = fmt.Sprintf("同号信息不同：原为“%s / 第%d组”，勾选确认后才会更新（保留二维码与作品）", old.Name, old.GroupNo)
+				out.ConflictCount++
+			}
+		} else {
+			row.Status = "new"
+			row.Detail = "新增学生并生成个人二维码"
+			out.NewCount++
+		}
+		out.Rows = append(out.Rows, row)
+	}
+	return out, nil
+}
+
+func commitHLRoster(ctx context.Context, db *sql.DB, campaignID int64, raw string, applyConflicts bool) (added, updated, kept int, err error) {
+	preview, err := previewHLRoster(ctx, db, campaignID, raw)
+	if err != nil {
+		return 0, 0, 0, err
+	}
+	if preview.ErrorCount > 0 {
+		return 0, 0, 0, fmt.Errorf("名单存在 %d 处错误，请修正后再导入", preview.ErrorCount)
+	}
+	if preview.ConflictCount > 0 && !applyConflicts {
+		return 0, 0, 0, fmt.Errorf("检测到 %d 条同号冲突，请核对后勾选“确认更新同号差异信息”", preview.ConflictCount)
+	}
+	groups, err := listHLGroups(ctx, db, campaignID)
+	if err != nil {
+		return 0, 0, 0, err
+	}
+	groupIDByNo := make(map[int]int64, len(groups))
+	for _, g := range groups {
+		groupIDByNo[g.GroupNo] = g.ID
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, 0, 0, err
+	}
+	defer tx.Rollback()
+	nowStr := time.Now().In(shanghai).Format(time.RFC3339)
+	for _, row := range preview.Rows {
+		gid := groupIDByNo[row.GroupNo]
+		if gid == 0 {
+			return 0, 0, 0, fmt.Errorf("第 %d 行小组不存在", row.Line)
+		}
+		switch row.Status {
+		case "new":
+			if _, err := tx.ExecContext(ctx, `INSERT INTO hl_students (campaign_id,class_name,student_code,name,group_id,token,created_at) VALUES (?,?,?,?,?,?,?)`,
+				campaignID, row.ClassName, row.StudentCode, row.Name, gid, randomID(), nowStr); err != nil {
+				return 0, 0, 0, err
+			}
+			added++
+		case "unchanged":
+			kept++
+		case "update_conflict":
+			if _, err := tx.ExecContext(ctx, `UPDATE hl_students SET name=?, group_id=? WHERE id=? AND campaign_id=?`,
+				row.Name, gid, row.ExistingID, campaignID); err != nil {
+				return 0, 0, 0, err
+			}
+			updated++
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, 0, 0, err
+	}
+	return added, updated, kept, nil
+}
+
+func resetHLStudentToken(ctx context.Context, db *sql.DB, campaignID, studentID int64, now time.Time) (string, error) {
+	newToken := randomID()
+	res, err := db.ExecContext(ctx, `UPDATE hl_students SET token=?, token_reset_at=? WHERE id=? AND campaign_id=?`,
+		newToken, now.In(shanghai).Format(time.RFC3339), studentID, campaignID)
+	if err != nil {
+		return "", err
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return "", sql.ErrNoRows
+	}
+	return newToken, nil
+}
+
+func findHLAssetByRequestID(ctx context.Context, db *sql.DB, campaignID int64, scope string, studentID, groupID int64, requestID string) (HLAsset, error) {
+	if requestID == "" {
+		return HLAsset{}, sql.ErrNoRows
+	}
+	var a HLAsset
+	var sid, gid sql.NullInt64
+	var deleted int
+	err := db.QueryRowContext(ctx, `SELECT id,campaign_id,scope,student_id,group_id,station_id,source,kind,title,body,filename,preview_filename,original_name,mime_type,size_bytes,batch_id,request_id,content_hash,deleted_by_student,created_at
+		FROM hl_assets WHERE campaign_id=? AND scope=? AND COALESCE(student_id,0)=? AND COALESCE(group_id,0)=? AND request_id=?`,
+		campaignID, scope, studentID, groupID, requestID).Scan(
+		&a.ID, &a.CampaignID, &a.Scope, &sid, &gid, &a.StationID, &a.Source, &a.Kind, &a.Title, &a.Body,
+		&a.Filename, &a.PreviewFilename, &a.OriginalName, &a.MimeType, &a.SizeBytes, &a.BatchID, &a.RequestID, &a.ContentHash, &deleted, &a.CreatedAt)
+	a.StudentID = sid.Int64
+	a.GroupID = gid.Int64
+	a.DeletedByStudent = deleted != 0
+	return a, err
+}
+
+func batchHLStats(ctx context.Context, db *sql.DB, campaignID int64, scope string, studentID, groupID int64, batchID string) (images, videos int, bytes int64, err error) {
+	if batchID == "" {
+		return 0, 0, 0, nil
+	}
+	rows, err := db.QueryContext(ctx, `SELECT kind, size_bytes FROM hl_assets
+		WHERE campaign_id=? AND scope=? AND COALESCE(student_id,0)=? AND COALESCE(group_id,0)=? AND batch_id=? AND deleted_by_student=0`,
+		campaignID, scope, studentID, groupID, batchID)
+	if err != nil {
+		return 0, 0, 0, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var kind string
+		var sz int64
+		if err := rows.Scan(&kind, &sz); err != nil {
+			return 0, 0, 0, err
+		}
+		bytes += sz
+		switch kind {
+		case "image":
+			images++
+		case "video":
+			videos++
+		}
+	}
+	return images, videos, bytes, rows.Err()
+}
+
+func insertHLAsset(ctx context.Context, db *sql.DB, a *HLAsset) error {
+	var sid, gid sql.NullInt64
+	if a.StudentID > 0 {
+		sid = sql.NullInt64{Int64: a.StudentID, Valid: true}
+	}
+	if a.GroupID > 0 {
+		gid = sql.NullInt64{Int64: a.GroupID, Valid: true}
+	}
+	res, err := db.ExecContext(ctx, `INSERT INTO hl_assets (
+		campaign_id,scope,student_id,group_id,station_id,source,kind,title,body,filename,preview_filename,original_name,mime_type,size_bytes,batch_id,request_id,content_hash,created_at
+	) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		a.CampaignID, a.Scope, sid, gid, a.StationID, a.Source, a.Kind, a.Title, a.Body,
+		a.Filename, a.PreviewFilename, a.OriginalName, a.MimeType, a.SizeBytes, a.BatchID, a.RequestID, a.ContentHash, a.CreatedAt)
+	if err != nil {
+		return err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return err
+	}
+	a.ID = id
+	return nil
+}
+
+type HLAssetFilter struct {
+	CampaignID int64
+	StudentID  int64
+	GroupID    int64
+	StationID  int64
+	Kind       string
+	Source     string
+	Scope      string
+}
+
+func listHLAssets(ctx context.Context, db *sql.DB, f HLAssetFilter) ([]HLAsset, error) {
+	query := `SELECT a.id,a.campaign_id,a.scope,a.student_id,a.group_id,a.station_id,a.source,a.kind,a.title,a.body,
+		a.filename,a.preview_filename,a.original_name,a.mime_type,a.size_bytes,a.batch_id,a.request_id,a.content_hash,a.deleted_by_student,a.created_at,
+		COALESCE(s.name,''), COALESCE(s.class_name,''), COALESCE(s.student_code,''),
+		COALESCE(g.group_no,0), COALESCE(g.name,''), st.station_no, st.name,
+		EXISTS (SELECT 1 FROM hl_publish_items pi JOIN hl_showcases sh ON sh.published_version_id=pi.version_id WHERE pi.source_asset_id=a.id)
+		FROM hl_assets a
+		LEFT JOIN hl_students s ON s.id=a.student_id
+		LEFT JOIN hl_groups g ON g.id=a.group_id
+		JOIN hl_stations st ON st.id=a.station_id
+		WHERE a.campaign_id=? AND a.deleted_by_student=0`
+	args := []any{f.CampaignID}
+	if f.StudentID > 0 {
+		query += " AND a.student_id=?"
+		args = append(args, f.StudentID)
+	}
+	if f.GroupID > 0 {
+		query += " AND a.group_id=?"
+		args = append(args, f.GroupID)
+	}
+	if f.StationID > 0 {
+		query += " AND a.station_id=?"
+		args = append(args, f.StationID)
+	}
+	if f.Kind != "" {
+		query += " AND a.kind=?"
+		args = append(args, f.Kind)
+	}
+	if f.Source != "" {
+		query += " AND a.source=?"
+		args = append(args, f.Source)
+	}
+	if f.Scope != "" {
+		query += " AND a.scope=?"
+		args = append(args, f.Scope)
+	}
+	query += " ORDER BY a.id DESC"
+	rows, err := db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var list []HLAsset
+	for rows.Next() {
+		var a HLAsset
+		var sid, gid sql.NullInt64
+		var deleted, pub int
+		if err := rows.Scan(&a.ID, &a.CampaignID, &a.Scope, &sid, &gid, &a.StationID, &a.Source, &a.Kind, &a.Title, &a.Body,
+			&a.Filename, &a.PreviewFilename, &a.OriginalName, &a.MimeType, &a.SizeBytes, &a.BatchID, &a.RequestID, &a.ContentHash, &deleted, &a.CreatedAt,
+			&a.StudentName, &a.ClassName, &a.StudentCode, &a.GroupNo, &a.GroupName, &a.StationNo, &a.StationName, &pub); err != nil {
+			return nil, err
+		}
+		a.StudentID = sid.Int64
+		a.GroupID = gid.Int64
+		a.DeletedByStudent = deleted != 0
+		a.IsPublished = pub != 0
+		list = append(list, a)
+	}
+	return list, rows.Err()
+}
+
+func getHLAsset(ctx context.Context, db *sql.DB, campaignID, assetID int64) (HLAsset, error) {
+	var a HLAsset
+	var sid, gid sql.NullInt64
+	var deleted, pub int
+	err := db.QueryRowContext(ctx, `SELECT a.id,a.campaign_id,a.scope,a.student_id,a.group_id,a.station_id,a.source,a.kind,a.title,a.body,
+		a.filename,a.preview_filename,a.original_name,a.mime_type,a.size_bytes,a.batch_id,a.request_id,a.content_hash,a.deleted_by_student,a.created_at,
+		COALESCE(s.name,''), COALESCE(s.class_name,''), COALESCE(s.student_code,''),
+		COALESCE(g.group_no,0), COALESCE(g.name,''), st.station_no, st.name,
+		EXISTS (SELECT 1 FROM hl_publish_items pi JOIN hl_showcases sh ON sh.published_version_id=pi.version_id WHERE pi.source_asset_id=a.id)
+		FROM hl_assets a
+		LEFT JOIN hl_students s ON s.id=a.student_id
+		LEFT JOIN hl_groups g ON g.id=a.group_id
+		JOIN hl_stations st ON st.id=a.station_id
+		WHERE a.campaign_id=? AND a.id=? AND a.deleted_by_student=0`, campaignID, assetID).Scan(
+		&a.ID, &a.CampaignID, &a.Scope, &sid, &gid, &a.StationID, &a.Source, &a.Kind, &a.Title, &a.Body,
+		&a.Filename, &a.PreviewFilename, &a.OriginalName, &a.MimeType, &a.SizeBytes, &a.BatchID, &a.RequestID, &a.ContentHash, &deleted, &a.CreatedAt,
+		&a.StudentName, &a.ClassName, &a.StudentCode, &a.GroupNo, &a.GroupName, &a.StationNo, &a.StationName, &pub)
+	a.StudentID = sid.Int64
+	a.GroupID = gid.Int64
+	a.DeletedByStudent = deleted != 0
+	a.IsPublished = pub != 0
+	return a, err
+}
+
+func deleteHLStudentAsset(ctx context.Context, db *sql.DB, student HLStudent, assetID int64, versionFilename string) (softDeleted bool, removedFiles []string, err error) {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, nil, err
+	}
+	defer tx.Rollback()
+	var filename, previewFilename, kind string
+	err = tx.QueryRowContext(ctx, `SELECT a.filename,a.preview_filename,a.kind FROM hl_assets a
+		JOIN hl_students s ON s.id=a.student_id
+		WHERE a.id=? AND a.student_id=? AND a.campaign_id=? AND a.deleted_by_student=0 AND s.token=?`,
+		assetID, student.ID, student.CampaignID, student.Token).Scan(&filename, &previewFilename, &kind)
+	if err != nil {
+		return false, nil, err
+	}
+	if kind != "note" && filename != versionFilename {
+		return false, nil, errors.New("stale_version")
+	}
+	var refs int
+	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM hl_publish_items WHERE source_asset_id=?", assetID).Scan(&refs); err != nil {
+		return false, nil, err
+	}
+	if refs > 0 {
+		if _, err := tx.ExecContext(ctx, "UPDATE hl_assets SET deleted_by_student=1 WHERE id=? AND student_id=?", assetID, student.ID); err != nil {
+			return false, nil, err
+		}
+		if err := tx.Commit(); err != nil {
+			return false, nil, err
+		}
+		return true, nil, nil
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM hl_assets WHERE id=? AND student_id=?", assetID, student.ID); err != nil {
+		return false, nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return false, nil, err
+	}
+	if filename != "" {
+		removedFiles = append(removedFiles, filename)
+	}
+	if previewFilename != "" {
+		removedFiles = append(removedFiles, previewFilename)
+	}
+	return false, removedFiles, nil
+}
+
+func getHLShowcaseByStation(ctx context.Context, db *sql.DB, campaignID, stationID int64) (HLShowcase, error) {
+	var sh HLShowcase
+	var gid, pubID sql.NullInt64
+	var finale int
+	err := db.QueryRowContext(ctx, `SELECT sh.id,sh.campaign_id,sh.scope,sh.group_id,sh.station_id,
+		sh.draft_title,sh.draft_summary,sh.draft_process,sh.draft_reflection,sh.draft_cover_asset_id,sh.draft_items_json,sh.draft_version,sh.published_version_id,sh.updated_at,
+		st.station_no,st.name,COALESCE(g.group_no,0),COALESCE(g.name,''),st.is_finale
+		FROM hl_showcases sh
+		JOIN hl_stations st ON st.id=sh.station_id
+		LEFT JOIN hl_groups g ON g.id=sh.group_id
+		WHERE sh.campaign_id=? AND sh.station_id=?`, campaignID, stationID).Scan(
+		&sh.ID, &sh.CampaignID, &sh.Scope, &gid, &sh.StationID,
+		&sh.DraftTitle, &sh.DraftSummary, &sh.DraftProcess, &sh.DraftReflection, &sh.DraftCoverAssetID, &sh.DraftItemsJSON, &sh.DraftVersion, &pubID, &sh.UpdatedAt,
+		&sh.StationNo, &sh.StationName, &sh.GroupNo, &sh.GroupName, &finale)
+	sh.GroupID = gid.Int64
+	sh.PublishedVersionID = pubID.Int64
+	sh.IsFinale = finale != 0
+	return sh, err
+}
+
+func listHLShowcases(ctx context.Context, db *sql.DB, campaignID int64) ([]HLShowcase, error) {
+	rows, err := db.QueryContext(ctx, `SELECT sh.id,sh.campaign_id,sh.scope,sh.group_id,sh.station_id,
+		sh.draft_title,sh.draft_summary,sh.draft_process,sh.draft_reflection,sh.draft_cover_asset_id,sh.draft_items_json,sh.draft_version,sh.published_version_id,sh.updated_at,
+		st.station_no,st.name,COALESCE(g.group_no,0),COALESCE(g.name,''),st.is_finale
+		FROM hl_showcases sh
+		JOIN hl_stations st ON st.id=sh.station_id
+		LEFT JOIN hl_groups g ON g.id=sh.group_id
+		WHERE sh.campaign_id=?
+		ORDER BY st.history_order ASC, st.station_no ASC`, campaignID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var list []HLShowcase
+	for rows.Next() {
+		var sh HLShowcase
+		var gid, pubID sql.NullInt64
+		var finale int
+		if err := rows.Scan(&sh.ID, &sh.CampaignID, &sh.Scope, &gid, &sh.StationID,
+			&sh.DraftTitle, &sh.DraftSummary, &sh.DraftProcess, &sh.DraftReflection, &sh.DraftCoverAssetID, &sh.DraftItemsJSON, &sh.DraftVersion, &pubID, &sh.UpdatedAt,
+			&sh.StationNo, &sh.StationName, &sh.GroupNo, &sh.GroupName, &finale); err != nil {
+			return nil, err
+		}
+		sh.GroupID = gid.Int64
+		sh.PublishedVersionID = pubID.Int64
+		sh.IsFinale = finale != 0
+		list = append(list, sh)
+	}
+	return list, rows.Err()
+}
+
+func decodeHLDraftItems(raw string) []HLDraftItem {
+	var items []HLDraftItem
+	_ = json.Unmarshal([]byte(raw), &items)
+	return items
+}
+
+var errHLOptimisticLock = errors.New("草稿已被其他老师更新，请刷新页面后重新确认")
+var errHLAssetMissing = errors.New("所选素材已不存在或已被学生删除，请重新整理草稿")
+
+func saveHLShowcaseDraft(ctx context.Context, db *sql.DB, showcase HLShowcase, expectedVersion int64, items []HLDraftItem, now time.Time) error {
+	// Verify every referenced asset belongs to this campaign and is active.
+	seen := map[int64]bool{}
+	cleaned := make([]HLDraftItem, 0, len(items))
+	for _, it := range items {
+		if it.AssetID <= 0 || seen[it.AssetID] {
+			continue
+		}
+		var exists int
+		if err := db.QueryRowContext(ctx, "SELECT count(*) FROM hl_assets WHERE id=? AND campaign_id=? AND deleted_by_student=0", it.AssetID, showcase.CampaignID).Scan(&exists); err != nil {
+			return err
+		}
+		if exists == 0 {
+			return errHLAssetMissing
+		}
+		seen[it.AssetID] = true
+		cleaned = append(cleaned, HLDraftItem{
+			AssetID: it.AssetID,
+			Role:    validShowcaseRole(it.Role),
+			Caption: truncate(it.Caption, 300),
+		})
+	}
+	if showcase.DraftCoverAssetID > 0 && !seen[showcase.DraftCoverAssetID] {
+		showcase.DraftCoverAssetID = 0
+	}
+	encoded, err := json.Marshal(cleaned)
+	if err != nil {
+		return err
+	}
+	res, err := db.ExecContext(ctx, `UPDATE hl_showcases SET
+		draft_title=?, draft_summary=?, draft_process=?, draft_reflection=?, draft_cover_asset_id=?, draft_items_json=?, draft_version=draft_version+1, updated_at=?
+		WHERE id=? AND campaign_id=? AND draft_version=?`,
+		truncate(showcase.DraftTitle, 120), showcase.DraftSummary, showcase.DraftProcess, showcase.DraftReflection,
+		showcase.DraftCoverAssetID, string(encoded), now.In(shanghai).Format(time.RFC3339),
+		showcase.ID, showcase.CampaignID, expectedVersion)
+	if err != nil {
+		return err
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return errHLOptimisticLock
+	}
+	return nil
+}
+
+func publishHLShowcase(ctx context.Context, db *sql.DB, camp HLCampaign, showcaseID, expectedVersion int64, now time.Time) (int64, error) {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	var title, summary, processNote, reflectionNote, itemsJSON string
+	var coverAssetID, draftVer int64
+	var scope string
+	err = tx.QueryRowContext(ctx, `SELECT scope,draft_title,draft_summary,draft_process,draft_reflection,draft_cover_asset_id,draft_items_json,draft_version
+		FROM hl_showcases WHERE id=? AND campaign_id=?`, showcaseID, camp.ID).Scan(
+		&scope, &title, &summary, &processNote, &reflectionNote, &coverAssetID, &itemsJSON, &draftVer)
+	if err != nil {
+		return 0, err
+	}
+	if expectedVersion > 0 && draftVer != expectedVersion {
+		return 0, errHLOptimisticLock
+	}
+	title = strings.TrimSpace(title)
+	if title == "" {
+		return 0, errors.New("发布前请先填写成果标题")
+	}
+	draftItems := decodeHLDraftItems(itemsJSON)
+	type resolvedItem struct {
+		draft HLDraftItem
+		asset HLAsset
+	}
+	resolved := make([]resolvedItem, 0, len(draftItems))
+	var imgCount, vidCount int
+	for _, it := range draftItems {
+		var a HLAsset
+		var deleted int
+		err := tx.QueryRowContext(ctx, `SELECT id,kind,title,body,filename,preview_filename,original_name,mime_type,deleted_by_student
+			FROM hl_assets WHERE id=? AND campaign_id=?`, it.AssetID, camp.ID).Scan(
+			&a.ID, &a.Kind, &a.Title, &a.Body, &a.Filename, &a.PreviewFilename, &a.OriginalName, &a.MimeType, &deleted)
+		if errors.Is(err, sql.ErrNoRows) || deleted != 0 {
+			return 0, errHLAssetMissing
+		}
+		if err != nil {
+			return 0, err
+		}
+		if a.Kind == "image" {
+			imgCount++
+		} else if a.Kind == "video" {
+			vidCount++
+		}
+		resolved = append(resolved, resolvedItem{it, a})
+	}
+	if scope == "group" {
+		if imgCount > camp.MaxPublishImages || vidCount > camp.MaxPublishVideos {
+			return 0, fmt.Errorf("小组公开精选最多包含 %d 张图片和 %d 段视频（当前 %d 图、%d 视频）",
+				camp.MaxPublishImages, camp.MaxPublishVideos, imgCount, vidCount)
+		}
+	}
+	hasText := strings.TrimSpace(summary) != "" || strings.TrimSpace(processNote) != "" || strings.TrimSpace(reflectionNote) != ""
+	if !hasText && len(resolved) == 0 {
+		return 0, errors.New("发布需要至少包含一段文字说明或一件素材")
+	}
+	var nextVer int
+	if err := tx.QueryRowContext(ctx, "SELECT COALESCE(MAX(version_no),0)+1 FROM hl_publish_versions WHERE showcase_id=?", showcaseID).Scan(&nextVer); err != nil {
+		return 0, err
+	}
+	nowStr := now.In(shanghai).Format(time.RFC3339)
+	vres, err := tx.ExecContext(ctx, `INSERT INTO hl_publish_versions (campaign_id,showcase_id,version_no,title,summary,process_note,reflection_note,published_at)
+		VALUES (?,?,?,?,?,?,?,?)`, camp.ID, showcaseID, nextVer, title, summary, processNote, reflectionNote, nowStr)
+	if err != nil {
+		return 0, err
+	}
+	verID, err := vres.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	coverPublicID := ""
+	for idx, item := range resolved {
+		pubID := randomID()[:24]
+		if item.asset.ID == coverAssetID && item.asset.Kind == "image" {
+			coverPublicID = pubID
+		}
+		if coverPublicID == "" && item.asset.Kind == "image" {
+			coverPublicID = pubID
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO hl_publish_items (
+			version_id,campaign_id,source_asset_id,public_id,role,kind,title,body,caption,filename,preview_filename,original_name,mime_type,sort_order
+		) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			verID, camp.ID, item.asset.ID, pubID, validShowcaseRole(item.draft.Role), item.asset.Kind,
+			item.asset.Title, item.asset.Body, item.draft.Caption, item.asset.Filename, item.asset.PreviewFilename, item.asset.OriginalName, item.asset.MimeType, idx); err != nil {
+			return 0, err
+		}
+	}
+	if coverPublicID != "" {
+		if _, err := tx.ExecContext(ctx, "UPDATE hl_publish_versions SET cover_public_id=? WHERE id=?", coverPublicID, verID); err != nil {
+			return 0, err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE hl_showcases SET published_version_id=?, updated_at=? WHERE id=?", verID, nowStr, showcaseID); err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return verID, nil
+}
+
+func withdrawHLShowcase(ctx context.Context, db *sql.DB, campaignID, showcaseID int64, now time.Time) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var pubID sql.NullInt64
+	if err := tx.QueryRowContext(ctx, "SELECT published_version_id FROM hl_showcases WHERE id=? AND campaign_id=?", showcaseID, campaignID).Scan(&pubID); err != nil {
+		return err
+	}
+	nowStr := now.In(shanghai).Format(time.RFC3339)
+	if pubID.Valid && pubID.Int64 > 0 {
+		if _, err := tx.ExecContext(ctx, "UPDATE hl_publish_versions SET withdrawn_at=? WHERE id=?", nowStr, pubID.Int64); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE hl_showcases SET published_version_id=NULL, updated_at=? WHERE id=? AND campaign_id=?", nowStr, showcaseID, campaignID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func getHLPublishedVersion(ctx context.Context, db *sql.DB, versionID int64) (HLPublishVersion, error) {
+	var v HLPublishVersion
+	err := db.QueryRowContext(ctx, `SELECT id,campaign_id,showcase_id,version_no,title,summary,process_note,reflection_note,cover_public_id,published_at,withdrawn_at
+		FROM hl_publish_versions WHERE id=?`, versionID).Scan(
+		&v.ID, &v.CampaignID, &v.ShowcaseID, &v.VersionNo, &v.Title, &v.Summary, &v.ProcessNote, &v.ReflectionNote, &v.CoverPublicID, &v.PublishedAt, &v.WithdrawnAt)
+	if err != nil {
+		return v, err
+	}
+	rows, err := db.QueryContext(ctx, `SELECT id,version_id,campaign_id,COALESCE(source_asset_id,0),public_id,role,kind,title,body,caption,filename,preview_filename,original_name,mime_type,sort_order
+		FROM hl_publish_items WHERE version_id=? ORDER BY sort_order ASC, id ASC`, versionID)
+	if err != nil {
+		return v, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var it HLPublishItem
+		if err := rows.Scan(&it.ID, &it.VersionID, &it.CampaignID, &it.SourceAssetID, &it.PublicID, &it.Role, &it.Kind,
+			&it.Title, &it.Body, &it.Caption, &it.Filename, &it.PreviewFilename, &it.OriginalName, &it.MimeType, &it.SortOrder); err != nil {
+			return v, err
+		}
+		v.Items = append(v.Items, it)
+	}
+	return v, rows.Err()
+}
+
+// getHLPublishedItemByShare enforces 4-way isolation: share_token + active published_version_id + public_id + non-withdrawn.
+func getHLPublishedItemByShare(ctx context.Context, db *sql.DB, shareToken, publicID string) (HLPublishItem, error) {
+	var it HLPublishItem
+	err := db.QueryRowContext(ctx, `SELECT pi.id,pi.version_id,pi.campaign_id,COALESCE(pi.source_asset_id,0),pi.public_id,pi.role,pi.kind,pi.title,pi.body,pi.caption,pi.filename,pi.preview_filename,pi.original_name,pi.mime_type,pi.sort_order
+		FROM hl_publish_items pi
+		JOIN hl_publish_versions pv ON pv.id=pi.version_id
+		JOIN hl_showcases sh ON sh.published_version_id=pv.id
+		JOIN hl_campaigns c ON c.id=sh.campaign_id
+		WHERE c.share_token=? AND pi.public_id=? AND pv.withdrawn_at=''`, shareToken, publicID).Scan(
+		&it.ID, &it.VersionID, &it.CampaignID, &it.SourceAssetID, &it.PublicID, &it.Role, &it.Kind,
+		&it.Title, &it.Body, &it.Caption, &it.Filename, &it.PreviewFilename, &it.OriginalName, &it.MimeType, &it.SortOrder)
+	return it, err
+}

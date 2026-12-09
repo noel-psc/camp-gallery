@@ -1,0 +1,129 @@
+{{define "content"}}
+<div class="hl-two-col hl-mb">
+  <section class="hl-panel">
+    <h2>批量导入名单（先预览，后确认）</h2>
+    <p class="hl-meta">每行格式：<code>班级, 学号或编号, 姓名, 小组号(1-9)</code>。支持表格复制或 UTF-8 CSV，保留编号前导零，拒绝第 10 组。</p>
+    <div class="hl-flex-row hl-mb">
+      <a class="hl-link" href="/admin/hl/students/template.csv">下载 CSV 模板</a>
+      <a class="hl-link" href="/admin/hl/students?campaign={{.Campaign.ID}}&prefill_legacy=1">从原有 SWEET 活动带入名单草稿</a>
+    </div>
+    <form class="hl-form" method="post" action="/admin/hl/students?campaign={{.Campaign.ID}}" enctype="multipart/form-data">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <div>
+        <label for="hl-roster-file">可选：上传 UTF-8 CSV 文件</label>
+        <input id="hl-roster-file" type="file" name="roster_file" accept=".csv,.txt">
+      </div>
+      <div>
+        <label for="hl-roster-text">或直接粘贴表格文本</label>
+        <textarea id="hl-roster-text" name="roster_text" rows="7" placeholder="四年级1班,001,张小明,1&#10;四年级1班,002,李小红,2">{{.RosterText}}</textarea>
+      </div>
+      {{if .Preview}}
+        {{if gt .Preview.ConflictCount 0}}
+        <label><input type="checkbox" name="apply_conflicts" value="1"> 确认更新以上 {{.Preview.ConflictCount}} 条同号差异信息（保留原二维码与作品）</label>
+        {{end}}
+      {{end}}
+      <div class="hl-flex-row">
+        <button type="submit" class="hl-btn hl-btn-soft" name="action" value="preview">预览检查冲突</button>
+        <button type="submit" class="hl-btn" name="action" value="commit">确认导入名单</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="hl-panel">
+    <h2>新增单个学生 & 二维码下载</h2>
+    <form class="hl-form hl-mb" method="post" action="/admin/hl/students?campaign={{.Campaign.ID}}">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <input type="hidden" name="action" value="add_one">
+      <div class="hl-form-row">
+        <div><label for="s-cls">班级</label><input id="s-cls" type="text" name="class_name" required maxlength="80" placeholder="四年级一班"></div>
+        <div><label for="s-code">学号/编号</label><input id="s-code" type="text" name="student_code" required maxlength="32" placeholder="001"></div>
+      </div>
+      <div class="hl-form-row">
+        <div><label for="s-name">姓名</label><input id="s-name" type="text" name="name" required maxlength="80"></div>
+        <div><label for="s-grp">小组 (1-9)</label>
+          <select id="s-grp" name="group_no" required>
+            {{range .Groups}}<option value="{{.GroupNo}}">{{.Name}} · {{.StationName}}</option>{{end}}
+          </select>
+        </div>
+      </div>
+      <button type="submit" class="hl-btn hl-btn-soft">新增学生</button>
+    </form>
+    <hr class="hl-divider">
+    <div class="hl-flex-row">
+      <a class="hl-btn hl-btn-sm" href="/admin/hl/qr?campaign={{.Campaign.ID}}" target="_blank" rel="noopener">A4 批量打印个人标签</a>
+      <a class="hl-btn hl-btn-soft hl-btn-sm" href="/admin/hl/qr-zip?campaign={{.Campaign.ID}}">打包下载二维码 PNG</a>
+    </div>
+  </section>
+</div>
+
+{{if .Preview}}
+<section class="hl-panel hl-mb">
+  <h2>导入预览结果（新增 {{.Preview.NewCount}} · 保留 {{.Preview.Unchanged}} · 冲突 {{.Preview.ConflictCount}} · 错误 {{.Preview.ErrorCount}}）</h2>
+  <div class="hl-table-wrap">
+    <table class="hl-table">
+      <thead><tr><th>行</th><th>班级</th><th>编号</th><th>姓名</th><th>组号</th><th>检查结果</th></tr></thead>
+      <tbody>
+        {{range .Preview.Rows}}
+        <tr>
+          <td>{{.Line}}</td><td>{{.ClassName}}</td><td>{{.StudentCode}}</td><td>{{.Name}}</td><td>{{if gt .GroupNo 0}}第{{.GroupNo}}组{{end}}</td>
+          <td><span class="hl-badge {{if eq .Status "error"}}hl-flash-error{{else if eq .Status "update_conflict"}}hl-flash-warn{{else}}hl-badge-green{{end}}">{{.Detail}}</span></td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+</section>
+{{end}}
+
+<section class="hl-panel">
+  <div class="hl-section-head">
+    <h2>学生名单（共 {{len .Students}} 人）</h2>
+    <form method="get" action="/admin/hl/students" class="hl-flex-row">
+      <input type="hidden" name="campaign" value="{{.Campaign.ID}}">
+      <select name="group" aria-label="按小组筛选">
+        <option value="">全部小组</option>
+        {{range .Groups}}<option value="{{.GroupNo}}" {{if eq $.GroupFilter .GroupNo}}selected{{end}}>{{.Name}}</option>{{end}}
+      </select>
+      <input type="search" name="q" value="{{.Search}}" placeholder="搜索姓名或编号">
+      <button type="submit" class="hl-btn hl-btn-soft hl-btn-sm">筛选</button>
+    </form>
+  </div>
+  <div class="hl-table-wrap">
+    <table class="hl-table">
+      <thead><tr><th>姓名与编号</th><th>班级</th><th>小组与站点</th><th>素材数</th><th>操作</th></tr></thead>
+      <tbody>
+        {{range .Students}}
+        {{$st := .}}
+        <tr>
+          <td><strong>{{.Name}}</strong> <span class="hl-meta">{{.StudentCode}}</span></td>
+          <td>{{.ClassName}}</td>
+          <td>{{.GroupName}} · 第{{.StationNo}}站 {{.StationName}}</td>
+          <td>{{.AssetCount}}</td>
+          <td>
+            <div class="hl-flex-row">
+              <a class="hl-link" href="/m/{{.Token}}" target="_blank" rel="noopener">空间</a>
+              <a class="hl-link" href="/admin/hl/qr?campaign={{$.Campaign.ID}}&student={{.ID}}" target="_blank" rel="noopener">补打码</a>
+              <details class="hl-inline-details">
+                <summary>编辑 / 重置码</summary>
+                <form class="hl-flex-row" method="post" action="/admin/hl/students?campaign={{$.Campaign.ID}}">
+                  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+                  <input type="hidden" name="student_id" value="{{.ID}}">
+                  <input type="text" name="name" value="{{.Name}}" maxlength="80" required aria-label="姓名">
+                  <select name="group_no" aria-label="小组">
+                    {{range $.Groups}}<option value="{{.GroupNo}}" {{if eq .GroupNo $st.GroupNo}}selected{{end}}>{{.Name}}</option>{{end}}
+                  </select>
+                  <button type="submit" class="hl-btn hl-btn-soft hl-btn-sm" name="action" value="update_student">保存</button>
+                  <button type="submit" class="hl-btn hl-btn-danger hl-btn-sm" name="action" value="reset_token" data-confirm="重置后原二维码立即失效，原作品保留，需要补打新标签。确定重置吗？">重置访问码</button>
+                </form>
+              </details>
+            </div>
+          </td>
+        </tr>
+        {{else}}
+        <tr><td colspan="5">暂无匹配学生，请先在上方导入名单。</td></tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+</section>
+{{end}}

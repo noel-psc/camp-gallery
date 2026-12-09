@@ -11,6 +11,7 @@ import (
 	"html/template"
 	"io/fs"
 	"log/slog"
+	"mime"
 	"net/http"
 	"net/url"
 	"os"
@@ -23,8 +24,13 @@ import (
 	"time"
 )
 
-//go:embed templates/*.html static/*
+//go:embed templates/*.html static
 var assets embed.FS
+
+func init() {
+	_ = mime.AddExtensionType(".mjs", "text/javascript; charset=utf-8")
+	_ = mime.AddExtensionType(".json", "application/json; charset=utf-8")
+}
 
 var numberPattern = regexp.MustCompile(`^[A-Za-z0-9-]{1,32}$`)
 var requestPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{8,100}$`)
@@ -34,20 +40,37 @@ type loginAttempt struct {
 	Until    time.Time
 }
 type App struct {
-	cfg                                   Config
-	db                                    *sql.DB
-	files                                 *os.Root
-	mux                                   *http.ServeMux
-	views                                 map[string]*template.Template
-	logger                                *slog.Logger
-	now                                   func() time.Time
-	uploadSlots, uploadQueue, exportSlots chan struct{}
-	activeUploads                         atomic.Int64
-	uploadBudget, downloadBudget          *byteBudget
-	diskMu                                sync.Mutex
-	reserved                              int64
-	loginMu                               sync.Mutex
-	attempts                              map[string]loginAttempt
+	cfg                                        Config
+	db                                         *sql.DB
+	files, hlFiles                             *os.Root
+	mux                                        *http.ServeMux
+	views, hlViews                             map[string]*template.Template
+	assetHashes                                map[string]string
+	logger                                     *slog.Logger
+	now                                        func() time.Time
+	uploadSlots, uploadQueue, exportSlots      chan struct{}
+	thumbSlots, largeUploadSlots, qrExportSlots chan struct{}
+	activeUploads                              atomic.Int64
+	uploadBudget, downloadBudget               *byteBudget
+	diskMu                                     sync.Mutex
+	reserved                                   int64
+	loginMu                                    sync.Mutex
+	attempts                                   map[string]loginAttempt
+}
+
+func precomputeAssetHashes() map[string]string {
+	hashes := map[string]string{}
+	_ = fs.WalkDir(assets, "static", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return nil
+		}
+		if data, err := assets.ReadFile(p); err == nil {
+			key := strings.TrimPrefix(p, "static/")
+			hashes[key] = fmt.Sprintf("%x", sha256.Sum256(data))
+		}
+		return nil
+	})
+	return hashes
 }
 
 func NewApp(c Config, logger *slog.Logger) (*App, error) {
@@ -60,14 +83,41 @@ func NewApp(c Config, logger *slog.Logger) (*App, error) {
 		db.Close()
 		return nil, err
 	}
+	hlRoot, err := os.OpenRoot(filepath.Join(c.DataDir, "uploads", "hl"))
+	if err != nil {
+		root.Close()
+		db.Close()
+		return nil, err
+	}
 	if logger == nil {
 		logger = slog.Default()
 	}
-	a := &App{cfg: c, db: db, files: root, logger: logger, now: time.Now, views: map[string]*template.Template{}, mux: http.NewServeMux(), uploadSlots: make(chan struct{}, c.MaxConcurrentUploads), uploadQueue: make(chan struct{}, c.MaxConcurrentUploads+c.MaxQueuedUploads), attempts: map[string]loginAttempt{}, exportSlots: make(chan struct{}, 1)}
+	a := &App{
+		cfg:              c,
+		db:               db,
+		files:            root,
+		hlFiles:          hlRoot,
+		logger:           logger,
+		now:              time.Now,
+		views:            map[string]*template.Template{},
+		hlViews:          map[string]*template.Template{},
+		assetHashes:      precomputeAssetHashes(),
+		mux:              http.NewServeMux(),
+		uploadSlots:      make(chan struct{}, c.MaxConcurrentUploads),
+		uploadQueue:      make(chan struct{}, c.MaxConcurrentUploads+c.MaxQueuedUploads),
+		exportSlots:      make(chan struct{}, 1),
+		thumbSlots:       make(chan struct{}, 2),
+		largeUploadSlots: make(chan struct{}, 4),
+		qrExportSlots:    make(chan struct{}, 1),
+		attempts:         map[string]loginAttempt{},
+	}
 	a.uploadBudget = newByteBudget(c.UploadBytesPerSecond)
 	a.downloadBudget = newByteBudget(c.DownloadBytesPerSecond)
 	funcs := template.FuncMap{
 		"asset": func(name string) string {
+			if hash, ok := a.assetHashes[name]; ok {
+				return fmt.Sprintf("/static/%s?v=%s", name, hash)
+			}
 			data, _ := assets.ReadFile("static/" + name)
 			return fmt.Sprintf("/static/%s?v=%x", name, sha256.Sum256(data))
 		},
@@ -135,14 +185,27 @@ func NewApp(c Config, logger *slog.Logger) (*App, error) {
 	a.mux.HandleFunc("GET /admin/cards", a.adminOnly(a.cards))
 	a.mux.HandleFunc("GET /admin/qr/{token}", a.adminOnly(a.qr))
 	a.mux.HandleFunc("GET /admin/export", a.adminOnly(a.exportWorks))
+	if err := a.registerHL(); err != nil {
+		a.Close()
+		return nil, err
+	}
 	if backup != "" {
 		a.logger.Info("legacy database migrated", "backup", backup)
 	}
 	a.cleanStaging()
+	a.cleanHLStaging()
 	return a, nil
 }
 
-func (a *App) Close() error { a.files.Close(); return a.db.Close() }
+func (a *App) Close() error {
+	if a.hlFiles != nil {
+		a.hlFiles.Close()
+	}
+	if a.files != nil {
+		a.files.Close()
+	}
+	return a.db.Close()
+}
 func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Referrer-Policy", "same-origin")

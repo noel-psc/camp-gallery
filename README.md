@@ -178,4 +178,13 @@ Go 集成测试覆盖旧库迁移、二维码与 token 保留、多活动隔离�
 - `uploads.go`、`articles.go`、`export.go`、`bandwidth.go`：流式上传、批次核对、文件发布、ZIP 与收发速率控制。
 - `templates/`、`static/`：页面、响应式样式和浏览器脚本。
 - `server_test.go`、`bandwidth_test.go`、`tests/test_upload.js`：后端集成测试和上传交互测试。
-- `docs/MIGRATION.md`、`docs/VALIDATION.md`：发布迁移、备份回退、文件清单与验证结果。
+- `docs/MIGRATION.md`、`docs/VALIDATION.md`、`docs/HONGLIAN_GUIDE.md`：发布迁移、备份回退、红联十节点模块运营与交付说明。
+
+## 沪皖红联 · 少年长征记（十节点独立模块）
+
+在保留上述原有 `http://noel-psc.cn:8000`（`/`、`/s/<token>`、`/admin`）全部行为与数据完全不变的前提下，本服务同时内置独立的十节点路线成果模块：
+
+- **公开入口与只读展示**：`/honglian`（跳转至当前默认期 `/c/<share_token>`）、`/c/<share_token>/station/<1..10>`、`/c/<share_token>/works`、`/c/<share_token>/about`、`/c/<share_token>/present`（教室只读投屏）。
+- **学生个人空间**：`/m/<student_token>`（独立于旧 `/s/<token>`，开放期逐文件上传与局部重试，截止后只读）。
+- **教师后台工作台**：管理员登录后从顶部导航进入 `/admin/hl`（十站故事、九组配置、名单预览导入、A4 二维码打印与打包、教师三路代传、收集箱、草稿与不可变发布快照、全量导出）。
+- 详细操作、印刷前注意事项、备份恢复与 7 项验收说明见 [沪皖红联十节点运营与技术交付说明](docs/HONGLIAN_GUIDE.md)。

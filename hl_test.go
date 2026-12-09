@@ -1,0 +1,757 @@
+package main
+
+import (
+	"archive/zip"
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"image"
+	"image/color"
+	"image/jpeg"
+	"io"
+	"log/slog"
+	"mime/multipart"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"net/url"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+func buildExifRotatedJPEG(t *testing.T, w, h, orient int) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			img.Set(x, y, color.RGBA{R: 188, G: 56, B: 52, A: 255})
+		}
+	}
+	var raw bytes.Buffer
+	if err := jpeg.Encode(&raw, img, &jpeg.Options{Quality: 85}); err != nil {
+		t.Fatal(err)
+	}
+	b := raw.Bytes()
+	app1 := []byte{
+		0xFF, 0xE1, 0x00, 0x22,
+		'E', 'x', 'i', 'f', 0x00, 0x00,
+		'I', 'I', 0x2A, 0x00, 0x08, 0x00, 0x00, 0x00,
+		0x01, 0x00,
+		0x12, 0x01, 0x03, 0x00, 0x01, 0x00, 0x00, 0x00, byte(orient), 0x00, 0x00, 0x00,
+		0x00, 0x00, 0x00, 0x00,
+	}
+	var out bytes.Buffer
+	out.Write(b[:2])
+	out.Write(app1)
+	out.Write(b[2:])
+	return out.Bytes()
+}
+
+func buildMinimalWebP() []byte {
+	return []byte("RIFF\x0c\x00\x00\x00WEBPVP8 \x00\x00\x00\x00")
+}
+
+func buildMinimalMP4() []byte {
+	return []byte{0, 0, 0, 0x18, 'f', 't', 'y', 'p', 'i', 's', 'o', 'm', 0, 0, 0, 1, 'i', 's', 'o', 'm', 'a', 'v', 'c', '1'}
+}
+
+func hlDefaultCampaign(t *testing.T, app *App) HLCampaign {
+	t.Helper()
+	camp, err := getDefaultHLCampaign(context.Background(), app.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return camp
+}
+
+func hlSeedRoster(t *testing.T, s *testSite, campID int64, count int) []HLStudent {
+	t.Helper()
+	var lines []string
+	for i := 1; i <= count; i++ {
+		groupNo := ((i - 1) % hlMaxGroups) + 1
+		lines = append(lines, fmt.Sprintf("四年级1班,%03d,红联学生%02d,%d", i, i, groupNo))
+	}
+	added, _, _, err := commitHLRoster(context.Background(), s.app.db, campID, strings.Join(lines, "\n"), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if added != count {
+		t.Fatalf("added = %d, want %d", added, count)
+	}
+	students, err := listHLStudents(context.Background(), s.app.db, campID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return students
+}
+
+func hlUploadMultipart(t *testing.T, client *http.Client, urlStr string, fields map[string]string, fileField, fileName string, fileBytes []byte) (int, map[string]any, string) {
+	t.Helper()
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	for k, v := range fields {
+		_ = mw.WriteField(k, v)
+	}
+	if fileName != "" {
+		fw, err := mw.CreateFormFile(fileField, fileName)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := fw.Write(fileBytes); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := mw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	req, err := http.NewRequest(http.MethodPost, urlStr, &buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	req.Header.Set("Accept", "application/json")
+	if rid := fields["request_id"]; rid != "" {
+		req.Header.Set("X-Upload-ID", rid)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(resp.Body)
+	var parsed map[string]any
+	_ = json.Unmarshal(raw, &parsed)
+	return resp.StatusCode, parsed, string(raw)
+}
+
+func TestHLScenario01StationsGroupsAndYongping(t *testing.T) {
+	s := newTestSite(t)
+	camp := hlDefaultCampaign(t, s.app)
+	stations, err := listHLStationsByHistory(context.Background(), s.app.db, camp.ID)
+	if err != nil || len(stations) != 10 {
+		t.Fatalf("stations=%d err=%v", len(stations), err)
+	}
+	groups, err := listHLGroups(context.Background(), s.app.db, camp.ID)
+	if err != nil || len(groups) != 9 {
+		t.Fatalf("groups=%d err=%v", len(groups), err)
+	}
+	for _, g := range groups {
+		if g.GroupNo == 10 {
+			t.Fatal("Yongping must not create group 10")
+		}
+	}
+
+	// Historical order check: 4(两当) -> 6(静宁) -> 5(六盘山) -> 7(四坡村)
+	if stations[4].StationNo != 6 || stations[4].Name != "静宁" || stations[5].StationNo != 5 || stations[5].Name != "六盘山" {
+		t.Fatalf("unexpected historical order at 5/6: %+v %+v", stations[4], stations[5])
+	}
+
+	share := "/c/" + camp.ShareToken
+	// /honglian redirects to share URL
+	resp, err := s.client.Get(s.server.URL + "/honglian")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 303 || resp.Header.Get("Location") != share {
+		t.Fatalf("/honglian = %d %q", resp.StatusCode, resp.Header.Get("Location"))
+	}
+
+	// Station 4 next is 静宁 (station 6), Station 6 prev is 两当 (4) and next is 六盘山 (5)
+	st4 := s.get(t, share+"/station/4", 200)
+	if !strings.Contains(st4, share+"/station/6") {
+		t.Fatal("station 4 should point next to station 6 (静宁)")
+	}
+	st6 := s.get(t, share+"/station/6", 200)
+	if !strings.Contains(st6, share+"/station/4") || !strings.Contains(st6, share+"/station/5") {
+		t.Fatal("station 6 neighbors mismatch")
+	}
+	if !strings.Contains(st6, "本组成果正在整理") || strings.Contains(st6, "<video") {
+		t.Fatal("unpublished station must show placeholder without blank video player")
+	}
+	if !strings.Contains(st6, "静宁") || !strings.Contains(st6, "红军主力途经静宁") {
+		t.Fatal("unpublished station must still render story")
+	}
+}
+
+func TestHLScenario02RosterImportTokensAndQR(t *testing.T) {
+	s := newTestSite(t)
+	s.login(t)
+	camp := hlDefaultCampaign(t, s.app)
+
+	badCSV := "班级,学号,姓名,小组\n四年级1班,001,张三,10\n四年级1班,,李四,2\n"
+	prev, err := previewHLRoster(context.Background(), s.app.db, camp.ID, badCSV)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if prev.ErrorCount != 2 {
+		t.Fatalf("expected 2 errors (group 10 & empty code), got %d", prev.ErrorCount)
+	}
+	if _, _, _, err := commitHLRoster(context.Background(), s.app.db, camp.ID, badCSV, false); err == nil {
+		t.Fatal("invalid roster must be rejected")
+	}
+
+	// Import 81 students preserving leading zeros
+	students := hlSeedRoster(t, s, camp.ID, 81)
+	if students[0].StudentCode != "001" {
+		t.Fatalf("leading zero stripped: %q", students[0].StudentCode)
+	}
+	origToken := students[0].Token
+
+	// Re-import with name/group change triggers conflict; requires explicit confirm, keeps token
+	conflictCSV := "四年级1班,001,红联学生01改名,2"
+	prev, err = previewHLRoster(context.Background(), s.app.db, camp.ID, conflictCSV)
+	if err != nil || prev.ConflictCount != 1 {
+		t.Fatalf("expected 1 conflict, got %+v %v", prev, err)
+	}
+	if _, _, _, err := commitHLRoster(context.Background(), s.app.db, camp.ID, conflictCSV, false); err == nil {
+		t.Fatal("conflict must not silently overwrite")
+	}
+	_, updated, _, err := commitHLRoster(context.Background(), s.app.db, camp.ID, conflictCSV, true)
+	if err != nil || updated != 1 {
+		t.Fatalf("confirmed update failed: %d %v", updated, err)
+	}
+	reloaded, err := getHLStudentByID(context.Background(), s.app.db, camp.ID, students[0].ID)
+	if err != nil || reloaded.Token != origToken || reloaded.Name != "红联学生01改名" || reloaded.GroupNo != 2 {
+		t.Fatalf("student update broke token or fields: %+v %v", reloaded, err)
+	}
+
+	// Upload one work, then reset token -> old token 404, new token preserves work
+	_, _, raw := hlUploadMultipart(t, s.client, s.server.URL+"/m/"+origToken+"/upload", map[string]string{
+		"csrf": s.csrf, "request_id": randomID(), "title": "重设前作品",
+	}, "files", "a.png", tinyPNG)
+	_ = raw
+	s.post(t, fmt.Sprintf("/admin/hl/students?campaign=%d", camp.ID), url.Values{
+		"action":     {"reset_token"},
+		"student_id": {fmt.Sprintf("%d", reloaded.ID)},
+	}, 303)
+	s.get(t, "/m/"+origToken, 404)
+	afterReset, err := getHLStudentByID(context.Background(), s.app.db, camp.ID, reloaded.ID)
+	if err != nil || afterReset.Token == origToken {
+		t.Fatal("token was not rotated")
+	}
+	newSpace := s.get(t, "/m/"+afterReset.Token, 200)
+	if !strings.Contains(newSpace, "重设前作品") {
+		t.Fatal("work lost after token reset")
+	}
+
+	// QR ZIP download check
+	qrResp, err := s.client.Get(fmt.Sprintf("%s/admin/hl/qr-zip?campaign=%d", s.server.URL, camp.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	zipBytes, _ := io.ReadAll(qrResp.Body)
+	qrResp.Body.Close()
+	if qrResp.StatusCode != 200 {
+		t.Fatalf("qr-zip = %d", qrResp.StatusCode)
+	}
+	zr, err := zip.NewReader(bytes.NewReader(zipBytes), int64(len(zipBytes)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var hasShare, hasStudent bool
+	for _, f := range zr.File {
+		if f.Name == "全班公开只读分享码.png" {
+			hasShare = true
+		}
+		if strings.HasPrefix(f.Name, "第2组-独树镇/四年级1班-001-") {
+			hasStudent = true
+		}
+	}
+	if !hasShare || !hasStudent {
+		t.Fatalf("qr zip missing expected entries: share=%v student=%v", hasShare, hasStudent)
+	}
+}
+
+func TestHLScenario03DualUploadAndRestartPersistence(t *testing.T) {
+	dir := t.TempDir()
+	cfg := testConfig(dir)
+	app, err := NewApp(cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(app)
+	jar, _ := cookiejar.New(nil)
+	client := &http.Client{Jar: jar, Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	loginBody, _ := client.Get(srv.URL + "/admin/login")
+	rawLogin, _ := io.ReadAll(loginBody.Body)
+	loginBody.Body.Close()
+	csrf := csrfPattern.FindStringSubmatch(string(rawLogin))[1]
+	resp, _ := client.PostForm(srv.URL+"/admin/login", url.Values{"csrf": {csrf}, "password": {cfg.AdminPassword}})
+	resp.Body.Close()
+
+	camp := hlDefaultCampaign(t, app)
+	s := &testSite{app: app, server: srv, client: client, csrf: csrf}
+	students := hlSeedRoster(t, s, camp.ID, 2)
+
+	// Student upload + idempotent retry + mismatch 409
+	reqID := randomID()
+	batchID := randomID()
+	code, res, body := hlUploadMultipart(t, client, srv.URL+"/m/"+students[0].Token+"/upload", map[string]string{
+		"csrf": csrf, "request_id": reqID, "batch_id": batchID, "title": "手工作品",
+	}, "files", "work.png", tinyPNG)
+	if code != 200 || res["ok"] != true {
+		t.Fatalf("student upload failed: %d %s", code, body)
+	}
+	code, _, _ = hlUploadMultipart(t, client, srv.URL+"/m/"+students[0].Token+"/upload", map[string]string{
+		"csrf": csrf, "request_id": reqID, "batch_id": batchID, "title": "手工作品",
+	}, "files", "work.png", tinyPNG)
+	if code != 200 {
+		t.Fatalf("idempotent retry failed: %d", code)
+	}
+	code, _, _ = hlUploadMultipart(t, client, srv.URL+"/m/"+students[0].Token+"/upload", map[string]string{
+		"csrf": csrf, "request_id": reqID, "batch_id": batchID,
+	}, "files", "other.jpg", buildExifRotatedJPEG(t, 20, 10, 1))
+	if code != 409 {
+		t.Fatalf("hash mismatch expected 409, got %d", code)
+	}
+
+	// Teacher 3-way upload: student, group (auto_draft=1), camp
+	code, _, body = hlUploadMultipart(t, client, fmt.Sprintf("%s/admin/hl/upload?campaign=%d&mode=student", srv.URL, camp.ID), map[string]string{
+		"csrf": csrf, "request_id": randomID(), "student_id": fmt.Sprintf("%d", students[1].ID), "title": "代传照片",
+	}, "files", "p.png", tinyPNG)
+	if code != 200 {
+		t.Fatalf("teacher student upload failed: %d %s", code, body)
+	}
+	groups, _ := listHLGroups(context.Background(), app.db, camp.ID)
+	code, _, body = hlUploadMultipart(t, client, fmt.Sprintf("%s/admin/hl/upload?campaign=%d&mode=group", srv.URL, camp.ID), map[string]string{
+		"csrf": csrf, "request_id": randomID(), "group_id": fmt.Sprintf("%d", groups[0].ID), "auto_draft": "1", "title": "小组记录",
+	}, "files", "g.png", tinyPNG)
+	if code != 200 {
+		t.Fatalf("teacher group upload failed: %d %s", code, body)
+	}
+	code, _, body = hlUploadMultipart(t, client, fmt.Sprintf("%s/admin/hl/upload?campaign=%d&mode=camp", srv.URL, camp.ID), map[string]string{
+		"csrf": csrf, "request_id": randomID(), "body": "永坪全营大合影记录",
+	}, "", "", nil)
+	if code != 200 {
+		t.Fatalf("teacher camp note failed: %d %s", code, body)
+	}
+
+	// Simulate service restart
+	srv.Close()
+	app.Close()
+
+	app2, err := NewApp(cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app2.Close()
+	assetsList, err := listHLAssets(context.Background(), app2.db, HLAssetFilter{CampaignID: camp.ID})
+	if err != nil || len(assetsList) != 4 {
+		t.Fatalf("expected 4 persisted assets after restart, got %d (%v)", len(assetsList), err)
+	}
+}
+
+func TestHLScenario04DraftPublishWithdrawAndSnapshots(t *testing.T) {
+	s := newTestSite(t)
+	s.login(t)
+	camp := hlDefaultCampaign(t, s.app)
+	students := hlSeedRoster(t, s, camp.ID, 1)
+
+	_, res, _ := hlUploadMultipart(t, s.client, s.server.URL+"/m/"+students[0].Token+"/upload", map[string]string{
+		"csrf": s.csrf, "request_id": randomID(), "title": "精选照片",
+	}, "files", "photo.png", tinyPNG)
+	assetID := int64(res["assets"].([]any)[0].(map[string]any)["ID"].(float64))
+
+	st1, _ := getHLStationByNo(context.Background(), s.app.db, camp.ID, 1)
+	sh, _ := getHLShowcaseByStation(context.Background(), s.app.db, camp.ID, st1.ID)
+
+	// Publish v1
+	s.post(t, fmt.Sprintf("/admin/hl/publish?campaign=%d&station=%d", camp.ID, st1.ID), url.Values{
+		"showcase_id":    {fmt.Sprintf("%d", sh.ID)},
+		"draft_version":  {fmt.Sprintf("%d", sh.DraftVersion)},
+		"draft_title":    {"第1组公开版v1"},
+		"draft_summary":  {"v1简介"},
+		"item_asset_id":  {fmt.Sprintf("%d", assetID)},
+		"cover_asset_id": {fmt.Sprintf("%d", assetID)},
+		"action":         {"publish"},
+	}, 303)
+
+	// Edit draft without publishing -> public still shows v1
+	sh, _ = getHLShowcaseByStation(context.Background(), s.app.db, camp.ID, st1.ID)
+	s.post(t, fmt.Sprintf("/admin/hl/publish?campaign=%d&station=%d", camp.ID, st1.ID), url.Values{
+		"showcase_id":   {fmt.Sprintf("%d", sh.ID)},
+		"draft_version": {fmt.Sprintf("%d", sh.DraftVersion)},
+		"draft_title":   {"第1组未发布草稿v2"},
+		"item_asset_id": {fmt.Sprintf("%d", assetID)},
+		"action":        {"save_draft"},
+	}, 303)
+	pubPage := s.get(t, "/c/"+camp.ShareToken+"/station/1", 200)
+	if !strings.Contains(pubPage, "第1组公开版v1") || strings.Contains(pubPage, "第1组未发布草稿v2") {
+		t.Fatal("saving draft leaked into public page")
+	}
+
+	// Optimistic lock test with stale version
+	s.post(t, fmt.Sprintf("/admin/hl/publish?campaign=%d&station=%d", camp.ID, st1.ID), url.Values{
+		"showcase_id":   {fmt.Sprintf("%d", sh.ID)},
+		"draft_version": {fmt.Sprintf("%d", sh.DraftVersion)},
+		"draft_title":   {"冲突覆盖"},
+		"action":        {"save_draft"},
+	}, 409)
+
+	// Student deletes published asset -> soft-deleted, public media STILL works
+	ast, _ := getHLAsset(context.Background(), s.app.db, camp.ID, assetID)
+	s.post(t, fmt.Sprintf("/m/%s/assets/%d", students[0].Token, assetID), url.Values{
+		"action":        {"delete"},
+		"asset_version": {ast.Filename},
+	}, 303)
+	ver, _ := getHLPublishedVersion(context.Background(), s.app.db, sh.PublishedVersionID)
+	pubID := ver.Items[0].PublicID
+	s.get(t, fmt.Sprintf("/c/%s/media/%s", camp.ShareToken, pubID), 200)
+
+	// Withdraw -> public shows placeholder and public media returns 404
+	s.post(t, fmt.Sprintf("/admin/hl/publish?campaign=%d&station=%d", camp.ID, st1.ID), url.Values{
+		"showcase_id": {fmt.Sprintf("%d", sh.ID)},
+		"action":      {"withdraw"},
+	}, 303)
+	afterWithdraw := s.get(t, "/c/"+camp.ShareToken+"/station/1", 200)
+	if !strings.Contains(afterWithdraw, "本组成果正在整理") {
+		t.Fatal("withdrawn station did not revert to organizing notice")
+	}
+	s.get(t, fmt.Sprintf("/c/%s/media/%s", camp.ShareToken, pubID), 404)
+
+	// Yongping 4-section finale publish (big_map, group_photo, greeting_card, gallery)
+	_, mapRes, _ := hlUploadMultipart(t, s.client, fmt.Sprintf("%s/admin/hl/upload?campaign=%d&mode=camp", s.server.URL, camp.ID), map[string]string{
+		"csrf": s.csrf, "request_id": randomID(), "title": "全营路线大图",
+	}, "files", "bigmap.png", tinyPNG)
+	mapID := int64(mapRes["assets"].([]any)[0].(map[string]any)["ID"].(float64))
+	_, photoRes, _ := hlUploadMultipart(t, s.client, fmt.Sprintf("%s/admin/hl/upload?campaign=%d&mode=camp", s.server.URL, camp.ID), map[string]string{
+		"csrf": s.csrf, "request_id": randomID(), "title": "永坪大合影",
+	}, "files", "groupphoto.png", tinyPNG)
+	photoID := int64(photoRes["assets"].([]any)[0].(map[string]any)["ID"].(float64))
+
+	st10, _ := getHLStationByNo(context.Background(), s.app.db, camp.ID, 10)
+	sh10, _ := getHLShowcaseByStation(context.Background(), s.app.db, camp.ID, st10.ID)
+	s.post(t, fmt.Sprintf("/admin/hl/publish?campaign=%d&station=%d", camp.ID, st10.ID), url.Values{
+		"showcase_id":                         {fmt.Sprintf("%d", sh10.ID)},
+		"draft_version":                       {fmt.Sprintf("%d", sh10.DraftVersion)},
+		"draft_title":                         {"永坪会师全营成果"},
+		"draft_process":                       {"共同收尾说明正文"},
+		"item_asset_id":                       {fmt.Sprintf("%d", mapID), fmt.Sprintf("%d", photoID)},
+		fmt.Sprintf("item_role_%d", mapID):    {"big_map"},
+		fmt.Sprintf("item_role_%d", photoID):  {"group_photo"},
+		"action":                              {"publish"},
+	}, 303)
+	ypPage := s.get(t, "/c/"+camp.ShareToken+"/station/10", 200)
+	for _, want := range []string{"永坪会师全营成果", "全营成果大地图", "集体合影", "选定的新年贺卡记录", "共同收尾说明正文", "全营路线大图", "永坪大合影"} {
+		if !strings.Contains(ypPage, want) {
+			t.Fatalf("Yongping page missing %q", want)
+		}
+	}
+}
+
+func TestHLScenario05AuthIDORAndLifecycle(t *testing.T) {
+	s := newTestSite(t)
+	camp := hlDefaultCampaign(t, s.app)
+	students := hlSeedRoster(t, s, camp.ID, 2)
+
+	// Login ?next=/admin/hl and open-redirect protection
+	loginResp, err := s.client.PostForm(s.server.URL+"/admin/login", url.Values{
+		"csrf": {s.csrf}, "password": {"test-password"}, "next": {"/admin/hl"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	loginResp.Body.Close()
+	if loginResp.StatusCode != 303 || loginResp.Header.Get("Location") != "/admin/hl" {
+		t.Fatalf("next redirect = %d %q", loginResp.StatusCode, loginResp.Header.Get("Location"))
+	}
+	if safeAdminNext("//evil.com/admin") != "/admin" || safeAdminNext("/s/abc") != "/admin" {
+		t.Fatal("open redirect accepted")
+	}
+
+	// Projection page NEVER exposes admin nav or student tokens even while logged in as admin
+	present := s.get(t, "/c/"+camp.ShareToken+"/present", 200)
+	if strings.Contains(present, students[0].Token) || strings.Contains(present, "SWEET少年后台") || strings.Contains(present, "红联学生01") {
+		t.Fatal("projection mode leaked private/admin content")
+	}
+
+	// Student A uploads, Student B cannot read/delete
+	_, res, _ := hlUploadMultipart(t, s.client, s.server.URL+"/m/"+students[0].Token+"/upload", map[string]string{
+		"csrf": s.csrf, "request_id": randomID(), "title": "A私密作品",
+	}, "files", "a.png", tinyPNG)
+	assetAID := int64(res["assets"].([]any)[0].(map[string]any)["ID"].(float64))
+	s.get(t, fmt.Sprintf("/m/%s/media/%d", students[1].Token, assetAID), 404)
+	s.post(t, fmt.Sprintf("/m/%s/assets/%d", students[1].Token, assetAID), url.Values{"action": {"delete"}, "asset_version": {"x"}}, 404)
+
+	// Expired deadline blocks student upload/edit
+	if _, err := s.app.db.Exec("UPDATE hl_campaigns SET deadline='2000-01-01T00:00:00+08:00' WHERE id=?", camp.ID); err != nil {
+		t.Fatal(err)
+	}
+	code, _, _ := hlUploadMultipart(t, s.client, s.server.URL+"/m/"+students[0].Token+"/upload", map[string]string{
+		"csrf": s.csrf, "request_id": randomID(), "body": "超时补传",
+	}, "", "", nil)
+	if code != 403 {
+		t.Fatalf("expired upload expected 403, got %d", code)
+	}
+
+	// Archived requires explicit backfill_confirm=1 for teacher upload
+	if _, err := s.app.db.Exec("UPDATE hl_campaigns SET archived=1 WHERE id=?", camp.ID); err != nil {
+		t.Fatal(err)
+	}
+	code, _, _ = hlUploadMultipart(t, s.client, fmt.Sprintf("%s/admin/hl/upload?campaign=%d&mode=student", s.server.URL, camp.ID), map[string]string{
+		"csrf": s.csrf, "request_id": randomID(), "student_id": fmt.Sprintf("%d", students[0].ID), "body": "未确认补录",
+	}, "", "", nil)
+	if code != 403 {
+		t.Fatalf("archived upload without confirm expected 403, got %d", code)
+	}
+	code, _, _ = hlUploadMultipart(t, s.client, fmt.Sprintf("%s/admin/hl/upload?campaign=%d&mode=student", s.server.URL, camp.ID), map[string]string{
+		"csrf": s.csrf, "request_id": randomID(), "student_id": fmt.Sprintf("%d", students[0].ID), "backfill_confirm": "1", "body": "已确认补录",
+	}, "", "", nil)
+	if code != 200 {
+		t.Fatalf("archived explicit backfill expected 200, got %d", code)
+	}
+}
+
+func TestHLScenario06LimitsThumbnailsAnd81Concurrency(t *testing.T) {
+	s := newTestSite(t)
+	s.login(t)
+	camp := hlDefaultCampaign(t, s.app)
+	students := hlSeedRoster(t, s, camp.ID, 81)
+	groups, _ := listHLGroups(context.Background(), s.app.db, camp.ID)
+
+	// EXIF rotated JPEG thumbnail check (40x20 with Orientation=6 -> 20x40)
+	exifJPG := buildExifRotatedJPEG(t, 40, 20, 6)
+	code, res, _ := hlUploadMultipart(t, s.client, s.server.URL+"/m/"+students[0].Token+"/upload", map[string]string{
+		"csrf": s.csrf, "request_id": randomID(), "title": "竖图纠偏",
+	}, "files", "portrait.jpg", exifJPG)
+	if code != 200 {
+		t.Fatalf("exif jpg upload failed: %d", code)
+	}
+	exifAssetID := int64(res["assets"].([]any)[0].(map[string]any)["ID"].(float64))
+	exifAsset, _ := getHLAsset(context.Background(), s.app.db, camp.ID, exifAssetID)
+	if exifAsset.PreviewFilename == "" {
+		t.Fatal("expected generated JPEG thumbnail")
+	}
+	thumbFile, err := s.app.hlFiles.Open(exifAsset.PreviewFilename)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, _, err := image.DecodeConfig(thumbFile)
+	thumbFile.Close()
+	if err != nil || cfg.Width != 20 || cfg.Height != 40 {
+		t.Fatalf("EXIF orientation not applied to thumb: %dx%d err=%v", cfg.Width, cfg.Height, err)
+	}
+
+	// WebP upload succeeds cleanly (skips thumbnail, serves image/webp) and .mov serves video/quicktime
+	code, res, _ = hlUploadMultipart(t, s.client, s.server.URL+"/m/"+students[0].Token+"/upload", map[string]string{
+		"csrf": s.csrf, "request_id": randomID(),
+	}, "files", "pic.webp", buildMinimalWebP())
+	if code != 200 {
+		t.Fatalf("webp upload failed: %d", code)
+	}
+	webpID := int64(res["assets"].([]any)[0].(map[string]any)["ID"].(float64))
+	wResp, _ := s.client.Get(fmt.Sprintf("%s/m/%s/media/%d", s.server.URL, students[0].Token, webpID))
+	wResp.Body.Close()
+	if wResp.Header.Get("Content-Type") != "image/webp" {
+		t.Fatalf("webp content type = %q", wResp.Header.Get("Content-Type"))
+	}
+
+	code, res, _ = hlUploadMultipart(t, s.client, s.server.URL+"/m/"+students[0].Token+"/upload", map[string]string{
+		"csrf": s.csrf, "request_id": randomID(),
+	}, "files", "clip.mov", buildMinimalMP4())
+	if code != 200 {
+		t.Fatalf("mov upload failed: %d", code)
+	}
+	movID := int64(res["assets"].([]any)[0].(map[string]any)["ID"].(float64))
+	mResp, _ := s.client.Get(fmt.Sprintf("%s/m/%s/media/%d", s.server.URL, students[0].Token, movID))
+	mResp.Body.Close()
+	if mResp.Header.Get("Content-Type") != "video/quicktime" {
+		t.Fatalf("mov content type = %q", mResp.Header.Get("Content-Type"))
+	}
+
+	// Oversized image limit check (set max_image_mb=1, send 1.5MB PNG -> 413)
+	_, _ = s.app.db.Exec("UPDATE hl_campaigns SET max_image_mb=1 WHERE id=?", camp.ID)
+	bigPNG := append(append([]byte{}, tinyPNG...), make([]byte, (3<<20)/2)...)
+	code, _, _ = hlUploadMultipart(t, s.client, s.server.URL+"/m/"+students[0].Token+"/upload", map[string]string{
+		"csrf": s.csrf, "request_id": randomID(),
+	}, "files", "big.png", bigPNG)
+	if code != 413 {
+		t.Fatalf("oversized image expected 413, got %d", code)
+	}
+	_, _ = s.app.db.Exec("UPDATE hl_campaigns SET max_image_mb=10 WHERE id=?", camp.ID)
+
+	// 9 teacher groups + 81 simulated students concurrent upload (2MB each in full run, 64KB in -short)
+	payloadSize := 2 << 20
+	if testing.Short() {
+		payloadSize = 64 << 10
+	}
+	studentImg := append(append([]byte{}, tinyPNG...), make([]byte, payloadSize)...)
+
+	var wg sync.WaitGroup
+	var errCount atomic.Int64
+	for g := range groups {
+		wg.Add(1)
+		go func(grp HLGroup) {
+			defer wg.Done()
+			c, _, _ := hlUploadMultipart(t, s.client, fmt.Sprintf("%s/admin/hl/upload?campaign=%d&mode=group", s.server.URL, camp.ID), map[string]string{
+				"csrf": s.csrf, "request_id": randomID(), "group_id": fmt.Sprintf("%d", grp.ID), "title": grp.Name + "并发",
+			}, "files", "grp.png", tinyPNG)
+			if c != 200 {
+				errCount.Add(1)
+			}
+		}(groups[g])
+	}
+	for i := range students {
+		wg.Add(1)
+		go func(st HLStudent) {
+			defer wg.Done()
+			c, _, _ := hlUploadMultipart(t, s.client, s.server.URL+"/m/"+st.Token+"/upload", map[string]string{
+				"csrf": s.csrf, "request_id": randomID(), "title": st.Name,
+			}, "files", "stu.png", studentImg)
+			if c != 200 {
+				errCount.Add(1)
+			}
+		}(students[i])
+	}
+	// Concurrent public/admin/healthz/legacy access during upload storm
+	for _, p := range []string{"/", "/healthz", "/c/" + camp.ShareToken, "/admin/hl"} {
+		s.get(t, p, 200)
+	}
+	wg.Wait()
+	if errCount.Load() != 0 {
+		t.Fatalf("concurrent upload failures = %d", errCount.Load())
+	}
+
+	allAssets, err := listHLAssets(context.Background(), s.app.db, HLAssetFilter{CampaignID: camp.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 3 earlier (exif+webp+mov) + 9 group + 81 student = 93 assets
+	if len(allAssets) != 93 {
+		t.Fatalf("expected 93 assets, got %d", len(allAssets))
+	}
+}
+
+func TestHLScenario07ExportAndLegacyZeroRegression(t *testing.T) {
+	s := newTestSite(t)
+	s.seed(t, 1)
+	s.login(t)
+
+	// Legacy SWEET camp still works completely untouched
+	s.upload(t, "token-0", randomID(), "旧营照片", "legacy.png", tinyPNG, 200)
+	if !strings.Contains(s.get(t, "/s/token-0", 200), "旧营照片") {
+		t.Fatal("legacy student space broken")
+	}
+
+	camp := hlDefaultCampaign(t, s.app)
+	students := hlSeedRoster(t, s, camp.ID, 1)
+	_, res, _ := hlUploadMultipart(t, s.client, s.server.URL+"/m/"+students[0].Token+"/upload", map[string]string{
+		"csrf": s.csrf, "request_id": randomID(), "title": "导出测试图",
+	}, "files", "exp.png", tinyPNG)
+	assetID := int64(res["assets"].([]any)[0].(map[string]any)["ID"].(float64))
+
+	// Ensure legacy data/uploads/ and data/uploads/hl/ are strictly separated
+	hlFiles, _ := filepath.Glob(filepath.Join(s.app.cfg.DataDir, "uploads", "hl", "*.png"))
+	legacyFiles, _ := filepath.Glob(filepath.Join(s.app.cfg.DataDir, "uploads", "*.png"))
+	if len(hlFiles) != 1 || len(legacyFiles) != 1 {
+		t.Fatalf("storage isolation broken: hl=%v legacy=%v", hlFiles, legacyFiles)
+	}
+
+	st1, _ := getHLStationByNo(context.Background(), s.app.db, camp.ID, 1)
+	sh, _ := getHLShowcaseByStation(context.Background(), s.app.db, camp.ID, st1.ID)
+	s.post(t, fmt.Sprintf("/admin/hl/publish?campaign=%d&station=%d", camp.ID, st1.ID), url.Values{
+		"showcase_id":   {fmt.Sprintf("%d", sh.ID)},
+		"draft_version": {fmt.Sprintf("%d", sh.DraftVersion)},
+		"draft_title":   {"导出已发布成果"},
+		"item_asset_id": {fmt.Sprintf("%d", assetID)},
+		"action":        {"publish"},
+	}, 303)
+
+	expResp, err := s.client.Get(fmt.Sprintf("%s/admin/hl/export?campaign=%d", s.server.URL, camp.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	zipBytes, _ := io.ReadAll(expResp.Body)
+	expResp.Body.Close()
+	if expResp.StatusCode != 200 {
+		t.Fatalf("export = %d", expResp.StatusCode)
+	}
+	zr, err := zip.NewReader(bytes.NewReader(zipBytes), int64(len(zipBytes)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var hasRoster, hasManifest, hasRaw, hasPub bool
+	for _, f := range zr.File {
+		switch {
+		case f.Name == "学生名单.csv":
+			hasRoster = true
+		case f.Name == "素材与成果关联清单.csv":
+			hasManifest = true
+		case strings.HasPrefix(f.Name, "原始素材/"):
+			hasRaw = true
+		case strings.HasPrefix(f.Name, "已发布成果/"):
+			hasPub = true
+		}
+	}
+	if !hasRoster || !hasManifest || !hasRaw || !hasPub {
+		t.Fatalf("export missing sections: roster=%v manifest=%v raw=%v pub=%v", hasRoster, hasManifest, hasRaw, hasPub)
+	}
+}
+
+func TestHLVendor3DAssetsServed(t *testing.T) {
+	s := newTestSite(t)
+	if s.app.assetHashes["vendor/hl-region.geo.json"] == "" {
+		t.Fatal("missing precomputed hash for nested vendor/hl-region.geo.json")
+	}
+
+	checks := []struct {
+		path   string
+		substr string
+	}{
+		{"/static/hl-map-three.mjs", "javascript"},
+		{"/static/vendor/hl-region.geo.json", "json"},
+		{"/static/vendor/three.module.min.mjs", "javascript"},
+		{"/static/vendor/OrbitControls.mjs", "javascript"},
+	}
+	for _, tc := range checks {
+		resp, err := s.client.Get(s.server.URL + tc.path)
+		if err != nil {
+			t.Fatalf("GET %s failed: %v", tc.path, err)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != 200 || len(body) == 0 {
+			t.Fatalf("GET %s = %d len=%d", tc.path, resp.StatusCode, len(body))
+		}
+		ct := strings.ToLower(resp.Header.Get("Content-Type"))
+		if !strings.Contains(ct, tc.substr) {
+			t.Fatalf("GET %s Content-Type = %q, want substring %q", tc.path, ct, tc.substr)
+		}
+	}
+
+	for _, removed := range []string{
+		"/static/vendor/echarts.min.js",
+		"/static/vendor/echarts-gl.min.js",
+		"/static/hl-map-compare.mjs",
+		"/static/hl-map-echarts.mjs",
+	} {
+		resp, err := s.client.Get(s.server.URL + removed)
+		if err != nil {
+			t.Fatalf("GET %s failed: %v", removed, err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != 404 {
+			t.Fatalf("GET removed asset %s = %d, want 404", removed, resp.StatusCode)
+		}
+	}
+
+	camp := hlDefaultCampaign(t, s.app)
+	routeHTML := s.get(t, "/c/"+camp.ShareToken, 200)
+	for _, want := range []string{
+		`hl-map-three.mjs?v=`,
+		`vendor/hl-region.geo.json?v=`,
+	} {
+		if !strings.Contains(routeHTML, want) {
+			t.Fatalf("route page missing %q", want)
+		}
+	}
+	if strings.Contains(routeHTML, "data-map-engine") {
+		t.Fatal("route page should not expose temporary engine comparison switcher")
+	}
+}
