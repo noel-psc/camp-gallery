@@ -25,9 +25,31 @@ function clamp(v, lo, hi) {
   return Math.max(lo, Math.min(hi, v));
 }
 
-function elevMetersToY(elevM) {
-  const norm = clamp(elevM, 0, 4600) / 4600;
-  return 0.14 + 2.55 * Math.pow(norm, 0.80);
+// Match the map's east-west scale at the central latitude. A linear exaggeration
+// keeps the same slope response in valleys and on high plateaus.
+const METRES_ACROSS = (BBOX.lonMax - BBOX.lonMin) * 111320 * COS_MID_LAT;
+const HEIGHT_SCALE = 11 * WORLD_W / METRES_ACROSS;
+
+function reliefHeights({ cols, rows, grid }) {
+  // Separable 1:2:1 filter, replicated edges. Keep survey samples untouched for
+  // elevation labels, contour crossings and hypsometric colours.
+  const heights = new Float32Array(grid.length);
+  for (let i = 0; i < grid.length; i++) {
+    const c = i % cols;
+    const left = c === 0 ? i : i - 1;
+    const right = c === cols - 1 ? i : i + 1;
+    heights[i] = (grid[left] + 2 * grid[i] + grid[right]) / 4;
+  }
+  for (let c = 0; c < cols; c++) {
+    let above = heights[c];
+    for (let i = c; i < rows * cols; i += cols) {
+      const center = heights[i];
+      const below = heights[i + cols] ?? center;
+      heights[i] = 0.14 + HEIGHT_SCALE * (above + 2 * center + below) / 4;
+      above = center;
+    }
+  }
+  return heights;
 }
 
 function sampleHypsometricRGB(elevM, isCore, outColor) {
@@ -249,7 +271,7 @@ export function computeTerrain(dem, features) {
   const corePolys = prepareCorePolygons(features);
   const { cols, rows, grid } = dem;
 
-  const heightGrid = new Float32Array(cols * rows);
+  const heightGrid = reliefHeights(dem);
   const colorArray = new Float32Array(cols * rows * 3);
   const tmpCol = new THREE.Color();
 
@@ -260,8 +282,6 @@ export function computeTerrain(dem, features) {
       const idx = r * cols + c;
       const elevM = grid[idx];
       const core = isInsideCore(lon, lat, corePolys);
-      // Pure real SRTM height without artificial provincial cliffs.
-      heightGrid[idx] = elevMetersToY(elevM);
       sampleHypsometricRGB(elevM, core, tmpCol);
       colorArray[idx * 3] = tmpCol.r;
       colorArray[idx * 3 + 1] = tmpCol.g;
@@ -273,8 +293,8 @@ export function computeTerrain(dem, features) {
 
 export { BBOX, WORLD_W, WORLD_D, clamp, parseDemBinary, sampleFloatGrid };
 
-// HLT1: little-endian uint32 header followed by the exact GPU Float32 arrays.
-const MAGIC = 0x31544c48;
+// HLT2: linear, smoothed relief. Reject caches from the old height model.
+const MAGIC = 0x32544c48;
 const HEADER = 8;
 function checksum(words, start = 0) {
   let h = 2166136261;

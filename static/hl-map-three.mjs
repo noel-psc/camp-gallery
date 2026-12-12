@@ -245,7 +245,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
 
   const camera = new THREE.PerspectiveCamera(35, width / height, 0.5, 160);
   const DEFAULT_CAM = new THREE.Vector3(1.5, 16.0, 18.2);
-  const DEFAULT_TARGET = new THREE.Vector3(0.0, 0.75, 0.25);
+  const DEFAULT_TARGET = new THREE.Vector3(0.0, 0.40, 0.25);
   camera.position.copy(DEFAULT_CAM);
 
   const controls = new OrbitControls(camera, renderer.domElement);
@@ -307,7 +307,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
 
   const satMat = trackMat(new THREE.MeshStandardMaterial({
     vertexColors: true,
-    normalScale: new THREE.Vector2(0.42, 0.42),
+    normalScale: new THREE.Vector2(0.16, 0.16),
     roughness: 0.88,
     metalness: 0.02,
     polygonOffset: true,
@@ -317,7 +317,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
 
   const reliefMat = trackMat(new THREE.MeshStandardMaterial({
     vertexColors: true,
-    normalScale: new THREE.Vector2(0.42, 0.42),
+    normalScale: new THREE.Vector2(0.16, 0.16),
     roughness: 0.85,
     metalness: 0.02,
     polygonOffset: true,
@@ -357,21 +357,19 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
 
   // Marching-squares contour lines (minor 250m, mid 500m, major index 1000m).
   const contourGroup = new THREE.Group();
-  const addContourMat = (coords, colorHex, opacity) => {
+  const addContourMat = (coords) => {
     const geo = trackGeo(new THREE.BufferGeometry());
     geo.setAttribute('position', new THREE.BufferAttribute(coords, 3));
     const mat = trackMat(new THREE.LineBasicMaterial({
-      color: colorHex,
       transparent: true,
-      opacity,
       depthWrite: false,
     }));
     contourGroup.add(new THREE.LineSegments(geo, mat));
     return mat;
   };
-  const minorContourMat = addContourMat(minorCoords, 0xfff5de, 0.22);
-  const midContourMat = addContourMat(midCoords, 0xfff5de, 0.40);
-  const majorContourMat = addContourMat(majorCoords, 0xfff5de, 0.70);
+  const minorContourMat = addContourMat(minorCoords);
+  const midContourMat = addContourMat(midCoords);
+  const majorContourMat = addContourMat(majorCoords);
   scene.add(contourGroup);
 
   // Drape real clipped provincial borders across terrain.
@@ -456,33 +454,24 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
   // Course route draped over terrain, not a reconstruction of marching tracks.
   const corridorLonLat = buildCorridorLonLatPoints(stations);
   const corridorSpline = new THREE.CatmullRomCurve3(corridorLonLat, false, 'centripetal');
-  const sampledLL = corridorSpline.getPoints(240);
+  const routeSegments = 768;
+  corridorSpline.arcLengthDivisions = routeSegments;
+  const sampledLL = corridorSpline.getSpacedPoints(routeSegments);
   const liftedRoutePts = sampledLL.map((ll) => {
     const w = lonLatToWorld(ll.x, ll.y);
-    return new THREE.Vector3(w.x, meshYAt(ll.x, ll.y) + 0.17, w.z);
+    return new THREE.Vector3(w.x, meshYAt(ll.x, ll.y) + 0.052, w.z);
   });
   const routeCurve = new THREE.CatmullRomCurve3(liftedRoutePts, false, 'centripetal');
+  routeCurve.arcLengthDivisions = routeSegments * 2;
 
   const routeMesh = new THREE.Mesh(
-    trackGeo(new THREE.TubeGeometry(routeCurve, 240, 0.068, 10, false)),
-    trackMat(new THREE.MeshStandardMaterial({ color: 0xc9352f, roughness: 0.38, metalness: 0.12 }))
+    trackGeo(new THREE.TubeGeometry(routeCurve, routeSegments, 0.031, 6, false)),
+    trackMat(new THREE.MeshBasicMaterial({ color: 0xd4372c, toneMapped: false }))
   );
-  routeMesh.castShadow = true;
   scene.add(routeMesh);
 
-  const tracePts = sampledLL.map((ll) => {
-    const w = lonLatToWorld(ll.x, ll.y);
-    return new THREE.Vector3(w.x, meshYAt(ll.x, ll.y) + 0.025, w.z);
-  });
-  const traceMesh = new THREE.Mesh(
-    trackGeo(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(tracePts), 160, 0.072, 6, false)),
-    trackMat(new THREE.MeshBasicMaterial({ color: 0xe68b7e, transparent: true, opacity: 0.55 }))
-  );
-  traceMesh.scale.set(1, 0.2, 1);
-  scene.add(traceMesh);
-
   const pulseMesh = new THREE.Mesh(
-    trackGeo(new THREE.SphereGeometry(0.145, 16, 16)),
+    trackGeo(new THREE.SphereGeometry(0.078, 16, 16)),
     trackMat(new THREE.MeshBasicMaterial({ color: 0xf7ca52 }))
   );
   scene.add(pulseMesh);
@@ -551,9 +540,10 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     group.add(activeRing);
 
     const hit = new THREE.Mesh(pickGeo, pickMat);
-    hit.position.y = 0.48;
+    // Do not shrink the touch target with the visible pin.
+    hit.position.set(w.x, yBase + 0.30, w.z);
     hit.userData.stationNo = st.stationNo;
-    group.add(hit);
+    scene.add(hit);
     pickTargets.push(hit);
 
     scene.add(group);
@@ -566,7 +556,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
       orbMat,
       activeRing,
       floorPos: new THREE.Vector3(w.x, yBase, w.z),
-      worldPos: new THREE.Vector3(w.x, yBase + 0.28 + 0.65 * heightScale, w.z),
+      worldPos: new THREE.Vector3(w.x, yBase + 0.60 * (0.28 + 0.65 * heightScale), w.z),
     });
   }
 
@@ -619,22 +609,22 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
 
     if (on) {
       minorContourMat.color.setHex(0xfff5de);
-      minorContourMat.opacity = 0.24;
+      minorContourMat.opacity = 0.075;
       midContourMat.color.setHex(0xfff5de);
-      midContourMat.opacity = 0.42;
+      midContourMat.opacity = 0.14;
       majorContourMat.color.setHex(0xfff5de);
-      majorContourMat.opacity = 0.72;
+      majorContourMat.opacity = 0.28;
       coreBorderMat.color.setHex(0xf2e6cc);
       coreBorderMat.opacity = 0.85;
       outerBorderMat.color.setHex(0xd8d0be);
       outerBorderMat.opacity = 0.38;
     } else {
       minorContourMat.color.setHex(0x8a7356);
-      minorContourMat.opacity = 0.30;
+      minorContourMat.opacity = 0.13;
       midContourMat.color.setHex(0x775f42);
-      midContourMat.opacity = 0.46;
+      midContourMat.opacity = 0.23;
       majorContourMat.color.setHex(0x59442c);
-      majorContourMat.opacity = 0.70;
+      majorContourMat.opacity = 0.40;
       coreBorderMat.color.setHex(0x8e7453);
       coreBorderMat.opacity = 0.90;
       outerBorderMat.color.setHex(0xbcb09b);
@@ -705,7 +695,8 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
       const isPub = item.st.published;
       const isFin = item.st.finale;
       item.activeRing.visible = isActive;
-      item.group.scale.setScalar(isActive ? 1.24 : 1.0);
+      const emphasis = isActive ? 1.24 : 1;
+      item.group.scale.set(0.55 * emphasis, 0.60 * emphasis, 0.55 * emphasis);
 
       if (isActive) {
         item.discMat.color.setHex(0xbc3834);

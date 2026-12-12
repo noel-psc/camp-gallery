@@ -30,6 +30,26 @@ test('committed terrain matches offline generation and fallback at GPU precision
   assert.throws(() => decodeTerrain(buf, dem, features));
 });
 
+test('relief softens isolated peaks without flattening plateaus or changing measured elevations', async () => {
+  const { computeTerrain, WORLD_W } = await terrain;
+  const grid = new Uint16Array(25).fill(1000);
+  const heights = () => computeTerrain({ cols: 5, rows: 5, grid }, []).heightGrid;
+  const low = heights();
+  grid.fill(2000);
+  const high = heights();
+  const scale = (high[0] - low[0]) / WORLD_W * 1331;
+  assert.ok(scale >= 10 && scale <= 12);
+  assert.ok(high.every(y => y === high[0]));
+  grid.fill(1000);
+  grid[12] = 2000;
+  const softened = heights();
+  assert.ok(softened[12] < high[12] && softened[12] > softened[11]);
+  assert.ok(softened[11] > low[11]);
+  assert.equal(softened[7], softened[17]);
+  assert.equal(softened[11], softened[13]);
+  assert.equal(grid[12], 2000);
+});
+
 test('province tint respects polygon holes without changing elevations', async () => {
   const { computeTerrain } = await terrain;
   const dem = { cols: 3, rows: 3, grid: new Uint16Array(9).fill(1000) };
