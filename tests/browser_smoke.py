@@ -29,6 +29,22 @@ def check_map(page, share):
         expect(model).to_have_attribute('aria-pressed', 'true')
         cloud.click()
         expect(stage).to_have_attribute('data-mode', 'cloud')
+        slider = page.locator('#hl-relief')
+        expect(slider).to_have_value('5')
+        slider.press('Home')
+        expect(stage).to_have_attribute('data-relief', '1')
+        page.click('#hl-detail')
+        expect(stage).to_have_attribute('data-detail', '1', timeout=20000)
+        slider.press('End')
+        expect(stage).to_have_attribute('data-relief', '11')
+        model.click()
+        expect(stage).to_have_attribute('data-mode', 'model')
+        if output := os.getenv('SMOKE_SCREENSHOTS'):
+            page.screenshot(path=Path(output) / f'detail-{width}.png')
+        page.click('#hl-zoom-reset')
+        expect(stage).to_have_attribute('data-detail', 'overview')
+        expect(slider).to_have_value('5')
+        cloud.click()
         if output := os.getenv('SMOKE_SCREENSHOTS'):
             page.screenshot(path=Path(output) / f'map-{width}.png')
     normal = '**/hl-normal.webp*'

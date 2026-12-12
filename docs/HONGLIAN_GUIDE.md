@@ -86,6 +86,10 @@
 
 正式发布前，请项目组逐站核对队伍、时间、地点、坐标和来源网址。特别注意：默认资料中静宁和六盘山标为 1935 年 10 月，永坪标为 1935 年 9 月；永坪作为课程终点不表示会师发生在前两站之后。未核定内容不要当作正式史料。
 
-高程来自 [Mapzen Terrain Tiles](https://github.com/tilezen/joerd/blob/master/docs/data-sources.md)（全球 GMTED2010、SRTM 数据由美国地质调查局 USGS 提供）。按经纬度重采样为 640 × 448 网格，低于海平面的值按零米计。为方便辨认山脉，沙盘对表面做轻度平滑，垂直方向放大约 11 倍；站点海拔、分层设色与等高线位置取自平滑前的网格，不用于测绘。
+拖动“地形起伏”滑块可在 1–11 倍之间调整。1 倍表示水平和垂直等比例，默认 5 倍。选择站点后点“放大本站”或持续放大可查看该站周边；点“返回全图”保留起伏设置，点“重置”恢复全图和 5 倍起伏。
+
+高程来自 [Mapzen Terrain Tiles](https://github.com/tilezen/joerd/blob/master/docs/data-sources.md)（USGS）。全图为 640 × 448 网格，低于海平面的值按零米计。局部每站 221 × 201，间距约 193–222 米。沙盘表面轻度平滑，海拔和等高线依据平滑前的网格，仅供教学。局部 [Sentinel-2 影像](https://registry.opendata.aws/sentinel-2-l2a-cogs/) 每站 1024 × 1024，约 42–44 米/像素。Contains modified Copernicus Sentinel data 2024。
+
+站点坐标调整后，联网运行 `uv run --with pillow python scripts/sample-hl-detail.py` 和 `uv run --python 3.13 --with rasterio --with pillow python scripts/sample-hl-imagery.py` 更新局部数据。
 
 如需重新获取高程，运行 `uv run --with pillow python scripts/sample-hl-dem.py`（需要联网）。更新高程或省界后运行 `node scripts/generate-hl-terrain.mjs` 生成地形数据，再用 `node scripts/generate-hl-terrain.mjs --check` 核对。

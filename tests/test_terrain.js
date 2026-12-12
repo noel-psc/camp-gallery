@@ -8,6 +8,23 @@ const binary = name => Uint8Array.from(asset(name)).buffer;
 const terrain = import('../static/hl-terrain.mjs');
 const map = import('../static/hl-map-three.mjs');
 
+test('station tiles render at the selected scale without shifting the centre', async () => {
+  const { makeDetail, reliefScale } = await import('../static/hl-detail.mjs');
+  const { parseDemBinary } = await terrain;
+  for (let id = 1; id <= 10; id++) {
+    const data = binary(`detail/${id}.bin`);
+    const dem = parseDemBinary(data);
+    const tile = makeDetail(data, 35, null);
+    assert.equal(tile.elevation, dem.grid[100 * 221 + 110]);
+    const vertices = tile.group.children[0].geometry.attributes.position;
+    assert.equal(vertices.getZ(100 * 221 + 110), 0);
+    assert.ok(asset(`detail/${id}.webp`).subarray(8, 12).equals(Buffer.from('WEBP')));
+    tile.dispose();
+  }
+  assert.equal(reliefScale(11) / reliefScale(1), 11);
+  assert.equal(reliefScale(5) / reliefScale(1), 5);
+});
+
 test('committed terrain matches offline generation and fallback at GPU precision', async () => {
   const { parseDemBinary, encodeTerrain, decodeTerrain, resolveTerrain } = await terrain;
   const dem = parseDemBinary(binary('hl-dem.bin'));

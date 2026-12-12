@@ -1,5 +1,6 @@
 import * as THREE from './vendor/three.module.min.mjs';
 import { OrbitControls } from './vendor/OrbitControls.mjs';
+import { makeDetail, reliefScale } from './hl-detail.mjs';
 
 import { BBOX, WORLD_W, WORLD_D, clamp, parseDemBinary, resolveTerrain, sampleFloatGrid } from './hl-terrain.mjs';
 
@@ -87,6 +88,8 @@ export function readStations(buttons) {
     const mapY = Number(btn.dataset.mapY) || base.defY;
     return {
       stationNo: no,
+      detailDem: btn.dataset.detailDem,
+      detailPhoto: btn.dataset.detailPhoto,
       historyOrder: Number(btn.dataset.historyOrder) || no,
       name: btn.dataset.name || String(no),
       published: btn.dataset.published === 'true',
@@ -476,6 +479,14 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
   );
   scene.add(pulseMesh);
 
+  const overview = new THREE.Group();
+  const surface = new THREE.Group();
+  for (const child of [...scene.children]) {
+    if (!child.isLight && child !== desk && child !== frame) surface.add(child);
+  }
+  overview.add(surface, desk, frame);
+  scene.add(overview);
+
   // Sculptural 3D station markers seated flush on the terrain.
   const pickTargets = [];
   const stationEntries = [];
@@ -543,11 +554,12 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     // Do not shrink the touch target with the visible pin.
     hit.position.set(w.x, yBase + 0.30, w.z);
     hit.userData.stationNo = st.stationNo;
-    scene.add(hit);
+    overview.add(hit);
     pickTargets.push(hit);
 
-    scene.add(group);
+    overview.add(group);
     stationEntries.push({
+      hit, yBase, heightScale,
       st,
       elevM,
       group,
@@ -602,8 +614,107 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
 
   let currentStationNo = Number(activeStationNo) || stations[0].stationNo;
   let tween = null;
+  const slider = document.getElementById('hl-relief');
+  const output = document.getElementById('hl-relief-value');
+  const detailBtn = document.getElementById('hl-detail');
+  const detailStatus = document.getElementById('hl-detail-status');
+  let detail = null;
+  let requestedStation = null;
+  let loadVersion = 0;
+  let cloudMode = false;
+  let autoZoom = true;
+
+  function updateRelief() {
+    const factor = reliefScale(slider.value);
+    output.value = `${slider.value} 倍`;
+    slider.setAttribute('aria-valuetext', factor === 1 / 11 ? '1 倍，真实比例' : output.value);
+    container.dataset.relief = slider.value;
+    surface.scale.y = factor;
+    surface.position.y = 0.14 * (1 - factor);
+    // Keep the base closed and the marker sizes independent of terrain height.
+    frame.position.y = surface.position.y - 0.35 * factor - 0.23;
+    for (const entry of stationEntries) {
+      const y = surface.position.y + entry.yBase * factor;
+      entry.group.position.y = entry.floorPos.y = y;
+      entry.hit.position.y = y + 0.30;
+      entry.worldPos.y = y + 0.60 * (0.28 + 0.65 * entry.heightScale);
+    }
+    if (detail) {
+      detail.group.scale.y = factor;
+      detail.pin.scale.y = 1 / factor;
+      detail.pin.position.y = 0.12 / factor;
+    }
+    renderer.shadowMap.needsUpdate = true;
+  }
+  slider.addEventListener('input', updateRelief);
+  updateRelief();
+
+  function clearDetail() {
+    loadVersion++;
+    requestedStation = null;
+    if (detail) {
+      scene.remove(detail.group);
+      detail.dispose();
+      detail = null;
+    }
+    overview.visible = true;
+    labelLayer.hidden = false;
+    detailBtn.textContent = '放大本站';
+    detailStatus.textContent = '';
+    container.dataset.detail = 'overview';
+    autoZoom = false;
+    renderer.shadowMap.needsUpdate = true;
+  }
+
+  async function openDetail() {
+    const st = stations.find(s => s.stationNo === currentStationNo);
+    if (!st || requestedStation === st.stationNo) return;
+    clearDetail();
+    const version = loadVersion;
+    requestedStation = st.stationNo;
+    detailStatus.textContent = `正在加载${st.name}周边地形…`;
+    detailBtn.textContent = '返回全图';
+    container.dataset.detail = 'loading';
+    let photo;
+    try {
+      const response = await fetch(st.detailDem);
+      if (!response.ok) throw new Error('高程加载失败');
+      const buffer = await response.arrayBuffer();
+      if (version !== loadVersion) return;
+      photo = await new THREE.TextureLoader().loadAsync(st.detailPhoto);
+      if (version !== loadVersion) { photo.dispose(); return; }
+      photo.colorSpace = THREE.SRGBColorSpace;
+      detail = makeDetail(buffer, st.lat, photo);
+      scene.add(detail.group);
+      detail.theme(cloudMode);
+      detail.contours.visible = contourGroup.visible;
+      overview.visible = false;
+      labelLayer.hidden = true;
+      updateRelief();
+      tween = null;
+      controls.target.set(0, 0, 0);
+      camera.position.copy(DEFAULT_CAM);
+      controls.update();
+      container.dataset.detail = String(st.stationNo);
+      detailStatus.textContent = `${st.name}周边 · 红点为站点示意位置 · 海拔约 ${detail.elevation} 米`;
+    } catch {
+      if (version !== loadVersion) return;
+      if (!detail) photo?.dispose();
+      clearDetail();
+      detailStatus.textContent = '本站高清数据加载失败，已保留全图。可再次点击放大本站。';
+    }
+  }
+  function toggleDetail() {
+    if (!requestedStation) return openDetail();
+    clearDetail();
+    tweenCamera(DEFAULT_CAM, DEFAULT_TARGET);
+  }
+  detailBtn.disabled = false;
+  detailBtn.addEventListener('click', toggleDetail);
 
   function applySatelliteTheme(on) {
+    cloudMode = on;
+    detail?.theme(on);
     terrainMesh.material = on ? satMat : reliefMat;
     riverGroup.visible = !on;
 
@@ -722,7 +833,8 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
       node.btn.setAttribute('aria-pressed', on ? 'true' : 'false');
     }
     if (shouldFocus) {
-      gentleFocusStation(currentStationNo);
+      if (requestedStation) openDetail();
+      else gentleFocusStation(currentStationNo);
     }
     renderer.shadowMap.needsUpdate = true;
   }
@@ -742,7 +854,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     downPt = { id: e.pointerId, x: e.clientX, y: e.clientY };
   };
   const onPointerMove = (e) => {
-    if (e.pointerType !== 'mouse' || downPt) return;
+    if (detail || e.pointerType !== 'mouse' || downPt) return;
     const rect = renderer.domElement.getBoundingClientRect();
     pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
@@ -762,7 +874,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     }
     const dist = Math.hypot(e.clientX - downPt.x, e.clientY - downPt.y);
     downPt = null;
-    if (dist > 6) return;
+    if (detail || dist > 6) return;
     const rect = renderer.domElement.getBoundingClientRect();
     pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
@@ -926,6 +1038,14 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
 
     controls.update();
 
+    const distance = camera.position.distanceTo(controls.target);
+    if (detail) {
+      if (distance > 34) toggleDetail();
+      renderer.render(scene, camera);
+      return;
+    }
+    if (distance > 10) autoZoom = true;
+    if (autoZoom && !requestedStation && distance < 8) openDetail();
     const routeT = (elapsed * 0.11) % 1;
     routeCurve.getPointAt(routeT, pulseMesh.position);
     const activeEntry = stationEntries.find((e) => e.st.stationNo === currentStationNo);
@@ -984,6 +1104,9 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
       controls.update();
     },
     reset() {
+      clearDetail();
+      slider.value = '5';
+      updateRelief();
       tweenCamera(DEFAULT_CAM, DEFAULT_TARGET);
     },
     setTouchOrbit(on) {
@@ -992,15 +1115,20 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     },
     setContours(visible) {
       contourGroup.visible = Boolean(visible);
+      if (detail) detail.contours.visible = contourGroup.visible;
       return contourGroup.visible;
     },
     toggleContours() {
       contourGroup.visible = !contourGroup.visible;
+      if (detail) detail.contours.visible = contourGroup.visible;
       return contourGroup.visible;
     },
     setSatellite: applySatelliteTheme,
     destroy() {
       disposed = true;
+      clearDetail();
+      slider.removeEventListener('input', updateRelief);
+      detailBtn.removeEventListener('click', toggleDetail);
       cancelRAF();
       ro.disconnect();
       io?.disconnect?.();

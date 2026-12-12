@@ -39,6 +39,13 @@
       <div id="hl-map-hint" class="hl-map-hint" aria-hidden="true">拖拽旋转 3D 沙盘 · 滚轮缩放 · 点击地标或铭牌切换站点</div>
     </div>
 
+    <div class="hl-relief-bar">
+      <label for="hl-relief">地形起伏</label>
+      <input id="hl-relief" type="range" min="1" max="11" step="1" value="5" aria-describedby="hl-relief-note">
+      <output for="hl-relief" id="hl-relief-value">5 倍</output>
+      <button id="hl-detail" class="hl-btn hl-btn-soft hl-btn-sm" type="button" disabled>放大本站</button>
+    </div>
+    <div id="hl-detail-status" role="status" class="hl-meta"></div>
     <div class="hl-map-caption">
       <div class="hl-map-legend">
         <span class="hl-legend-item"><i class="hl-dot is-active" aria-hidden="true"></i>当前选中</span>
@@ -52,7 +59,8 @@
         <button type="button" id="hl-texture-retry" hidden>重试加载</button>
       </div>
       <span>课程路线按学习顺序连线，不代表单一历史时间线或实际行军轨迹。站点位置和沿途地理信息待核对。</span>
-      <span>卫星影像：Sentinel-2 · 高程：Mapzen / USGS · 地形起伏放大约 11 倍。</span>
+      <span id="hl-relief-note">1 倍为真实比例，滑块不改变海拔读数。卫星影像：Sentinel-2 · 高程：Mapzen / USGS。</span>
+      <small>局部影像：Contains modified Copernicus Sentinel data 2024</small>
     </div>
 
     <div class="hl-order-bar" aria-label="按课程顺序切换站点">
@@ -60,6 +68,8 @@
       <button type="button"
               class="hl-order-btn {{if eq .Station.StationNo $.ActiveStationNo}}is-active{{end}}"
               data-station-no="{{.Station.StationNo}}"
+              data-detail-dem="{{asset (printf "vendor/detail/%d.bin" .Station.StationNo)}}"
+              data-detail-photo="{{asset (printf "vendor/detail/%d.webp" .Station.StationNo)}}"
               data-station-select="{{.Station.StationNo}}"
               data-history-order="{{.Station.HistoryOrder}}"
               data-map-x="{{.Station.MapX}}"

@@ -30,7 +30,7 @@ function clamp(v, lo, hi) {
 const METRES_ACROSS = (BBOX.lonMax - BBOX.lonMin) * 111320 * COS_MID_LAT;
 const HEIGHT_SCALE = 11 * WORLD_W / METRES_ACROSS;
 
-function reliefHeights({ cols, rows, grid }) {
+function reliefHeights({ cols, rows, grid }, scale = HEIGHT_SCALE) {
   // Separable 1:2:1 filter, replicated edges. Keep survey samples untouched for
   // elevation labels, contour crossings and hypsometric colours.
   const heights = new Float32Array(grid.length);
@@ -45,7 +45,7 @@ function reliefHeights({ cols, rows, grid }) {
     for (let i = c; i < rows * cols; i += cols) {
       const center = heights[i];
       const below = heights[i + cols] ?? center;
-      heights[i] = 0.14 + HEIGHT_SCALE * (above + 2 * center + below) / 4;
+      heights[i] = 0.14 + scale * (above + 2 * center + below) / 4;
       above = center;
     }
   }
@@ -159,7 +159,7 @@ function sampleFloatGrid(arr, cols, rows, colF, rowF) {
   );
 }
 
-function buildContours(dem, heightGrid) {
+function buildContours(dem, heightGrid, depth = WORLD_D) {
   const { cols, rows, grid } = dem;
   const minorCoords = [];
   const midCoords = [];
@@ -167,7 +167,7 @@ function buildContours(dem, heightGrid) {
 
   const gridCoordToWorld = (colF, rowF, yLift) => {
     const x = (colF / (cols - 1) - 0.5) * WORLD_W;
-    const z = (rowF / (rows - 1) - 0.5) * WORLD_D;
+    const z = (rowF / (rows - 1) - 0.5) * depth;
     const y = sampleFloatGrid(heightGrid, cols, rows, colF, rowF) + yLift;
     return [x, y, z];
   };
@@ -265,6 +265,21 @@ function buildContours(dem, heightGrid) {
     midCoords: new Float32Array(midCoords),
     majorCoords: new Float32Array(majorCoords),
   };
+}
+
+export function stationTerrain(dem, latitude) {
+  const metres = 0.48 * 111320 * Math.cos(latitude * Math.PI / 180);
+  const depth = WORLD_W * 0.4 * 111320 / metres;
+  const heightGrid = reliefHeights(dem, 11 * WORLD_W / metres);
+  const colorArray = new Float32Array(dem.grid.length * 3);
+  const color = new THREE.Color();
+  for (let i = 0; i < dem.grid.length; i++) {
+    sampleHypsometricRGB(dem.grid[i], true, color);
+    color.toArray(colorArray, i * 3);
+  }
+  const center = heightGrid[Math.floor(dem.grid.length / 2)];
+  for (let i = 0; i < heightGrid.length; i++) heightGrid[i] -= center;
+  return { depth, heightGrid, colorArray, ...buildContours(dem, heightGrid, depth) };
 }
 
 export function computeTerrain(dem, features) {
