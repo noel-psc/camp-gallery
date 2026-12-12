@@ -1,0 +1,76 @@
+"""Manual Chrome smoke test against an isolated, temporary HTTP instance."""
+import os
+from pathlib import Path
+import secrets
+import shutil
+import subprocess
+import tempfile
+import time
+from urllib.error import URLError
+from urllib.request import urlopen
+
+from playwright.sync_api import expect, sync_playwright
+
+
+BASE = 'http://127.0.0.1:18763'
+
+
+def check(password):
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=shutil.which('google-chrome'))
+        page = browser.new_page()
+        page.goto(BASE + '/admin/login?next=/admin/hl')
+        page.fill('#password', password)
+        page.click('form button')
+        expect(page.locator('.hl-kpi-row')).to_be_visible()
+        page.goto(BASE + '/admin/hl/upload')
+        page.fill('#teacher-camp textarea', '全营作品测试')
+        page.click('#teacher-camp button[type=submit]')
+        expect(page.locator('.hl-media-item')).to_contain_text('全营作品测试')
+        page.goto(BASE + '/admin/hl/publish?campaign=1&station=10')
+        page.fill('#d-title', '永坪成果')
+        page.fill('#d-sum', '保留未保存的介绍')
+        page.click('[name=add_asset_id]')
+        expect(page.locator('[data-draft-row]')).to_be_visible()
+        expect(page.locator('#d-sum')).to_have_value('保留未保存的介绍')
+        page.click('[value=save_and_preview]')
+        expect(page.locator('.hl-media-item')).to_contain_text('全营作品测试')
+        page.click('text=返回继续编辑')
+        page.click('[value=publish]')
+        expect(page.locator('[value=withdraw]')).to_be_visible()
+        page.goto(BASE + '/honglian')
+        share = page.url
+        assert share.startswith(BASE + '/c/')
+        for width, height in [(1360, 900), (390, 844)]:
+            page.set_viewport_size({'width': width, 'height': height})
+            page.goto(share + '/present?station=10')
+            expect(page.locator('.hl-present-title')).to_have_text('永坪')
+            expect(page.locator('.hl-media-item')).to_contain_text('全营作品测试')
+            if output := os.getenv('SMOKE_SCREENSHOTS'):
+                page.screenshot(path=Path(output) / f'finale-{width}.png')
+        browser.close()
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    binary = Path(tmp) / 'camp'
+    subprocess.run(['go', 'build', '-o', binary, '.'], check=True)
+    password = secrets.token_hex(16)
+    server = subprocess.Popen([binary], cwd=tmp, env={
+        'ADMIN_PASSWORD': password, 'PUBLIC_BASE_URL': BASE,
+        'LISTEN_ADDR': '127.0.0.1:18763', 'DATA_DIR': str(Path(tmp) / 'data'),
+    })
+    try:
+        for _ in range(100):
+            if server.poll() is not None:
+                raise RuntimeError('Temporary server stopped')
+            try:
+                with urlopen(BASE + '/healthz', timeout=1):
+                    break
+            except URLError:
+                time.sleep(0.1)
+        else:
+            raise RuntimeError('Temporary server not ready')
+        check(password)
+    finally:
+        server.terminate()
+        server.wait(timeout=35)

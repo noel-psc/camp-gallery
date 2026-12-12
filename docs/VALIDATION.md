@@ -1,5 +1,12 @@
 # Go 版验证记录
 
+## GitHub Actions · Camp CI
+
+- Push 和 PR：`go vet ./...`、`go test -short ./...`（含 HTTP 兼容性）、Node 测试及使用模拟 Docker 和 SSH 的部署脚本测试。
+- 仅手动：在 Actions → Camp CI → Run workflow 选择 `load`（旧站 81 人、红联 9 组和 81 人并发）或 `browser`（本地临时站点的 Chrome 教师操作、预览与手机投屏页面检查）。不定时执行，不自动部署。
+
+## 历史验证记录
+
 日期：2026 年 11 月 14 日。所有操作在开发机、本地临时数据目录及专用测试容器完成，未访问生产数据或部署服务器。
 
 ## 自动化

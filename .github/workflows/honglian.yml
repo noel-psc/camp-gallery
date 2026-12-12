@@ -1,0 +1,56 @@
+name: Camp CI
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: Manual test suite
+        required: true
+        type: choice
+        options: [browser, load]
+permissions:
+  contents: read
+jobs:
+  checks:
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: go vet ./...
+      - name: Go regression including legacy HTTP
+        run: go test -short ./...
+      - run: node --test tests/test_*.js
+      - name: Deployment script tests with fake Docker and SSH
+        run: python3 -m unittest discover -s tests -p test_deploy.py
+  load:
+    if: github.event_name == 'workflow_dispatch' && inputs.suite == 'load'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - run: go test -count=1 -v -run '^(TestEightyOneConcurrentUploads|TestHLScenario06LimitsThumbnailsAnd81Concurrency)$' .
+  browser:
+    if: github.event_name == 'workflow_dispatch' && inputs.suite == 'browser'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install playwright==1.56.0
+      - run: python tests/browser_smoke.py
