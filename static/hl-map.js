@@ -125,6 +125,17 @@
 
     window.__hlOnStationSelect = (stationNo) => selectStation(stationNo, true);
 
+    const stage = document.getElementById('hl-map-stage');
+    if (stage) {
+      import(stage.dataset.moduleUrl).catch(() => {
+        const status = document.getElementById('hl-map-status');
+        document.getElementById('hl-map-viewport').classList.add('is-failed');
+        status.hidden = false;
+        status.classList.add('is-error');
+        status.textContent = '地图组件加载失败，请刷新页面或使用下方站点列表。';
+      });
+    }
+
     mapWorkspace.addEventListener('click', (event) => {
       const btn = event.target.closest('[data-station-select]');
       if (!btn) return;

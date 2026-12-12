@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.module.min.mjs';
-import { WORLD_W, parseDemBinary, stationTerrain } from './hl-terrain.mjs';
+import { WORLD_W, parseDemBinary, stationTerrain } from './hl-terrain.mjs?v=2';
 
 // Geometry is built at the maximum exaggeration once. A shared transform keeps
 // contours and the surface together without recalculating vertices on drag.

@@ -27,6 +27,7 @@
         <button type="button" id="hl-zoom-reset">重置</button>
       </div>
       <div id="hl-map-stage"
+           data-module-url="{{asset "hl-map-three.mjs"}}"
            class="hl-map-stage"
            role="region"
            aria-label="沪皖红联少年长征记十节点 3D 立体地形路线图"
@@ -35,7 +36,7 @@
            data-terrain-url="{{asset "vendor/hl-terrain.bin"}}"
            data-satellite-url="{{asset "vendor/hl-satellite.webp"}}"
            data-normal-url="{{asset "vendor/hl-normal.webp"}}"></div>
-      <div id="hl-map-status" class="hl-map-status" role="status" hidden></div>
+      <div id="hl-map-status" class="hl-map-status" role="status">正在加载地图，等待时可使用下方站点列表。</div>
       <div id="hl-map-hint" class="hl-map-hint" aria-hidden="true">拖拽旋转 3D 沙盘 · 滚轮缩放 · 点击地标或铭牌切换站点</div>
     </div>
 
@@ -123,5 +124,4 @@
     </div>
   </div>
 </section>
-<script type="module" src="{{asset "hl-map-three.mjs"}}"></script>
 {{end}}

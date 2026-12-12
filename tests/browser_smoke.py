@@ -17,6 +17,10 @@ BASE = 'http://127.0.0.1:18763'
 
 def check_map(page, share):
     stage = page.locator('#hl-map-stage')
+    # Returning visitors can have the old, unversioned modules cached for a day.
+    page.route('**/hl-terrain.mjs', lambda route: route.fulfill(
+        content_type='text/javascript', body='export const WORLD_W = 24;'))
+    page.route('**/hl-detail.mjs', lambda route: route.abort())
     cloud = page.locator('#hl-mode-cloud')
     model = page.locator('#hl-mode-model')
     for width, height in [(1360, 900), (390, 844)]:
@@ -61,6 +65,12 @@ def check_map(page, share):
     page.unroute(satellite)
     page.click('#hl-texture-retry')
     expect(stage).to_have_attribute('data-mode', 'cloud', timeout=20000)
+    page.set_viewport_size({'width': 1360, 'height': 900})
+    page.route('**/hl-detail.mjs?*', lambda route: route.abort())
+    page.goto(share)
+    expect(page.locator('#hl-map-status')).to_contain_text('地图组件加载失败')
+    page.click('[data-station-select="2"]')
+    expect(page.locator('[data-station-panel="2"]')).to_be_visible()
 
 
 def check(password):

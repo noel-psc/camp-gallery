@@ -1,8 +1,8 @@
 import * as THREE from './vendor/three.module.min.mjs';
 import { OrbitControls } from './vendor/OrbitControls.mjs';
-import { makeDetail, reliefScale } from './hl-detail.mjs';
+import { makeDetail, reliefScale } from './hl-detail.mjs?v=2';
 
-import { BBOX, WORLD_W, WORLD_D, clamp, parseDemBinary, resolveTerrain, sampleFloatGrid } from './hl-terrain.mjs';
+import { BBOX, WORLD_W, WORLD_D, clamp, parseDemBinary, resolveTerrain, sampleFloatGrid } from './hl-terrain.mjs?v=2';
 
 const STATION_GEO = {
   1: { lon: 114.62, lat: 31.83, defX: 845, defY: 495 }, // 何家冲 (河南罗山)
@@ -1320,4 +1320,4 @@ async function initRoute3DMap() {
   }
 }
 
-if (typeof document !== 'undefined') initRoute3DMap();
+if (typeof document !== 'undefined') await initRoute3DMap();
