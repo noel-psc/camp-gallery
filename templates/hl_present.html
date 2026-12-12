@@ -54,7 +54,7 @@
         {{if and .Current.Station.IsFinale .FinaleSections}}
           {{range .FinaleSections}}
             <hr class="hl-divider">
-            <h3>{{.Heading}}</h3>
+            <h3>{{.Label}}</h3>
             <div class="hl-media-grid">
               {{range .Items}}
                 {{template "hl_public_media_item" (dict "SharePath" $.SharePath "Item" .)}}

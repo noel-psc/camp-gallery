@@ -59,6 +59,8 @@
     let noteRequestId = makeId();
     let noteSaved = false;
     let noteFailed = false;
+    let batchTarget = null;
+    let draftWarning = '';
     let busy = false;
     let dirty = false;
     const maxDocMB = Number(form.dataset.maxDocMb) || 20;
@@ -118,6 +120,7 @@
           rm.addEventListener('click', () => {
             revokeEntryThumb(item);
             entries = entries.filter((x) => x.id !== item.id);
+            if (!entries.length && !noteFailed) batchTarget = null;
             updateDirty();
             renderQueue();
           });
@@ -138,6 +141,10 @@
         entries.forEach(revokeEntryThumb);
         entries = [];
         batchId = makeId();
+        if (!noteFailed) {
+          batchTarget = null;
+          draftWarning = '';
+        }
       }
       const rejected = [];
       incoming.forEach((file) => {
@@ -280,8 +287,33 @@
         return;
       }
 
+      const student = studentIdInput?.value || '';
+      const group = groupIdInput?.value || '';
+      if (batchTarget && (batchTarget.student !== student || batchTarget.group !== group)) {
+        showFeedback('error', '上传对象已变更', 0, '请切回原来的学生或小组后重试，避免把同一批作品传给不同对象。');
+        return;
+      }
+      batchTarget = { student, group };
+      const title = titleInput?.value;
+      const autoDraft = autoDraftInput?.checked;
+      const backfill = backfillInput?.checked;
+      function makePayload(id) {
+        const fd = new FormData();
+        if (csrfInput) fd.append('csrf', csrfInput.value);
+        fd.append('request_id', id);
+        fd.append('batch_id', batchId);
+        if (title) fd.append('title', title);
+        if (autoDraft) fd.append('auto_draft', '1');
+        if (student) fd.append('student_id', student);
+        if (group) fd.append('group_id', group);
+        if (backfill) fd.append('backfill_confirm', '1');
+        return fd;
+      }
       busy = true;
-      if (submitBtn) submitBtn.disabled = true;
+      const controls = [submitBtn, fileInput, studentIdInput, groupIdInput, titleInput, bodyInput,
+        autoDraftInput, backfillInput, form.querySelector('#hl-student-filter'),
+        (studentIdInput || groupIdInput) && document.getElementById('hl-group-lock')].filter((el) => el && !el.disabled);
+      controls.forEach((el) => { el.disabled = true; });
       renderQueue();
       let redirectTarget = '';
       let failCount = 0;
@@ -295,15 +327,7 @@
           item.state = 'uploading';
           item.error = '';
           renderQueue();
-          const fd = new FormData();
-          if (csrfInput) fd.append('csrf', csrfInput.value);
-          fd.append('request_id', item.requestId);
-          fd.append('batch_id', batchId);
-          if (titleInput?.value) fd.append('title', titleInput.value);
-          if (autoDraftInput?.checked) fd.append('auto_draft', '1');
-          if (studentIdInput?.value) fd.append('student_id', studentIdInput.value);
-          if (groupIdInput?.value) fd.append('group_id', groupIdInput.value);
-          if (backfillInput?.checked) fd.append('backfill_confirm', '1');
+          const fd = makePayload(item.requestId);
           fd.append('files', item.file);
 
           try {
@@ -318,6 +342,7 @@
             });
             item.state = 'saved';
             completedBytes += itemSize;
+            if (resp.draft_warning) draftWarning = resp.draft_warning;
             if (resp.redirect) redirectTarget = resp.redirect;
           } catch (err) {
             item.state = 'failed';
@@ -328,21 +353,14 @@
         }
 
         if (bodyText && !noteSaved) {
-          const fd = new FormData();
-          if (csrfInput) fd.append('csrf', csrfInput.value);
-          fd.append('request_id', noteRequestId);
-          fd.append('batch_id', batchId);
-          if (titleInput?.value) fd.append('title', titleInput.value);
-          if (autoDraftInput?.checked) fd.append('auto_draft', '1');
-          if (studentIdInput?.value) fd.append('student_id', studentIdInput.value);
-          if (groupIdInput?.value) fd.append('group_id', groupIdInput.value);
-          if (backfillInput?.checked) fd.append('backfill_confirm', '1');
+          const fd = makePayload(noteRequestId);
           fd.append('body', bodyText);
           try {
             showFeedback('saving', '正在保存感想文字…', 100, '服务器保存中');
             const resp = await sendOneXHR(fd, noteRequestId, '感想记录', () => {});
             noteSaved = true;
             noteFailed = false;
+            if (resp.draft_warning) draftWarning = resp.draft_warning;
             if (resp.redirect) redirectTarget = resp.redirect;
           } catch (err) {
             noteFailed = true;
@@ -353,7 +371,12 @@
 
         updateDirty();
         const savedCount = entries.filter((x) => x.state === 'saved').length + (noteSaved ? 1 : 0);
-        if (failCount === 0) {
+        if (entries.some((item) => item.state === 'pending')) {
+          showFeedback('error', '仍有待上传文件', null, '请点击提交按钮上传剩余文件。' + draftWarning);
+        } else if (failCount === 0 && draftWarning) {
+          showFeedback('error', '素材已保存，部分未加入草稿', 100, draftWarning);
+          batchTarget = null;
+        } else if (failCount === 0) {
           dirty = false;
           showFeedback('done', '全部保存成功', 100, `共保存 ${savedCount} 项内容，正在刷新查看…`);
           window.location.assign(redirectTarget || window.location?.href || form.action);
@@ -362,7 +385,7 @@
         }
       } finally {
         busy = false;
-        if (submitBtn) submitBtn.disabled = false;
+        controls.forEach((el) => { el.disabled = false; });
         updateDirty();
         renderQueue();
       }

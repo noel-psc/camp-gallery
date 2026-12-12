@@ -438,22 +438,7 @@ func (a *App) handleHLUpload(w http.ResponseWriter, r *http.Request, target hlUp
 		saved = append(saved, noteAsset)
 	}
 
-	if target.AllowAutoDraft && fields["auto_draft"] == "1" && len(saved) > 0 {
-		if err := a.appendAssetsToDraft(ctx, target.Campaign.ID, target.StationID, saved, a.now()); err != nil {
-			a.logger.Warn("auto append draft failed", "station_id", target.StationID, "error", err)
-		}
-	}
-
-	if wantsJSON(r) {
-		writeJSON(w, 200, map[string]any{
-			"ok":       true,
-			"count":    len(saved),
-			"assets":   saved,
-			"redirect": target.RedirectURL,
-		})
-		return
-	}
-	http.Redirect(w, r, target.RedirectURL, 303)
+	a.finishHLUpload(w, r, target, saved, fields["auto_draft"] == "1")
 }
 
 func hlFileLimit(camp HLCampaign, serverMax int64, kind string) (int64, string) {
@@ -642,13 +627,23 @@ func (a *App) handleHLNoteForm(w http.ResponseWriter, r *http.Request, target hl
 		a.internal(w, r, err)
 		return
 	}
-	if target.AllowAutoDraft && r.FormValue("auto_draft") == "1" {
-		if err := a.appendAssetsToDraft(r.Context(), target.Campaign.ID, target.StationID, []HLAsset{asset}, a.now()); err != nil {
-			a.logger.Warn("auto append note draft failed", "station_id", target.StationID, "error", err)
+	a.finishHLUpload(w, r, target, []HLAsset{asset}, r.FormValue("auto_draft") == "1")
+}
+
+func (a *App) finishHLUpload(w http.ResponseWriter, r *http.Request, target hlUploadTarget, saved []HLAsset, autoDraft bool) {
+	warning := ""
+	if target.AllowAutoDraft && autoDraft {
+		if err := a.appendAssetsToDraft(r.Context(), target.Campaign.ID, target.StationID, saved, a.now()); err != nil {
+			a.logger.Warn("auto append draft failed", "station_id", target.StationID, "error", err)
+			warning = "请到素材收集箱核对并补选，作品无需重新上传。"
 		}
 	}
 	if wantsJSON(r) {
-		writeJSON(w, 200, map[string]any{"ok": true, "count": 1, "assets": []HLAsset{asset}, "redirect": target.RedirectURL})
+		writeJSON(w, 200, map[string]any{"ok": true, "count": len(saved), "assets": saved, "redirect": target.RedirectURL, "draft_warning": warning})
+		return
+	}
+	if warning != "" {
+		a.hlFail(w, r, "", 409, "素材已保存，但未加入草稿。"+warning)
 		return
 	}
 	http.Redirect(w, r, target.RedirectURL, 303)
@@ -666,6 +661,11 @@ func (a *App) appendAssetsToDraft(ctx context.Context, campaignID, stationID int
 			sh.DraftCoverAssetID = ast.ID
 		}
 	}
+	ensureHLDraftTitle(&sh)
+	return saveHLShowcaseDraft(ctx, a.db, sh, sh.DraftVersion, items, now)
+}
+
+func ensureHLDraftTitle(sh *HLShowcase) {
 	if sh.DraftTitle == "" {
 		if sh.GroupName != "" {
 			sh.DraftTitle = sh.GroupName + " · " + sh.StationName + "成果"
@@ -673,5 +673,4 @@ func (a *App) appendAssetsToDraft(ctx context.Context, campaignID, stationID int
 			sh.DraftTitle = sh.StationName + "全营成果"
 		}
 	}
-	return saveHLShowcaseDraft(ctx, a.db, sh, sh.DraftVersion, items, now)
 }

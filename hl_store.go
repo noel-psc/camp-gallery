@@ -1320,7 +1320,7 @@ func saveAndPublishHLShowcase(ctx context.Context, db *sql.DB, camp HLCampaign, 
 	return verID, nil
 }
 
-func withdrawHLShowcase(ctx context.Context, db *sql.DB, campaignID, showcaseID int64, now time.Time) error {
+func withdrawHLShowcase(ctx context.Context, db *sql.DB, campaignID, showcaseID, expectedPublishedID int64, now time.Time) error {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -1331,12 +1331,13 @@ func withdrawHLShowcase(ctx context.Context, db *sql.DB, campaignID, showcaseID 
 		return err
 	}
 	nowStr := now.In(shanghai).Format(time.RFC3339)
-	if pubID.Valid && pubID.Int64 > 0 {
-		if _, err := tx.ExecContext(ctx, "UPDATE hl_publish_versions SET withdrawn_at=? WHERE id=?", nowStr, pubID.Int64); err != nil {
-			return err
-		}
+	if !pubID.Valid || pubID.Int64 != expectedPublishedID {
+		return errHLOptimisticLock
 	}
-	if _, err := tx.ExecContext(ctx, "UPDATE hl_showcases SET published_version_id=NULL, updated_at=? WHERE id=? AND campaign_id=?", nowStr, showcaseID, campaignID); err != nil {
+	if _, err := tx.ExecContext(ctx, "UPDATE hl_publish_versions SET withdrawn_at=? WHERE id=?", nowStr, pubID.Int64); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE hl_showcases SET published_version_id=NULL, draft_version=draft_version+1, updated_at=? WHERE id=? AND campaign_id=?", nowStr, showcaseID, campaignID); err != nil {
 		return err
 	}
 	return tx.Commit()

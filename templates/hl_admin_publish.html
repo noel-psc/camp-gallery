@@ -24,7 +24,7 @@
   <section class="hl-panel">
     <h2>成果草稿编辑</h2>
     <p class="hl-meta">修改草稿不会改变已公开发布的版本，确认后点击“更新发布”即可整组切换。</p>
-    <form class="hl-form" method="post" action="/admin/hl/publish?campaign={{.Campaign.ID}}&station={{.Showcase.StationID}}">
+    <form id="hl-draft-form" class="hl-form" method="post" action="/admin/hl/publish?campaign={{.Campaign.ID}}&station={{.Showcase.StationID}}">
       <input type="hidden" name="csrf" value="{{.CSRF}}">
       <input type="hidden" name="showcase_id" value="{{.Showcase.ID}}">
       <input type="hidden" name="draft_version" value="{{.Showcase.DraftVersion}}">
@@ -84,6 +84,7 @@
     <form method="post" action="/admin/hl/publish?campaign={{.Campaign.ID}}&station={{.Showcase.StationID}}">
       <input type="hidden" name="csrf" value="{{.CSRF}}">
       <input type="hidden" name="showcase_id" value="{{.Showcase.ID}}">
+      <input type="hidden" name="published_version_id" value="{{.Showcase.PublishedVersionID}}">
       <button type="submit" class="hl-text-btn" name="action" value="withdraw" data-confirm="撤回后公开页面将隐藏本组成果并恢复显示“正在整理”，草稿、素材与站点故事均会完整保留。确定撤回吗？">撤回公开展示</button>
     </form>
     {{end}}
@@ -103,13 +104,7 @@
           <div class="hl-meta">{{.KindLabel}} · {{.SourceLabel}}{{if .StudentName}} · {{.StudentName}}{{end}}</div>
           {{if eq .Kind "note"}}<div class="hl-meta">{{.Body}}</div>{{end}}
         </div>
-        <form method="post" action="/admin/hl/inbox/add-to-draft?campaign={{$.Campaign.ID}}">
-          <input type="hidden" name="csrf" value="{{$.CSRF}}">
-          <input type="hidden" name="asset_id" value="{{.ID}}">
-          <input type="hidden" name="station_id" value="{{$.Showcase.StationID}}">
-          <input type="hidden" name="return_to" value="/admin/hl/publish?campaign={{$.Campaign.ID}}&station={{$.Showcase.StationID}}">
-          <button type="submit" class="hl-btn hl-btn-soft hl-btn-sm">加入草稿</button>
-        </form>
+        <button type="submit" form="hl-draft-form" formnovalidate class="hl-btn hl-btn-soft hl-btn-sm" name="add_asset_id" value="{{.ID}}">加入草稿并保存</button>
       </div>
       {{else}}
       <div class="hl-empty-box">本站暂无候选素材。</div>

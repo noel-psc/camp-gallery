@@ -34,7 +34,7 @@ function makeNode(tag = 'div') {
   };
 }
 
-function setupUpload({ hasUUID = false, xhrBehavior } = {}) {
+function setupUpload({ hasUUID = false, xhrBehavior, group } = {}) {
   const fileInput = makeNode('input');
   const bodyInput = makeNode('textarea');
   const titleInput = makeNode('input');
@@ -63,6 +63,7 @@ function setupUpload({ hasUUID = false, xhrBehavior } = {}) {
   };
   form.reportValidity = () => true;
   const selectorMap = {
+    '[name="group_id"]': group,
     'input[type="file"]': fileInput,
     'textarea[name="body"]': bodyInput,
     'input[name="title"]': titleInput,
@@ -103,7 +104,7 @@ function setupUpload({ hasUUID = false, xhrBehavior } = {}) {
       const file = fd.get('files');
       const reqId = fd.get('request_id');
       calls.push({ url: this.url, name: file ? file.name : 'note', requestId: reqId });
-      const res = xhrBehavior({ name: file ? file.name : 'note', requestId: reqId, callIndex: calls.length - 1 });
+      const res = xhrBehavior({ name: file ? file.name : 'note', requestId: reqId, callIndex: calls.length - 1, fd });
       this.upload.listeners.progress?.({ lengthComputable: true, loaded: 50, total: 100 });
       this.upload.listeners.load?.();
       this.status = res.status;
@@ -121,6 +122,7 @@ function setupUpload({ hasUUID = false, xhrBehavior } = {}) {
     FormData: FakeFormData,
   };
   const documentObj = {
+    getElementById: () => null,
     querySelectorAll: (sel) => (sel === 'form[data-hl-upload-form]' ? [form] : []),
     createElement: (tag) => makeNode(tag),
   };
@@ -221,6 +223,40 @@ test('reflection note failure enables retry-only button without duplicating save
   assert.deepEqual(ui.redirects, ['/m/tok-1']);
 });
 
+test('a retry never changes groups or discards newly selected files', async () => {
+  const group = makeNode('select');
+  group.value = '8';
+  const sent = [];
+  const ui = setupUpload({ group, xhrBehavior: ({ fd, callIndex }) => {
+    sent.push([fd.get('group_id'), group.disabled]);
+    group.value = '9';
+    return callIndex === 1 ? { status: 500, body: {} } : { status: 200, body: { ok: true } };
+  } });
+  const queue = ui.mod.exports.createUploadQueueController(ui.form);
+  queue.addFiles([{ name: 'a.jpg', size: 10 }, { name: 'b.jpg', size: 10 }]);
+  await queue.runQueue(false);
+  assert.deepEqual(sent, [['8', true], ['8', true]]);
+  await queue.runQueue(true);
+  assert.equal(sent.length, 2);
+  group.value = '8';
+  queue.addFiles([{ name: 'c.jpg', size: 10 }]);
+  await queue.runQueue(true);
+  assert.deepEqual(ui.redirects, []);
+  assert.equal(queue.isDirty(), true);
+  group.value = '8';
+  await queue.runQueue(false);
+  assert.deepEqual(ui.calls.map((c) => c.name), ['a.jpg', 'b.jpg', 'b.jpg', 'c.jpg']);
+});
+
+test('saved upload with draft conflict keeps the warning visible', async () => {
+  const ui = setupUpload({ xhrBehavior: () => ({ status: 200, body: { ok: true, draft_warning: '请补选' } }) });
+  const queue = ui.mod.exports.createUploadQueueController(ui.form);
+  queue.addFiles([{ name: 'a.jpg', size: 10 }]);
+  await queue.runQueue(false);
+  assert.match(ui.statusEl.textContent, /未加入草稿/);
+  assert.deepEqual(ui.redirects, []);
+  assert.equal(queue.isDirty(), false);
+});
 test('oversized docx (> 20 MB) is blocked before upload XHR runs', async () => {
   const ui = setupUpload({
     xhrBehavior: () => ({ status: 200, body: { ok: true } }),

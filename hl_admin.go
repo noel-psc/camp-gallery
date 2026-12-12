@@ -770,13 +770,7 @@ func (a *App) hlAdminAddToDraft(w http.ResponseWriter, r *http.Request) {
 			sh.DraftCoverAssetID = ast.ID
 		}
 	}
-	if sh.DraftTitle == "" {
-		if sh.GroupName != "" {
-			sh.DraftTitle = sh.GroupName + " · " + sh.StationName + "成果"
-		} else {
-			sh.DraftTitle = sh.StationName + "全营成果"
-		}
-	}
+	ensureHLDraftTitle(&sh)
 	if err := saveHLShowcaseDraft(r.Context(), a.db, sh, sh.DraftVersion, items, a.now()); err != nil {
 		if errors.Is(err, errHLOptimisticLock) {
 			a.fail(w, r, 409, err.Error())
@@ -932,7 +926,16 @@ func (a *App) hlAdminPublish(w http.ResponseWriter, r *http.Request) {
 		}
 		action := r.FormValue("action")
 		if action == "withdraw" {
-			if err := withdrawHLShowcase(r.Context(), a.db, camp.ID, sh.ID, a.now()); err != nil {
+			publishedID, err := parseID(r.FormValue("published_version_id"))
+			if err != nil {
+				a.fail(w, r, 409, "请刷新页面，核对当前公开版本后再撤回")
+				return
+			}
+			if err := withdrawHLShowcase(r.Context(), a.db, camp.ID, sh.ID, publishedID, a.now()); err != nil {
+				if errors.Is(err, errHLOptimisticLock) {
+					a.fail(w, r, 409, "公开版本已变更，请刷新页面后重新确认")
+					return
+				}
 				a.internal(w, r, err)
 				return
 			}
@@ -964,6 +967,28 @@ func (a *App) hlAdminPublish(w http.ResponseWriter, r *http.Request) {
 		sh.DraftReflection = r.FormValue("draft_reflection")
 		sh.DraftCoverAssetID = coverID
 
+		if raw := r.FormValue("add_asset_id"); raw != "" && action == "" {
+			id, err := parseID(raw)
+			if err != nil {
+				a.fail(w, r, 400, "素材编号无效")
+				return
+			}
+			ast, err := getHLAsset(r.Context(), a.db, camp.ID, id)
+			if errors.Is(err, sql.ErrNoRows) || (err == nil && ast.StationID != stationID) {
+				a.fail(w, r, 409, "候选素材已变更，请刷新页面后重新确认")
+				return
+			}
+			if err != nil {
+				a.internal(w, r, err)
+				return
+			}
+			items = append(items, HLDraftItem{AssetID: id, Role: "gallery"})
+			if sh.DraftCoverAssetID == 0 && ast.Kind == "image" {
+				sh.DraftCoverAssetID = id
+			}
+			ensureHLDraftTitle(&sh)
+			action = "save_draft"
+		}
 		if action == "publish" {
 			if _, err := saveAndPublishHLShowcase(r.Context(), a.db, camp, sh, expectedVer, items, a.now()); err != nil {
 				if errors.Is(err, errHLOptimisticLock) || errors.Is(err, errHLAssetMissing) {

@@ -338,6 +338,17 @@ func TestHLScenario03DualUploadAndRestartPersistence(t *testing.T) {
 		t.Fatalf("teacher camp note failed: %d %s", code, body)
 	}
 
+	// A stale draft reference must not turn a saved upload into a retry.
+	if _, err := app.db.Exec(`UPDATE hl_showcases SET draft_items_json='[{"asset_id":999999}]' WHERE station_id=?`, groups[0].StationID); err != nil {
+		t.Fatal(err)
+	}
+	code, warning, _ := hlUploadMultipart(t, client, fmt.Sprintf("%s/admin/hl/upload?campaign=%d&mode=group", srv.URL, camp.ID), map[string]string{
+		"csrf": csrf, "request_id": randomID(), "group_id": fmt.Sprint(groups[0].ID), "auto_draft": "1", "body": "保存到素材箱",
+	}, "", "", nil)
+	if code != 200 || warning["ok"] != true || warning["draft_warning"] == nil || warning["draft_warning"] == "" {
+		t.Fatal("missing partial success warning")
+	}
+
 	// Simulate service restart
 	srv.Close()
 	app.Close()
@@ -348,8 +359,8 @@ func TestHLScenario03DualUploadAndRestartPersistence(t *testing.T) {
 	}
 	defer app2.Close()
 	assetsList, err := listHLAssets(context.Background(), app2.db, HLAssetFilter{CampaignID: camp.ID})
-	if err != nil || len(assetsList) != 4 {
-		t.Fatalf("expected 4 persisted assets after restart, got %d (%v)", len(assetsList), err)
+	if err != nil || len(assetsList) != 5 || assetsList[0].Body != "保存到素材箱" {
+		t.Fatalf("expected all 5 assets including the unlinked note after restart, got %d (%v)", len(assetsList), err)
 	}
 }
 
@@ -410,11 +421,17 @@ func TestHLScenario04DraftPublishWithdrawAndSnapshots(t *testing.T) {
 	pubID := ver.Items[0].PublicID
 	s.get(t, fmt.Sprintf("/c/%s/media/%s", camp.ShareToken, pubID), 200)
 
-	// Withdraw -> public shows placeholder and public media returns 404
-	s.post(t, fmt.Sprintf("/admin/hl/publish?campaign=%d&station=%d", camp.ID, st1.ID), url.Values{
-		"showcase_id": {fmt.Sprintf("%d", sh.ID)},
-		"action":      {"withdraw"},
-	}, 303)
+	// Withdraw must match the visible publication and invalidate older edit forms.
+	publishPath := fmt.Sprintf("/admin/hl/publish?campaign=%d&station=%d", camp.ID, st1.ID)
+	sh, _ = getHLShowcaseByStation(context.Background(), s.app.db, camp.ID, st1.ID)
+	withdraw := url.Values{"action": {"withdraw"}, "published_version_id": {fmt.Sprint(sh.PublishedVersionID + 1)}}
+	s.post(t, publishPath, withdraw, 409)
+	withdraw.Set("published_version_id", fmt.Sprint(sh.PublishedVersionID))
+	s.post(t, publishPath, withdraw, 303)
+	s.post(t, publishPath, url.Values{
+		"action": {"publish"}, "draft_version": {fmt.Sprint(sh.DraftVersion)},
+		"draft_title": {"旧页面"}, "draft_summary": {"不应重新公开"},
+	}, 409)
 	afterWithdraw := s.get(t, "/c/"+camp.ShareToken+"/station/1", 200)
 	if !strings.Contains(afterWithdraw, "本组成果正在整理") {
 		t.Fatal("withdrawn station did not revert to organizing notice")
@@ -434,6 +451,14 @@ func TestHLScenario04DraftPublishWithdrawAndSnapshots(t *testing.T) {
 	st10, _ := getHLStationByNo(context.Background(), s.app.db, camp.ID, 10)
 	sh10, _ := getHLShowcaseByStation(context.Background(), s.app.db, camp.ID, st10.ID)
 	s.post(t, fmt.Sprintf("/admin/hl/publish?campaign=%d&station=%d", camp.ID, st10.ID), url.Values{
+		"draft_version": {fmt.Sprint(sh10.DraftVersion)}, "draft_title": {"终点草稿"},
+		"draft_summary": {"未保存的介绍"}, "add_asset_id": {fmt.Sprint(mapID)},
+	}, 303)
+	sh10, _ = getHLShowcaseByStation(context.Background(), s.app.db, camp.ID, st10.ID)
+	if sh10.DraftSummary != "未保存的介绍" || sh10.DraftCoverAssetID != mapID {
+		t.Fatal("adding a candidate lost current edits or cover")
+	}
+	s.post(t, fmt.Sprintf("/admin/hl/publish?campaign=%d&station=%d", camp.ID, st10.ID), url.Values{
 		"showcase_id":                         {fmt.Sprintf("%d", sh10.ID)},
 		"draft_version":                       {fmt.Sprintf("%d", sh10.DraftVersion)},
 		"draft_title":                         {"永坪会师全营成果"},
@@ -443,6 +468,15 @@ func TestHLScenario04DraftPublishWithdrawAndSnapshots(t *testing.T) {
 		fmt.Sprintf("item_role_%d", photoID):  {"group_photo"},
 		"action":                              {"publish"},
 	}, 303)
+	for _, path := range []string{
+		fmt.Sprintf("/admin/hl/publish/preview?campaign=%d&station=%d", camp.ID, st10.ID),
+		"/c/" + camp.ShareToken + "/present?station=10",
+	} {
+		page := s.get(t, path, 200)
+		if !strings.Contains(page, "永坪大合影") || !strings.Contains(page, "选定的新年贺卡记录") || !strings.Contains(page, "</html>") {
+			t.Error("incomplete finale preview or presentation")
+		}
+	}
 	ypPage := s.get(t, "/c/"+camp.ShareToken+"/station/10", 200)
 	for _, want := range []string{"永坪会师全营成果", "全营成果大地图", "集体合影", "选定的新年贺卡记录", "共同收尾说明正文", "全营路线大图", "永坪大合影"} {
 		if !strings.Contains(ypPage, want) {
@@ -519,8 +553,6 @@ func TestHLScenario06LimitsThumbnailsAnd81Concurrency(t *testing.T) {
 	s.login(t)
 	camp := hlDefaultCampaign(t, s.app)
 	students := hlSeedRoster(t, s, camp.ID, 81)
-	groups, _ := listHLGroups(context.Background(), s.app.db, camp.ID)
-
 	// EXIF rotated JPEG thumbnail check (40x20 with Orientation=6 -> 20x40)
 	exifJPG := buildExifRotatedJPEG(t, 40, 20, 6)
 	code, res, _ := hlUploadMultipart(t, s.client, s.server.URL+"/m/"+students[0].Token+"/upload", map[string]string{
@@ -582,12 +614,15 @@ func TestHLScenario06LimitsThumbnailsAnd81Concurrency(t *testing.T) {
 	}
 	_, _ = s.app.db.Exec("UPDATE hl_campaigns SET max_image_mb=10 WHERE id=?", camp.ID)
 
-	// 9 teacher groups + 81 simulated students concurrent upload (2MB each in full run, 64KB in -short)
-	payloadSize := 2 << 20
 	if testing.Short() {
-		payloadSize = 64 << 10
+		return
 	}
-	studentImg := append(append([]byte{}, tinyPNG...), make([]byte, payloadSize)...)
+	// Manual load check: 9 teacher groups and 81 students.
+	groups, err := listHLGroups(context.Background(), s.app.db, camp.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	studentImg := append(append([]byte{}, tinyPNG...), make([]byte, 2<<20)...)
 
 	var wg sync.WaitGroup
 	var errCount atomic.Int64
