@@ -15,7 +15,81 @@ from playwright.sync_api import expect, sync_playwright
 BASE = 'http://127.0.0.1:18763'
 
 
+def view(page):
+    expect(page.locator('#hl-map-stage')).to_have_attribute('data-moving', 'false', timeout=30000)
+    return page.evaluate('window.HLMap3D.getView()')
+
+
+def drag_map(page, touch):
+    stage = page.locator('#hl-map-stage')
+    stage.scroll_into_view_if_needed()
+    box = stage.bounding_box()
+    x, y = box['x'] + box['width'] * 0.35, box['y'] + box['height'] * 0.87
+    start = view(page)
+    if touch:
+        session = page.context.new_cdp_session(page)
+        def swipe():
+            for kind, dx in [('touchStart', 0), ('touchMove', 22), ('touchMove', 45), ('touchEnd', 45)]:
+                points = [] if kind == 'touchEnd' else [{'x': x + dx, 'y': y}]
+                session.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': points})
+        swipe()
+    else:
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x + 45, y, steps=3)
+        page.mouse.up()
+    panned = view(page)
+    assert abs(start['center'][0] - panned['center'][0]) > 0.01, (start, panned)
+    assert abs(start['direction'][0] - panned['direction'][0]) < 0.001
+    if touch:
+        page.click('#hl-touch-orbit')
+        swipe()
+        page.click('#hl-touch-orbit')
+        session.detach()
+    else:
+        page.mouse.down(button='right')
+        page.mouse.move(x + 30, y, steps=3)
+        page.mouse.up(button='right')
+    rotated = view(page)
+    assert abs(panned['direction'][0] - rotated['direction'][0]) > 0.01
+    return rotated
+
+
+def check_adjacent_tiles(page, share):
+    # Drag from Jingning to Liupanshan without changing the selected station.
+    page.set_viewport_size({'width': 1360, 'height': 900})
+    page.goto(share)
+    stage = page.locator('#hl-map-stage')
+    expect(stage).to_have_attribute('data-mode', 'cloud', timeout=20000)
+    selected = page.locator('.hl-order-btn[data-station-no="6"]')
+    selected.click()
+    view(page)
+    page.click('#hl-view-top')
+    view(page)
+    page.click('#hl-detail')
+    expect(stage).to_have_attribute('data-detail', '6', timeout=30000)
+    start = view(page)
+    stage.scroll_into_view_if_needed()
+    box = stage.bounding_box()
+    x, y = box['x'] + box['width'] * 0.90, box['y'] + box['height'] * 0.33
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x - box['width'] * 0.80, y + box['height'] * 0.35, steps=7)
+    page.mouse.up()
+    expect(stage).to_have_attribute('data-detail', '5', timeout=30000)
+    expect(stage).to_have_attribute('data-imagery', 'ready', timeout=20000)
+    expect(selected).to_have_attribute('aria-pressed', 'true')
+    end = view(page)
+    assert abs(end['distance'] - start['distance']) < 0.001
+    assert abs(end['direction'][0] - start['direction'][0]) < 0.001
+    if output := os.getenv('SMOKE_SCREENSHOTS'):
+        stage.screenshot(path=Path(output) / 'adjacent.png')
+
+
 def check_map(page, share):
+    errors = []
+    page.on('pageerror', lambda error: errors.append(str(error)))
+    page.on('console', lambda message: errors.append(message.text) if 'Shader Error' in message.text else None)
     stage = page.locator('#hl-map-stage')
     # Returning visitors can have the old, unversioned modules cached for a day.
     page.route('**/hl-terrain.mjs', lambda route: route.fulfill(
@@ -37,20 +111,51 @@ def check_map(page, share):
         expect(slider).to_have_value('5')
         slider.press('Home')
         expect(stage).to_have_attribute('data-relief', '1')
+        before = drag_map(page, width == 390)
         page.click('#hl-detail')
-        expect(stage).to_have_attribute('data-detail', '1', timeout=20000)
+        expect(stage).to_have_attribute('data-detail', '1', timeout=30000)
+        close = view(page)
+        assert close['distance'] < before['distance'] / 10
+        assert abs(close['direction'][0] - before['direction'][0]) < 0.001
+        expect(stage.locator('.hl-3d-label[data-station-no="1"]')).to_be_visible()
+        if width == 1360:
+            page.evaluate('window.HLMap3D.zoomBy(5)')
+            expect(stage).to_have_attribute('data-detail', 'overview', timeout=15000)
+            outside = view(page)
+            assert abs(outside['distance'] - close['distance'] * 5) < 0.01
+            assert abs(outside['center'][0] - close['center'][0]) < 0.01
+            page.evaluate('window.HLMap3D.zoomBy(0.2)')
+            expect(stage).to_have_attribute('data-detail', '1', timeout=20000)
+        expect(stage).to_have_attribute('data-imagery', 'ready', timeout=20000)
+        if output := os.getenv('SMOKE_SCREENSHOTS'):
+            stage.screenshot(path=Path(output) / f'cloud-{width}.png')
         slider.press('End')
         expect(stage).to_have_attribute('data-relief', '11')
         model.click()
         expect(stage).to_have_attribute('data-mode', 'model')
         if output := os.getenv('SMOKE_SCREENSHOTS'):
             page.screenshot(path=Path(output) / f'detail-{width}.png')
+        page.click('#hl-detail')
+        expect(stage).to_have_attribute('data-detail', 'overview', timeout=20000)
+        after = view(page)
+        for key in ('center', 'direction'):
+            assert all(abs(a-b) < 0.001 for a, b in zip(before[key], after[key])), (before, after)
+        assert abs(before['distance'] - after['distance']) < 0.001
         page.click('#hl-zoom-reset')
         expect(stage).to_have_attribute('data-detail', 'overview')
         expect(slider).to_have_value('5')
         cloud.click()
         if output := os.getenv('SMOKE_SCREENSHOTS'):
             page.screenshot(path=Path(output) / f'map-{width}.png')
+    check_adjacent_tiles(page, share)
+    page.route('**/detail/1.bin*', lambda route: route.abort())
+    page.goto(share)
+    expect(stage).to_have_attribute('data-mode', 'cloud', timeout=20000)
+    page.click('#hl-detail')
+    expect(stage).to_have_attribute('data-detail', 'failed', timeout=20000)
+    assert view(page)['distance'] < 2
+    expect(stage.locator('.hl-3d-label[data-station-no="1"]')).to_be_visible()
+    assert not errors, errors
     normal = '**/hl-normal.webp*'
     satellite = '**/hl-satellite.webp*'
     page.route(normal, lambda route: route.abort())
@@ -77,7 +182,7 @@ def check(password):
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=shutil.which('google-chrome'),
                                     args=['--enable-unsafe-swiftshader'])
-        page = browser.new_page()
+        page = browser.new_page(has_touch=True)
         page.goto(BASE + '/admin/login?next=/admin/hl')
         page.fill('#password', password)
         page.click('form button')

@@ -1,8 +1,7 @@
 import * as THREE from './vendor/three.module.min.mjs';
 import { OrbitControls } from './vendor/OrbitControls.mjs';
-import { makeDetail, reliefScale } from './hl-detail.mjs?v=2';
-
-import { BBOX, WORLD_W, WORLD_D, clamp, parseDemBinary, resolveTerrain, sampleFloatGrid } from './hl-terrain.mjs?v=2';
+import { streamTerrain, reliefScale } from './hl-detail.mjs?v=3';
+import { BBOX, WORLD_W, WORLD_D, clamp, parseDemBinary, resolveTerrain, sampleFloatGrid } from './hl-terrain.mjs?v=3';
 
 const STATION_GEO = {
   1: { lon: 114.62, lat: 31.83, defX: 845, defY: 495 }, // 何家冲 (河南罗山)
@@ -246,21 +245,20 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
   scene.background = new THREE.Color(0xf3ece0);
   scene.fog = new THREE.Fog(0xf3ece0, 64, 125);
 
-  const camera = new THREE.PerspectiveCamera(35, width / height, 0.5, 160);
+  const camera = new THREE.PerspectiveCamera(35, width / height, 0.025, 160);
   const DEFAULT_CAM = new THREE.Vector3(1.5, 16.0, 18.2);
   const DEFAULT_TARGET = new THREE.Vector3(0.0, 0.40, 0.25);
   camera.position.copy(DEFAULT_CAM);
 
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.target.copy(DEFAULT_TARGET);
-  controls.enableDamping = true;
-  controls.dampingFactor = 0.075;
-  controls.enablePan = true;
+  controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
+  controls.zoomToCursor = true;
   controls.screenSpacePanning = false;
-  controls.minDistance = 5.5;
+  controls.minDistance = 0.44;
   controls.maxDistance = 40;
   controls.minPolarAngle = 0.12;
-  controls.maxPolarAngle = Math.PI * 0.44;
+  controls.maxPolarAngle = Math.PI * 0.38;
   controls.update();
 
   // Balanced sunlight so Sentinel-2 satellite earth & ridge shadows read naturally.
@@ -457,20 +455,19 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
   // Course route draped over terrain, not a reconstruction of marching tracks.
   const corridorLonLat = buildCorridorLonLatPoints(stations);
   const corridorSpline = new THREE.CatmullRomCurve3(corridorLonLat, false, 'centripetal');
-  const routeSegments = 768;
+  // A ribbon follows the active height field. Its width, like the pin size,
+  // scales with distance instead of expanding to kilometres at close range.
+  const routeSegments = 4096;
   corridorSpline.arcLengthDivisions = routeSegments;
-  const sampledLL = corridorSpline.getSpacedPoints(routeSegments);
-  const liftedRoutePts = sampledLL.map((ll) => {
-    const w = lonLatToWorld(ll.x, ll.y);
-    return new THREE.Vector3(w.x, meshYAt(ll.x, ll.y) + 0.052, w.z);
+  const path = corridorSpline.getSpacedPoints(routeSegments).map(ll => {
+    const { x, z } = lonLatToWorld(ll.x, ll.y);
+    return new THREE.Vector3(x, meshYAt(ll.x, ll.y), z);
   });
-  const routeCurve = new THREE.CatmullRomCurve3(liftedRoutePts, false, 'centripetal');
-  routeCurve.arcLengthDivisions = routeSegments * 2;
-
-  const routeMesh = new THREE.Mesh(
-    trackGeo(new THREE.TubeGeometry(routeCurve, routeSegments, 0.031, 6, false)),
-    trackMat(new THREE.MeshBasicMaterial({ color: 0xd4372c, toneMapped: false }))
-  );
+  const ribbon = trackGeo(new THREE.PlaneGeometry(1, 1, 1, routeSegments));
+  const routeMesh = new THREE.Mesh(ribbon, trackMat(new THREE.MeshBasicMaterial({
+    color: 0xd4372c, toneMapped: false, side: THREE.DoubleSide,
+  })));
+  routeMesh.frustumCulled = false;
   scene.add(routeMesh);
 
   const pulseMesh = new THREE.Mesh(
@@ -479,13 +476,11 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
   );
   scene.add(pulseMesh);
 
-  const overview = new THREE.Group();
   const surface = new THREE.Group();
   for (const child of [...scene.children]) {
     if (!child.isLight && child !== desk && child !== frame) surface.add(child);
   }
-  overview.add(surface, desk, frame);
-  scene.add(overview);
+  scene.add(surface);
 
   // Sculptural 3D station markers seated flush on the terrain.
   const pickTargets = [];
@@ -554,12 +549,12 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     // Do not shrink the touch target with the visible pin.
     hit.position.set(w.x, yBase + 0.30, w.z);
     hit.userData.stationNo = st.stationNo;
-    overview.add(hit);
+    scene.add(hit);
     pickTargets.push(hit);
 
-    overview.add(group);
+    scene.add(group);
     stationEntries.push({
-      hit, yBase, heightScale,
+      hit, heightScale,
       st,
       elevM,
       group,
@@ -618,11 +613,44 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
   const output = document.getElementById('hl-relief-value');
   const detailBtn = document.getElementById('hl-detail');
   const detailStatus = document.getElementById('hl-detail-status');
-  let detail = null;
-  let requestedStation = null;
-  let loadVersion = 0;
+  const tiles = streamTerrain(stations, { cols, rows, geometry: terrainGeo, reliefMat, satMat }, surface, container, detailStatus);
   let cloudMode = false;
-  let autoZoom = true;
+  let previousView = null;
+  let lastScale = 0;
+  const ground = (x, z) => {
+    const coarse = sampleFloatGrid(heightGrid, cols, rows,
+      (x / WORLD_W + 0.5) * (cols - 1), (z / WORLD_D + 0.5) * (rows - 1));
+    return surface.position.y + surface.scale.y * tiles.heightAt(x, z, coarse);
+  };
+
+  function updateLayers(scale) {
+    lastScale = scale;
+    for (const entry of stationEntries) {
+      const { x, z } = entry.floorPos;
+      const y = ground(x, z) + 0.015 * scale;
+      const size = scale * (entry.st.stationNo === currentStationNo ? 1.24 : 1);
+      entry.group.scale.set(0.55 * size, 0.60 * size, 0.55 * size);
+      entry.group.position.y = entry.floorPos.y = y;
+      entry.hit.scale.setScalar(scale);
+      entry.hit.position.y = y + 0.30 * scale;
+      entry.worldPos.y = y + size * 0.60 * (0.28 + 0.65 * entry.heightScale);
+    }
+    const vertices = ribbon.attributes.position;
+    for (let i = 0; i <= routeSegments; i++) {
+      const { x, y, z } = path[i];
+      const a = path[Math.max(i - 1, 0)], b = path[Math.min(i + 1, routeSegments)];
+      const dx = b.x - a.x, dz = b.z - a.z;
+      const width = 0.031 * scale / Math.hypot(dx, dz);
+      const height = tiles.heightAt(x, z, y) + 0.052 * scale;
+      vertices.setXYZ(i * 2, x - dz * width, height, z + dx * width);
+      vertices.setXYZ(i * 2 + 1, x + dz * width, height, z - dx * width);
+    }
+    vertices.needsUpdate = true;
+    pulseMesh.scale.set(scale, scale / surface.scale.y, scale);
+    for (const decal of adaptiveDecals) decal.mat.opacity = THREE.MathUtils.smoothstep(scale, 0.25, 0.7);
+    riverGroup.visible = !cloudMode && scale >= 0.25;
+    renderer.shadowMap.needsUpdate = true;
+  }
 
   function updateRelief() {
     const factor = reliefScale(slider.value);
@@ -631,90 +659,35 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     container.dataset.relief = slider.value;
     surface.scale.y = factor;
     surface.position.y = 0.14 * (1 - factor);
-    // Keep the base closed and the marker sizes independent of terrain height.
     frame.position.y = surface.position.y - 0.35 * factor - 0.23;
-    for (const entry of stationEntries) {
-      const y = surface.position.y + entry.yBase * factor;
-      entry.group.position.y = entry.floorPos.y = y;
-      entry.hit.position.y = y + 0.30;
-      entry.worldPos.y = y + 0.60 * (0.28 + 0.65 * entry.heightScale);
-    }
-    if (detail) {
-      detail.group.scale.y = factor;
-      detail.pin.scale.y = 1 / factor;
-      detail.pin.position.y = 0.12 / factor;
-    }
-    renderer.shadowMap.needsUpdate = true;
+    lastScale = 0;
   }
   slider.addEventListener('input', updateRelief);
   updateRelief();
 
-  function clearDetail() {
-    loadVersion++;
-    requestedStation = null;
-    if (detail) {
-      scene.remove(detail.group);
-      detail.dispose();
-      detail = null;
-    }
-    overview.visible = true;
-    labelLayer.hidden = false;
-    detailBtn.textContent = '放大本站';
-    detailStatus.textContent = '';
-    container.dataset.detail = 'overview';
-    autoZoom = false;
-    renderer.shadowMap.needsUpdate = true;
-  }
-
-  async function openDetail() {
-    const st = stations.find(s => s.stationNo === currentStationNo);
-    if (!st || requestedStation === st.stationNo) return;
-    clearDetail();
-    const version = loadVersion;
-    requestedStation = st.stationNo;
-    detailStatus.textContent = `正在加载${st.name}周边地形…`;
-    detailBtn.textContent = '返回全图';
-    container.dataset.detail = 'loading';
-    let photo;
-    try {
-      const response = await fetch(st.detailDem);
-      if (!response.ok) throw new Error('高程加载失败');
-      const buffer = await response.arrayBuffer();
-      if (version !== loadVersion) return;
-      photo = await new THREE.TextureLoader().loadAsync(st.detailPhoto);
-      if (version !== loadVersion) { photo.dispose(); return; }
-      photo.colorSpace = THREE.SRGBColorSpace;
-      detail = makeDetail(buffer, st.lat, photo);
-      scene.add(detail.group);
-      detail.theme(cloudMode);
-      detail.contours.visible = contourGroup.visible;
-      overview.visible = false;
-      labelLayer.hidden = true;
-      updateRelief();
-      tween = null;
-      controls.target.set(0, 0, 0);
-      camera.position.copy(DEFAULT_CAM);
-      controls.update();
-      container.dataset.detail = String(st.stationNo);
-      detailStatus.textContent = `${st.name}周边 · 红点为站点示意位置 · 海拔约 ${detail.elevation} 米`;
-    } catch {
-      if (version !== loadVersion) return;
-      if (!detail) photo?.dispose();
-      clearDetail();
-      detailStatus.textContent = '本站高清数据加载失败，已保留全图。可再次点击放大本站。';
-    }
+  function rememberView(view) {
+    previousView = view;
+    detailBtn.textContent = view ? '返回原视野' : '放大本站';
   }
   function toggleDetail() {
-    if (!requestedStation) return openDetail();
-    clearDetail();
-    tweenCamera(DEFAULT_CAM, DEFAULT_TARGET);
+    if (previousView) {
+      tweenCamera(previousView.position, previousView.target);
+      rememberView(null);
+      return;
+    }
+    const entry = stationEntries.find(e => e.st.stationNo === currentStationNo);
+    if (!entry) return;
+    rememberView({ position: camera.position.clone(), target: controls.target.clone() });
+    const offset = camera.position.clone().sub(controls.target);
+    offset.setLength(Math.min(offset.length(), 1.12));
+    tweenCamera(offset.add(entry.floorPos), entry.floorPos);
   }
   detailBtn.disabled = false;
   detailBtn.addEventListener('click', toggleDetail);
 
   function applySatelliteTheme(on) {
     cloudMode = on;
-    detail?.theme(on);
+    lastScale = 0;
     terrainMesh.material = on ? satMat : reliefMat;
     riverGroup.visible = !on;
 
@@ -781,23 +754,14 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
   }
 
   function tweenCamera(destPos, destTarget) {
-    tween = {
-      startPos: camera.position.clone(),
-      startTarget: controls.target.clone(),
-      destPos: destPos.clone(),
-      destTarget: destTarget.clone(),
-      t: 0,
-    };
+    const start = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
+    const end = new THREE.Spherical().setFromVector3(destPos.clone().sub(destTarget));
+    const angle = end.theta - start.theta;
+    end.theta = start.theta + Math.atan2(Math.sin(angle), Math.cos(angle));
+    tween = { start, end, startTarget: controls.target.clone(), destTarget: destTarget.clone(), t: 0 };
+    container.dataset.moving = 'true';
   }
   controls.addEventListener('start', () => { tween = null; });
-
-  function gentleFocusStation(stationNo) {
-    const entry = stationEntries.find((e) => e.st.stationNo === Number(stationNo));
-    if (!entry) return;
-    const nudgeTarget = DEFAULT_TARGET.clone().lerp(entry.floorPos, 0.28);
-    const delta = nudgeTarget.clone().sub(controls.target);
-    tweenCamera(camera.position.clone().add(delta), nudgeTarget);
-  }
 
   function applyActive(stationNo, shouldFocus = false) {
     currentStationNo = Number(stationNo);
@@ -806,8 +770,6 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
       const isPub = item.st.published;
       const isFin = item.st.finale;
       item.activeRing.visible = isActive;
-      const emphasis = isActive ? 1.24 : 1;
-      item.group.scale.set(0.55 * emphasis, 0.60 * emphasis, 0.55 * emphasis);
 
       if (isActive) {
         item.discMat.color.setHex(0xbc3834);
@@ -832,9 +794,14 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
       node.btn.classList.toggle('is-active', on);
       node.btn.setAttribute('aria-pressed', on ? 'true' : 'false');
     }
+    lastScale = 0;
     if (shouldFocus) {
-      if (requestedStation) openDetail();
-      else gentleFocusStation(currentStationNo);
+      const entry = stationEntries.find(e => e.st.stationNo === currentStationNo);
+      if (entry) {
+        const target = entry.floorPos;
+        const delta = target.clone().sub(controls.target);
+        tweenCamera(camera.position.clone().add(delta), target);
+      }
     }
     renderer.shadowMap.needsUpdate = true;
   }
@@ -847,14 +814,14 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
 
   const onPointerDown = (e) => {
     activePointers.add(e.pointerId);
-    if (activePointers.size > 1) {
+    if (activePointers.size > 1 || e.button !== 0) {
       downPt = null;
       return;
     }
     downPt = { id: e.pointerId, x: e.clientX, y: e.clientY };
   };
   const onPointerMove = (e) => {
-    if (detail || e.pointerType !== 'mouse' || downPt) return;
+    if (e.pointerType !== 'mouse' || downPt) return;
     const rect = renderer.domElement.getBoundingClientRect();
     pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
@@ -874,7 +841,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     }
     const dist = Math.hypot(e.clientX - downPt.x, e.clientY - downPt.y);
     downPt = null;
-    if (detail || dist > 6) return;
+    if (dist > 6) return;
     const rect = renderer.domElement.getBoundingClientRect();
     pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
@@ -894,20 +861,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
   renderer.domElement.addEventListener('pointerup', onPointerUp);
   renderer.domElement.addEventListener('pointercancel', onPointerCancel);
 
-  let touchOrbitOn = false;
-  function applyTouchMode() {
-    const coarse = isTouchDevice();
-    if (!coarse || touchOrbitOn) {
-      controls.enabled = true;
-      controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
-      renderer.domElement.style.touchAction = 'none';
-    } else {
-      controls.enabled = false;
-      controls.touches = { ONE: null, TWO: THREE.TOUCH.DOLLY_PAN };
-      renderer.domElement.style.touchAction = 'pan-y';
-    }
-  }
-  applyTouchMode();
+  controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN };
 
   const ro = new ResizeObserver(() => {
     const w = container.clientWidth || 760;
@@ -1021,6 +975,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     }
   }
 
+  const orbit = new THREE.Spherical();
   function renderFrame() {
     rafId = 0;
     if (disposed || contextLost || document.hidden || !inViewport) return;
@@ -1029,25 +984,38 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     const elapsed = clock.elapsedTime;
 
     if (tween) {
-      tween.t = Math.min(1, tween.t + dt * 3.0);
-      const ease = 1 - Math.pow(1 - tween.t, 3);
-      camera.position.lerpVectors(tween.startPos, tween.destPos, ease);
-      controls.target.lerpVectors(tween.startTarget, tween.destTarget, ease);
+      tween.t = Math.min(1, tween.t + dt * 1.55);
+      const t = THREE.MathUtils.smoothstep(tween.t, 0, 1);
+      const { start, end } = tween;
+      orbit.set(THREE.MathUtils.lerp(start.radius, end.radius, t),
+        THREE.MathUtils.lerp(start.phi, end.phi, t), THREE.MathUtils.lerp(start.theta, end.theta, t));
+      controls.target.lerpVectors(tween.startTarget, tween.destTarget, t);
+      camera.position.setFromSpherical(orbit).add(controls.target);
       if (tween.t >= 1) tween = null;
     }
-
-    controls.update();
-
-    const distance = camera.position.distanceTo(controls.target);
-    if (detail) {
-      if (distance > 34) toggleDetail();
-      renderer.render(scene, camera);
-      return;
+    const target = controls.target;
+    const distance = camera.position.distanceTo(target);
+    const moving = tween ? 'true' : 'false';
+    if (container.dataset.moving !== moving) container.dataset.moving = moving;
+    // Clamp the focus, not the camera: users can pan to any edge without
+    // losing the map, and elevation changes move the eye and pivot together.
+    tmpVec.copy(target);
+    target.x = clamp(target.x, -WORLD_W / 2, WORLD_W / 2);
+    target.z = clamp(target.z, -WORLD_D / 2, WORLD_D / 2);
+    if (!tween && distance < 6) {
+      const follow = 1 - THREE.MathUtils.smoothstep(distance, 3, 6);
+      target.y += (ground(target.x, target.z) - target.y) * follow * Math.min(1, dt * 10);
     }
-    if (distance > 10) autoZoom = true;
-    if (autoZoom && !requestedStation && distance < 8) openDetail();
+    camera.position.add(target).sub(tmpVec);
+    controls.update();
+    const changed = tiles.update(camera, target, distance, dt, cloudMode, contourGroup.visible);
+    const scale = Math.min(1, distance / 19);
+    if (changed || Math.abs(scale - lastScale) > 0.0001) updateLayers(scale);
     const routeT = (elapsed * 0.11) % 1;
-    routeCurve.getPointAt(routeT, pulseMesh.position);
+    const index = routeT * routeSegments;
+    pulseMesh.position.lerpVectors(path[Math.floor(index)], path[Math.ceil(index)], index % 1);
+    const pulse = pulseMesh.position;
+    pulse.y = tiles.heightAt(pulse.x, pulse.z, pulse.y) + 0.052 * scale;
     const activeEntry = stationEntries.find((e) => e.st.stationNo === currentStationNo);
     if (activeEntry) {
       activeEntry.activeRing.scale.setScalar(1 + 0.16 * Math.sin(elapsed * 4.2));
@@ -1060,7 +1028,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     for (const node of labelNodes) {
       tmpVec.copy(node.entry.worldPos);
       tmpVec.project(camera);
-      node.visible = tmpVec.z >= -1 && tmpVec.z <= 1;
+      node.visible = tmpVec.z >= -1 && tmpVec.z <= 1 && Math.abs(tmpVec.x) <= 1 && Math.abs(tmpVec.y) <= 1;
       node.btn.hidden = !node.visible;
       if (!node.visible) continue;
       const [ox, oy] = LABEL_OFFSETS[node.entry.st.stationNo] || [0, -10];
@@ -1080,12 +1048,15 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     selectStation(stationNo) {
       applyActive(stationNo, true);
     },
+    getView() {
+      const offset = camera.position.clone().sub(controls.target);
+      return { center: controls.target.toArray(), distance: offset.length(), direction: offset.normalize().toArray() };
+    },
     setView(mode) {
-      if (mode === 'top') {
-        tweenCamera(new THREE.Vector3(0, 26.5, 1.8), DEFAULT_TARGET);
-      } else {
-        tweenCamera(DEFAULT_CAM, DEFAULT_TARGET);
-      }
+      const offset = camera.position.clone().sub(controls.target);
+      const view = new THREE.Spherical().setFromVector3(offset);
+      view.phi = mode === 'top' ? controls.minPolarAngle : 0.85;
+      tweenCamera(offset.setFromSpherical(view).add(controls.target), controls.target);
     },
     rotateBy(deg) {
       tween = null;
@@ -1104,29 +1075,26 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
       controls.update();
     },
     reset() {
-      clearDetail();
+      rememberView(null);
       slider.value = '5';
       updateRelief();
       tweenCamera(DEFAULT_CAM, DEFAULT_TARGET);
     },
     setTouchOrbit(on) {
-      touchOrbitOn = Boolean(on);
-      applyTouchMode();
+      controls.touches.ONE = on ? THREE.TOUCH.ROTATE : THREE.TOUCH.PAN;
     },
     setContours(visible) {
       contourGroup.visible = Boolean(visible);
-      if (detail) detail.contours.visible = contourGroup.visible;
       return contourGroup.visible;
     },
     toggleContours() {
       contourGroup.visible = !contourGroup.visible;
-      if (detail) detail.contours.visible = contourGroup.visible;
       return contourGroup.visible;
     },
     setSatellite: applySatelliteTheme,
     destroy() {
       disposed = true;
-      clearDetail();
+      tiles.dispose();
       slider.removeEventListener('input', updateRelief);
       detailBtn.removeEventListener('click', toggleDetail);
       cancelRAF();
@@ -1213,7 +1181,7 @@ async function initRoute3DMap() {
   if (!stations.length) return;
 
   if (hintEl && window.matchMedia?.('(hover: none), (pointer: coarse)')?.matches) {
-    hintEl.textContent = '点击地标切站点 · 点“旋转视角”可 3D 旋转缩放';
+    hintEl.textContent = '单指平移 · 双指缩放 · 点击地标切站';
   }
 
   const activeStationNo = stations.find((s) => s.active)?.stationNo || stations[0].stationNo;
@@ -1241,6 +1209,7 @@ async function initRoute3DMap() {
   });
 
   window.HLMap3D = {
+    getView() { return controller?.getView(); },
     selectStation(stationNo) { controller?.selectStation?.(stationNo); },
     setView(mode) { controller?.setView?.(mode); },
     rotateBy(deg) { controller?.rotateBy?.(deg); },
@@ -1277,7 +1246,8 @@ async function initRoute3DMap() {
     const next = touchOrbitBtn.getAttribute('aria-pressed') !== 'true';
     touchOrbitBtn.setAttribute('aria-pressed', next ? 'true' : 'false');
     touchOrbitBtn.classList.toggle('is-active', next);
-    touchOrbitBtn.textContent = next ? '退出旋转' : '旋转视角';
+    touchOrbitBtn.textContent = next ? '平移地图' : '旋转视角';
+    if (hintEl) hintEl.textContent = next ? '单指旋转 · 双指缩放或平移' : '单指平移 · 双指缩放 · 点击地标切站';
     viewport.classList.toggle('is-orbit', next);
     controller?.setTouchOrbit?.(next);
   });

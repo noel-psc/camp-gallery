@@ -159,14 +159,14 @@ function sampleFloatGrid(arr, cols, rows, colF, rowF) {
   );
 }
 
-function buildContours(dem, heightGrid, depth = WORLD_D) {
+function buildContours(dem, heightGrid, depth = WORLD_D, width = WORLD_W) {
   const { cols, rows, grid } = dem;
   const minorCoords = [];
   const midCoords = [];
   const majorCoords = [];
 
   const gridCoordToWorld = (colF, rowF, yLift) => {
-    const x = (colF / (cols - 1) - 0.5) * WORLD_W;
+    const x = (colF / (cols - 1) - 0.5) * width;
     const z = (rowF / (rows - 1) - 0.5) * depth;
     const y = sampleFloatGrid(heightGrid, cols, rows, colF, rowF) + yLift;
     return [x, y, z];
@@ -218,7 +218,7 @@ function buildContours(dem, heightGrid, depth = WORLD_D) {
     const isMajor = rawLevel % 1000 === 0;
     const isMid = !isMajor && rawLevel % 500 === 0;
     const target = isMajor ? majorCoords : isMid ? midCoords : minorCoords;
-    const yLift = isMajor ? 0.022 : isMid ? 0.018 : 0.015;
+    const yLift = width === WORLD_W ? (isMajor ? 0.022 : isMid ? 0.018 : 0.015) : 0.001;
 
     for (let r = 0; r < rows - 1; r += stride) {
       const rN = Math.min(rows - 1, r + stride);
@@ -267,19 +267,15 @@ function buildContours(dem, heightGrid, depth = WORLD_D) {
   };
 }
 
-export function stationTerrain(dem, latitude) {
-  const metres = 0.48 * 111320 * Math.cos(latitude * Math.PI / 180);
-  const depth = WORLD_W * 0.4 * 111320 / metres;
-  const heightGrid = reliefHeights(dem, 11 * WORLD_W / metres);
+export function stationTerrain(dem, width, depth) {
+  const heightGrid = reliefHeights(dem);
   const colorArray = new Float32Array(dem.grid.length * 3);
   const color = new THREE.Color();
   for (let i = 0; i < dem.grid.length; i++) {
     sampleHypsometricRGB(dem.grid[i], true, color);
     color.toArray(colorArray, i * 3);
   }
-  const center = heightGrid[Math.floor(dem.grid.length / 2)];
-  for (let i = 0; i < heightGrid.length; i++) heightGrid[i] -= center;
-  return { depth, heightGrid, colorArray, ...buildContours(dem, heightGrid, depth) };
+  return { heightGrid, colorArray, ...buildContours(dem, heightGrid, depth, width) };
 }
 
 export function computeTerrain(dem, features) {

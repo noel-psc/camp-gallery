@@ -191,13 +191,13 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
   touch-action: pan-y;
   position: relative;
 }
-.hl-map-viewport.is-orbit { touch-action: none; }
 .hl-map-stage {
   position: relative; width: 100%; height: 540px; cursor: grab;
-  touch-action: pan-y;
+  touch-action: none; user-select: none;
 }
 .hl-map-stage canvas { display: block; width: 100%; height: 100%; }
-.hl-map-viewport.is-orbit .hl-map-stage { touch-action: none; }
+.hl-map-viewport.is-orbit .hl-map-stage { cursor: move; }
+.hl-3d-label[hidden] { display: none; }
 .hl-map-viewport.is-failed .hl-map-stage { height: 76px; cursor: default; }
 .hl-map-stage:active { cursor: grabbing; }
 .hl-map-stage canvas.is-hover-pin { cursor: pointer; }

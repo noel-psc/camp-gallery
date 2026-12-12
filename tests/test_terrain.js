@@ -8,19 +8,52 @@ const binary = name => Uint8Array.from(asset(name)).buffer;
 const terrain = import('../static/hl-terrain.mjs');
 const map = import('../static/hl-map-three.mjs');
 
-test('station tiles render at the selected scale without shifting the centre', async () => {
-  const { makeDetail, reliefScale } = await import('../static/hl-detail.mjs');
-  const { parseDemBinary } = await terrain;
-  for (let id = 1; id <= 10; id++) {
+test('station patches match the overview at every edge and restore all triangles when zooming out', async () => {
+  const { makeDetail, patchBounds, coverPatch, reliefScale } = await import('../static/hl-detail.mjs');
+  const THREE = await import('../static/vendor/three.module.min.mjs');
+  const { parseDemBinary, WORLD_W, WORLD_D } = await terrain;
+  const { cols, rows } = parseDemBinary(binary('hl-dem.bin'));
+  const geometry = new THREE.PlaneGeometry(WORLD_W, WORLD_D, cols - 1, rows - 1);
+  const { position } = geometry.attributes;
+  geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(position.count * 3), 3));
+  for (let i = 0; i < position.count; i++) position.setZ(i, 0.2 + i % 13 * 0.01);
+  const original = geometry.index.array.slice();
+  const { readStations } = await map;
+  const stations = readStations(Array.from({ length: 10 }, (_, i) => ({
+    dataset: { stationNo: i + 1 }, classList: { contains: () => false },
+  })));
+  const patches = stations.map(s => patchBounds(s, cols, rows));
+  for (const b of patches) {
+    const id = b.st.stationNo;
     const data = binary(`detail/${id}.bin`);
     const dem = parseDemBinary(data);
-    const tile = makeDetail(data, 35, null);
+    const tile = makeDetail(data, b, { geometry, cols, rows, reliefMat: new THREE.MeshStandardMaterial() });
     assert.equal(tile.elevation, dem.grid[100 * 221 + 110]);
-    const vertices = tile.group.children[0].geometry.attributes.position;
-    assert.equal(vertices.getZ(100 * 221 + 110), 0);
+    const mesh = tile.group.children[0];
+    const geo = mesh.geometry;
+    const start = geo.attributes.position;
+    const end = geo.morphAttributes.position[0];
+    for (let i = 0; i < start.count; i++) {
+      const { widthSegments: nx } = geo.parameters;
+      if (i <= nx || i >= start.count - nx - 1 || i % (nx + 1) === 0 || i % (nx + 1) === nx) {
+        assert.equal(start.getZ(i), end.getZ(i));
+      }
+    }
+    const first = b.r0 * cols + b.c0;
+    assert.equal(end.getX(0), position.getX(first));
+    assert.equal(end.getY(0), position.getY(first));
+    assert.equal(end.getZ(0), position.getZ(first));
+    tile.update(1, 1, false, true);
+    assert.ok(Math.abs(tile.heightAt(b.x, b.z) - (0.14 + tile.elevation * 11 * WORLD_W / 1331000)) < 0.05);
+    assert.equal(tile.heightAt(b.x + 1, b.z), null);
     assert.ok(asset(`detail/${id}.webp`).subarray(8, 12).equals(Buffer.from('WEBP')));
+    coverPatch(geometry, cols, b, true);
+    assert.ok(geometry.index.array.slice((b.r0 * (cols - 1) + b.c0) * 6,
+      (b.r0 * (cols - 1) + b.c0 + 1) * 6).every(x => x === 0));
     tile.dispose();
   }
+  for (const b of patches) coverPatch(geometry, cols, b, false);
+  assert.deepEqual(geometry.index.array, original);
   assert.equal(reliefScale(11) / reliefScale(1), 11);
   assert.equal(reliefScale(5) / reliefScale(1), 5);
 });
