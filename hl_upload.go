@@ -36,7 +36,7 @@ type hlUploadTarget struct {
 
 func (a *App) resolveHLUploadTarget(ctx context.Context, target *hlUploadTarget, getField func(string) string) (int, string) {
 	if target.RequireBackfillConfirm && getField("backfill_confirm") != "1" {
-		return 403, "当前活动已归档，请先勾选“归档期补录确认”后再提交"
+		return 403, "本期活动已归档，请刷新教师代传页，勾选“确认补录到本期活动”后再提交。"
 	}
 	if !target.IsTeacher {
 		return 0, ""
@@ -592,7 +592,7 @@ func (a *App) handleHLNoteForm(w http.ResponseWriter, r *http.Request, target hl
 		a.fail(w, r, 403, "页面已过期，请刷新后重试")
 		return
 	}
-	if code, msg := a.resolveHLUploadTarget(r.Context(), &target, r.FormValue); code != 0 {
+	if code, msg := a.resolveHLUploadTarget(r.Context(), &target, r.PostForm.Get); code != 0 {
 		a.fail(w, r, code, msg)
 		return
 	}

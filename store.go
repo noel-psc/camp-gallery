@@ -57,7 +57,7 @@ func openStore(c Config) (*sql.DB, string, error) {
 		return fail(err)
 	}
 	backup := ""
-	if legacy > 0 && migrated < 3 {
+	if legacy > 0 && migrated < 4 {
 		folder := filepath.Join(c.DataDir, "backups")
 		if err := os.MkdirAll(folder, 0700); err != nil {
 			return fail(err)
@@ -120,7 +120,16 @@ CREATE UNIQUE INDEX IF NOT EXISTS students_number_idx ON students(activity_id,cl
 		if err := migrateHL(tx, c); err != nil {
 			return fail(err)
 		}
-		if _, err := tx.Exec("PRAGMA user_version=3;"); err != nil {
+	}
+	if migrated < 4 {
+		// Keep the high-water mark independent of deleted rows. Reserve the
+		// legacy range too: a deleted ID can still exist in an open form.
+		if _, err := tx.Exec(`CREATE TABLE hl_asset_sequence (singleton INTEGER PRIMARY KEY CHECK(singleton=1), last_id INTEGER NOT NULL);
+INSERT INTO hl_asset_sequence SELECT 1, MAX(1000000000,
+ COALESCE((SELECT MAX(id) FROM hl_assets),0),
+ COALESCE((SELECT MAX(draft_cover_asset_id) FROM hl_showcases),0),
+ COALESCE((SELECT MAX(json_extract(j.value,'$.asset_id')) FROM hl_showcases s, json_each(s.draft_items_json) j),0));
+PRAGMA user_version=4;`); err != nil {
 			return fail(err)
 		}
 	}

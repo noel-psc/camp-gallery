@@ -1,10 +1,14 @@
 {{define "content"}}
 <div class="hl-two-col">
   <section class="hl-panel">
-    <h2>编辑本期活动与上传限额</h2>
+    <h2>{{if .Campaign.Archived}}本期活动与上传限额（只读）{{else}}编辑本期活动与上传限额{{end}}</h2>
+    {{if .Campaign.Archived}}
+    <fieldset class="hl-form" disabled>
+    {{else}}
     <form class="hl-form" method="post" action="/admin/hl/campaigns?campaign={{.Campaign.ID}}">
       <input type="hidden" name="csrf" value="{{.CSRF}}">
       <input type="hidden" name="action" value="save">
+    {{end}}
       <div><label for="c-title">活动名称</label><input id="c-title" type="text" name="title" value="{{.Campaign.Title}}" required maxlength="80"></div>
       <div><label for="c-sub">副标题</label><input id="c-sub" type="text" name="subtitle" value="{{.Campaign.Subtitle}}" maxlength="120"></div>
       <div><label for="c-date">活动日期说明</label><input id="c-date" type="text" name="activity_date" value="{{.Campaign.ActivityDate}}" maxlength="80"></div>
@@ -29,11 +33,16 @@
         <div><label for="l-pi">小组精选图片上限</label><input id="l-pi" type="number" name="max_publish_images" min="1" max="30" value="{{.Campaign.MaxPublishImages}}"></div>
         <div><label for="l-pv">小组精选视频上限</label><input id="l-pv" type="number" name="max_publish_videos" min="1" max="10" value="{{.Campaign.MaxPublishVideos}}"></div>
       </div>
+    {{if .Campaign.Archived}}
+    </fieldset>
+    {{else}}
       <button type="submit" class="hl-btn">保存设置</button>
     </form>
+    {{end}}
 
     <hr class="hl-divider">
-    <div class="hl-flex-row">
+    {{if .Campaign.Archived}}<p class="hl-meta">重新开放后，学生仍须在原截止时间前提交。设为默认展示期或新建活动不会解除本期归档。</p>{{end}}
+    <div class="hl-flex-row" id="campaign-actions">
       <form method="post" action="/admin/hl/campaigns?campaign={{.Campaign.ID}}">
         <input type="hidden" name="csrf" value="{{.CSRF}}">
         {{if .Campaign.Archived}}

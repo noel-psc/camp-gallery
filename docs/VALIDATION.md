@@ -3,7 +3,7 @@
 ## GitHub Actions · Camp CI
 
 - Push 和 PR：`go vet ./...`、`go test -short ./...`（含 HTTP 兼容性）、Node 测试及使用模拟 Docker 和 SSH 的部署脚本测试。
-- 仅手动：在 Actions → Camp CI → Run workflow 选择 `load`（旧站 81 人、红联 9 组和 81 人并发）或 `browser`（本地临时站点的 Chrome 教师操作、预览与手机投屏页面检查）。不定时执行，不自动部署。
+- 仅手动：在 Actions → Camp CI → Run workflow 选择 `load`（旧站 81 人、红联 9 组和 81 人并发）或 `browser`（临时站点的 Chrome 教师操作、预览、投屏、桌面与手机尺寸地图切换、贴图失败和重试）。不定时执行，不自动部署。
 
 ## 历史验证记录
 

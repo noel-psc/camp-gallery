@@ -17,6 +17,7 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -755,6 +756,8 @@ func TestHLVendor3DAssetsServed(t *testing.T) {
 		substr string
 	}{
 		{"/static/hl-map-three.mjs", "javascript"},
+		{"/static/hl-terrain.mjs", "javascript"},
+		{"/static/vendor/hl-terrain.bin", "octet-stream"},
 		{"/static/vendor/hl-region.geo.json", "json"},
 		{"/static/vendor/hl-dem.bin", "octet-stream"},
 		{"/static/vendor/hl-satellite.webp", "webp"},
@@ -803,7 +806,10 @@ func TestHLVendor3DAssetsServed(t *testing.T) {
 		`vendor/hl-dem.bin?v=`,
 		`vendor/hl-satellite.webp?v=`,
 		`vendor/hl-normal.webp?v=`,
-		`id="hl-toggle-satellite"`,
+		`vendor/hl-terrain.bin?v=`,
+		`id="hl-mode-cloud"`,
+		`id="hl-mode-model"`,
+		`id="hl-texture-retry"`,
 		`id="hl-toggle-contours"`,
 	} {
 		if !strings.Contains(routeHTML, want) {
@@ -879,6 +885,62 @@ func TestHLRevokedStudentTokenRejected(t *testing.T) {
 	}, &ast, time.Now().UTC())
 	if !errors.Is(err, errHLUploadClosed) {
 		t.Fatalf("insertHLAssetForTarget with stale StudentToken err = %v, want errHLUploadClosed", err)
+	}
+}
+
+func TestHLAssetSequenceMigrationAndDeletion(t *testing.T) {
+	cfg := testConfig(t.TempDir())
+	db, _, err := openStore(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Simulate v3 with a live item and a higher deleted ID still referenced in a draft.
+	_, err = db.Exec(`DROP TABLE hl_asset_sequence; PRAGMA user_version=3;
+		INSERT INTO hl_assets(id,campaign_id,scope,station_id,source,kind,title,created_at)
+		VALUES(42,1,'camp',10,'teacher_camp','note','旧作','');
+		UPDATE hl_showcases SET draft_items_json='[{"asset_id":42},{"asset_id":1000000001}]' WHERE station_id=10`)
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, backup, err := openStore(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if info, err := os.Stat(backup); err != nil || info.Size() == 0 {
+		t.Fatal("missing migration backup")
+	}
+	ctx := context.Background()
+	camp, err := getDefaultHLCampaign(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := hlUploadTarget{IsTeacher: true, Campaign: camp, Scope: "camp", StationID: 10}
+	ast := HLAsset{CampaignID: camp.ID, Scope: "camp", Source: "teacher_camp", Kind: "note", StationID: 10, Title: "新作"}
+	if err := insertHLAssetForTarget(ctx, db, target, &ast, time.Now()); err != nil || ast.ID <= 1000000001 {
+		t.Fatalf("reused draft identity: %d (%v)", ast.ID, err)
+	}
+	deletedID := ast.ID
+	if _, err := db.Exec("DELETE FROM hl_assets WHERE id=?", deletedID); err != nil {
+		t.Fatal(err)
+	}
+	if err := insertHLAssetForTarget(ctx, db, target, &ast, time.Now()); err != nil || ast.ID <= deletedID {
+		t.Fatalf("reused deleted identity: %d (%v)", ast.ID, err)
+	}
+	sh, err := getHLShowcaseByStation(ctx, db, camp.ID, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries, err := (&App{db: db}).buildHLDraftEntries(ctx, camp.ID, sh)
+	if err != nil || len(entries) != 2 || entries[0].Asset.Title != "旧作" || !entries[1].Missing {
+		t.Fatalf("draft identity changed: %v", err)
+	}
+	if _, err := db.Exec("UPDATE hl_campaigns SET archived=1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := insertHLAssetForTarget(ctx, db, target, &ast, time.Now()); !errors.Is(err, errHLUploadClosed) {
+		t.Fatalf("in-flight teacher upload after archive: %v", err)
 	}
 }
 

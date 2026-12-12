@@ -14,7 +14,8 @@
   <div class="hl-panel hl-map-card">
     <div id="hl-map-viewport" class="hl-map-viewport">
       <div class="hl-zoom-controls" aria-label="3D 沙盘视角控制">
-        <button type="button" id="hl-toggle-satellite" class="is-active" aria-pressed="true" title="切换真实卫星影像与分层设色地形">卫星影像</button>
+        <button type="button" id="hl-mode-cloud" class="is-active" aria-pressed="true" title="云图：Sentinel-2 卫星影像">云图</button>
+        <button type="button" id="hl-mode-model" aria-pressed="false" title="模型图：按海拔分层设色">模型图</button>
         <button type="button" id="hl-toggle-contours" class="is-active" aria-pressed="true" title="显示或隐藏地形等高线（250m / 1000m）">等高线</button>
         <button type="button" id="hl-view-3d" class="hl-desktop-only">立体</button>
         <button type="button" id="hl-view-top" class="hl-desktop-only">俯视</button>
@@ -31,9 +32,10 @@
            aria-label="沪皖红联少年长征记十节点 3D 立体地形路线图"
            data-geojson-url="{{asset "vendor/hl-region.geo.json"}}"
            data-dem-url="{{asset "vendor/hl-dem.bin"}}"
+           data-terrain-url="{{asset "vendor/hl-terrain.bin"}}"
            data-satellite-url="{{asset "vendor/hl-satellite.webp"}}"
            data-normal-url="{{asset "vendor/hl-normal.webp"}}"></div>
-      <div id="hl-map-status" class="hl-map-status" hidden></div>
+      <div id="hl-map-status" class="hl-map-status" role="status" hidden></div>
       <div id="hl-map-hint" class="hl-map-hint" aria-hidden="true">拖拽旋转 3D 沙盘 · 滚轮缩放 · 点击地标或铭牌切换站点</div>
     </div>
 
@@ -45,10 +47,15 @@
         <span class="hl-legend-item"><i class="hl-dot is-finale" aria-hidden="true"></i>永坪终点</span>
         <span id="hl-contour-note" class="hl-legend-item">等高距 250m</span>
       </div>
-      <span>路线示意，非精确行军轨迹（先静宁后六盘山 · Sentinel-2 卫星影像 / SRTM 高程）</span>
+      <div class="hl-map-textures">
+        <span id="hl-texture-status" role="status"></span>
+        <button type="button" id="hl-texture-retry" hidden>重试加载</button>
+      </div>
+      <span>课程路线按学习顺序连线，不代表单一历史时间线或实际行军轨迹。站点位置和沿途地理信息待核对。</span>
+      <span>云图采用 Sentinel-2 卫星影像，模型图按 SRTM 高程设色。</span>
     </div>
 
-    <div class="hl-order-bar" aria-label="按历史行进顺序切换站点">
+    <div class="hl-order-bar" aria-label="按课程顺序切换站点">
       {{range .Stations}}
       <button type="button"
               class="hl-order-btn {{if eq .Station.StationNo $.ActiveStationNo}}is-active{{end}}"

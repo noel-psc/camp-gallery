@@ -2,8 +2,13 @@
 <section class="hl-panel hl-mb">
   <div class="hl-section-head">
     <div>
+      {{if .Campaign.Archived}}
+      <h1>教师补录</h1>
+      <p class="hl-meta">请核对补录对象，勾选“确认补录到本期活动”后提交。补录素材不会自动加入草稿，也不会公开发布。</p>
+      {{else}}
       <h1>教师上传</h1>
       <p class="hl-meta">无需借用学生二维码即可直接上传。上传结果先保存到素材库，经“草稿与发布”正式上线。</p>
+      {{end}}
     </div>
     <div class="hl-flex-row">
       <a class="hl-filter-chip" href="#teacher-student">个人代传</a>
@@ -11,9 +16,6 @@
       <a class="hl-filter-chip" href="#teacher-camp">全营上传（永坪）</a>
     </div>
   </div>
-  {{if .Campaign.Archived}}
-  <div class="hl-flash hl-flash-warn">当前活动已归档；教师补录时请勾选下方表单的“归档期补录确认”。</div>
-  {{end}}
 </section>
 
 <div class="hl-stack">
@@ -53,7 +55,7 @@
       </div>
       <ul class="hl-preview-list" data-hl-preview-list hidden></ul>
       <div><label>代录感想或说明（选填）</label><textarea name="body" rows="3" maxlength="{{.Campaign.MaxTextChars}}"></textarea><div class="hl-char-count" data-hl-char-count>0 / {{.Campaign.MaxTextChars}} 字</div></div>
-      {{if .Campaign.Archived}}<label><input type="checkbox" name="backfill_confirm" value="1" required> 确认对已归档活动执行教师补录</label>{{end}}
+      {{if .Campaign.Archived}}<label><input type="checkbox" name="backfill_confirm" value="1" required> 确认补录到本期活动</label>{{end}}
       <div class="hl-progress-box" data-hl-feedback hidden>
         <div class="hl-section-head"><strong data-hl-status>准备上传</strong><span data-hl-percent>0%</span></div>
         <progress max="100" value="0"></progress>
@@ -96,8 +98,8 @@
       </div>
       <ul class="hl-preview-list" data-hl-preview-list hidden></ul>
       <div><label>制作/游戏记录或感想（选填）</label><textarea name="body" rows="3" maxlength="{{.Campaign.MaxTextChars}}"></textarea><div class="hl-char-count" data-hl-char-count>0 / {{.Campaign.MaxTextChars}} 字</div></div>
-      <label><input type="checkbox" name="auto_draft" value="1"> 上传后直接加入本组发布草稿</label>
-      {{if .Campaign.Archived}}<label><input type="checkbox" name="backfill_confirm" value="1" required> 确认对已归档活动执行教师补录</label>{{end}}
+      {{if not .Campaign.Archived}}<label><input type="checkbox" name="auto_draft" value="1"> 上传后直接加入本组发布草稿</label>{{end}}
+      {{if .Campaign.Archived}}<label><input type="checkbox" name="backfill_confirm" value="1" required> 确认补录到本期活动</label>{{end}}
       <div class="hl-progress-box" data-hl-feedback hidden>
         <div class="hl-section-head"><strong data-hl-status>准备上传</strong><span data-hl-percent>0%</span></div>
         <progress max="100" value="0"></progress>
@@ -131,8 +133,8 @@
       </div>
       <ul class="hl-preview-list" data-hl-preview-list hidden></ul>
       <div><label>全营共同收尾记录（选填）</label><textarea name="body" rows="3" maxlength="{{.Campaign.MaxTextChars}}"></textarea><div class="hl-char-count" data-hl-char-count>0 / {{.Campaign.MaxTextChars}} 字</div></div>
-      <label><input type="checkbox" name="auto_draft" value="1"> 上传后直接加入永坪全营草稿</label>
-      {{if .Campaign.Archived}}<label><input type="checkbox" name="backfill_confirm" value="1" required> 确认对已归档活动执行教师补录</label>{{end}}
+      {{if not .Campaign.Archived}}<label><input type="checkbox" name="auto_draft" value="1"> 上传后直接加入永坪全营草稿</label>{{end}}
+      {{if .Campaign.Archived}}<label><input type="checkbox" name="backfill_confirm" value="1" required> 确认补录到本期活动</label>{{end}}
       <div class="hl-progress-box" data-hl-feedback hidden>
         <div class="hl-section-head"><strong data-hl-status>准备上传</strong><span data-hl-percent>0%</span></div>
         <progress max="100" value="0"></progress>

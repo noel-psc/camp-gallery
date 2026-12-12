@@ -7,7 +7,7 @@
   <script src="{{asset "hl-map.js"}}" defer></script>
   <script src="{{asset "hl-admin.js"}}" defer></script>
 </head>
-<body class="hl-body">
+<body class="hl-body"{{if .Campaign.Archived}} data-hl-archived="1"{{end}}>
 <header class="hl-header hl-no-print">
   <div class="hl-header-inner">
     <a class="hl-brand" href="/admin/hl?campaign={{.Campaign.ID}}">
@@ -62,6 +62,12 @@
       </div>
     </div>
     <div id="hl-group-lock-banner" class="hl-flash hl-flash-warn" hidden></div>
+    {{if .Campaign.Archived}}
+    <div class="hl-flash hl-flash-warn" role="status">
+      <strong>本期活动已归档。</strong>学生不能再上传或修改作品。教师仍可查看、导出、<a href="/admin/hl/upload?campaign={{.Campaign.ID}}">补录素材</a>，也可在“草稿与发布”中紧急撤回公开展示。
+      如需修改或发布，请先在<a href="/admin/hl/campaigns?campaign={{.Campaign.ID}}#campaign-actions">活动与限额</a>中重新开放活动。
+    </div>
+    {{end}}
   </div>
   {{if .Notice}}<div class="hl-flash hl-flash-success hl-no-print" role="status">{{.Notice}}</div>{{end}}
   {{if .Error}}<div class="hl-flash hl-flash-error hl-no-print" role="alert">{{.Error}}</div>{{end}}

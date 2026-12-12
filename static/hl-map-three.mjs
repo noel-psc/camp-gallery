@@ -1,10 +1,7 @@
 import * as THREE from './vendor/three.module.min.mjs';
 import { OrbitControls } from './vendor/OrbitControls.mjs';
 
-const BBOX = { lonMin: 102.2, lonMax: 116.8, latMin: 30.8, latMax: 39.2 };
-const COS_MID_LAT = Math.cos((35.0 * Math.PI) / 180);
-const WORLD_W = 24.0;
-const WORLD_D = WORLD_W * ((BBOX.latMax - BBOX.latMin) / ((BBOX.lonMax - BBOX.lonMin) * COS_MID_LAT));
+import { BBOX, WORLD_W, WORLD_D, clamp, parseDemBinary, resolveTerrain, sampleFloatGrid } from './hl-terrain.mjs';
 
 const STATION_GEO = {
   1: { lon: 114.62, lat: 31.83, defX: 845, defY: 495 }, // 何家冲 (河南罗山)
@@ -19,14 +16,14 @@ const STATION_GEO = {
   10: { lon: 110.02, lat: 37.25, defX: 660, defY: 165 }, // 永坪 (陕西延川，终点)
 };
 
-// Historically grounded corridor pass/valley waypoints by consecutive history_order leg.
+// Illustrative course legs keyed by directed station numbers, not display order.
 const LEG_PASS_WAYPOINTS = {
   '1-2': [[114.08, 32.45], [113.52, 33.02]],
   '2-3': [[112.15, 33.62], [111.18, 33.92]],
   '3-4': [[109.65, 33.82], [108.55, 33.68], [107.35, 33.88]],
-  '4-5': [[105.92, 34.48], [105.75, 34.98]],
-  '5-6': [[105.98, 35.60]],
-  '6-7': [[106.82, 35.48]],
+  '4-6': [[105.92, 34.48], [105.75, 34.98]],
+  '6-5': [[105.98, 35.60]],
+  '5-7': [[106.82, 35.48]],
   '7-8': [[107.12, 35.22]],
   '8-9': [[107.68, 35.72], [108.35, 36.28]],
   '9-10': [[109.42, 37.06]],
@@ -82,35 +79,12 @@ const TERRAIN_DECALS = [
   { text: '黄河', lon: 111.75, lat: 35.12, reliefColor: '#51737E', satColor: '#CDE8F2', width: 2.0, height: 0.74, dy: 0.09 },
 ];
 
-const HYPSOMETRIC_STOPS = [
-  { elev: 0, rgb: [0xe3, 0xe8, 0xd8] },
-  { elev: 280, rgb: [0xee, 0xeb, 0xdf] },
-  { elev: 650, rgb: [0xf4, 0xec, 0xd8] },
-  { elev: 1200, rgb: [0xec, 0xdd, 0xc0] },
-  { elev: 1850, rgb: [0xdf, 0xc7, 0x9f] },
-  { elev: 2600, rgb: [0xcc, 0xaf, 0x85] },
-  { elev: 3500, rgb: [0xdc, 0xd1, 0xbe] },
-  { elev: 4500, rgb: [0xe7, 0xdf, 0xd1] },
-];
-
-const CONTOUR_LEVELS = [
-  250, 500, 750, 1000, 1250, 1500, 1750, 2000,
-  2250, 2500, 2750, 3000, 3250, 3500, 3750, 4000,
-];
-
-function clamp(v, lo, hi) {
-  return Math.max(lo, Math.min(hi, v));
-}
-
-function readStations() {
-  const buttons = Array.from(document.querySelectorAll('.hl-order-btn[data-station-no]'));
-  const stations = buttons.map((btn) => {
+export function readStations(buttons) {
+  const stations = Array.from(buttons, (btn) => {
     const no = Number(btn.dataset.stationNo) || 0;
     const base = STATION_GEO[no] || { lon: 108.5, lat: 34.5, defX: 500, defY: 300 };
     const mapX = Number(btn.dataset.mapX) || base.defX;
     const mapY = Number(btn.dataset.mapY) || base.defY;
-    const dLon = (mapX - base.defX) * (14.6 / 900);
-    const dLat = -(mapY - base.defY) * (8.4 / 520);
     return {
       stationNo: no,
       historyOrder: Number(btn.dataset.historyOrder) || no,
@@ -118,9 +92,10 @@ function readStations() {
       published: btn.dataset.published === 'true',
       finale: btn.dataset.finale === 'true',
       active: btn.classList.contains('is-active'),
-      lon: clamp(base.lon + dLon, 102.4, 116.6),
-      lat: clamp(base.lat + dLat, 31.0, 39.0),
-      canonical: Math.hypot(dLon, dLat) < 0.08,
+      lon: base.lon,
+      lat: base.lat,
+      labelDX: mapX - base.defX,
+      labelDY: mapY - base.defY,
     };
   });
   stations.sort((a, b) => a.historyOrder - b.historyOrder);
@@ -143,118 +118,6 @@ function worldToLonLat(x, z) {
     lon: BBOX.lonMin + nx * (BBOX.lonMax - BBOX.lonMin),
     lat: BBOX.latMin + ny * (BBOX.latMax - BBOX.latMin),
   };
-}
-
-function elevMetersToY(elevM) {
-  const norm = clamp(elevM, 0, 4600) / 4600;
-  return 0.14 + 2.55 * Math.pow(norm, 0.80);
-}
-
-function sampleHypsometricRGB(elevM, isCore, outColor) {
-  let lo = HYPSOMETRIC_STOPS[0];
-  let hi = HYPSOMETRIC_STOPS[HYPSOMETRIC_STOPS.length - 1];
-  for (let i = 0; i < HYPSOMETRIC_STOPS.length - 1; i++) {
-    if (elevM >= HYPSOMETRIC_STOPS[i].elev && elevM <= HYPSOMETRIC_STOPS[i + 1].elev) {
-      lo = HYPSOMETRIC_STOPS[i];
-      hi = HYPSOMETRIC_STOPS[i + 1];
-      break;
-    }
-  }
-  const span = Math.max(1, hi.elev - lo.elev);
-  const t = clamp((elevM - lo.elev) / span, 0, 1);
-  let r = (lo.rgb[0] + (hi.rgb[0] - lo.rgb[0]) * t) / 255;
-  let g = (lo.rgb[1] + (hi.rgb[1] - lo.rgb[1]) * t) / 255;
-  let b = (lo.rgb[2] + (hi.rgb[2] - lo.rgb[2]) * t) / 255;
-  if (!isCore) {
-    r = r * 0.64 + 0.92 * 0.36;
-    g = g * 0.64 + 0.89 * 0.36;
-    b = b * 0.64 + 0.835 * 0.36;
-  }
-  outColor.setRGB(r, g, b, THREE.SRGBColorSpace);
-}
-
-function pointInRing(lon, lat, ring) {
-  let inside = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const xi = ring[i][0];
-    const yi = ring[i][1];
-    const xj = ring[j][0];
-    const yj = ring[j][1];
-    const intersect = (yi > lat) !== (yj > lat)
-      && lon < ((xj - xi) * (lat - yi)) / ((yj - yi) || 1e-12) + xi;
-    if (intersect) inside = !inside;
-  }
-  return inside;
-}
-
-function prepareCorePolygons(features) {
-  const list = [];
-  for (const feat of features) {
-    if (!feat.properties?.core || !feat.geometry) continue;
-    const polys = feat.geometry.type === 'Polygon' ? [feat.geometry.coordinates] : feat.geometry.coordinates;
-    for (const rings of polys) {
-      if (!rings.length) continue;
-      let minLon = Infinity;
-      let maxLon = -Infinity;
-      let minLat = Infinity;
-      let maxLat = -Infinity;
-      for (const [lon, lat] of rings[0]) {
-        if (lon < minLon) minLon = lon;
-        if (lon > maxLon) maxLon = lon;
-        if (lat < minLat) minLat = lat;
-        if (lat > maxLat) maxLat = lat;
-      }
-      list.push({ rings, minLon, maxLon, minLat, maxLat });
-    }
-  }
-  return list;
-}
-
-function isInsideCore(lon, lat, corePolys) {
-  for (const poly of corePolys) {
-    if (lon < poly.minLon || lon > poly.maxLon || lat < poly.minLat || lat > poly.maxLat) continue;
-    if (!pointInRing(lon, lat, poly.rings[0])) continue;
-    let inHole = false;
-    for (let h = 1; h < poly.rings.length; h++) {
-      if (pointInRing(lon, lat, poly.rings[h])) {
-        inHole = true;
-        break;
-      }
-    }
-    if (!inHole) return true;
-  }
-  return false;
-}
-
-function parseDemBinary(buf) {
-  if (!buf || buf.byteLength < 8) throw new Error('DEM 数据不完整');
-  const view = new DataView(buf);
-  const cols = view.getUint16(0, true);
-  const rows = view.getUint16(2, true);
-  const minElev = view.getUint16(4, true);
-  const maxElev = view.getUint16(6, true);
-  if (cols < 2 || rows < 2 || buf.byteLength < 8 + cols * rows * 2) {
-    throw new Error('DEM 网格尺寸异常');
-  }
-  const grid = new Uint16Array(buf, 8, cols * rows);
-  return { cols, rows, minElev, maxElev, grid };
-}
-
-function sampleFloatGrid(arr, cols, rows, colF, rowF) {
-  const cf = clamp(colF, 0, cols - 1.0001);
-  const rf = clamp(rowF, 0, rows - 1.0001);
-  const c0 = Math.floor(cf);
-  const r0 = Math.floor(rf);
-  const c1 = Math.min(cols - 1, c0 + 1);
-  const r1 = Math.min(rows - 1, r0 + 1);
-  const fc = cf - c0;
-  const fr = rf - r0;
-  return (
-    arr[r0 * cols + c0] * (1 - fc) * (1 - fr)
-    + arr[r0 * cols + c1] * fc * (1 - fr)
-    + arr[r1 * cols + c0] * (1 - fc) * fr
-    + arr[r1 * cols + c1] * fc * fr
-  );
 }
 
 function makeSurfaceDecal(text, fillHex, strokeRGBA, fontPx = 42, spaced = true) {
@@ -311,110 +174,6 @@ function buildSkirtGeometry(cols, rows, heightGrid, bottomY) {
   return geo;
 }
 
-function buildContours(dem, heightGrid) {
-  const { cols, rows, grid } = dem;
-  const minorCoords = [];
-  const midCoords = [];
-  const majorCoords = [];
-
-  const gridCoordToWorld = (colF, rowF, yLift) => {
-    const x = (colF / (cols - 1) - 0.5) * WORLD_W;
-    const z = (rowF / (rows - 1) - 0.5) * WORLD_D;
-    const y = sampleFloatGrid(heightGrid, cols, rows, colF, rowF) + yLift;
-    return [x, y, z];
-  };
-
-  const interpEdge = (edge, c, r, cN, rN, vTL, vTR, vBR, vBL, level) => {
-    switch (edge) {
-      case 0: {
-        const t = (level - vTL) / ((vTR - vTL) || 1e-6);
-        return [c + clamp(t, 0, 1) * (cN - c), r];
-      }
-      case 1: {
-        const t = (level - vTR) / ((vBR - vTR) || 1e-6);
-        return [cN, r + clamp(t, 0, 1) * (rN - r)];
-      }
-      case 2: {
-        const t = (level - vBL) / ((vBR - vBL) || 1e-6);
-        return [c + clamp(t, 0, 1) * (cN - c), rN];
-      }
-      default: {
-        const t = (level - vTL) / ((vBL - vTL) || 1e-6);
-        return [c, r + clamp(t, 0, 1) * (rN - r)];
-      }
-    }
-  };
-
-  const EDGE_TABLE = [
-    null,
-    [[3, 2]],
-    [[2, 1]],
-    [[3, 1]],
-    [[0, 1]],
-    null,
-    [[0, 2]],
-    [[3, 0]],
-    [[3, 0]],
-    [[0, 2]],
-    null,
-    [[0, 1]],
-    [[3, 1]],
-    [[2, 1]],
-    [[3, 2]],
-    null,
-  ];
-
-  const stride = cols >= 360 ? 2 : 1;
-  for (const rawLevel of CONTOUR_LEVELS) {
-    const level = rawLevel + 0.001; // avoid exact integer cell skips
-    const isMajor = rawLevel % 1000 === 0;
-    const isMid = !isMajor && rawLevel % 500 === 0;
-    const target = isMajor ? majorCoords : isMid ? midCoords : minorCoords;
-    const yLift = isMajor ? 0.022 : isMid ? 0.018 : 0.015;
-
-    for (let r = 0; r < rows - 1; r += stride) {
-      const rN = Math.min(rows - 1, r + stride);
-      const rowOff = r * cols;
-      const nextOff = rN * cols;
-      for (let c = 0; c < cols - 1; c += stride) {
-        const cN = Math.min(cols - 1, c + stride);
-        const vTL = grid[rowOff + c];
-        const vTR = grid[rowOff + cN];
-        const vBL = grid[nextOff + c];
-        const vBR = grid[nextOff + cN];
-        const minV = Math.min(vTL, vTR, vBL, vBR);
-        const maxV = Math.max(vTL, vTR, vBL, vBR);
-        if (level < minV || level >= maxV) continue;
-
-        const code = (vTL >= level ? 8 : 0) | (vTR >= level ? 4 : 0) | (vBR >= level ? 2 : 0) | (vBL >= level ? 1 : 0);
-        if (code === 0 || code === 15) continue;
-
-        let pairs;
-        if (code === 5) {
-          const avg = (vTL + vTR + vBL + vBR) * 0.25;
-          pairs = avg >= level ? [[3, 0], [2, 1]] : [[3, 2], [0, 1]];
-        } else if (code === 10) {
-          const avg = (vTL + vTR + vBL + vBR) * 0.25;
-          pairs = avg >= level ? [[0, 1], [3, 2]] : [[3, 0], [2, 1]];
-        } else {
-          pairs = EDGE_TABLE[code];
-        }
-        if (!pairs) continue;
-
-        for (const [e0, e1] of pairs) {
-          const [c0, r0] = interpEdge(e0, c, r, cN, rN, vTL, vTR, vBR, vBL, level);
-          const [c1, r1] = interpEdge(e1, c, r, cN, rN, vTL, vTR, vBR, vBL, level);
-          const p0 = gridCoordToWorld(c0, r0, yLift);
-          const p1 = gridCoordToWorld(c1, r1, yLift);
-          target.push(p0[0], p0[1], p0[2], p1[0], p1[1], p1[2]);
-        }
-      }
-    }
-  }
-
-  return { minorCoords, midCoords, majorCoords };
-}
-
 function resampleLonLatRing(ring, maxStepDeg = 0.08) {
   const out = [];
   for (let i = 0; i < ring.length - 1; i++) {
@@ -431,22 +190,15 @@ function resampleLonLatRing(ring, maxStepDeg = 0.08) {
   return out;
 }
 
-function buildCorridorLonLatPoints(stations) {
+export function buildCorridorLonLatPoints(stations) {
   const pts = [];
-  for (let i = 0; i < stations.length; i++) {
-    const st = stations[i];
+  for (const [i, st] of stations.entries()) {
     pts.push(new THREE.Vector3(st.lon, st.lat, 0));
-    if (i < stations.length - 1) {
-      const next = stations[i + 1];
-      if (st.canonical && next.canonical) {
-        const key = `${st.historyOrder}-${next.historyOrder}`;
-        const mids = LEG_PASS_WAYPOINTS[key];
-        if (mids) {
-          for (const [lon, lat] of mids) {
-            pts.push(new THREE.Vector3(lon, lat, 0));
-          }
-        }
-      }
+    const next = stations[i + 1];
+    if (!next) break;
+    const mids = LEG_PASS_WAYPOINTS[`${st.stationNo}-${next.stationNo}`];
+    if (mids) {
+      for (const [lon, lat] of mids) pts.push(new THREE.Vector3(lon, lat, 0));
     }
   }
   return pts;
@@ -465,7 +217,7 @@ function showStatus(statusEl, msg, isError = false) {
   statusEl.classList.toggle('is-error', isError);
 }
 
-function mountThreeScene({ container, geojson, dem, stations, activeStationNo, onSelect, onContextStatus }) {
+function mountThreeScene({ container, geojson, dem, terrain, stations, activeStationNo, onSelect, onContextStatus }) {
   const disposables = [];
   const trackGeo = (g) => { disposables.push(g); return g; };
   const trackMat = (m) => { disposables.push(m); return m; };
@@ -529,28 +281,8 @@ function mountThreeScene({ container, geojson, dem, stations, activeStationNo, o
   scene.add(rim);
 
   const features = geojson.features || [];
-  const corePolys = prepareCorePolygons(features);
   const { cols, rows, grid } = dem;
-
-  const heightGrid = new Float32Array(cols * rows);
-  const colorArray = new Float32Array(cols * rows * 3);
-  const tmpCol = new THREE.Color();
-
-  for (let r = 0; r < rows; r++) {
-    const lat = BBOX.latMax - (BBOX.latMax - BBOX.latMin) * (r / (rows - 1));
-    for (let c = 0; c < cols; c++) {
-      const lon = BBOX.lonMin + (BBOX.lonMax - BBOX.lonMin) * (c / (cols - 1));
-      const idx = r * cols + c;
-      const elevM = grid[idx];
-      const core = isInsideCore(lon, lat, corePolys);
-      // Pure real SRTM height without artificial provincial cliffs.
-      heightGrid[idx] = elevMetersToY(elevM);
-      sampleHypsometricRGB(elevM, core, tmpCol);
-      colorArray[idx * 3] = tmpCol.r;
-      colorArray[idx * 3 + 1] = tmpCol.g;
-      colorArray[idx * 3 + 2] = tmpCol.b;
-    }
-  }
+  const { heightGrid, colorArray, minorCoords, midCoords, majorCoords } = terrain;
 
   const elevMetersAt = (lon, lat) => {
     const cf = ((lon - BBOX.lonMin) / (BBOX.lonMax - BBOX.lonMin)) * (cols - 1);
@@ -625,10 +357,9 @@ function mountThreeScene({ container, geojson, dem, stations, activeStationNo, o
 
   // Marching-squares contour lines (minor 250m, mid 500m, major index 1000m).
   const contourGroup = new THREE.Group();
-  const { minorCoords, midCoords, majorCoords } = buildContours(dem, heightGrid);
   const addContourMat = (coords, colorHex, opacity) => {
     const geo = trackGeo(new THREE.BufferGeometry());
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(coords, 3));
+    geo.setAttribute('position', new THREE.BufferAttribute(coords, 3));
     const mat = trackMat(new THREE.LineBasicMaterial({
       color: colorHex,
       transparent: true,
@@ -722,7 +453,7 @@ function mountThreeScene({ container, geojson, dem, stations, activeStationNo, o
     adaptiveDecals.push({ mat, texSat, texRelief });
   }
 
-  // Historically grounded Long March valley/pass corridor spline draped smoothly over real terrain.
+  // Course route draped over terrain, not a reconstruction of marching tracks.
   const corridorLonLat = buildCorridorLonLatPoints(stations);
   const corridorSpline = new THREE.CatmullRomCurve3(corridorLonLat, false, 'centripetal');
   const sampledLL = corridorSpline.getPoints(240);
@@ -880,16 +611,13 @@ function mountThreeScene({ container, geojson, dem, stations, activeStationNo, o
   document.fonts?.ready?.then(() => measureLabelBoxes());
 
   let currentStationNo = Number(activeStationNo) || stations[0].stationNo;
-  let satelliteMode = true;
-  let satTexLoaded = false;
   let tween = null;
 
   function applySatelliteTheme(on) {
-    satelliteMode = Boolean(on);
-    terrainMesh.material = (satelliteMode && satTexLoaded) ? satMat : reliefMat;
-    riverGroup.visible = !(satelliteMode && satTexLoaded);
+    terrainMesh.material = on ? satMat : reliefMat;
+    riverGroup.visible = !on;
 
-    if (satelliteMode && satTexLoaded) {
+    if (on) {
       minorContourMat.color.setHex(0xfff5de);
       minorContourMat.opacity = 0.24;
       midContourMat.color.setHex(0xfff5de);
@@ -913,11 +641,11 @@ function mountThreeScene({ container, geojson, dem, stations, activeStationNo, o
       outerBorderMat.opacity = 0.60;
     }
 
-      for (const d of adaptiveDecals) {
-        d.mat.map = (satelliteMode && satTexLoaded) ? d.texSat : d.texRelief;
-        d.mat.needsUpdate = true;
-      }
+    for (const d of adaptiveDecals) {
+      d.mat.map = on ? d.texSat : d.texRelief;
+      d.mat.needsUpdate = true;
     }
+  }
 
   function applyTextures(satTex, normalTex) {
     if (disposed) {
@@ -936,8 +664,6 @@ function mountThreeScene({ container, geojson, dem, stations, activeStationNo, o
       satMat.vertexColors = false;
       satMat.map = satTex;
       satMat.needsUpdate = true;
-      satTexLoaded = true;
-      applySatelliteTheme(satelliteMode);
     }
     if (normalTex) {
       trackTex(normalTex);
@@ -1227,8 +953,8 @@ function mountThreeScene({ container, geojson, dem, stations, activeStationNo, o
       node.btn.hidden = !node.visible;
       if (!node.visible) continue;
       const [ox, oy] = LABEL_OFFSETS[node.entry.st.stationNo] || [0, -10];
-      node.px = (tmpVec.x * 0.5 + 0.5) * w + ox;
-      node.py = (-tmpVec.y * 0.5 + 0.5) * h + oy;
+      node.px = (tmpVec.x * 0.5 + 0.5 + node.entry.st.labelDX / 1000) * w + ox;
+      node.py = (-tmpVec.y * 0.5 + 0.5 + node.entry.st.labelDY / 620) * h + oy;
     }
     relaxLabels(w, h);
     for (const node of labelNodes) {
@@ -1281,14 +1007,7 @@ function mountThreeScene({ container, geojson, dem, stations, activeStationNo, o
       contourGroup.visible = !contourGroup.visible;
       return contourGroup.visible;
     },
-    setSatellite(on) {
-      applySatelliteTheme(Boolean(on));
-      return satelliteMode;
-    },
-    toggleSatellite() {
-      applySatelliteTheme(!satelliteMode);
-      return satelliteMode;
-    },
+    setSatellite: applySatelliteTheme,
     destroy() {
       disposed = true;
       cancelRAF();
@@ -1320,6 +1039,44 @@ function syncToggleBtn(btn, on, noteEl = null) {
   }
 }
 
+// Keep the requested layer across failures, but report only what is rendered.
+export function createTextureModes(load, render) {
+  const state = { cloud: 'idle', normal: 'idle' };
+  let requested = 'cloud';
+  function sync() {
+    const mode = requested === 'cloud' && state.cloud === 'ready' ? 'cloud' : 'model';
+    render({ ...state, mode });
+  }
+  async function request(kind) {
+    state[kind] = 'loading';
+    try {
+      await load(kind);
+      state[kind] = 'ready';
+    } catch {
+      state[kind] = 'failed';
+    }
+    sync();
+  }
+  return {
+    start() {
+      request('cloud');
+      request('normal');
+      sync();
+    },
+    select(mode) {
+      requested = mode;
+      if (state.cloud === 'idle') return;
+      if (mode === 'cloud' && state.cloud === 'failed') request('cloud');
+      sync();
+    },
+    retry() {
+      if (state.cloud === 'failed') request('cloud');
+      if (state.normal === 'failed') request('normal');
+      sync();
+    },
+  };
+}
+
 async function initRoute3DMap() {
   const viewport = document.getElementById('hl-map-viewport');
   const stage = document.getElementById('hl-map-stage');
@@ -1327,10 +1084,13 @@ async function initRoute3DMap() {
 
   const statusEl = document.getElementById('hl-map-status');
   const hintEl = document.getElementById('hl-map-hint');
-  const satBtn = document.getElementById('hl-toggle-satellite');
+  const cloudBtn = document.getElementById('hl-mode-cloud');
+  const modelBtn = document.getElementById('hl-mode-model');
+  const retryBtn = document.getElementById('hl-texture-retry');
+  const textureStatus = document.getElementById('hl-texture-status');
   const contourBtn = document.getElementById('hl-toggle-contours');
   const contourNote = document.getElementById('hl-contour-note');
-  const stations = readStations();
+  const stations = readStations(document.querySelectorAll('.hl-order-btn[data-station-no]'));
   if (!stations.length) return;
 
   if (hintEl && window.matchMedia?.('(hover: none), (pointer: coarse)')?.matches) {
@@ -1342,7 +1102,24 @@ async function initRoute3DMap() {
 
   let controller = null;
   let contoursOn = contourBtn?.getAttribute('aria-pressed') !== 'false';
-  let satelliteOn = satBtn?.getAttribute('aria-pressed') !== 'false';
+  const loader = new THREE.TextureLoader();
+  const textures = createTextureModes(async (kind) => {
+    const cloud = kind === 'cloud';
+    const tex = await loader.loadAsync(cloud ? stage.dataset.satelliteUrl : stage.dataset.normalUrl);
+    controller.applyTextures(cloud ? tex : null, cloud ? null : tex);
+  }, ({ cloud, normal, mode }) => {
+    if (stage.dataset.mode !== mode) controller.setSatellite(mode === 'cloud');
+    Object.assign(stage.dataset, { cloud, normal, mode });
+    syncToggleBtn(cloudBtn, mode === 'cloud');
+    syncToggleBtn(modelBtn, mode === 'model');
+    const notes = [mode === 'cloud' ? '当前：云图' : '当前：模型图'];
+    if (cloud === 'loading') notes.push('正在加载云图');
+    if (cloud === 'failed') notes.push('云图加载失败');
+    if (normal === 'loading') notes.push('正在加载地形纹理');
+    if (normal === 'failed') notes.push('地形纹理加载失败');
+    textureStatus.textContent = notes.join(' · ');
+    retryBtn.hidden = cloud !== 'failed' && normal !== 'failed';
+  });
 
   window.HLMap3D = {
     selectStation(stationNo) { controller?.selectStation?.(stationNo); },
@@ -1360,15 +1137,7 @@ async function initRoute3DMap() {
       contoursOn = controller ? controller.toggleContours() : !contoursOn;
       syncToggleBtn(contourBtn, contoursOn, contourNote);
     },
-    setSatellite(on) {
-      satelliteOn = Boolean(on);
-      controller?.setSatellite?.(satelliteOn);
-      syncToggleBtn(satBtn, satelliteOn);
-    },
-    toggleSatellite() {
-      satelliteOn = controller ? controller.toggleSatellite() : !satelliteOn;
-      syncToggleBtn(satBtn, satelliteOn);
-    },
+    setMode: textures.select,
   };
 
   document.getElementById('hl-view-3d')?.addEventListener('click', () => controller?.setView?.('3d'));
@@ -1379,7 +1148,9 @@ async function initRoute3DMap() {
   document.getElementById('hl-zoom-out')?.addEventListener('click', () => controller?.zoomBy?.(1.18));
   document.getElementById('hl-zoom-reset')?.addEventListener('click', () => controller?.reset?.());
 
-  satBtn?.addEventListener('click', () => window.HLMap3D.toggleSatellite());
+  cloudBtn.addEventListener('click', () => textures.select('cloud'));
+  modelBtn.addEventListener('click', () => textures.select('model'));
+  retryBtn.addEventListener('click', textures.retry);
   contourBtn?.addEventListener('click', () => window.HLMap3D.toggleContours());
 
   const touchOrbitBtn = document.getElementById('hl-touch-orbit');
@@ -1393,9 +1164,12 @@ async function initRoute3DMap() {
   });
 
   try {
-    const [geoRes, demRes] = await Promise.all([
+    const [geoRes, demRes, terrainBuffer] = await Promise.all([
       fetch(stage.dataset.geojsonUrl),
       fetch(stage.dataset.demUrl),
+      fetch(stage.dataset.terrainUrl)
+        .then(res => res.ok ? res.arrayBuffer() : null)
+        .catch(() => null),
     ]);
     if (!geoRes.ok) throw new Error(`GeoJSON HTTP ${geoRes.status}`);
     if (!demRes.ok) throw new Error(`DEM HTTP ${demRes.status}`);
@@ -1406,6 +1180,7 @@ async function initRoute3DMap() {
       container: stage,
       geojson,
       dem,
+      terrain: resolveTerrain(terrainBuffer, dem, geojson.features || []),
       stations,
       activeStationNo,
       onSelect(stationNo) {
@@ -1416,27 +1191,14 @@ async function initRoute3DMap() {
       },
     });
     controller.setContours(contoursOn);
-    controller.setSatellite(satelliteOn);
     syncToggleBtn(contourBtn, contoursOn, contourNote);
-    syncToggleBtn(satBtn, satelliteOn);
     showStatus(statusEl, '');
-
-    // Stream heavy textures asynchronously after base 3D terrain renders immediately.
-    const texLoader = new THREE.TextureLoader();
-    Promise.all([
-      texLoader.loadAsync(stage.dataset.satelliteUrl),
-      texLoader.loadAsync(stage.dataset.normalUrl),
-    ]).then(([satTex, normalTex]) => {
-      controller?.applyTextures?.(satTex, normalTex);
-    }).catch(() => {
-      // Keep crisp hypsometric relief mode gracefully if WebGL/texture load fails.
-      controller?.setSatellite?.(false);
-      syncToggleBtn(satBtn, false);
-    });
+    textures.start();
   } catch (err) {
+    contourNote.hidden = true;
     viewport.classList.add('is-failed');
     showStatus(statusEl, `3D 沙盘未能启动：请使用下方节点栏切换站点（${err?.message || 'WebGL 不可用'}）`, true);
   }
 }
 
-initRoute3DMap();
+if (typeof document !== 'undefined') initRoute3DMap();

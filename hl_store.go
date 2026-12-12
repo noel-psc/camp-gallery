@@ -766,9 +766,6 @@ func batchHLStats(ctx context.Context, db *sql.DB, campaignID int64, scope strin
 var errHLUploadClosed = errors.New("上传已截止或个人访问码已失效，未能保存")
 
 func insertHLAssetForTarget(ctx context.Context, db *sql.DB, target hlUploadTarget, a *HLAsset, now time.Time) error {
-	if target.IsTeacher || target.Source != "student" {
-		return insertHLAsset(ctx, db, a)
-	}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -776,20 +773,29 @@ func insertHLAssetForTarget(ctx context.Context, db *sql.DB, target hlUploadTarg
 	defer tx.Rollback()
 	var deadline string
 	var archived int
-	var ok int
-	err = tx.QueryRowContext(ctx, `SELECT count(*), COALESCE(MAX(c.deadline),''), COALESCE(MAX(c.archived),0)
-		FROM hl_students s JOIN hl_campaigns c ON c.id=s.campaign_id
-		WHERE s.id=? AND s.token=? AND c.id=?`,
-		target.StudentID, target.StudentToken, target.Campaign.ID).Scan(&ok, &deadline, &archived)
+	err = tx.QueryRowContext(ctx, `SELECT deadline,archived FROM hl_campaigns WHERE id=?`, target.Campaign.ID).Scan(&deadline, &archived)
 	if err != nil {
 		return err
 	}
-	if ok == 0 {
-		return errHLUploadClosed
+	if target.IsTeacher {
+		if archived != 0 && !target.RequireBackfillConfirm {
+			return errHLUploadClosed
+		}
+	} else {
+		freshCamp := HLCampaign{Deadline: deadline, Archived: archived != 0}
+		var ok int
+		err = tx.QueryRowContext(ctx, `SELECT count(*) FROM hl_students WHERE id=? AND token=? AND campaign_id=? AND group_id=?`,
+			target.StudentID, target.StudentToken, target.Campaign.ID, target.GroupID).Scan(&ok)
+		if err != nil {
+			return err
+		}
+		if ok == 0 || !freshCamp.Editable(now) {
+			return errHLUploadClosed
+		}
 	}
-	freshCamp := HLCampaign{Deadline: deadline, Archived: archived != 0}
-	if !freshCamp.Editable(now) {
-		return errHLUploadClosed
+	var id int64
+	if err := tx.QueryRowContext(ctx, `UPDATE hl_asset_sequence SET last_id=last_id+1 WHERE singleton=1 RETURNING last_id`).Scan(&id); err != nil {
+		return err
 	}
 	var sid, gid sql.NullInt64
 	if a.StudentID > 0 {
@@ -798,43 +804,15 @@ func insertHLAssetForTarget(ctx context.Context, db *sql.DB, target hlUploadTarg
 	if a.GroupID > 0 {
 		gid = sql.NullInt64{Int64: a.GroupID, Valid: true}
 	}
-	res, err := tx.ExecContext(ctx, `INSERT INTO hl_assets (
-		campaign_id,scope,student_id,group_id,station_id,source,kind,title,body,filename,preview_filename,original_name,mime_type,size_bytes,batch_id,request_id,content_hash,created_at
-	) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-		a.CampaignID, a.Scope, sid, gid, a.StationID, a.Source, a.Kind, a.Title, a.Body,
+	_, err = tx.ExecContext(ctx, `INSERT INTO hl_assets (
+		id,campaign_id,scope,student_id,group_id,station_id,source,kind,title,body,filename,preview_filename,original_name,mime_type,size_bytes,batch_id,request_id,content_hash,created_at
+	) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		id, a.CampaignID, a.Scope, sid, gid, a.StationID, a.Source, a.Kind, a.Title, a.Body,
 		a.Filename, a.PreviewFilename, a.OriginalName, a.MimeType, a.SizeBytes, a.BatchID, a.RequestID, a.ContentHash, a.CreatedAt)
-	if err != nil {
-		return err
-	}
-	id, err := res.LastInsertId()
 	if err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
-		return err
-	}
-	a.ID = id
-	return nil
-}
-
-func insertHLAsset(ctx context.Context, db *sql.DB, a *HLAsset) error {
-	var sid, gid sql.NullInt64
-	if a.StudentID > 0 {
-		sid = sql.NullInt64{Int64: a.StudentID, Valid: true}
-	}
-	if a.GroupID > 0 {
-		gid = sql.NullInt64{Int64: a.GroupID, Valid: true}
-	}
-	res, err := db.ExecContext(ctx, `INSERT INTO hl_assets (
-		campaign_id,scope,student_id,group_id,station_id,source,kind,title,body,filename,preview_filename,original_name,mime_type,size_bytes,batch_id,request_id,content_hash,created_at
-	) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-		a.CampaignID, a.Scope, sid, gid, a.StationID, a.Source, a.Kind, a.Title, a.Body,
-		a.Filename, a.PreviewFilename, a.OriginalName, a.MimeType, a.SizeBytes, a.BatchID, a.RequestID, a.ContentHash, a.CreatedAt)
-	if err != nil {
-		return err
-	}
-	id, err := res.LastInsertId()
-	if err != nil {
 		return err
 	}
 	a.ID = id
@@ -849,6 +827,8 @@ type HLAssetFilter struct {
 	Kind       string
 	Source     string
 	Scope      string
+	Limit      int
+	Offset     int
 }
 
 func listHLAssets(ctx context.Context, db *sql.DB, f HLAssetFilter) ([]HLAsset, error) {
@@ -860,34 +840,13 @@ func listHLAssets(ctx context.Context, db *sql.DB, f HLAssetFilter) ([]HLAsset, 
 		FROM hl_assets a
 		LEFT JOIN hl_students s ON s.id=a.student_id
 		LEFT JOIN hl_groups g ON g.id=a.group_id
-		JOIN hl_stations st ON st.id=a.station_id
-		WHERE a.campaign_id=? AND a.deleted_by_student=0`
-	args := []any{f.CampaignID}
-	if f.StudentID > 0 {
-		query += " AND a.student_id=?"
-		args = append(args, f.StudentID)
+		JOIN hl_stations st ON st.id=a.station_id`
+	where, args := f.where()
+	query += where + " ORDER BY a.id DESC"
+	if f.Limit > 0 {
+		query += " LIMIT ? OFFSET ?"
+		args = append(args, f.Limit, f.Offset)
 	}
-	if f.GroupID > 0 {
-		query += " AND a.group_id=?"
-		args = append(args, f.GroupID)
-	}
-	if f.StationID > 0 {
-		query += " AND a.station_id=?"
-		args = append(args, f.StationID)
-	}
-	if f.Kind != "" {
-		query += " AND a.kind=?"
-		args = append(args, f.Kind)
-	}
-	if f.Source != "" {
-		query += " AND a.source=?"
-		args = append(args, f.Source)
-	}
-	if f.Scope != "" {
-		query += " AND a.scope=?"
-		args = append(args, f.Scope)
-	}
-	query += " ORDER BY a.id DESC"
 	rows, err := db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
@@ -981,7 +940,12 @@ func deleteHLStudentAsset(ctx context.Context, db *sql.DB, student HLStudent, as
 	return false, removedFiles, nil
 }
 
-func getHLShowcaseByStation(ctx context.Context, db *sql.DB, campaignID, stationID int64) (HLShowcase, error) {
+type hlDraftStore interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+}
+
+func getHLShowcaseByStation(ctx context.Context, db hlDraftStore, campaignID, stationID int64) (HLShowcase, error) {
 	var sh HLShowcase
 	var gid, pubID sql.NullInt64
 	var finale int
@@ -1041,7 +1005,7 @@ func decodeHLDraftItems(raw string) []HLDraftItem {
 var errHLOptimisticLock = errors.New("草稿已被其他老师更新，请刷新页面后重新确认")
 var errHLAssetMissing = errors.New("所选素材已不存在或已被学生删除，请重新整理草稿")
 
-func saveHLShowcaseDraft(ctx context.Context, db *sql.DB, showcase HLShowcase, expectedVersion int64, items []HLDraftItem, now time.Time) error {
+func saveHLShowcaseDraft(ctx context.Context, db hlDraftStore, showcase HLShowcase, expectedVersion int64, items []HLDraftItem, now time.Time) error {
 	// Verify every referenced asset belongs to this campaign and is active.
 	seen := map[int64]bool{}
 	cleaned := make([]HLDraftItem, 0, len(items))
@@ -1072,7 +1036,7 @@ func saveHLShowcaseDraft(ctx context.Context, db *sql.DB, showcase HLShowcase, e
 	}
 	res, err := db.ExecContext(ctx, `UPDATE hl_showcases SET
 		draft_title=?, draft_summary=?, draft_process=?, draft_reflection=?, draft_cover_asset_id=?, draft_items_json=?, draft_version=draft_version+1, updated_at=?
-		WHERE id=? AND campaign_id=? AND draft_version=?`,
+		WHERE id=? AND campaign_id=? AND draft_version=? AND campaign_id IN (SELECT id FROM hl_campaigns WHERE archived=0)`,
 		truncate(showcase.DraftTitle, 120), showcase.DraftSummary, showcase.DraftProcess, showcase.DraftReflection,
 		showcase.DraftCoverAssetID, string(encoded), now.In(shanghai).Format(time.RFC3339),
 		showcase.ID, showcase.CampaignID, expectedVersion)
@@ -1305,7 +1269,7 @@ func saveAndPublishHLShowcase(ctx context.Context, db *sql.DB, camp HLCampaign, 
 	}
 	res, err := tx.ExecContext(ctx, `UPDATE hl_showcases SET
 		draft_title=?, draft_summary=?, draft_process=?, draft_reflection=?, draft_cover_asset_id=?, draft_items_json=?, draft_version=draft_version+1, published_version_id=?, updated_at=?
-		WHERE id=? AND campaign_id=? AND draft_version=?`,
+		WHERE id=? AND campaign_id=? AND draft_version=? AND campaign_id IN (SELECT id FROM hl_campaigns WHERE archived=0)`,
 		title, showcase.DraftSummary, showcase.DraftProcess, showcase.DraftReflection,
 		coverAssetID, string(encoded), verID, nowStr, showcase.ID, camp.ID, expectedVersion)
 	if err != nil {

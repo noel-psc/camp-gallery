@@ -9,8 +9,10 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -35,34 +37,84 @@ func (a *App) registerHLAdmin(funcs template.FuncMap) error {
 		a.hlViews[name] = t
 	}
 
+	// Read bounded forms before taking the lock. Archive/restore must not race
+	// a write that has already checked this campaign, including roster imports.
+	var archiveMu sync.RWMutex
+	post := func(path string, next http.HandlerFunc, archivedActions ...string) {
+		a.mux.HandleFunc("POST /admin/hl/"+path, a.adminOnly(func(w http.ResponseWriter, r *http.Request) {
+			if !a.parseHLAdminPost(w, r, path == "students") {
+				return
+			}
+			if path == "campaigns" {
+				archiveMu.Lock()
+				defer archiveMu.Unlock()
+			} else {
+				archiveMu.RLock()
+				defer archiveMu.RUnlock()
+			}
+			camp, ok := a.hlAdminCampaignFromQuery(w, r)
+			if !ok {
+				return
+			}
+			if camp.Archived && !slices.Contains(archivedActions, r.FormValue("action")) {
+				a.fail(w, r, http.StatusForbidden, "本期活动已归档。如需修改，请先在“活动与限额”中重新开放活动。")
+				return
+			}
+			next(w, r.WithContext(context.WithValue(r.Context(), hlAdminCampaignKey{}, camp)))
+		}))
+	}
+
 	a.mux.HandleFunc("GET /admin/hl", a.adminOnly(a.hlAdminDash))
 	a.mux.HandleFunc("GET /admin/hl/campaigns", a.adminOnly(a.hlAdminCampaigns))
-	a.mux.HandleFunc("POST /admin/hl/campaigns", a.adminOnly(a.hlAdminCampaigns))
+	post("campaigns", a.hlAdminCampaigns, "restore", "set_default", "create")
 	a.mux.HandleFunc("GET /admin/hl/stations", a.adminOnly(a.hlAdminStations))
-	a.mux.HandleFunc("POST /admin/hl/stations", a.adminOnly(a.hlAdminStations))
+	post("stations", a.hlAdminStations)
 	a.mux.HandleFunc("GET /admin/hl/groups", a.adminOnly(a.hlAdminGroups))
-	a.mux.HandleFunc("POST /admin/hl/groups", a.adminOnly(a.hlAdminGroups))
+	post("groups", a.hlAdminGroups)
 	a.mux.HandleFunc("GET /admin/hl/students", a.adminOnly(a.hlAdminStudents))
-	a.mux.HandleFunc("POST /admin/hl/students", a.adminOnly(a.hlAdminStudents))
+	post("students", a.hlAdminStudents, "preview")
 	a.mux.HandleFunc("GET /admin/hl/students/template.csv", a.adminOnly(a.hlAdminStudentTemplate))
 	a.mux.HandleFunc("GET /admin/hl/qr", a.adminOnly(a.hlAdminQR))
 	a.mux.HandleFunc("GET /admin/hl/qr/share", a.adminOnly(a.hlAdminQRShare))
 	a.mux.HandleFunc("GET /admin/hl/qr/{token}", a.adminOnly(a.hlAdminQRStudent))
 	a.mux.HandleFunc("GET /admin/hl/qr-zip", a.adminOnly(a.hlAdminQRZip))
 	a.mux.HandleFunc("GET /admin/hl/upload", a.adminOnly(a.hlAdminUpload))
+	// Streaming uploads enforce explicit backfill confirmation separately.
 	a.mux.HandleFunc("POST /admin/hl/upload", a.adminOnly(a.hlAdminUpload))
 	a.mux.HandleFunc("GET /admin/hl/inbox", a.adminOnly(a.hlAdminInbox))
-	a.mux.HandleFunc("POST /admin/hl/inbox/add-to-draft", a.adminOnly(a.hlAdminAddToDraft))
+	post("inbox/add-to-draft", a.hlAdminAddToDraft)
 	a.mux.HandleFunc("GET /admin/hl/assets/{id}/file", a.adminOnly(a.hlAdminAssetFile))
-	a.mux.HandleFunc("POST /admin/hl/assets/{id}", a.adminOnly(a.hlAdminAssetAction))
+	post("assets/{id}", a.hlAdminAssetAction)
 	a.mux.HandleFunc("GET /admin/hl/publish", a.adminOnly(a.hlAdminPublish))
-	a.mux.HandleFunc("POST /admin/hl/publish", a.adminOnly(a.hlAdminPublish))
+	post("publish", a.hlAdminPublish, "withdraw")
 	a.mux.HandleFunc("GET /admin/hl/publish/preview", a.adminOnly(a.hlAdminPublishPreview))
 	a.mux.HandleFunc("GET /admin/hl/export", a.adminOnly(a.hlAdminExport))
 	return nil
 }
 
+func (a *App) parseHLAdminPost(w http.ResponseWriter, r *http.Request, roster bool) bool {
+	if !roster || !strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "multipart/form-data") {
+		return a.parseForm(w, r)
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 2<<20)
+	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(30 * time.Second))
+	if err := r.ParseMultipartForm(4 << 20); err != nil {
+		a.fail(w, r, 400, "上传名单文件过大或格式无效")
+		return false
+	}
+	if !a.validCSRF(r, r.FormValue("csrf")) {
+		a.fail(w, r, 403, "页面已过期，请刷新后重试")
+		return false
+	}
+	return true
+}
+
+type hlAdminCampaignKey struct{}
+
 func (a *App) hlAdminCampaignFromQuery(w http.ResponseWriter, r *http.Request) (HLCampaign, bool) {
+	if camp, ok := r.Context().Value(hlAdminCampaignKey{}).(HLCampaign); ok {
+		return camp, true
+	}
 	raw := r.URL.Query().Get("campaign")
 	var camp HLCampaign
 	var err error
@@ -152,9 +204,6 @@ func (a *App) hlAdminCampaigns(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == http.MethodPost {
-		if !a.parseForm(w, r) {
-			return
-		}
 		var notice string
 		switch r.FormValue("action") {
 		case "save":
@@ -279,9 +328,6 @@ func (a *App) hlAdminStations(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == http.MethodPost {
-		if !a.parseForm(w, r) {
-			return
-		}
 		stationID, err := parseID(r.FormValue("station_id"))
 		if err != nil {
 			a.fail(w, r, 400, "站点编号无效")
@@ -373,9 +419,6 @@ func (a *App) hlAdminGroups(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == http.MethodPost {
-		if !a.parseForm(w, r) {
-			return
-		}
 		gid, err := parseID(r.FormValue("group_id"))
 		if err != nil {
 			a.fail(w, r, 400, "小组编号无效")
@@ -418,24 +461,10 @@ func (a *App) hlAdminStudents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == http.MethodPost {
-		ct := strings.ToLower(r.Header.Get("Content-Type"))
-		var action, rosterText string
-		var applyConflicts bool
-		var formVal func(string) string
-		if strings.HasPrefix(ct, "multipart/form-data") {
-			r.Body = http.MaxBytesReader(w, r.Body, 2<<20)
-			_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(30 * time.Second))
-			if err := r.ParseMultipartForm(4 << 20); err != nil {
-				a.fail(w, r, 400, "上传名单文件过大或格式无效")
-				return
-			}
-			if !a.validCSRF(r, r.FormValue("csrf")) {
-				a.fail(w, r, 403, "页面已过期，请刷新后重试")
-				return
-			}
-			action = r.FormValue("action")
-			rosterText = r.FormValue("roster_text")
-			applyConflicts = r.FormValue("apply_conflicts") == "1"
+		formVal := r.FormValue
+		rosterText := formVal("roster_text")
+		applyConflicts := formVal("apply_conflicts") == "1"
+		if r.MultipartForm != nil {
 			if file, _, err := r.FormFile("roster_file"); err == nil {
 				data, readErr := io.ReadAll(io.LimitReader(file, 1<<20))
 				file.Close()
@@ -443,18 +472,9 @@ func (a *App) hlAdminStudents(w http.ResponseWriter, r *http.Request) {
 					rosterText = string(data)
 				}
 			}
-			formVal = r.FormValue
-		} else {
-			if !a.parseForm(w, r) {
-				return
-			}
-			action = r.FormValue("action")
-			rosterText = r.FormValue("roster_text")
-			applyConflicts = r.FormValue("apply_conflicts") == "1"
-			formVal = r.FormValue
 		}
 
-		switch action {
+		switch formVal("action") {
 		case "preview":
 			page.RosterText = rosterText
 			prev, err := previewHLRoster(r.Context(), a.db, camp.ID, rosterText)
@@ -637,14 +657,18 @@ func (a *App) hlAdminUpload(w http.ResponseWriter, r *http.Request) {
 			a.fail(w, r, 400, "无效上传模式")
 			return
 		}
+		notice := "教师上传已保存，请核对后决定是否加入发布草稿"
+		if camp.Archived {
+			notice = "补录素材已保存到素材收集箱，未加入草稿。"
+		}
 		a.handleHLUpload(w, r, hlUploadTarget{
 			Campaign:               camp,
 			Scope:                  mode,
 			Source:                 source,
 			IsTeacher:              true,
 			RequireBackfillConfirm: camp.Archived,
-			RedirectURL:            fmt.Sprintf("/admin/hl/inbox?campaign=%d&notice=%s", camp.ID, url.QueryEscape("教师上传已保存，请核对后决定是否加入发布草稿")),
-			AllowAutoDraft:         mode == "group" || mode == "camp",
+			RedirectURL:            fmt.Sprintf("/admin/hl/inbox?campaign=%d&notice=%s", camp.ID, url.QueryEscape(notice)),
+			AllowAutoDraft:         !camp.Archived && (mode == "group" || mode == "camp"),
 		})
 		return
 	}
@@ -685,25 +709,32 @@ func (a *App) hlAdminInbox(w http.ResponseWriter, r *http.Request) {
 	}
 	page.Stations = views
 	page.Students = students
-	page.StationIDFilter, _ = strconv.ParseInt(r.URL.Query().Get("station"), 10, 64)
-	page.GroupIDFilter, _ = strconv.ParseInt(r.URL.Query().Get("group"), 10, 64)
-	page.StudentIDFilter, _ = strconv.ParseInt(r.URL.Query().Get("student"), 10, 64)
-	page.KindFilter = r.URL.Query().Get("kind")
-	page.SourceFilter = r.URL.Query().Get("source")
-
-	assetsList, err := listHLAssets(r.Context(), a.db, HLAssetFilter{
+	q := r.URL.Query()
+	page.StationIDFilter, _ = parseID(q.Get("station"))
+	page.GroupIDFilter, _ = parseID(q.Get("group"))
+	page.StudentIDFilter, _ = parseID(q.Get("student"))
+	page.KindFilter = q.Get("kind")
+	page.SourceFilter = q.Get("source")
+	filter := HLAssetFilter{
 		CampaignID: camp.ID,
 		StationID:  page.StationIDFilter,
 		GroupID:    page.GroupIDFilter,
 		StudentID:  page.StudentIDFilter,
 		Kind:       page.KindFilter,
 		Source:     page.SourceFilter,
-	})
+	}
+	page.Inbox, err = paginateHLInbox(r.Context(), a.db, filter, q.Get("page"))
 	if err != nil {
 		a.internal(w, r, err)
 		return
 	}
-	page.Assets = assetsList
+	filter.Limit = hlInboxPageSize
+	filter.Offset = (page.Inbox.Page - 1) * hlInboxPageSize
+	page.Assets, err = listHLAssets(r.Context(), a.db, filter)
+	if err != nil {
+		a.internal(w, r, err)
+		return
+	}
 	a.hlRender(w, r, "hl_admin_inbox", page, 200)
 }
 
@@ -715,80 +746,86 @@ func (a *App) hlAdminAddToDraft(w http.ResponseWriter, r *http.Request) {
 	if !a.parseForm(w, r) {
 		return
 	}
-	assetID, err := parseID(r.FormValue("asset_id"))
-	if err != nil {
-		a.fail(w, r, 400, "素材编号无效")
+	rawIDs := r.PostForm["asset_id"]
+	if len(rawIDs) == 0 || len(rawIDs) > hlInboxPageSize {
+		a.fail(w, r, 400, "请勾选本页要加入草稿的素材")
 		return
 	}
-	ast, err := getHLAsset(r.Context(), a.db, camp.ID, assetID)
-	if errors.Is(err, sql.ErrNoRows) {
-		a.fail(w, r, 404, "素材不存在")
-		return
-	}
-	if err != nil {
-		a.internal(w, r, err)
-		return
-	}
-	targetStationID := ast.StationID
-	if noRaw := r.FormValue("station_no"); noRaw != "" {
-		no, err := strconv.Atoi(noRaw)
-		if err != nil || no < 1 || no > hlMaxStations {
-			a.fail(w, r, 400, "目标站点无效")
-			return
-		}
-		st, err := getHLStationByNo(r.Context(), a.db, camp.ID, no)
+	ids := make([]int64, 0, len(rawIDs))
+	seen := make(map[int64]bool, len(rawIDs))
+	for _, raw := range rawIDs {
+		id, err := parseID(raw)
 		if err != nil {
-			a.internal(w, r, err)
+			a.fail(w, r, 400, "素材编号无效")
 			return
 		}
-		targetStationID = st.ID
-	} else if sidRaw := r.FormValue("station_id"); sidRaw != "" {
-		if sid, err := parseID(sidRaw); err == nil {
+		if !seen[id] {
+			ids = append(ids, id)
+			seen[id] = true
+		}
+	}
+	batch := len(rawIDs) > 1 || r.PostForm.Get("batch") == "1"
+	var targetStationID int64
+	var role string
+	if !batch {
+		role = r.PostForm.Get("role")
+		if noRaw := r.PostForm.Get("station_no"); noRaw != "" {
+			no, err := strconv.Atoi(noRaw)
+			if err != nil || no < 1 || no > hlMaxStations {
+				a.fail(w, r, 400, "目标站点无效")
+				return
+			}
+			st, err := getHLStationByNo(r.Context(), a.db, camp.ID, no)
+			if err != nil {
+				a.internal(w, r, err)
+				return
+			}
+			targetStationID = st.ID
+		} else if sidRaw := r.PostForm.Get("station_id"); sidRaw != "" {
+			sid, err := parseID(sidRaw)
+			if err != nil {
+				a.fail(w, r, 400, "目标站点无效")
+				return
+			}
 			targetStationID = sid
 		}
 	}
-	sh, err := getHLShowcaseByStation(r.Context(), a.db, camp.ID, targetStationID)
+	stationID, changed, err := a.addHLInboxDrafts(r.Context(), camp.ID, ids, targetStationID, role)
+	if errors.Is(err, sql.ErrNoRows) {
+		a.fail(w, r, 404, "素材或站点草稿不存在")
+		return
+	}
+	if errors.Is(err, errHLOptimisticLock) || errors.Is(err, errHLAssetMissing) {
+		a.fail(w, r, 409, err.Error())
+		return
+	}
 	if err != nil {
 		a.internal(w, r, err)
 		return
 	}
-	items := decodeHLDraftItems(sh.DraftItemsJSON)
-	role := validShowcaseRole(r.FormValue("role"))
-	exists := false
-	for i := range items {
-		if items[i].AssetID == ast.ID {
-			exists = true
-			if r.FormValue("role") != "" {
-				items[i].Role = role
-			}
-			break
+	notice := "已加入草稿"
+	if changed == 0 {
+		notice = "所选素材已在草稿中"
+	} else if batch {
+		notice = fmt.Sprintf("已将 %d 条素材加入各自站点的草稿", changed)
+		if skipped := len(ids) - changed; skipped > 0 {
+			notice += fmt.Sprintf("，另有 %d 条已在草稿中", skipped)
 		}
 	}
-	if !exists {
-		items = append(items, HLDraftItem{AssetID: ast.ID, Role: role})
-		if sh.DraftCoverAssetID == 0 && ast.Kind == "image" {
-			sh.DraftCoverAssetID = ast.ID
-		}
-	}
-	ensureHLDraftTitle(&sh)
-	if err := saveHLShowcaseDraft(r.Context(), a.db, sh, sh.DraftVersion, items, a.now()); err != nil {
-		if errors.Is(err, errHLOptimisticLock) {
-			a.fail(w, r, 409, err.Error())
-			return
-		}
-		a.internal(w, r, err)
-		return
-	}
-	returnTo := strings.TrimSpace(r.FormValue("return_to"))
+	returnTo := strings.TrimSpace(r.PostForm.Get("return_to"))
 	if !(returnTo == "/admin/hl" || strings.HasPrefix(returnTo, "/admin/hl/") || strings.HasPrefix(returnTo, "/admin/hl?")) ||
 		strings.ContainsAny(returnTo, "\\\r\n") {
-		returnTo = fmt.Sprintf("/admin/hl/publish?campaign=%d&station=%d", camp.ID, targetStationID)
+		if batch {
+			returnTo = fmt.Sprintf("/admin/hl/inbox?campaign=%d", camp.ID)
+		} else {
+			returnTo = fmt.Sprintf("/admin/hl/publish?campaign=%d&station=%d", camp.ID, stationID)
+		}
 	}
 	sep := "?"
 	if strings.Contains(returnTo, "?") {
 		sep = "&"
 	}
-	http.Redirect(w, r, returnTo+sep+"notice="+url.QueryEscape("已加入草稿"), 303)
+	http.Redirect(w, r, returnTo+sep+"notice="+url.QueryEscape(notice), 303)
 }
 
 func (a *App) hlAdminAssetFile(w http.ResponseWriter, r *http.Request) {
@@ -822,9 +859,6 @@ func (a *App) hlAdminAssetFile(w http.ResponseWriter, r *http.Request) {
 func (a *App) hlAdminAssetAction(w http.ResponseWriter, r *http.Request) {
 	camp, ok := a.hlAdminCampaignFromQuery(w, r)
 	if !ok {
-		return
-	}
-	if !a.parseForm(w, r) {
 		return
 	}
 	if r.FormValue("action") != "delete" {
@@ -879,8 +913,12 @@ func (a *App) buildHLDraftEntries(ctx context.Context, campaignID int64, sh HLSh
 	out := make([]hlDraftEntry, 0, len(draftItems))
 	for _, it := range draftItems {
 		ast, err := getHLAsset(ctx, a.db, campaignID, it.AssetID)
-		if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			out = append(out, hlDraftEntry{Missing: true, Asset: HLAsset{ID: it.AssetID, Title: "原素材已移除，请返回草稿核对"}, Role: validShowcaseRole(it.Role)})
 			continue
+		}
+		if err != nil {
+			return nil, err
 		}
 		out = append(out, hlDraftEntry{Asset: ast, Role: validShowcaseRole(it.Role), Caption: it.Caption})
 	}
@@ -921,9 +959,6 @@ func (a *App) hlAdminPublish(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if r.Method == http.MethodPost {
-		if !a.parseForm(w, r) {
-			return
-		}
 		action := r.FormValue("action")
 		if action == "withdraw" {
 			publishedID, err := parseID(r.FormValue("published_version_id"))

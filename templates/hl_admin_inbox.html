@@ -1,6 +1,16 @@
+{{define "inboxPager"}}
+{{if gt .Pages 1}}
+<nav class="hl-flex-row" aria-label="素材分页">
+  {{if .PrevURL}}<a class="hl-btn hl-btn-soft hl-btn-sm" rel="prev" href="{{.PrevURL}}">上一页</a>{{end}}
+  <span class="hl-meta">第 {{.Page}} / {{.Pages}} 页</span>
+  {{if .NextURL}}<a class="hl-btn hl-btn-soft hl-btn-sm" rel="next" href="{{.NextURL}}">下一页</a>{{end}}
+</nav>
+{{end}}
+{{end}}
+
 {{define "content"}}
 <section class="hl-panel hl-mb">
-  <h1>素材收集箱（{{len .Assets}} 条）</h1>
+  <h1>素材收集箱（{{.Inbox.Total}} 条）</h1>
   <form class="hl-form-row" method="get" action="/admin/hl/inbox">
     <input type="hidden" name="campaign" value="{{.Campaign.ID}}">
     <select name="station" aria-label="按站点筛选">
@@ -33,9 +43,23 @@
   </form>
 </section>
 
+{{if .Assets}}
+<div class="hl-toolbar hl-mb">
+  <form class="hl-flex-row" id="hl-inbox-batch" method="post" action="/admin/hl/inbox/add-to-draft?campaign={{.Campaign.ID}}">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <input type="hidden" name="batch" value="1">
+    <input type="hidden" name="return_to" value="{{.Inbox.CurrentURL}}">
+    <label hidden><input id="hl-inbox-all" type="checkbox"> 全选本页</label>
+    <span class="hl-meta" id="hl-inbox-count" role="status"></span>
+    <button type="submit" class="hl-btn hl-btn-sm">选入各自站点草稿</button>
+  </form>
+  {{template "inboxPager" .Inbox}}
+</div>
+{{end}}
 <section class="hl-media-grid">
   {{range .Assets}}
   <article class="hl-media-item">
+    <label><input type="checkbox" name="asset_id" form="hl-inbox-batch" value="{{.ID}}"> <strong>{{if .Title}}{{.Title}}{{else}}第{{.StationNo}}站 · {{.KindLabel}} #{{.ID}}{{end}}</strong></label>
     {{if eq .Kind "image"}}
       <a href="/admin/hl/assets/{{.ID}}/file?campaign={{$.Campaign.ID}}" target="_blank" rel="noopener">
         <img src="/admin/hl/assets/{{.ID}}/file?campaign={{$.Campaign.ID}}&size=preview" alt="{{.Title}}" loading="lazy">
@@ -44,13 +68,12 @@
       <video controls preload="metadata" playsinline data-hl-video src="/admin/hl/assets/{{.ID}}/file?campaign={{$.Campaign.ID}}"></video>
       <div class="hl-flash hl-flash-warn video-fallback-tip" hidden>编码不兼容，<a href="/admin/hl/assets/{{.ID}}/file?campaign={{$.Campaign.ID}}&download=1">下载原视频</a></div>
     {{else if eq .Kind "doc"}}
-      <div class="hl-note-card"><strong>{{.Title}}</strong><p class="hl-meta">{{.OriginalName}}</p><a class="hl-link" href="/admin/hl/assets/{{.ID}}/file?campaign={{$.Campaign.ID}}&download=1">下载 DOCX</a></div>
+      <div class="hl-note-card"><p class="hl-meta">{{.OriginalName}}</p><a class="hl-link" href="/admin/hl/assets/{{.ID}}/file?campaign={{$.Campaign.ID}}&download=1">下载 DOCX</a></div>
     {{else}}
-      <div class="hl-note-card"><strong>{{.Title}}</strong><div>{{.Body}}</div></div>
+      <div class="hl-note-card">{{.Body}}</div>
     {{end}}
 
     <div>
-      <strong>{{.Title}}</strong>
       <div class="hl-meta">
         {{.SourceLabel}} · {{.KindLabel}} · 第{{.StationNo}}站 {{.StationName}}
         {{if .StudentName}}<br>学生：{{.ClassName}} {{.StudentCode}} {{.StudentName}}（{{.GroupName}}）{{else if .GroupName}}<br>小组：{{.GroupName}}{{else}}<br>全营素材{{end}}
@@ -63,7 +86,7 @@
         <input type="hidden" name="csrf" value="{{$.CSRF}}">
         <input type="hidden" name="asset_id" value="{{.ID}}">
         <input type="hidden" name="station_id" value="{{.StationID}}">
-        <input type="hidden" name="return_to" value="/admin/hl/inbox?campaign={{$.Campaign.ID}}{{if $.StationIDFilter}}&station={{$.StationIDFilter}}{{end}}{{if $.GroupIDFilter}}&group={{$.GroupIDFilter}}{{end}}{{if $.StudentIDFilter}}&student={{$.StudentIDFilter}}{{end}}{{if $.KindFilter}}&kind={{$.KindFilter}}{{end}}{{if $.SourceFilter}}&source={{$.SourceFilter}}{{end}}">
+        <input type="hidden" name="return_to" value="{{$.Inbox.CurrentURL}}">
         <button type="submit" class="hl-btn hl-btn-sm">选入本站草稿</button>
       </form>
       {{if eq .Kind "image"}}
@@ -72,13 +95,13 @@
         <input type="hidden" name="asset_id" value="{{.ID}}">
         <input type="hidden" name="station_no" value="10">
         <input type="hidden" name="role" value="greeting_card">
-        <input type="hidden" name="return_to" value="/admin/hl/inbox?campaign={{$.Campaign.ID}}{{if $.StationIDFilter}}&station={{$.StationIDFilter}}{{end}}{{if $.GroupIDFilter}}&group={{$.GroupIDFilter}}{{end}}{{if $.StudentIDFilter}}&student={{$.StudentIDFilter}}{{end}}{{if $.KindFilter}}&kind={{$.KindFilter}}{{end}}{{if $.SourceFilter}}&source={{$.SourceFilter}}{{end}}">
+        <input type="hidden" name="return_to" value="{{$.Inbox.CurrentURL}}">
         <button type="submit" class="hl-text-btn">选为永坪贺卡</button>
       </form>
       {{end}}
       <form method="post" action="/admin/hl/assets/{{.ID}}?campaign={{$.Campaign.ID}}">
         <input type="hidden" name="csrf" value="{{$.CSRF}}">
-        <input type="hidden" name="return_to" value="/admin/hl/inbox?campaign={{$.Campaign.ID}}{{if $.StationIDFilter}}&station={{$.StationIDFilter}}{{end}}{{if $.GroupIDFilter}}&group={{$.GroupIDFilter}}{{end}}{{if $.StudentIDFilter}}&student={{$.StudentIDFilter}}{{end}}{{if $.KindFilter}}&kind={{$.KindFilter}}{{end}}{{if $.SourceFilter}}&source={{$.SourceFilter}}{{end}}">
+        <input type="hidden" name="return_to" value="{{$.Inbox.CurrentURL}}">
         <button type="submit" class="hl-text-btn" name="action" value="delete" data-confirm="确定从素材箱删除吗？（已发布的公开快照不会失效）">删除</button>
       </form>
     </div>
@@ -87,4 +110,10 @@
   <div class="hl-empty-box">当前筛选条件下暂无素材。</div>
   {{end}}
 </section>
+{{if .Assets}}
+<div class="hl-toolbar hl-mt">
+  <button type="submit" form="hl-inbox-batch" class="hl-btn hl-btn-sm">选入各自站点草稿</button>
+  {{template "inboxPager" .Inbox}}
+</div>
+{{end}}
 {{end}}

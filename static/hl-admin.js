@@ -97,6 +97,65 @@
     studentSearch.addEventListener('input', filterStudentOptions);
   }
 
+  // Server-side archive rules are authoritative. Keep read-only actions usable.
+  if (document.body.dataset.hlArchived === '1') {
+    document.querySelectorAll('form[method="post"]').forEach((form) => {
+      const path = form.getAttribute('action')?.split('?')[0];
+      if (!/^\/admin\/hl\/(stations|groups|students|inbox\/add-to-draft|assets\/\d+|publish)$/.test(path)) return;
+      if (form.querySelector('[name="action"][value="withdraw"]')) return;
+      const commit = form.querySelector('[name="action"][value="commit"]');
+      if (commit) {
+        commit.disabled = true;
+        return;
+      }
+      // form.elements includes candidate buttons and inbox checkboxes outside the form.
+      for (const control of form.elements) control.disabled = true;
+    });
+    return;
+  }
+
+  const batch = document.getElementById('hl-inbox-batch');
+  if (batch) {
+    const all = document.getElementById('hl-inbox-all');
+    const count = document.getElementById('hl-inbox-count');
+    const boxes = Array.from(document.querySelectorAll('input[form="hl-inbox-batch"][name="asset_id"]'));
+    const buttons = Array.from(batch.elements).filter((control) => control.type === 'submit');
+    function updateSelection() {
+      const n = boxes.filter((box) => box.checked).length;
+      all.checked = n === boxes.length;
+      all.indeterminate = n > 0 && n < boxes.length;
+      count.textContent = `本页已选 ${n} 条`;
+      buttons.forEach((btn) => { btn.disabled = n === 0; });
+    }
+    all.parentElement.hidden = false;
+    all.addEventListener('change', () => {
+      boxes.forEach((box) => { box.checked = all.checked; });
+      updateSelection();
+    });
+    boxes.forEach((box) => box.addEventListener('change', updateSelection));
+    window.addEventListener('pageshow', updateSelection);
+    updateSelection();
+  }
+
+  const draftForm = document.getElementById('hl-draft-form');
+  if (!draftForm) return;
+  // Compare only when leaving: undoing an edit or a move restores the saved state.
+  const draftState = () => JSON.stringify(Array.from(new FormData(draftForm)));
+  const savedState = draftState();
+  function warnBeforeLeaving(event) {
+    if (draftState() === savedState) return;
+    event.preventDefault();
+    event.returnValue = true;
+  }
+  function markDraftEdited() {
+    window.addEventListener('beforeunload', warnBeforeLeaving);
+  }
+  draftForm.addEventListener('input', markDraftEdited);
+  draftForm.addEventListener('change', markDraftEdited);
+  draftForm.addEventListener('submit', (event) => {
+    if (!event.defaultPrevented) window.removeEventListener('beforeunload', warnBeforeLeaving);
+  });
+
   // Draft item reorder & remove buttons (keyboard/touchpad friendly).
   const draftList = document.getElementById('hl-draft-items-list');
   function renumberDraftRows() {
@@ -112,14 +171,15 @@
       if (!row) return;
       if (event.target.closest('[data-draft-up]') && row.previousElementSibling) {
         draftList.insertBefore(row, row.previousElementSibling);
-        renumberDraftRows();
       } else if (event.target.closest('[data-draft-down]') && row.nextElementSibling) {
         draftList.insertBefore(row.nextElementSibling, row);
-        renumberDraftRows();
       } else if (event.target.closest('[data-draft-remove]')) {
         row.remove();
-        renumberDraftRows();
+      } else {
+        return;
       }
+      renumberDraftRows();
+      markDraftEdited();
     });
   }
 })();

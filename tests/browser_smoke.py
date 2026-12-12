@@ -15,9 +15,42 @@ from playwright.sync_api import expect, sync_playwright
 BASE = 'http://127.0.0.1:18763'
 
 
+def check_map(page, share):
+    stage = page.locator('#hl-map-stage')
+    cloud = page.locator('#hl-mode-cloud')
+    model = page.locator('#hl-mode-model')
+    for width, height in [(1360, 900), (390, 844)]:
+        page.set_viewport_size({'width': width, 'height': height})
+        page.goto(share)
+        expect(stage).to_have_attribute('data-mode', 'cloud', timeout=20000)
+        expect(cloud).to_have_attribute('aria-pressed', 'true')
+        model.click()
+        expect(stage).to_have_attribute('data-mode', 'model')
+        expect(model).to_have_attribute('aria-pressed', 'true')
+        cloud.click()
+        expect(stage).to_have_attribute('data-mode', 'cloud')
+        if output := os.getenv('SMOKE_SCREENSHOTS'):
+            page.screenshot(path=Path(output) / f'map-{width}.png')
+    normal = '**/hl-normal.webp*'
+    satellite = '**/hl-satellite.webp*'
+    page.route(normal, lambda route: route.abort())
+    page.goto(share)
+    expect(stage).to_have_attribute('data-normal', 'failed', timeout=20000)
+    expect(stage).to_have_attribute('data-mode', 'cloud', timeout=20000)
+    page.unroute(normal)
+    page.route(satellite, lambda route: route.abort())
+    page.goto(share)
+    expect(stage).to_have_attribute('data-cloud', 'failed', timeout=20000)
+    expect(stage).to_have_attribute('data-mode', 'model')
+    page.unroute(satellite)
+    page.click('#hl-texture-retry')
+    expect(stage).to_have_attribute('data-mode', 'cloud', timeout=20000)
+
+
 def check(password):
     with sync_playwright() as p:
-        browser = p.chromium.launch(executable_path=shutil.which('google-chrome'))
+        browser = p.chromium.launch(executable_path=shutil.which('google-chrome'),
+                                    args=['--enable-unsafe-swiftshader'])
         page = browser.new_page()
         page.goto(BASE + '/admin/login?next=/admin/hl')
         page.fill('#password', password)
@@ -41,6 +74,7 @@ def check(password):
         page.goto(BASE + '/honglian')
         share = page.url
         assert share.startswith(BASE + '/c/')
+        check_map(page, share)
         for width, height in [(1360, 900), (390, 844)]:
             page.set_viewport_size({'width': width, 'height': height})
             page.goto(share + '/present?station=10')

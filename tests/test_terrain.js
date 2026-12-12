@@ -1,0 +1,103 @@
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
+const { test } = require('node:test');
+
+const asset = name => readFileSync(join(__dirname, '../static/vendor', name));
+const binary = name => Uint8Array.from(asset(name)).buffer;
+const terrain = import('../static/hl-terrain.mjs');
+const map = import('../static/hl-map-three.mjs');
+
+test('committed terrain matches offline generation and fallback at GPU precision', async () => {
+  const { parseDemBinary, encodeTerrain, decodeTerrain, resolveTerrain } = await terrain;
+  const dem = parseDemBinary(binary('hl-dem.bin'));
+  const { features } = JSON.parse(asset('hl-region.geo.json'));
+  const buf = binary('hl-terrain.bin');
+  assert.ok(Buffer.from(encodeTerrain(dem, features)).equals(Buffer.from(buf)),
+    'Regenerate with node scripts/generate-hl-terrain.mjs');
+  const cached = decodeTerrain(buf, dem, features);
+  const fallback = resolveTerrain(null, dem, features);
+  for (const key of ['heightGrid', 'colorArray', 'minorCoords', 'midCoords', 'majorCoords']) {
+    assert.ok(cached[key] instanceof Float32Array && cached[key].length > 0);
+    assert.deepEqual(cached[key], fallback[key]);
+  }
+  assert.throws(() => decodeTerrain(buf.slice(0, -4), dem, features));
+  assert.throws(() => decodeTerrain(buf, dem, []));
+  dem.grid[0]++;
+  assert.throws(() => decodeTerrain(buf, dem, features));
+  dem.grid[0]--;
+  new Uint8Array(buf)[buf.byteLength - 1] ^= 1;
+  assert.throws(() => decodeTerrain(buf, dem, features));
+});
+
+test('province tint respects polygon holes without changing elevations', async () => {
+  const { computeTerrain } = await terrain;
+  const dem = { cols: 3, rows: 3, grid: new Uint16Array(9).fill(1000) };
+  const exterior = [[101,30], [117,30], [117,40], [101,40], [101,30]];
+  const hole = [[109,34], [109,36], [110,36], [110,34], [109,34]];
+  const { colorArray, heightGrid } = computeTerrain(dem, [{ properties: { core: true },
+    geometry: { type: 'Polygon', coordinates: [exterior, hole] } }]);
+  assert.notDeepEqual(colorArray.slice(0, 3), colorArray.slice(12, 15));
+  assert.equal(heightGrid[0], heightGrid[4]);
+});
+
+test('label offsets never move anchors or route points; legs follow station numbers', async () => {
+  const { readStations, buildCorridorLonLatPoints } = await map;
+  const button = (stationNo, historyOrder, mapX, mapY) => ({
+    dataset: { stationNo, historyOrder, mapX, mapY }, classList: { contains: () => false },
+  });
+  const stations = readStations([button(5, 9, 340, 255), button(6, 8, 230, 345), button(4, 7, 425, 470)]);
+  const moved = readStations([button(4, 7, 425, 470), button(6, 8, 250, 295), button(5, 9, 340, 255)]);
+  assert.deepEqual(stations.map(s => [s.labelDX, s.labelDY]), [[0, 0], [0, 0], [0, 0]]);
+  assert.deepEqual([moved[1].labelDX, moved[1].labelDY], [20, -50]);
+  const path = items => buildCorridorLonLatPoints(items).map(v => [v.x, v.y]);
+  assert.deepEqual(path(moved), path(stations));
+  assert.deepEqual(path(stations), [[106.30, 33.91], [105.92, 34.48], [105.75, 34.98],
+    [105.73, 35.52], [105.98, 35.60], [106.21, 35.67]]);
+  assert.deepEqual(path(readStations([button(4, 4), button(5, 5)])), [[106.30, 33.91], [106.21, 35.67]]);
+});
+
+function textureHarness(createTextureModes) {
+  const calls = [];
+  const pending = {};
+  let state;
+  const modes = createTextureModes(kind => new Promise((resolve, reject) => {
+    calls.push(kind);
+    pending[kind] = { resolve, reject };
+  }), next => { state = next; });
+  modes.start();
+  return { modes, calls, pending, get state() { return state; } };
+}
+
+test('normal failure preserves cloud and retries only the missing texture', async () => {
+  const h = textureHarness((await map).createTextureModes);
+  assert.equal(h.state.mode, 'model');
+  h.pending.cloud.resolve();
+  await Promise.resolve();
+  assert.deepEqual(h.state, { mode: 'cloud', cloud: 'ready', normal: 'loading' });
+  h.pending.normal.reject();
+  await Promise.resolve();
+  assert.deepEqual(h.state, { mode: 'cloud', cloud: 'ready', normal: 'failed' });
+  h.modes.retry();
+  h.modes.retry();
+  assert.deepEqual(h.calls, ['cloud', 'normal', 'normal']);
+  h.pending.normal.resolve();
+  await Promise.resolve();
+  assert.equal(h.state.normal, 'ready');
+});
+
+test('cloud failure shows model; late retry never overrides manual model selection', async () => {
+  const h = textureHarness((await map).createTextureModes);
+  h.pending.normal.resolve();
+  h.pending.cloud.reject();
+  await Promise.resolve();
+  assert.deepEqual(h.state, { mode: 'model', normal: 'ready', cloud: 'failed' });
+  h.modes.select('cloud');
+  h.modes.select('model');
+  h.pending.cloud.resolve();
+  await Promise.resolve();
+  assert.deepEqual(h.state, { mode: 'model', normal: 'ready', cloud: 'ready' });
+  h.modes.select('cloud');
+  assert.equal(h.state.mode, 'cloud');
+  assert.deepEqual(h.calls, ['cloud', 'normal', 'cloud']);
+});

@@ -63,6 +63,7 @@ type hlPage struct {
 	Search           string
 	ClassFilter      string
 	OnlyShare        bool
+	Inbox            hlInboxPager
 	StationIDFilter  int64
 	GroupIDFilter    int64
 	StudentIDFilter  int64
@@ -73,6 +74,7 @@ type hlPage struct {
 }
 
 type hlDraftEntry struct {
+	Missing bool
 	Asset   HLAsset
 	Role    string
 	Caption string
