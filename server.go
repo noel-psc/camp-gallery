@@ -161,7 +161,7 @@ func NewApp(c Config, logger *slog.Logger) (*App, error) {
 	}
 	// Each page owns its content definition while sharing the same shell.
 	funcs["isOpen"] = func(activity Activity) bool { return activity.Editable(a.now()) }
-	for _, name := range []string{"home", "space", "admin", "activities", "student", "login", "error"} {
+	for _, name := range []string{"home", "space", "admin", "activities", "workbench", "student", "login", "error"} {
 		t, err := template.New("base.html").Funcs(funcs).ParseFS(assets, "templates/base.html", "templates/"+name+".html")
 		if err != nil {
 			a.Close()
@@ -189,6 +189,7 @@ func NewApp(c Config, logger *slog.Logger) (*App, error) {
 	a.mux.HandleFunc("POST /s/{token}/work/{id}", a.editWork)
 	a.mux.HandleFunc("GET /admin/login", a.login)
 	a.mux.HandleFunc("POST /admin/login", a.login)
+	a.mux.HandleFunc("GET /admin/workbench", a.adminOnly(a.workbench))
 	a.mux.HandleFunc("GET /admin", a.adminOnly(a.admin))
 	a.mux.HandleFunc("POST /admin", a.adminOnly(a.admin))
 	a.mux.HandleFunc("POST /admin/logout", a.adminOnly(a.logout))

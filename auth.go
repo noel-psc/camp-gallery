@@ -161,6 +161,9 @@ const (
 )
 
 func safeAdminNext(raw string) string {
+	if raw == "" {
+		return "/admin/workbench"
+	}
 	if strings.HasPrefix(raw, "/admin") && !strings.HasPrefix(raw, "//") && !strings.ContainsAny(raw, "\r\n\\") {
 		return raw
 	}
@@ -172,7 +175,7 @@ func (a *App) adminOnly(next http.HandlerFunc) http.HandlerFunc {
 		if !a.isAdmin(r) {
 			if wantsJSON(r) {
 				a.fail(w, r, 401, "登录已失效，请重新登录")
-			} else if strings.HasPrefix(r.URL.Path, "/admin/hl") {
+			} else if strings.HasPrefix(r.URL.Path, "/admin/hl") || (r.Method == http.MethodGet && r.PathValue("token") == "") {
 				http.Redirect(w, r, "/admin/login?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusSeeOther)
 			} else {
 				http.Redirect(w, r, "/admin/login", http.StatusSeeOther)

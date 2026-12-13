@@ -4,6 +4,7 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{.Title}}</title>
   <link rel="stylesheet" href="{{asset "hl.css"}}">
+  {{if eq .ActiveNav "campaigns"}}<link rel="stylesheet" href="{{asset "workbench.css"}}">{{end}}
   <script src="{{asset "hl-map.js"}}" defer></script>
   <script src="{{asset "hl-admin.js"}}" defer></script>
 </head>
@@ -22,7 +23,8 @@
     </a>
     <nav class="hl-nav" aria-label="后台导航">
       <a class="hl-nav-aux" href="{{.SharePath}}" target="_blank" rel="noopener">公开页</a>
-      <a class="hl-nav-aux" href="/admin">SWEET少年后台</a>
+      <a class="hl-nav-aux" href="/admin/workbench">活动工作台</a>
+      <a class="hl-nav-aux" href="/admin">心纹名单</a>
       <span class="hl-nav-sep" aria-hidden="true"></span>
       <form method="post" action="/admin/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button type="submit" class="hl-text-btn">退出</button></form>
     </nav>
@@ -31,7 +33,7 @@
 <main class="hl-main">
   <div class="hl-no-print">
     <nav class="hl-admin-subnav" aria-label="红联功能导航">
-      <a href="/admin/hl?campaign={{.Campaign.ID}}" {{if eq .ActiveNav "dash"}}aria-current="page"{{end}}>工作台</a>
+      <a href="/admin/hl?campaign={{.Campaign.ID}}" {{if eq .ActiveNav "dash"}}aria-current="page"{{end}}>本期概览</a>
       <a href="/admin/hl/campaigns?campaign={{.Campaign.ID}}" {{if eq .ActiveNav "campaigns"}}aria-current="page"{{end}}>活动与限额</a>
       <a href="/admin/hl/stations?campaign={{.Campaign.ID}}" {{if eq .ActiveNav "stations"}}aria-current="page"{{end}}>十站故事</a>
       <a href="/admin/hl/groups?campaign={{.Campaign.ID}}" {{if eq .ActiveNav "groups"}}aria-current="page"{{end}}>九组设置</a>
@@ -45,7 +47,7 @@
         <label for="hl-campaign-switch">当前期数</label>
         <select id="hl-campaign-switch" name="campaign">
           {{range .Campaigns}}
-            <option value="{{.ID}}" {{if eq .ID $.Campaign.ID}}selected{{end}}>{{.Title}}{{if .IsDefault}}（默认）{{end}}{{if .Archived}} · 已归档{{end}}</option>
+            <option value="{{.ID}}" {{if eq .ID $.Campaign.ID}}selected{{end}}>第{{.ID}}期　{{.Title}}{{if .IsDefault}}（默认）{{end}}{{if .Archived}} · 已归档{{end}}</option>
           {{end}}
         </select>
         <button type="submit" class="hl-btn hl-btn-soft hl-btn-sm">切换</button>

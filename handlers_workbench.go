@@ -1,0 +1,101 @@
+package main
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+	"time"
+)
+
+type workbenchEntry struct {
+	Activity
+	Honglian, IsDefault, CampPublished bool
+	GroupPublished, Missing            int
+	SharePath                          string
+}
+
+type workbenchSection struct {
+	Status, Label string
+	Entries       []workbenchEntry
+}
+
+type workbenchPage struct {
+	Filter   string
+	Sections []workbenchSection
+	Total    int
+}
+
+func (a *App) workbench(w http.ResponseWriter, r *http.Request) {
+	filter := r.URL.Query().Get("status")
+	switch filter {
+	case "", "active", "closed", "archived":
+	default:
+		a.fail(w, r, 400, "请选择全部、进行中、已截止或已归档")
+		return
+	}
+	board, err := a.listWorkbench(r.Context(), a.now())
+	if err != nil {
+		a.internal(w, r, err)
+		return
+	}
+	board.Filter = filter
+	a.render(w, r, "workbench", Page{Title: "活动工作台 · SWEET少年", ActiveNav: "workbench", Workbench: board}, 200)
+}
+
+func (a *App) listWorkbench(ctx context.Context, now time.Time) (*workbenchPage, error) {
+	const (
+		active = iota
+		closed
+		archived
+	)
+	board := &workbenchPage{Sections: []workbenchSection{
+		active:   {Status: "active", Label: "进行中"},
+		closed:   {Status: "closed", Label: "已截止"},
+		archived: {Status: "archived", Label: "已归档"},
+	}}
+	add := func(entry workbenchEntry) {
+		section := &board.Sections[active]
+		if entry.Archived {
+			section = &board.Sections[archived]
+		} else if !entry.Editable(now) {
+			section = &board.Sections[closed]
+		}
+		entry.Missing = entry.Students - entry.Submitted
+		section.Entries = append(section.Entries, entry)
+		board.Total++
+	}
+	activities, err := listActivities(ctx, a.db)
+	if err != nil {
+		return nil, err
+	}
+	for _, activity := range activities {
+		add(workbenchEntry{Activity: activity})
+	}
+
+	// Count every visible material, but only individual submissions (including
+	// teacher uploads on someone's behalf) count towards student participation.
+	rows, err := a.db.QueryContext(ctx, `SELECT c.id,c.title,c.deadline,c.archived,c.is_default,c.share_token,
+		(SELECT count(*) FROM hl_students WHERE campaign_id=c.id),
+		coalesce(a.submitted,0),coalesce(a.works,0),
+		(SELECT count(*) FROM hl_showcases WHERE campaign_id=c.id AND scope='group' AND published_version_id IS NOT NULL),
+		EXISTS (SELECT 1 FROM hl_showcases WHERE campaign_id=c.id AND scope='camp' AND published_version_id IS NOT NULL)
+		FROM hl_campaigns c LEFT JOIN (
+			SELECT campaign_id,count(DISTINCT CASE WHEN scope='student' THEN student_id END) AS submitted,count(*) AS works
+			FROM hl_assets WHERE deleted_by_student=0 GROUP BY campaign_id
+		) a ON a.campaign_id=c.id ORDER BY c.id DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		entry := workbenchEntry{Honglian: true}
+		var share string
+		if err := rows.Scan(&entry.ID, &entry.Title, &entry.Deadline, &entry.Archived, &entry.IsDefault, &share,
+			&entry.Students, &entry.Submitted, &entry.Works, &entry.GroupPublished, &entry.CampPublished); err != nil {
+			return nil, err
+		}
+		entry.SharePath = "/c/" + url.PathEscape(share)
+		add(entry)
+	}
+	return board, rows.Err()
+}

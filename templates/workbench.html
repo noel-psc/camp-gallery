@@ -1,0 +1,68 @@
+{{define "content"}}
+{{with .Workbench}}
+<div class="workbench">
+  <div class="wb-heading">
+    <h1>活动工作台</h1>
+    <div class="wb-create">
+      <span>新建活动</span>
+      <a class="button button-soft" href="/admin/activities#new-title">个人创作</a>
+      <a class="button wb-group" href="/admin/hl/campaigns#n-title">小组研学</a>
+    </div>
+  </div>
+  <nav class="wb-filters" aria-label="按活动状态筛选">
+    <a href="/admin/workbench" {{if not .Filter}}aria-current="page"{{end}}>全部 <span>{{.Total}}</span></a>
+    {{range .Sections}}
+      <a href="/admin/workbench?status={{.Status}}" {{if eq .Status $.Workbench.Filter}}aria-current="page"{{end}}>{{.Label}} <span>{{len .Entries}}</span></a>
+    {{end}}
+  </nav>
+  {{range .Sections}}
+    {{if or (not $.Workbench.Filter) (eq $.Workbench.Filter .Status)}}
+      {{$section := .}}
+      {{range .Entries}}
+      <article class="wb-row" id="{{if .Honglian}}campaign{{else}}activity{{end}}-{{.ID}}">
+        <div class="wb-period">
+          <div class="wb-type {{if .Honglian}}wb-group{{end}}">
+            {{if .Honglian}}红联小组研学{{else}}心纹个人创作{{end}} 第{{.ID}}期{{if .IsDefault}}（默认展示期）{{end}}
+          </div>
+          <h2>{{.Title}}</h2>
+          <div class="wb-deadline"><strong class="wb-{{$section.Status}}">{{$section.Label}}</strong> 截止 {{.DeadlineLabel}}</div>
+        </div>
+        <div class="wb-progress">
+          <dl class="wb-counts">
+            <div><dt>学生</dt><dd>{{.Students}} 人</dd></div>
+            <div><dt>已交</dt><dd>{{.Submitted}} 人</dd></div>
+            <div><dt>未交</dt><dd><a href="{{if .Honglian}}/admin/hl/students?campaign={{.ID}}{{else}}/admin?activity={{.ID}}{{end}}&amp;submission=missing" aria-label="查看未交名单，{{.Missing}} 人">{{.Missing}} 人</a></dd></div>
+            <div><dt>作品</dt><dd>{{.Works}} 件</dd></div>
+          </dl>
+          {{if .Honglian}}
+          <div class="wb-publishing">
+            <span>已发布 {{.GroupPublished}} / 9 组</span>
+            <span>永坪全营{{if .CampPublished}}已发布{{else}}未发布{{end}}</span>
+          </div>
+          {{end}}
+        </div>
+        <div class="wb-actions {{if not .Honglian}}wb-personal{{end}}">
+          {{if .Honglian}}
+          <a href="/admin/hl/students?campaign={{.ID}}">学生名单</a>
+          <a href="/admin/hl/qr?campaign={{.ID}}">二维码</a>
+          <a href="/admin/hl/export?campaign={{.ID}}">导出资料</a>
+          <a href="/admin/hl/campaigns?campaign={{.ID}}">活动设置</a>
+          <a href="/admin/hl?campaign={{.ID}}">本期概览</a>
+          <a href="{{.SharePath}}" target="_blank" rel="noopener">本期公开页</a>
+          {{else}}
+          <a href="/admin?activity={{.ID}}">学生名单</a>
+          <a href="/admin/cards?activity={{.ID}}&amp;layout=labels">二维码</a>
+          <a href="/admin/export?activity={{.ID}}">导出资料</a>
+          <a href="/admin/activities?activity={{.ID}}#activity-{{.ID}}">活动设置</a>
+          {{end}}
+        </div>
+      </article>
+      {{else}}
+        {{if $.Workbench.Filter}}<p class="wb-empty">暂无{{.Label}}的活动。<a href="/admin/workbench">查看全部活动</a></p>{{end}}
+      {{end}}
+    {{end}}
+  {{end}}
+  <p class="wb-note">截止时间为北京时间。红联作品数含小组和全营素材，已交人数只计个人作品。</p>
+</div>
+{{end}}
+{{end}}

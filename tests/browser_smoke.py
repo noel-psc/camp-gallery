@@ -14,7 +14,8 @@ from urllib.request import urlopen
 from playwright.sync_api import expect, sync_playwright
 
 
-BASE = 'http://127.0.0.1:18763'
+ADDR = '127.0.0.1:18764' if '--workbench' in sys.argv else '127.0.0.1:18763'
+BASE = 'http://' + ADDR
 
 
 def view(page):
@@ -582,6 +583,11 @@ def check(password):
         browser = p.chromium.launch(executable_path=shutil.which('google-chrome'),
                                     args=['--enable-unsafe-swiftshader'])
         page = browser.new_page(has_touch=True)
+        if '--workbench' in sys.argv:
+            from browser_workbench import check_workbench
+            check_workbench(page, BASE, password)
+            browser.close()
+            return
         if '--lighting' in sys.argv:
             if root := os.getenv('HL_TEST_ROUTE_DIR'):
                 check_pyramid(page, BASE + '/honglian', Path(root))
@@ -633,7 +639,7 @@ with tempfile.TemporaryDirectory() as tmp:
     password = secrets.token_hex(16)
     server = subprocess.Popen([binary], cwd=tmp, env={
         'ADMIN_PASSWORD': password, 'PUBLIC_BASE_URL': BASE,
-        'LISTEN_ADDR': '127.0.0.1:18763', 'DATA_DIR': str(Path(tmp) / 'data'),
+        'LISTEN_ADDR': ADDR, 'DATA_DIR': str(Path(tmp) / 'data'),
         'HL_OSS_TILES': '1' if os.getenv('HL_TEST_ROUTE_DIR') else '0',
         'HL_ROUTE_TILES': '1' if os.getenv('HL_TEST_ROUTE_DIR') else '0',
     })

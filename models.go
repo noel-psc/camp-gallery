@@ -58,6 +58,7 @@ type Page struct {
 	Title, ActiveNav, CSRF, Notice, Error     string
 	Activity                                  Activity
 	Activities                                []Activity
+	Workbench                                 *workbenchPage
 	Student                                   Student
 	Students                                  []Student
 	Works                                     []Work
