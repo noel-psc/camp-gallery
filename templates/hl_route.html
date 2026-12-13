@@ -54,7 +54,7 @@
       <div class="hl-zoom-controls" aria-label="3D 沙盘视角控制">
         <button type="button" id="hl-mode-cloud" class="is-active" aria-pressed="true" title="云图：Sentinel-2 卫星影像">云图</button>
         <button type="button" id="hl-mode-model" aria-pressed="false" title="模型图：按海拔分层设色">模型图</button>
-        <button type="button" id="hl-toggle-contours" class="is-active" aria-pressed="true" title="显示或隐藏地形等高线（250m / 1000m）">等高线</button>
+        <button type="button" id="hl-toggle-contours" aria-pressed="false" title="显示或隐藏地形等高线（250m / 1000m）">等高线</button>
         <button type="button" id="hl-view-3d" class="hl-desktop-only">立体</button>
         <button type="button" id="hl-view-top" class="hl-desktop-only">俯视</button>
         <button type="button" id="hl-rot-left" class="hl-desktop-only" aria-label="向左旋转">左转</button>
@@ -88,7 +88,7 @@
     </div>
     <div id="hl-detail-status" role="status" class="hl-meta"></div>
     <div class="hl-map-caption">
-      <span id="hl-contour-note" class="hl-legend-item">等高距 250m</span>
+      <span id="hl-contour-note" class="hl-legend-item" hidden>等高距 250m</span>
       <div class="hl-map-textures">
         <span id="hl-texture-status" role="status"></span>
         <button type="button" id="hl-texture-retry" hidden>重试加载</button>

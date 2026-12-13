@@ -5,6 +5,7 @@ from pathlib import Path
 import secrets
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 from urllib.error import URLError
@@ -61,6 +62,71 @@ def open_sandbox(page, share):
     expect(page.locator('[aria-controls="hl-sandbox"]')).to_have_attribute('aria-pressed', 'true')
     expect(page.locator('#hl-sandbox')).to_be_visible()
     expect(page.locator('#hl-course')).to_be_hidden()
+
+
+def check_lighting(page, share):
+    from io import BytesIO
+    from PIL import Image
+
+    stage = page.locator('#hl-map-stage')
+    button = page.locator('#hl-toggle-contours')
+    legend = page.locator('#hl-contour-note')
+    for width in [1360, 390]:
+        page.set_viewport_size({'width': width, 'height': 860})
+        open_sandbox(page, share)
+        expect(stage).to_have_attribute('data-mode', 'cloud', timeout=30000)
+        expect(button).to_have_attribute('aria-pressed', 'false')
+        expect(legend).to_be_hidden()
+        page.click('.hl-order-btn[data-station-no="3"]')
+        view(page)
+        page.click('#hl-detail')
+        view(page)
+        if stage.get_attribute('data-route-index'):
+            expect(stage).to_have_attribute('data-settled', 'true', timeout=45000)
+            expect(stage).to_have_attribute('data-level', '3')
+        else:
+            expect(stage).to_have_attribute('data-imagery', 'ready', timeout=30000)
+        for angle in (0, 180):
+            if angle:
+                page.evaluate('window.HLMap3D.rotateBy(180)')
+            image = Image.open(BytesIO(stage.locator('canvas').screenshot())).convert('RGB')
+            w, h = image.size
+            if stage.get_attribute('data-route-index'):
+                # The course crosses this valley from side to side. A ground-plane
+                # ribbon used to disappear on steep slopes, especially on phones.
+                valley = image.crop((w//10, h//5, w*9//10, h*4//5))
+                pixels = valley.load()
+                def is_red(rgb):
+                    r, g, b = rgb
+                    return r > 135 and r > 1.5 * max(g, b)
+                red = sum(any(is_red(pixels[x, y]) for y in range(valley.height)) for x in range(valley.width))
+                assert red > valley.width * .95, (width, angle, 'broken course line')
+            # Exclude the toolbar, station label and gesture hint. Flat grey
+            # must not pass as visible terrain just because it isn't black.
+            hist = image.crop((w//10, h//5, w*9//10, h*2//5)).convert('L').histogram()
+            n = sum(hist)
+            assert sum(hist[:30]) < n*.35, (width, angle, 'blocked shadows')
+            assert sum(hist[240:]) < n*.10, (width, angle, 'clipped highlights')
+            assert max(sum(hist[i:i+16]) for i in range(241)) < n*.85, (width, angle, 'flat terrain')
+        button.click()
+        expect(legend).to_be_visible()
+        page.click('#hl-mode-model')
+        expect(stage).to_have_attribute('data-mode', 'model')
+        expect(button).to_have_attribute('aria-pressed', 'true')
+        button.click()
+        page.click('#hl-mode-cloud')
+        expect(stage).to_have_attribute('data-mode', 'cloud')
+        expect(legend).to_be_hidden()
+        expect(button).to_have_attribute('aria-pressed', 'false')
+    if stage.get_attribute('data-route-index'):
+        page.set_viewport_size({'width': 1360, 'height': 900})
+        open_sandbox(page, share)
+        expect(stage).to_have_attribute('data-mode', 'cloud', timeout=30000)
+        focus_snow(page)
+        snow = Image.open(BytesIO(stage.locator('canvas').screenshot())).convert('L')
+        hist = snow.crop((50, 100, snow.width-50, snow.height-60)).histogram()
+        assert sum(hist[248:]) < sum(hist)*.05, 'clipped snow'
+        assert sum(hist[190:]) > sum(hist)*.10, 'dark snow'
 
 
 def check_course(page, share):
@@ -219,9 +285,7 @@ def check_map(page, share):
     expect(page.locator('[data-station-panel="2"]')).to_be_visible()
 
 
-def check_snow_pan(page):
-    # From the overview, drag to the snowy western mountains, then pan by 41%
-    # of the window. Before/after screenshots alone miss a one-frame downgrade.
+def focus_snow(page):
     stage = page.locator('#hl-map-stage')
     page.click('#hl-view-top')
     view(page)
@@ -242,20 +306,26 @@ def check_snow_pan(page):
     page.evaluate('window.HLMap3D.zoomBy(1.8/window.HLMap3D.getView().distance)')
     expect(stage).to_have_attribute('data-level', '1', timeout=60000)
     expect(stage).to_have_attribute('data-settled', 'true', timeout=60000)
+    return pan, box['width']
+
+
+def check_snow_pan(page):
+    stage = page.locator('#hl-map-stage')
+    pan, width = focus_snow(page)
     start = view(page)
     stage.evaluate('''el => {
         window.levels = [];
         new MutationObserver(records => window.levels.push(...records.map(r=>r.oldValue)))
           .observe(el,{attributes:true,attributeOldValue:true,attributeFilter:['data-level']});
     }''')
-    pan(box['width']*.41,0)
+    pan(width*.41,0)
     expect(stage).to_have_attribute('data-settled', 'true', timeout=60000)
     assert abs(view(page)['center'][0]-start['center'][0]) > .5
     expect(stage).to_have_attribute('data-level', '1')
     # Move well beyond the original padded batch. A level-0 frame at any
     # point, including while the mouse is down, would change the snow cover.
     for _ in range(4):
-        pan(-box['width']*.78,0)
+        pan(-width*.78,0)
         expect(stage).to_have_attribute('data-settled', 'true', timeout=60000)
         expect(stage).to_have_attribute('data-level', '1')
     assert view(page)['center'][0]-start['center'][0] > 3
@@ -324,6 +394,10 @@ def check_pyramid(page, share, root):
     desktop.route('**/hl-tiles/route-v1/**', serve)
     desktop.on('pageerror', lambda error: errors.append(str(error)))
     desktop.on('console', lambda msg: errors.append(msg.text) if 'Shader Error' in msg.text else None)
+    if '--lighting' in sys.argv:
+        check_lighting(desktop, share)
+        assert not errors and not rejected, (errors, rejected)
+        return
     for page, width, height in [(desktop, 1360, 900), (touch_page, 390, 844)]:
         stage = page.locator('#hl-map-stage')
         downloaded.clear()
@@ -335,11 +409,12 @@ def check_pyramid(page, share, root):
         before = view(page)
         page.click('#hl-detail')
         expect(stage).to_have_attribute('data-level', '3', timeout=90000)
+        # L3 at the focus can be drawn before its neighbours arrive.
+        expect(stage).to_have_attribute('data-settled', 'true', timeout=45000)
         assert not errors, errors
         assert int(stage.get_attribute('data-resident')) >= 4
         print(f'{width}px: {len(downloaded)} tile responses, '
               f'{sum(manifest[k]["bytes"] for k in downloaded):,} payload bytes to first fine view', flush=True)
-        expect(stage).to_have_attribute('data-settled', 'true', timeout=45000)
         assert any(k.startswith('3/') for k in downloaded), downloaded
         assert all(f'3/{x}/{y}.webp' in downloaded for x in [135, 136] for y in [97, 98])
         assert len({k for k in downloaded if k.endswith('.webp')}) == int(stage.get_attribute('data-resident'))
@@ -426,6 +501,13 @@ def check(password):
         browser = p.chromium.launch(executable_path=shutil.which('google-chrome'),
                                     args=['--enable-unsafe-swiftshader'])
         page = browser.new_page(has_touch=True)
+        if '--lighting' in sys.argv:
+            if root := os.getenv('HL_TEST_ROUTE_DIR'):
+                check_pyramid(page, BASE + '/honglian', Path(root))
+            else:
+                check_lighting(page, BASE + '/honglian')
+            browser.close()
+            return
         page.goto(BASE + '/admin/login?next=/admin/hl')
         page.fill('#password', password)
         page.click('form button')

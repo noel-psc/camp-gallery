@@ -1,7 +1,7 @@
 import * as THREE from './vendor/three.module.min.mjs';
 import { OrbitControls } from './vendor/OrbitControls.mjs';
-import { streamTerrain, reliefScale } from './hl-detail.mjs?v=5';
-import { streamPyramid } from './hl-pyramid.mjs?v=7';
+import { streamTerrain, reliefScale } from './hl-detail.mjs?v=6';
+import { streamPyramid } from './hl-pyramid.mjs?v=8';
 import { BBOX, WORLD_W, WORLD_D, clamp, parseDemBinary, resolveTerrain, sampleFloatGrid } from './hl-terrain.mjs?v=4';
 
 const STATION_GEO = {
@@ -262,7 +262,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
   controls.maxPolarAngle = Math.PI * 0.38;
   controls.update();
 
-  // Balanced sunlight so Sentinel-2 satellite earth & ridge shadows read naturally.
+  // Physical lighting for the relief model and frame. Photos already include sunlight.
   scene.add(new THREE.HemisphereLight(0xfffdf8, 0xd4c5ad, 0.90));
 
   const sun = new THREE.DirectionalLight(0xfff7ea, 1.54);
@@ -308,6 +308,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
   terrainGeo.computeVertexNormals();
 
   const satMat = trackMat(new THREE.MeshStandardMaterial({
+    toneMapped: false,
     vertexColors: true,
     normalScale: new THREE.Vector2(0.16, 0.16),
     roughness: 0.88,
@@ -316,6 +317,21 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     polygonOffsetFactor: 1,
     polygonOffsetUnits: 1,
   }));
+
+  // Work in linear light after blending surveys. Keep the photograph as fill,
+  // with diffuse-only relief so turning the camera cannot move a specular glare.
+  satMat.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+      vec3 photo = diffuseColor.rgb;
+      vec3 lit = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;
+      float luminance = dot(photo, vec3(0.2126, 0.7152, 0.0722));
+      float highlights = smoothstep(0.18, 0.85, luminance);
+      vec3 terrain = mix(0.38 * photo + 0.99 * lit, photo, 0.72 * highlights);
+      float gain = 0.60 + 2.78 / (1.0 + 15.0 * luminance);
+      outgoingLight = terrain * gain;
+      #include <opaque_fragment>
+    `);
+  };
 
   const reliefMat = trackMat(new THREE.MeshStandardMaterial({
     vertexColors: true,
@@ -456,8 +472,8 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
   // Course route draped over terrain, not a reconstruction of marching tracks.
   const corridorLonLat = buildCorridorLonLatPoints(stations);
   const corridorSpline = new THREE.CatmullRomCurve3(corridorLonLat, false, 'centripetal');
-  // A ribbon follows the active height field. Its width, like the pin size,
-  // scales with distance instead of expanding to kilometres at close range.
+  // Drape the centreline on the active height field, then widen it in screen
+  // space. A strip widened on the ground vanishes when seen edge-on.
   const routeSegments = routeIndex ? 16384 : 4096;
   corridorSpline.arcLengthDivisions = routeSegments;
   const path = corridorSpline.getSpacedPoints(routeSegments).map(ll => {
@@ -465,11 +481,25 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     return new THREE.Vector3(x, meshYAt(ll.x, ll.y), z);
   });
   const ribbon = trackGeo(new THREE.PlaneGeometry(1, 1, 1, routeSegments));
+  const viewport = new THREE.Vector2(width, height);
+  const tangents = new THREE.BufferAttribute(new Float32Array(ribbon.attributes.position.count * 3), 3);
+  ribbon.setAttribute('courseTangent', tangents);
   const routeMesh = new THREE.Mesh(ribbon, trackMat(new THREE.MeshBasicMaterial({
     color: 0xd4372c, toneMapped: false, side: THREE.DoubleSide,
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     depthTest: !routeIndex, depthWrite: !routeIndex,
   })));
+  routeMesh.material.onBeforeCompile = shader => {
+    shader.uniforms.viewportSize = { value: viewport };
+    shader.vertexShader = 'attribute vec3 courseTangent; uniform vec2 viewportSize;\n' +
+      shader.vertexShader.replace('#include <project_vertex>', `
+        #include <project_vertex>
+        vec4 delta = projectionMatrix * modelViewMatrix * vec4(courseTangent, 0.0);
+        vec2 direction = (delta.xy * gl_Position.w - gl_Position.xy * delta.w) * viewportSize;
+        vec2 normalPx = vec2(-direction.y, direction.x) / max(length(direction), 1e-8);
+        gl_Position.xy += (uv.x * 2.0 - 1.0) * 2.6 * normalPx * gl_Position.w / viewportSize;
+      `);
+  };
   // Treat the course as a map annotation. Exaggerated ridges must not
   // interrupt the line, but the pulse and station pins still sit above it.
   if (routeIndex) routeMesh.renderOrder = 1;
@@ -648,13 +678,18 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     const vertices = ribbon.attributes.position;
     for (let i = 0; i <= routeSegments; i++) {
       const { x, y, z } = path[i];
-      const a = path[Math.max(i - 1, 0)], b = path[Math.min(i + 1, routeSegments)];
-      const dx = b.x - a.x, dz = b.z - a.z;
-      const width = 0.031 * scale / Math.hypot(dx, dz);
       const height = tiles.heightAt(x, z, y) + 0.052 * scale;
-      vertices.setXYZ(i * 2, x - dz * width, height, z + dx * width);
-      vertices.setXYZ(i * 2 + 1, x + dz * width, height, z - dx * width);
+      vertices.setXYZ(i * 2, x, height, z);
+      vertices.setXYZ(i * 2 + 1, x, height, z);
     }
+    for (let i = 0; i <= routeSegments; i++) {
+      const a = Math.max(i - 1, 0), b = Math.min(i + 1, routeSegments);
+      const dx = path[b].x - path[a].x, dz = path[b].z - path[a].z;
+      const dy = vertices.getY(2 * b) - vertices.getY(2 * a);
+      tangents.setXYZ(2 * i, dx, dy, dz);
+      tangents.setXYZ(2 * i + 1, dx, dy, dz);
+    }
+    tangents.needsUpdate = true;
     vertices.needsUpdate = true;
     pulseMesh.scale.set(scale, scale / surface.scale.y, scale);
     for (const decal of adaptiveDecals) decal.mat.opacity = THREE.MathUtils.smoothstep(scale, 0.25, 0.7);
@@ -894,6 +929,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
   const ro = new ResizeObserver(() => {
     const w = container.clientWidth || 760;
     const h = container.clientHeight || 540;
+    viewport.set(w, h);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     renderer.setSize(w, h);
@@ -1237,7 +1273,7 @@ async function initRoute3DMap() {
   showStatus(statusEl, '正在加载 3D 地形沙盘…');
 
   let controller = null;
-  let contoursOn = contourBtn?.getAttribute('aria-pressed') !== 'false';
+  let contoursOn = contourBtn?.getAttribute('aria-pressed') === 'true';
   const loader = new THREE.TextureLoader();
   const textures = createTextureModes(async (kind) => {
     const cloud = kind === 'cloud';

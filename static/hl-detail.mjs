@@ -64,6 +64,7 @@ function photoMaterial(base, bounds, texture, blend) {
   const offset = new THREE.Vector4(bounds.x / WORLD_W + 0.5, 0.5 - bounds.z / WORLD_D,
     WORLD_W / width, WORLD_D / depth);
   material.onBeforeCompile = shader => {
+    base.onBeforeCompile(shader);
     shader.uniforms.localPhoto = { value: texture };
     shader.uniforms.localFrame = { value: offset };
     shader.uniforms.localFade = blend;

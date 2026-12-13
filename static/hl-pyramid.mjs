@@ -2,7 +2,7 @@ import * as THREE from './vendor/three.module.min.mjs';
 import { WORLD_W, WORLD_D, HEIGHT_SCALE, parseDemBinary, sampleHypsometricRGB } from './hl-terrain.mjs?v=4';
 import { across, down, atCell, region } from './hl-grid.mjs?v=2';
 import { readElevation, storeElevation } from './hl-elevation-cache.mjs?v=1';
-import { assemble, tileAt, orbitMesh } from './hl-lod.mjs?v=2';
+import { assemble, tileAt, orbitMesh } from './hl-lod.mjs?v=3';
 
 const routeVersion = 'route-v1';
 const stepX = WORLD_W / across, stepZ = WORLD_D / down;
@@ -92,6 +92,7 @@ export function selection(index,camera,distance,mobile,previous,relief,focus,ava
 function material(source, lines, tile) {
   const mat = source.clone();
   mat.onBeforeCompile = shader => {
+    source.onBeforeCompile(shader);
     shader.uniforms.isolines = lines;
     shader.vertexShader = 'varying float groundHeight;\n' + shader.vertexShader.replace('#include <morphtarget_vertex>',
       '#include <morphtarget_vertex>\ngroundHeight = transformed.z;');
