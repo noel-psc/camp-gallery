@@ -88,6 +88,58 @@ test('a mountain moved to the edge retains the identical survey, including on mo
   }
 });
 
+test('dragging beyond the resident survey keeps the last complete terrain until the next one arrives', async t => {
+  const {streamPyramid} = await pyramid;
+  const {region} = await grid;
+  const {MeshStandardMaterial, Group} = await three;
+  const {view,camera,focus} = await scene(104.6,35.0);
+  const surface = new Group();
+  surface.scale.y = 5/11;
+  const base = {mesh:{visible:true},reliefMat:new MeshStandardMaterial()};
+  const stage = {dataset:{}};
+  const stream = streamPyramid(ids,base,surface,stage,{},true);
+  const original = globalThis.fetch;
+  const gate = Promise.withResolvers();
+  let delayed = false, requests = 0;
+  globalThis.fetch = async path => {
+    const {samples} = region(path.split('route-v1/')[1].split('.')[0]);
+    const data = new Uint16Array(samples*samples+4);
+    data[0] = data[1] = samples;
+    data.fill(delayed ? 2400 : 1200,4);
+    if (delayed) { requests++; await gate.promise; }
+    return new Response(data);
+  };
+  t.after(() => {
+    globalThis.fetch = original;
+    gate.resolve();
+    stream.dispose();
+    base.reliefMat.dispose();
+  });
+  const tick = async dragging => {
+    stream.update(camera,focus,1,.06,false,false,dragging);
+    await new Promise(resolve => setImmediate(resolve));
+  };
+  view(1,true);
+  for (let i=0;i<30 && stage.dataset.settled!=='true';i++) await tick(false);
+  assert.equal(stage.dataset.level,'1');
+  const first = stream.heightAt(focus.x,focus.z,0);
+  delayed = true;
+  focus.x += 3.5;
+  view(1,true);
+  for (let i=0;i<6;i++) {
+    await tick(true);
+    assert.equal(base.mesh.visible,false,'overview flashed while next survey was in flight');
+    assert.ok(surface.children.some(mesh => mesh.visible));
+  }
+  assert.ok(requests>0,'the next window must load before pointer-up');
+  assert.equal(stream.waitingForCoverage,true,'must not render a partial batch');
+  gate.resolve();
+  for (let i=0;i<30 && stream.heightAt(focus.x,focus.z,0)<=first;i++) await tick(true);
+  assert.ok(stream.heightAt(focus.x,focus.z,0)>first,'new survey not shown during a held drag');
+  assert.equal(stream.waitingForCoverage,false);
+  assert.equal(base.mesh.visible,false);
+});
+
 test('LRU cache protects recent hits without retaining excess downloads', async () => {
   const { TileCache } = await pyramid;
   const bytes = new ArrayBuffer(5);

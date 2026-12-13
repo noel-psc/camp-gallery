@@ -1,7 +1,7 @@
 import * as THREE from './vendor/three.module.min.mjs';
 import { OrbitControls } from './vendor/OrbitControls.mjs';
 import { streamTerrain, reliefScale } from './hl-detail.mjs?v=5';
-import { streamPyramid } from './hl-pyramid.mjs?v=3';
+import { streamPyramid } from './hl-pyramid.mjs?v=4';
 import { BBOX, WORLD_W, WORLD_D, clamp, parseDemBinary, resolveTerrain, sampleFloatGrid } from './hl-terrain.mjs?v=4';
 
 const STATION_GEO = {
@@ -1026,6 +1026,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     camera.position.add(target).sub(tmpVec);
     controls.update();
     const changed = tiles.update(camera, target, distance, dt, cloudMode, contourGroup.visible, interacting);
+    if (tiles.waitingForCoverage) return;
     const scale = Math.min(1, distance / 19);
     if (changed || Math.abs(scale - lastScale) > 0.0001) {
       updateLayers(scale);

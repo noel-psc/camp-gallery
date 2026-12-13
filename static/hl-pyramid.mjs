@@ -192,14 +192,14 @@ export function streamPyramid(ids, base, surface, stage, status, mobile) {
   const direction = new THREE.Quaternion();
   let active = new Map(), pending, level = 0, cloud = false, contours = false;
   let elapsed = 0, lastMove = 0, rescan = true, lastX, lastZ, lastDistance, lastAspect, lastScale;
-  let showing = false, lastY;
+  let lastY, covered = true, lastPlan = -1;
+  const inflight = new Map();
   const projection = new THREE.Matrix4(), frustum = new THREE.Frustum();
   let perimeter = [];
 
-  // While dragging, never expose a strip of the overview next to a survey.
-  // The perimeter bounds the first cells we could enter outside this batch.
+  // Check the perimeter against the actual viewport, not the prefetch margin.
   function coversView(camera,focus) {
-    if (!level) return false;
+    if (!level) return true;
     const c = Math.floor((focus.x+WORLD_W/2)/stepX), r = Math.floor((focus.z+WORLD_D/2)/stepZ);
     if (!active.has(atCell(level,Math.min(across-1,Math.max(0,c)),Math.min(down-1,Math.max(0,r))))) return false;
     camera.updateMatrixWorld();
@@ -207,14 +207,6 @@ export function streamPyramid(ids, base, surface, stage, status, mobile) {
     return !perimeter.some(b => visible(frustum.planes,b,surface.scale.y));
   }
 
-  function display(on) {
-    showing = on;
-    base.mesh.visible = !on;
-    for (const tile of active.values()) tile.mesh.visible = on;
-    const label = String(on ? level : 0);
-    if (stage.dataset.level !== label) stage.dataset.level = label;
-    status.textContent = !on ? '' : `${levels[level]} · ${cloud ? '影像约 '+[430,100,30,10][level]+' 米/像素 · ' : ''}高程约 ${[2100,200,90,30][level]} 米/格`;
-  }
   let retryAt = Infinity;
   stage.dataset.level = '0';
   stage.dataset.resident = '0';
@@ -245,68 +237,77 @@ export function streamPyramid(ids, base, surface, stage, status, mobile) {
     return data;
   }
 
-  function cancel() {
+  // Keep work shared by consecutive windows. Replacing the entire request
+  // queue on each pointer move would starve the leading edge on slow links.
+  function retain(wanted) {
+    for (const [b,request] of inflight) {
+      if (!wanted.has(b)) {
+        request.abort();
+        inflight.delete(b);
+      }
+    }
     if (!pending) return;
-    pending.abort.abort();
-    for (const [id,tile] of pending.tiles) if (!active.has(id)) tile.dispose();
-    pending = null;
+    for (const [id,tile] of pending.tiles) {
+      if (!wanted.has(tile.bounds)) {
+        if (!active.has(id)) tile.dispose();
+        pending.tiles.delete(id);
+      }
+    }
   }
 
-  async function prepare(batch, b) {
+  async function prepare(b) {
     const request = new AbortController();
-    const stop = () => request.abort();
-    batch.abort.signal.addEventListener('abort', stop);
-    const timer = setTimeout(stop,9000);
+    inflight.set(b,request);
+    const timer = setTimeout(() => request.abort(),9000);
     let ext = 'bin';
     try {
-      let tile = active.get(b.id);
+      let tile = pending.tiles.get(b.id);
       if (!tile) {
         const data = await bytes(b,ext,request.signal);
-        if (pending !== batch) return;
+        if (inflight.get(b) !== request) return;
         tile = meshTile(b,data,base);
+        pending.tiles.set(b.id,tile);
       }
-      batch.tiles.set(b.id,tile);
-      if (batch.cloud && !tile.hasPhoto) {
+      if (cloud && !tile.hasPhoto) {
         ext = 'webp';
         const data = await bytes(b,ext,request.signal);
-        if (pending !== batch) return;
+        if (inflight.get(b) !== request) return;
         const url = URL.createObjectURL(new Blob([data],{type:'image/webp'}));
         try {
           const texture = await loader.loadAsync(url);
-          if (pending === batch) tile.setPhoto(texture);
+          if (inflight.get(b) === request) tile.setPhoto(texture);
           else texture.dispose();
         } finally { URL.revokeObjectURL(url); }
       }
     } catch {
-      if (pending === batch) {
+      if (inflight.get(b) === request) {
         failed.set(`${b.id}.${ext}`,elapsed+30);
         retryAt = Math.min(retryAt,elapsed+30);
         if (ext === 'webp') photos.remove(`${b.id}.${ext}`);
-        cancel();
+        lastPlan = -1;
         rescan = true;
       }
     } finally {
       clearTimeout(timer);
-      batch.abort.signal.removeEventListener('abort',stop);
-      batch.busy--;
+      if (inflight.get(b) === request) inflight.delete(b);
     }
   }
 
   function plan(camera, distance) {
     const options = selection(index,camera,distance,mobile,level,surface.scale.y);
-    stage.dataset.settled = 'false';
     const available = b => !(failed.get(`${b.id}.bin`)>elapsed || (cloud && failed.get(`${b.id}.webp`)>elapsed));
     let batch = options.at(-1) || [];
-    if (!batch.every(available)) {
-      // A failed offscreen buffer tile must not downgrade the visible survey.
+    // If the camera outruns the buffer, don't wait for any offscreen tiles.
+    if (!covered || !batch.every(available)) {
       const limits = [0,...options.map(group => group.length)];
       const exact = coverage(index,camera,surface.scale.y,options.length,limits,1);
       batch = exact.reverse().find(group => group.every(available)) || [];
     }
-    if (pending && pending.cloud === cloud && pending.batch.length === batch.length &&
-        batch.every((b,i) => pending.batch[i] === b)) return;
-    cancel();
-    pending = {batch,cloud,tiles:new Map(),abort:new AbortController(),next:0,busy:0};
+    if (pending && pending.batch.length === batch.length && batch.every((b,i) => pending.batch[i] === b)) return;
+    retain(new Set(batch));
+    const tiles = pending?.tiles || new Map();
+    for (const b of batch) if (active.has(b.id)) tiles.set(b.id,active.get(b.id));
+    pending = {batch,tiles};
   }
 
   // The last complete survey stays on screen until every new mesh and photo
@@ -333,12 +334,17 @@ export function streamPyramid(ids, base, surface, stage, status, mobile) {
       }
     }
     perimeter = [...border.values()];
-    display(level !== 0);
+    base.mesh.visible = !level;
+    covered = true;
+    if (stage.dataset.level !== String(level)) stage.dataset.level = String(level);
     stage.dataset.resident = String(active.size);
-    stage.dataset.settled = 'true';
+    status.textContent = !level ? '' : `${levels[level]} · ${cloud ? '影像约 '+[430,100,30,10][level]+' 米/像素 · ' : ''}高程约 ${[2100,200,90,30][level]} 米/格`;
   }
 
   return {
+    // The renderer must not submit an incomplete scene: the canvas retains
+    // the previous full frame while the input camera and downloads advance.
+    get waitingForCoverage() { return !covered; },
     update(camera, focus, distance, dt, satellite, lines, interacting = false) {
       elapsed += dt;
       if (elapsed >= retryAt) {
@@ -359,47 +365,51 @@ export function streamPyramid(ids, base, surface, stage, status, mobile) {
         const showPhotos = cloud && [...active.values()].every(t => t.hasPhoto);
         for (const t of active.values()) t.update(showPhotos,contours);
       }
-      let changed = false;
-      const moved = interacting || stage.dataset.moving === 'true' || lastAspect !== camera.aspect ||
-          lastScale !== surface.scale.y || Math.abs(focus.x-lastX)>1e-5 || Math.abs(focus.z-lastZ)>1e-5 ||
-          Math.abs(distance-lastDistance)>1e-5 || direction.angleTo(camera.quaternion)>1e-5;
+      const flying = stage.dataset.moving === 'true';
+      const moved = lastAspect !== camera.aspect || lastScale !== surface.scale.y ||
+        Math.abs(focus.x-lastX)>1e-5 || Math.abs(focus.z-lastZ)>1e-5 ||
+        Math.abs(distance-lastDistance)>1e-5 || direction.angleTo(camera.quaternion)>1e-5;
       if (moved || Math.abs(focus.y-lastY)>1e-4) {
         lastY = focus.y;
-        const covered = coversView(camera,focus);
-        if (showing !== covered) {
-          display(covered);
-          changed = true;
-        }
-      }
-      if (moved || changed) {
+        covered = coversView(camera,focus);
         lastX = focus.x; lastZ = focus.z; lastAspect = camera.aspect;
         lastDistance = distance; lastScale = surface.scale.y;
         direction.copy(camera.quaternion);
-        lastMove = elapsed;
+        if (moved) lastMove = elapsed;
         rescan = true;
+      }
+      const moving = interacting || flying || elapsed-lastMove < 0.22;
+      if (moving || rescan) {
         if (stage.dataset.settled !== 'false') stage.dataset.settled = 'false';
       }
-      if (elapsed-lastMove < 0.22) return changed;
-      if (rescan) {
+      // Avoid surveying every intermediate zoom on a scripted flight. During
+      // a pan, refill the margin even while the pointer is still held down.
+      if (moving && !level) return false;
+      if (flying && distance < cutoffs[1]*1.18) return false;
+      if (rescan && (!covered || !moving || elapsed-lastPlan >= 0.1)) {
         plan(camera,distance);
+        lastPlan = elapsed;
         rescan = false;
       }
-      if (!pending) return false;
-      while (pending.next < pending.batch.length && pending.busy < 4) {
-        const b = pending.batch[pending.next++];
-        const tile = active.get(b.id);
-        if (tile && (!cloud || tile.hasPhoto)) pending.tiles.set(b.id,tile);
-        else {
-          pending.busy++;
-          void prepare(pending,b);
-        }
+      if (!pending) {
+        if (!moving && !rescan && stage.dataset.settled !== 'true') stage.dataset.settled = 'true';
+        return false;
       }
-      if (pending.busy) return false;
+      for (const b of pending.batch) {
+        if (inflight.size >= 4) break;
+        const tile = pending.tiles.get(b.id);
+        if (!inflight.has(b) && (!tile || (cloud && !tile.hasPhoto))) void prepare(b);
+      }
+      if (inflight.size || rescan) return false;
+      const refill = !covered;
       commit();
+      // A fast pan first commits only visible tiles, then fills the margin.
+      rescan = refill && level !== 0;
+      if (!moving && !rescan) stage.dataset.settled = 'true';
       return true;
     },
     heightAt(x,z,fallback) {
-      if (!showing) return fallback;
+      if (!level) return fallback;
       const c = (x+WORLD_W/2)/stepX, r = (z+WORLD_D/2)/stepZ;
       for (const tile of active.values()) {
         const b = tile.bounds;
@@ -408,7 +418,8 @@ export function streamPyramid(ids, base, surface, stage, status, mobile) {
       return fallback;
     },
     dispose() {
-      cancel();
+      retain(new Set());
+      pending = null;
       for (const tile of active.values()) {
         surface.remove(tile.mesh);
         tile.dispose();

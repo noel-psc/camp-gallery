@@ -251,6 +251,13 @@ def check_snow_pan(page):
     expect(stage).to_have_attribute('data-settled', 'true', timeout=60000)
     assert abs(view(page)['center'][0]-start['center'][0]) > .5
     expect(stage).to_have_attribute('data-level', '1')
+    # Move well beyond the original padded batch. A level-0 frame at any
+    # point, including while the mouse is down, would change the snow cover.
+    for _ in range(4):
+        pan(-box['width']*.78,0)
+        expect(stage).to_have_attribute('data-settled', 'true', timeout=60000)
+        expect(stage).to_have_attribute('data-level', '1')
+    assert view(page)['center'][0]-start['center'][0] > 3
     assert page.evaluate('window.levels.every(level => level === "1")'), 'visible snow changed survey during pan'
 
 
@@ -330,7 +337,11 @@ def check_pyramid(page, share, root):
         assert not previous.intersection(downloaded), downloaded
         assert not any(k.endswith('.webp') for k in downloaded), downloaded
     print('Warm zoom and reload: no repeated elevation downloads', flush=True)
-    resident = stage.get_attribute('data-resident')
+    stage.evaluate('''el => {
+        window.levels = [];
+        new MutationObserver(records => window.levels.push(...records.map(r=>r.oldValue)))
+          .observe(el,{attributes:true,attributeOldValue:true,attributeFilter:['data-level']});
+    }''')
     stage.scroll_into_view_if_needed()
     box = stage.bounding_box()
     x, y = box['x'] + box['width']*.18, box['y'] + box['height']*.75
@@ -343,10 +354,11 @@ def check_pyramid(page, share, root):
         function tick() { if (--frames) requestAnimationFrame(tick); else resolve(true); }
         requestAnimationFrame(tick);
     })''')
-    assert stage.get_attribute('data-resident') == resident
-    assert not downloaded, downloaded
+    assert not any(k.endswith('.webp') for k in downloaded), downloaded
     page.mouse.up()
     expect(stage).to_have_attribute('data-settled', 'true', timeout=60000)
+    assert stage.get_attribute('data-level') in ('2', '3')
+    assert not page.evaluate('window.levels.includes("0")'), 'station pan flashed the overview'
     page.close()
     # Use a fresh context: a warm disk cache would mask the missing L3 response.
     page = browser.new_page(has_touch=True, viewport={'width':390,'height':844})
