@@ -218,6 +218,42 @@ def check_map(page, share):
     expect(page.locator('[data-station-panel="2"]')).to_be_visible()
 
 
+def check_snow_pan(page):
+    # From the overview, drag to the snowy western mountains, then pan by 41%
+    # of the window. Before/after screenshots alone miss a one-frame downgrade.
+    stage = page.locator('#hl-map-stage')
+    page.click('#hl-view-top')
+    view(page)
+    stage.scroll_into_view_if_needed()
+    box = stage.bounding_box()
+    x, y = box['x'] + box['width']/2, box['y'] + box['height']/2
+    def pan(dx, dy):
+        page.mouse.move(x-dx/2, y-dy/2)
+        page.mouse.down()
+        page.mouse.move(x+dx/2, y+dy/2, steps=4)
+        page.mouse.up()
+    pan(300,182)
+    for _ in range(2):
+        v = view(page)
+        px = box['height']/(0.6306*v['distance'])
+        u, z = v['center'][0]+8.845, v['center'][2]+4.32
+        pan((u*.996-z*.083)*px,(z*.996+u*.083)*px)
+    page.evaluate('window.HLMap3D.zoomBy(1.8/window.HLMap3D.getView().distance)')
+    expect(stage).to_have_attribute('data-level', '1', timeout=60000)
+    expect(stage).to_have_attribute('data-settled', 'true', timeout=60000)
+    start = view(page)
+    stage.evaluate('''el => {
+        window.levels = [];
+        new MutationObserver(records => window.levels.push(...records.map(r=>r.oldValue)))
+          .observe(el,{attributes:true,attributeOldValue:true,attributeFilter:['data-level']});
+    }''')
+    pan(box['width']*.41,0)
+    expect(stage).to_have_attribute('data-settled', 'true', timeout=60000)
+    assert abs(view(page)['center'][0]-start['center'][0]) > .5
+    expect(stage).to_have_attribute('data-level', '1')
+    assert page.evaluate('window.levels.every(level => level === "1")'), 'visible snow changed survey during pan'
+
+
 def check_pyramid(page, share, root):
     """Exercise the real offline survey in Chrome, without a cloud account."""
     manifest = json.loads((root / 'manifest.json').read_text())
@@ -229,7 +265,7 @@ def check_pyramid(page, share, root):
 
     def serve(route):
         key = route.request.url.split('/route-v1/')[-1]
-        if key not in manifest or key[0] in blocked:
+        if key not in manifest or key in blocked:
             rejected.append(key)
             route.fulfill(status=404)
             return
@@ -244,7 +280,7 @@ def check_pyramid(page, share, root):
     desktop.route('**/hl-tiles/route-v1/**', serve)
     desktop.on('pageerror', lambda error: errors.append(str(error)))
     desktop.on('console', lambda msg: errors.append(msg.text) if 'Shader Error' in msg.text else None)
-    for page, width, height, limit in [(desktop, 1360, 900, 10), (touch_page, 390, 844, 7)]:
+    for page, width, height in [(desktop, 1360, 900), (touch_page, 390, 844)]:
         stage = page.locator('#hl-map-stage')
         downloaded.clear()
         page.set_viewport_size({'width': width, 'height': height})
@@ -256,12 +292,13 @@ def check_pyramid(page, share, root):
         page.click('#hl-detail')
         expect(stage).to_have_attribute('data-level', '3', timeout=90000)
         assert not errors, errors
-        assert 3 <= int(stage.get_attribute('data-resident')) <= limit
+        assert int(stage.get_attribute('data-resident')) >= 4
         print(f'{width}px: {len(downloaded)} tile responses, '
               f'{sum(manifest[k]["bytes"] for k in downloaded):,} payload bytes to first fine view', flush=True)
         expect(stage).to_have_attribute('data-settled', 'true', timeout=45000)
-        assert int(stage.get_attribute('data-resident')) <= limit
-        assert all(f'2/{x}/{y}.webp' in downloaded for x in [67, 68] for y in [48, 49])
+        assert all(k.startswith('3/') for k in downloaded), downloaded
+        assert all(f'3/{x}/{y}.webp' in downloaded for x in [135, 136] for y in [97, 98])
+        assert len({k for k in downloaded if k.endswith('.webp')}) == int(stage.get_attribute('data-resident'))
         if output := os.getenv('SMOKE_SCREENSHOTS'):
             page.screenshot(path=Path(output) / f'route-{width}.png')
         page.click('#hl-mode-model')
@@ -272,6 +309,8 @@ def check_pyramid(page, share, root):
         assert abs(before['distance'] - after['distance']) < .001
         expect(stage).to_have_attribute('data-level', '0', timeout=15000)
         expect(stage).to_have_attribute('data-resident', '0', timeout=15000)
+        if width == 1360:
+            check_snow_pan(desktop)
     desktop.close()
     assert not rejected, rejected
     # Reopen from the full overview, then reload to lose all in-memory caches.
@@ -314,14 +353,17 @@ def check_pyramid(page, share, root):
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.route('**/hl-tiles/route-v1/**', serve)
     stage = page.locator('#hl-map-stage')
-    blocked.add('3')
+    downloaded.clear()
+    blocked.add('3/136/98.bin')
     open_sandbox(page, share)
     expect(stage).to_have_attribute('data-mode', 'cloud', timeout=30000)
-    with page.expect_response(lambda r: '/hl-tiles/route-v1/3/' in r.url and r.url.endswith('.bin'),
+    with page.expect_response(lambda r: r.url.endswith('/hl-tiles/route-v1/3/136/98.bin'),
                               timeout=60000) as failure:
         page.click('#hl-detail')
     assert failure.value.status == 404
     expect(stage).to_have_attribute('data-level', '2', timeout=60000)
+    expect(stage).to_have_attribute('data-settled', 'true')
+    assert all(f'2/{x}/{y}.webp' in downloaded for x in [67, 68] for y in [48, 49])
     page.click('#hl-mode-model')
     expect(stage).to_have_attribute('data-level', '2', timeout=30000)
     assert any(key.startswith('3/') and key.endswith('.bin') for key in rejected), rejected

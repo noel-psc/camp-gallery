@@ -30,94 +30,61 @@ test('all nine course legs and ten stations retain native fine coverage and pare
   }
 });
 
-test('view selects the central tile first, keeps parents, covers both corridor widths and respects mobile limits', async () => {
-  const { hierarchy, selection } = await pyramid;
-  const { atCell, cell, across, down } = await grid;
-  const { WORLD_W, WORLD_D } = await import('../static/hl-terrain.mjs');
-  const { PerspectiveCamera, Vector3 } = await three;
-  const camera = new PerspectiveCamera(35, 1.35, 0.025, 160);
-  const index = hierarchy(ids);
-  for (const [lon,lat] of (await plan).midpoints) {
-    for (const [level, km, height] of [[3,5,0.4],[2,20,1.6],[1,40,4]]) {
-      for (const sign of [-1,0,1]) {
-        const [c,r] = cell(lon,lat+sign*km/111.32);
-        const focus = new Vector3((c/across-0.5)*WORLD_W,0.3,(r/down-0.5)*WORLD_D);
-        camera.position.copy(focus).add(new Vector3(0,height,0));
-        camera.lookAt(focus);
-        const chosen = selection(index,camera,focus,height,7);
-        assert.ok(chosen.size <= 7);
-        assert.ok(chosen.has(index.get(atCell(level,c,r))));
-        for (const item of chosen) if (item.parentId) assert.ok(chosen.has(index.get(item.parentId)));
-        assert.equal(selection(index,camera,focus,24,7).size,0);
-      }
-    }
-  }
-});
-
-test('a mobile view over a four-way junction retains all intermediate photos and the fine centre', async () => {
-  const { hierarchy, selection } = await pyramid;
-  const { cell, across, down, atCell } = await grid;
-  const { WORLD_W, WORLD_D } = await import('../static/hl-terrain.mjs');
-  const { PerspectiveCamera, Vector3 } = await three;
-  const [c,r] = cell(...(await plan).sites[0]);
-  const focus = new Vector3((c/across-0.5)*WORLD_W,0.16,(r/down-0.5)*WORLD_D);
-  const camera = new PerspectiveCamera(35,0.82,0.025,160);
-  camera.position.copy(focus).add(new Vector3(1.5,15.6,17.95).setLength(0.42));
-  camera.lookAt(focus);
-  const index = hierarchy(ids);
-  const chosen = selection(index,camera,focus,0.42,7);
-  assert.ok(chosen.size <= 7);
-  assert.ok(chosen.has(index.get(atCell(3,c,r))));
-  for (const x of [c,c+1]) for (const y of [r,r-1]) assert.ok(chosen.has(index.get(atCell(2,x,y))));
-});
-
-test('small zoom reversals at Hejiachong retain the visible meshes until a real zoom out', async () => {
-  const { hierarchy, selection } = await pyramid;
+async function scene(lon, lat, aspect = 1.2) {
   const { cell, across, down } = await grid;
   const { WORLD_W, WORLD_D } = await import('../static/hl-terrain.mjs');
   const { PerspectiveCamera, Vector3 } = await three;
-  const [c,r] = cell(...(await plan).sites[0]);
+  const [c,r] = cell(lon,lat);
   const focus = new Vector3((c/across-0.5)*WORLD_W,0.16,(r/down-0.5)*WORLD_D);
-  const camera = new PerspectiveCamera(35,1.3,0.025,160);
+  const camera = new PerspectiveCamera(35,aspect,0.025,160);
+  const { selection, hierarchy } = await pyramid;
   const index = hierarchy(ids);
-  for (const limit of [7,10]) {
-    let visible;
-    function move(distance) {
-      camera.position.copy(focus).add(new Vector3(1.5,15.6,17.95).setLength(distance));
-      camera.lookAt(focus);
-      visible = selection(index,camera,focus,distance,limit,visible);
-      return [...visible].map(b => b.id).sort();
-    }
-    const fine = move(0.755);
-    assert.ok(fine.some(id => id.startsWith('3/')));
-    for (const d of [0.765,0.755,0.765]) assert.deepEqual(move(d),fine);
-    assert.ok(move(1.1).every(id => !id.startsWith('3/')));
-    assert.deepEqual(move(24),[]);
+  function view(distance, mobile, previous=0, offset=0) {
+    const target = focus.clone();
+    target.x += offset;
+    camera.position.copy(target).add(new Vector3(1.5,15.6,17.95).setLength(distance));
+    camera.lookAt(target);
+    return selection(index,camera,distance,mobile,previous,5/11).at(-1) || [];
+  }
+  return {view,index,camera,focus};
+}
+
+test('the whole viewport uses one survey and a missing edge tile downgrades the whole batch', async () => {
+  for (const mobile of [true,false]) {
+    const {view,index} = await scene(114.62,31.83,mobile ? 0.86 : 1.2);
+    const fine = view(0.16,mobile);
+    assert.ok(fine.length >= 4 && fine.every(b=>b.level===3));
+    for (const distance of [0.159,0.161,0.16]) assert.deepEqual(view(distance,mobile,3),fine);
+    const wide = view(0.42,mobile);
+    assert.ok(wide.length && wide.every(b=>b.level===2));
+    for (const x of [67,68]) for (const y of [48,49]) assert.ok(wide.includes(index.get(`2/${x}/${y}`)));
+    index.delete('3/136/98');
+    const missing = view(0.16,mobile,3);
+    assert.ok(missing.length && missing.every(b=>b.level===2));
+    assert.deepEqual(view(24,mobile),[]);
   }
 });
 
-test('photo fades agree across both sides and all four corners during arrival and eviction', async () => {
-  const { hierarchy, photoWeights } = await pyramid;
-  const { Vector4 } = await three;
-  const keys = ['2/67/48','2/68/48','2/67/49','2/68/49'];
-  const loaded = new Map();
-  const [nw,ne,sw,se] = [...hierarchy(keys).values()].map(bounds => {
-    const tile = {bounds,blend:{value:1},edges:{value:new Vector4()},corners:{value:new Vector4()}};
-    loaded.set(bounds.id,tile);
-    return tile;
-  });
-  for (const fade of [0,0.3,1,0.6,null]) {
-    if (fade === null) loaded.delete(ne.bounds.id);
-    else ne.blend.value = fade;
-    for (const tile of loaded.values()) photoWeights(tile,loaded);
-    assert.equal(nw.edges.value.y,fade ?? 0);
-    assert.equal(se.edges.value.w,fade ?? 0);
-    assert.equal(sw.edges.value.w,1);
-    assert.equal(sw.edges.value.y,1);
-    assert.equal(sw.corners.value.w,fade ?? 0);
-    assert.equal(nw.corners.value.y,sw.corners.value.w);
-    assert.equal(se.corners.value.z,sw.corners.value.w);
-    if (fade !== null) assert.equal(ne.corners.value.x,sw.corners.value.w);
+test('a mountain moved to the edge retains the identical survey, including on mobile', async () => {
+  const { Vector3 } = await three;
+  const {view,camera,focus} = await scene(104.6,35.0);
+  focus.y = 0.44;
+  for (const mobile of [false,true]) {
+    const original = view(2,mobile);
+    assert.ok(original.length && original.every(b=>b.level===1));
+    const mountain = new Vector3().copy(focus);
+    const {cell,atCell} = await grid;
+    const id = atCell(1,...cell(104.6,35.0));
+    const tile = original.find(b=>b.id===id);
+    assert.ok(tile);
+    for (const offset of [0.2,0.4,0.65]) {
+      const next = view(2,mobile,1,offset);
+      const ndc = mountain.clone().project(camera);
+      assert.ok(Math.abs(ndc.x)<1 && Math.abs(ndc.y)<1);
+      if (offset===0.65) assert.ok(Math.abs(ndc.x)>0.8);
+      assert.ok(next.includes(tile));
+      assert.ok(next.every(b=>b.level===1));
+    }
   }
 });
 
@@ -135,39 +102,34 @@ test('LRU cache protects recent hits without retaining excess downloads', async 
   assert.equal(cache.get('c'),bytes);
 });
 
-test('three nested real meshes agree with their parent edges on every course leg',
+test('same-survey neighbours meet exactly without falling back to the overview at seams',
   { skip: !process.env.HL_TEST_ROUTE_DIR }, async () => {
     const { hierarchy, meshTile } = await pyramid;
-    const { atCell, cell, across, down } = await grid;
+    const { atCell, cell } = await grid;
     const { MeshStandardMaterial } = await three;
-    const { reliefHeights, parseDemBinary } = await import('../static/hl-terrain.mjs');
     const index = hierarchy(ids);
-    const overview = readFileSync(join(__dirname,'../static/vendor/hl-dem.bin'));
-    const root = {bounds:{c0:0,c1:across,r0:0,r1:down},cols:across+1,rows:down+1,
-      heights:reliefHeights(parseDemBinary(Uint8Array.from(overview).buffer)), reliefMat:new MeshStandardMaterial()};
-    for (const p of (await plan).midpoints) {
-      let parent = root;
-      const tiles = [];
-      for (const level of [1,2,3]) {
-        const b = index.get(atCell(level,...cell(...p)));
-        const raw = readFileSync(join(process.env.HL_TEST_ROUTE_DIR,'tiles/route-v1',b.id+'.bin'));
-        const tile = meshTile(b,parent,Uint8Array.from(raw).buffer,root);
-        tiles.push(tile);
-        tile.update(false, true);
-        const start = tile.geometry.attributes.position.clone();
-        tile.amount = 1;
-        tile.update(false, true);
-        const end = tile.geometry.attributes.position;
-        for (let i=0; i<start.count; i++) {
-          if (i<tile.cols || i>=start.count-tile.cols || i%tile.cols===0 || i%tile.cols===tile.cols-1) {
-            assert.equal(start.getZ(i),end.getZ(i));
-          }
-        }
-        const centre = (tile.rows*tile.cols-1)/2;
-        assert.equal(end.getZ(centre),tile.heights[centre]);
-        assert.ok(Number.isFinite(tile.sample(...cell(...p))));
-        parent=tile;
-      }
-      for (const tile of tiles) tile.dispose();
+    const base = { reliefMat:new MeshStandardMaterial() };
+    function make(b) {
+      const raw = readFileSync(join(process.env.HL_TEST_ROUTE_DIR,'tiles/route-v1',b.id+'.bin'));
+      return meshTile(b,Uint8Array.from(raw).buffer,base);
     }
+    for (const p of (await plan).midpoints) for (const level of [1,2,3]) {
+      const b = index.get(atCell(level,...cell(...p)));
+      const a = make(b);
+      assert.ok(Number.isFinite(a.sample(...cell(...p))));
+      for (const [dx,dy] of [[1,0],[0,1]]) {
+        const other = index.get(`${level}/${b.x+dx}/${b.y+dy}`);
+        if (!other) continue;
+        const neighbour = make(other);
+        const n = b.samples;
+        for (let i=0;i<n;i++) {
+          const left = dx ? i*n+n-1 : (n-1)*n+i;
+          const right = dx ? i*n : i;
+          assert.equal(a.heights[left],neighbour.heights[right]);
+        }
+        neighbour.dispose();
+      }
+      a.dispose();
+    }
+    base.reliefMat.dispose();
   });

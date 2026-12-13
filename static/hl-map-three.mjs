@@ -1,7 +1,7 @@
 import * as THREE from './vendor/three.module.min.mjs';
 import { OrbitControls } from './vendor/OrbitControls.mjs';
 import { streamTerrain, reliefScale } from './hl-detail.mjs?v=5';
-import { streamPyramid } from './hl-pyramid.mjs?v=2';
+import { streamPyramid } from './hl-pyramid.mjs?v=3';
 import { BBOX, WORLD_W, WORLD_D, clamp, parseDemBinary, resolveTerrain, sampleFloatGrid } from './hl-terrain.mjs?v=4';
 
 const STATION_GEO = {
@@ -256,7 +256,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
   controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
   controls.zoomToCursor = true;
   controls.screenSpacePanning = false;
-  controls.minDistance = routeIndex ? 0.21 : 0.44;
+  controls.minDistance = routeIndex ? 0.11 : 0.44;
   controls.maxDistance = 40;
   controls.minPolarAngle = 0.12;
   controls.maxPolarAngle = Math.PI * 0.38;
@@ -691,7 +691,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     if (!entry) return;
     rememberView({ position: camera.position.clone(), target: controls.target.clone() });
     const offset = camera.position.clone().sub(controls.target);
-    offset.setLength(Math.min(offset.length(), routeIndex ? 0.42 : 1.12));
+    offset.setLength(Math.min(offset.length(), routeIndex ? 0.16 : 1.12));
     tweenCamera(offset.add(entry.floorPos), entry.floorPos);
   }
   detailBtn.disabled = false;
@@ -1034,7 +1034,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     // Keep the overview animation, but don't submit millions of triangles
     // just to pulse a marker in a stationary close-up. Streaming continues.
     const close = routeIndex && distance < 6.2;
-    if (close && !redraw && !tiles.photoChanged && !renderer.shadowMap.needsUpdate) return;
+    if (close && !redraw && !renderer.shadowMap.needsUpdate) return;
     redraw = false;
     pulseMesh.visible = !close;
     const routeT = (elapsed * 0.11) % 1;
