@@ -57,7 +57,11 @@ func TestHLRouteTileCoverage(t *testing.T) {
 		mux.ServeHTTP(w, httptest.NewRequest("GET", "/hl-tiles/route-v1/"+file, nil))
 		if file == "3/126/85.webp" || file == "1/0/0.bin" {
 			u, err := w.Result().Location()
-			if err != nil || u.Host != "maps.noel-psc.cn" || u.Path != "/tiles/route-v1/"+file {
+			prefix := "/tiles/route-v1/"
+			if strings.HasSuffix(file, ".webp") {
+				prefix += "surface-2025/"
+			}
+			if err != nil || u.Host != "maps.noel-psc.cn" || u.Path != prefix+file {
 				t.Fatalf("missing map object %s", file)
 			}
 		} else if w.Code != 404 {

@@ -96,7 +96,9 @@
 
 缩小时减少绘制的网格，不删除已下载的高程。浏览器可在本机按地图版本保留最近使用的高程块，重新打开同一站点时优先复用。卫星影像另用独立的内存缓存。清理网站数据、浏览器限制存储或缓存满后，再次查看可能需要重新下载。
 
-开启沿线分级地图后，放大时依次显示全图（影像约 100 米/像素、高程约 200 米/格）、示意路线两侧各 20 公里（约 30/90 米）和两侧各 5 公里及十站周边（约 10/30 米）。采样范围依据课程连线，不是行军轨迹或定位精度。全图采用 2016 年 EOxCloudless 合成影像，沿线采用 2024 年 Sentinel-2 影像，季节差异可能造成色差。高程为 Copernicus GLO-90、GLO-30 地表模型，包含建筑及植被。
+开启沿线分级地图后，全图概览约 100 米/像素、高程约 200 米/格。课程连线两侧各 20 公里内，地表影像约 30 米/像素；进入两侧各 5 公里和十站周边的近景，影像仍为约 30 米，高程从约 90 米/格细化到约 30 米/格。分级地形直接使用 Copernicus 地表高程网格，包含建筑及植被。整屏使用同一档位，视野超出覆盖区时一起退回较粗档。
+
+概览以 2016 年 EOxCloudless 为底图，在沿线渐变过渡到 2025 年 Sentinel-2 影像。地表仅减弱部分裸地上的蓝色屋顶，保留高亮与积雪区。不同季节仍可能有色差。路线是课程示意，现代影像不是历史复原。
 
 “地形起伏”可调至 1–11 倍，1 倍表示水平和垂直等比例。“重置”恢复初始全图和 5 倍起伏。
 
@@ -106,18 +108,16 @@
 
 站点坐标调整后，联网运行 `uv run --with pillow python scripts/sample-hl-detail.py` 和 `uv run --python 3.13 --with rasterio --with pillow python scripts/sample-hl-imagery.py` 更新局部数据。
 
-**分级地图发布。** 从项目根目录运行以下命令；生产目录 `~/.cache/camp-gallery/route-v1/` 不随网站发布。原始场景和缓存只用于本地制作。
+**分级地图发布。** 离线制作需要保留 `~/.cache/camp-gallery/route-2025/` 中的原始 `tiles/route-v1/`、`image/tiles.jsonl` 和对应的 `image/*_SCL.tif`。原始 10 米影像仅作制作素材，不随网站发布。缺少这些文件时先恢复该批次缓存，不要用旧版影像替代。
 
 ```bash
-node scripts/hl_plan.mjs ~/.cache/camp-gallery/route-v1
-uv run --with requests --with pillow --with numpy python scripts/hl_elevation.py
-uv run --with requests --with pillow python scripts/hl_overview.py
-uv run --python 3.13 --with requests --with rasterio --with pillow python -B scripts/hl_imagery.py
+node scripts/hl_plan.mjs ~/.cache/camp-gallery/route-surface-2025
+uv run --python 3.13 --with requests --with rasterio --with pillow python -B scripts/hl_surface.py
 uv run --with pillow python scripts/hl_pack.py
 go run ./scripts/hl_publish
 ```
 
-最后两步检查文件、公共边和 SHA-256，不写入云端。经批准后，使用只允许读写 `tiles/route-v1/` 的独立发布身份运行 `go run ./scripts/hl_publish -mode upload`。按层发布可加 `-level 1`、`-level 2` 或 `-level 3`。只新建、不覆盖；遇到同名文件会读回比对，校验不一致时停止。重复运行可继续缺失文件。上传后读回会产生流量费用。也可用 OSS 控制台从 Bucket 根目录上传成品 `tiles` 文件夹，保持私有，再用 `-mode verify` 只读校验。不要上传源缓存、学生资料或清单。
+最后两步检查文件、公共边和 SHA-256，不写入云端。新影像发布到 `tiles/route-v1/surface-2025/`，高程沿用 `tiles/route-v1/` 原路径。不要直接上传本地目录。经批准后，使用限定该目录的独立发布身份运行 `go run ./scripts/hl_publish -mode upload`；只新建、不覆盖，遇到同名文件会读回比对。可加 `-level 1`、`-level 2` 或 `-level 3` 分层处理。`-mode verify` 只读校验。远端读回会产生流量费用。不要上传源缓存、学生资料或清单。
 
 确认全部文件通过后，保持 `HL_OSS_TILES=1`，再设置 `HL_ROUTE_TILES=1` 并重新创建服务。停用沿线图块时只需将第二个开关恢复为 `0`，网站回到十站地图。已经发布的目录不替换内容；更换线路或数据时使用新版本目录。
 

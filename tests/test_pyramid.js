@@ -22,7 +22,8 @@ test('all nine course legs and ten stations retain native fine coverage and pare
   for (const b of index.values()) {
     const [w,s,e,n] = b.bbox;
     const metres = Math.max((e-w)*Math.cos(s*Math.PI/180),n-s)*111320;
-    assert.ok(metres / b.pixels <= [0,100,30,10][b.level]);
+    assert.ok(metres / b.pixels <= [0,100,30,30][b.level]);
+    if (b.level === 3) assert.equal(b.pixels * 2, index.get(b.parentId).pixels);
     assert.ok(metres / (b.samples-1) <= [0,200,90,30][b.level]);
     if (!b.parentId) continue;
     const parent = index.get(b.parentId);
@@ -30,6 +31,21 @@ test('all nine course legs and ten stations retain native fine coverage and pare
   }
 });
 
+test('a narrow interior ridge retains its surveyed elevation', async () => {
+  const { meshTile } = await pyramid;
+  const { HEIGHT_SCALE } = await import('../static/hl-terrain.mjs');
+  const { MeshStandardMaterial } = await three;
+  const b = (await grid).region('3/135/98');
+  const data = new Uint16Array(4+b.samples**2);
+  data.set([b.samples,b.samples,0,1200]);
+  data[4+(b.samples**2-1)/2] = 1200;
+  const base = {reliefMat:new MeshStandardMaterial()};
+  const tile = meshTile(b,data.buffer,base);
+  const peak = tile.sample((b.c0+b.c1)/2,(b.r0+b.r1)/2);
+  assert.ok(Math.abs((peak-.14)/HEIGHT_SCALE-1200)<.01);
+  tile.dispose();
+  base.reliefMat.dispose();
+});
 async function scene(lon, lat, aspect = 1.2) {
   const { cell, across, down } = await grid;
   const { WORLD_W, WORLD_D } = await import('../static/hl-terrain.mjs');

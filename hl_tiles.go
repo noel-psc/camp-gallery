@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"sweet-camp/internal/routetiles"
+
 	"github.com/aliyun/alibabacloud-oss-go-sdk-v2/oss"
 	"github.com/aliyun/alibabacloud-oss-go-sdk-v2/oss/credentials"
 )
@@ -54,7 +56,7 @@ func (s *tileSigner) serve(w http.ResponseWriter, r *http.Request) {
 	if path := r.PathValue("tile"); path != "" {
 		id, ext, _ := strings.Cut(path, ".")
 		valid = s.route[id] && (ext == "bin" || ext == "webp")
-		key = "tiles/route-v1/" + path
+		key = routetiles.Key(path)
 	}
 	if r.Method != http.MethodGet || !valid {
 		http.NotFound(w, r)

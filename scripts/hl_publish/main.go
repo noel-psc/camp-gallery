@@ -16,6 +16,8 @@ import (
 	"sync"
 	"time"
 
+	"sweet-camp/internal/routetiles"
+
 	"github.com/aliyun/alibabacloud-oss-go-sdk-v2/oss"
 	"github.com/aliyun/alibabacloud-oss-go-sdk-v2/oss/credentials"
 )
@@ -59,7 +61,7 @@ func inventory(root *os.Root, ids []string) (map[string]fileInfo, int64, error) 
 }
 
 func publish(ctx context.Context, client *oss.Client, name string, data []byte, f fileInfo, write bool) error {
-	bucket, key := "noel-camp-maps", prefix+name
+	bucket, key := "noel-camp-maps", routetiles.Key(name)
 	if write {
 		if !f.matches(data) {
 			return errors.New("changed since validation")
@@ -96,7 +98,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	folder := flag.String("dir", filepath.Join(home, ".cache/camp-gallery/route-v1"), "local release directory")
+	folder := flag.String("dir", filepath.Join(home, ".cache/camp-gallery/route-surface-2025"), "local release directory")
 	mode := flag.String("mode", "local", "local, upload (create only and read back), or verify (read only)")
 	level := flag.Int("level", 0, "one level (1..3) or all (0)")
 	flag.Parse()

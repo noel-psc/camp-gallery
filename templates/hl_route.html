@@ -93,15 +93,16 @@
         <span id="hl-texture-status" role="status"></span>
         <button type="button" id="hl-texture-retry" hidden>重试加载</button>
       </div>
-      <span id="hl-relief-note">1 倍为真实比例，滑块不改变海拔读数。卫星影像：Sentinel-2 · 高程：Mapzen / USGS。</span>
-      <small>局部影像：Contains modified Copernicus Sentinel data 2024</small>
+      <span id="hl-relief-note">1 倍为真实比例，滑块不改变海拔读数。卫星影像：Sentinel-2 · 基础高程：Mapzen / USGS。</span>
       {{if useRouteTiles}}
       <details class="hl-meta">
         <summary>沿线分级地图 · 数据来源</summary>
-        <p>全图影像：<a href="https://cloudless.eox.at">EOxCloudless</a> by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016)，<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>，已裁切、重采样、转码。沿线影像：Contains modified Copernicus Sentinel data 2024。不同季节的地表颜色可能不同。</p>
+        <p>全图影像：<a href="https://cloudless.eox.at">EOxCloudless</a> by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016)，<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>，已裁切、重采样、转码。沿线及概览过渡区：Contains modified Copernicus Sentinel data 2025。沿线影像约 30 米，放大后显示更细的地形。已减弱部分蓝色屋顶，影像不代表历史原貌。</p>
         <p>produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.</p>
         <p>produced using Copernicus WorldDEM-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.</p>
       </details>
+      {{else}}
+      <small>局部影像：Contains modified Copernicus Sentinel data 2024</small>
       {{end}}
     </div>
 

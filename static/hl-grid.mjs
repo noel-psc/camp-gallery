@@ -2,7 +2,7 @@ import { BBOX, WORLD_W, WORLD_D } from './hl-terrain.mjs?v=4';
 
 // Grid boundaries coincide with 640 x 448 overview vertices. Final row/column
 // are clipped to the map, never stretched or extended beyond its footprint.
-const levels = [null, [24, 544, 11], [8, 592, 26], [4, 896, 78]];
+const levels = [null, [24, 544, 11], [8, 592, 26], [4, 296, 78]];
 export const across = 639;
 export const down = 447;
 const dx = (BBOX.lonMax - BBOX.lonMin) / across;

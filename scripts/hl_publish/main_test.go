@@ -58,7 +58,7 @@ func TestRemoteOnlyCreatesAndCompares(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// The SDK addresses IP endpoints by path. The production CNAME is
 		// covered separately by TestHLRouteTileCoverage.
-		if r.URL.Path != "/noel-camp-maps/tiles/route-v1/2/0/0.webp" {
+		if r.URL.Path != "/noel-camp-maps/tiles/route-v1/surface-2025/2/0/0.webp" {
 			t.Errorf("wrong destination: %s", r.URL.Path)
 		}
 		if r.Method == "PUT" {

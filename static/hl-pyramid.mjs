@@ -1,6 +1,6 @@
 import * as THREE from './vendor/three.module.min.mjs';
-import { WORLD_W, WORLD_D, HEIGHT_SCALE, parseDemBinary, reliefHeights, sampleHypsometricRGB } from './hl-terrain.mjs?v=4';
-import { across, down, atCell, region } from './hl-grid.mjs?v=1';
+import { WORLD_W, WORLD_D, HEIGHT_SCALE, parseDemBinary, sampleHypsometricRGB } from './hl-terrain.mjs?v=4';
+import { across, down, atCell, region } from './hl-grid.mjs?v=2';
 import { readElevation, storeElevation } from './hl-elevation-cache.mjs?v=1';
 
 const routeVersion = 'route-v1';
@@ -110,14 +110,13 @@ export function meshTile(b, data, base) {
   const n = b.samples-1;
   const geo = new THREE.PlaneGeometry(1,1,n,n);
   const { position, uv } = geo.attributes;
-  const heights = reliefHeights(dem);
+  const heights = new Float32Array(dem.grid.length);
   const colors = new Float32Array(heights.length*3);
   const color = new THREE.Color();
   for (let i=0; i<heights.length; i++) {
     const col = i % b.samples, row = Math.floor(i/b.samples);
     const x = (b.c0+col/n*(b.c1-b.c0))/across, z = (b.r0+row/n*(b.r1-b.r0))/down;
-    // Shared raw posts are identical; smoothing separately at a border is not.
-    if (!col || !row || row === n || col === n) heights[i] = 0.14 + dem.grid[i]*HEIGHT_SCALE;
+    heights[i] = 0.14 + dem.grid[i]*HEIGHT_SCALE;
     position.setXYZ(i,(x-0.5)*WORLD_W,(0.5-z)*WORLD_D,heights[i]);
     uv.setXY(i,x,1-z);
     sampleHypsometricRGB((heights[i]-0.14)/HEIGHT_SCALE,true,color);
@@ -338,7 +337,7 @@ export function streamPyramid(ids, base, surface, stage, status, mobile) {
     covered = true;
     if (stage.dataset.level !== String(level)) stage.dataset.level = String(level);
     stage.dataset.resident = String(active.size);
-    status.textContent = !level ? '' : `${levels[level]} · ${cloud ? '影像约 '+[430,100,30,10][level]+' 米/像素 · ' : ''}高程约 ${[2100,200,90,30][level]} 米/格`;
+    status.textContent = !level ? '' : `${levels[level]} · ${cloud ? '影像约 '+[430,100,30,30][level]+' 米/像素 · ' : ''}高程约 ${[2100,200,90,30][level]} 米/格`;
   }
 
   return {
