@@ -571,19 +571,19 @@ func TestHLScenario04DraftPublishWithdrawAndSnapshots(t *testing.T) {
 		fmt.Sprintf("item_role_%d", photoID):  {"group_photo"},
 		"action":                              {"publish"},
 	}, 303)
-	for _, path := range []string{
-		fmt.Sprintf("/admin/hl/publish/preview?campaign=%d&station=%d", camp.ID, st10.ID),
-		"/c/" + camp.ShareToken + "/present?station=10",
-	} {
-		page := s.get(t, path, 200)
-		if !strings.Contains(page, "永坪大合影") || !strings.Contains(page, "选定的新年贺卡记录") || !strings.Contains(page, "</html>") {
-			t.Error("incomplete finale preview or presentation")
-		}
+	preview := s.get(t, fmt.Sprintf("/admin/hl/publish/preview?campaign=%d&station=%d", camp.ID, st10.ID), 200)
+	if !strings.Contains(preview, "永坪大合影") || !strings.Contains(preview, "选定的新年贺卡记录") || !strings.Contains(preview, "</html>") {
+		t.Error("incomplete finale preview")
 	}
-	ypPage := s.get(t, "/c/"+camp.ShareToken+"/station/10", 200)
-	for _, want := range []string{"永坪会师全营成果", "全营成果大地图", "集体合影", "选定的新年贺卡记录", "共同收尾说明正文", "全营路线大图", "永坪大合影"} {
-		if !strings.Contains(ypPage, want) {
-			t.Fatalf("Yongping page missing %q", want)
+	for _, path := range []string{"/station/10", "/present?station=10"} {
+		page := s.get(t, "/c/"+camp.ShareToken+path, 200)
+		for _, want := range []string{"永坪会师全营成果", "全营成果大地图", "集体合影", "共同收尾说明正文", "全营路线大图", "永坪大合影", "</html>"} {
+			if !strings.Contains(page, want) {
+				t.Errorf("%s missing %q", path, want)
+			}
+		}
+		if strings.Contains(page, "选定的新年贺卡记录") || strings.Contains(page, "本组") {
+			t.Errorf("%s shows an empty section or group wording", path)
 		}
 	}
 }

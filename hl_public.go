@@ -423,26 +423,18 @@ func (a *App) hlWorks(w http.ResponseWriter, r *http.Request) {
 	}
 	groupFilter, _ := strconv.Atoi(r.URL.Query().Get("group"))
 	stationFilter, _ := strconv.Atoi(r.URL.Query().Get("station"))
-	filtered := make([]hlStationView, 0, len(views))
-	for _, v := range views {
-		if v.Station.IsFinale {
-			continue
-		}
-		if groupFilter > 0 && (v.Group == nil || v.Group.GroupNo != groupFilter) {
-			continue
-		}
-		if stationFilter > 0 && v.Station.StationNo != stationFilter {
-			continue
-		}
-		filtered = append(filtered, v)
+	kind := r.URL.Query().Get("kind")
+	if kind != "image" && kind != "video" && kind != "doc" && kind != "note" {
+		kind = ""
 	}
 	a.hlRender(w, r, "hl_works", hlPage{
 		Title:         "小组作品 · " + camp.Title,
 		ActiveNav:     "works",
 		Campaign:      camp,
 		SharePath:     "/c/" + url.PathEscape(camp.ShareToken),
-		Stations:      filtered,
+		Stations:      views,
 		Groups:        groups,
+		KindFilter:    kind,
 		GroupFilter:   groupFilter,
 		StationFilter: stationFilter,
 	}, 200)

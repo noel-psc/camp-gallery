@@ -97,7 +97,7 @@
       <input type="hidden" name="csrf" value="{{.CSRF}}">
       <input type="hidden" name="showcase_id" value="{{.Showcase.ID}}">
       <input type="hidden" name="published_version_id" value="{{.Showcase.PublishedVersionID}}">
-      <button type="submit" class="hl-text-btn" name="action" value="withdraw" data-confirm="撤回后公开页面将隐藏本组成果并恢复显示“正在整理”，草稿、素材与站点故事均会完整保留。确定撤回吗？">撤回公开展示</button>
+      <button type="submit" class="hl-text-btn" name="action" value="withdraw" data-confirm="撤回后，公开页将显示“{{if .Showcase.IsFinale}}全营{{else}}本组{{end}}成果正在整理”。草稿、素材和站点故事都会保留。确定撤回吗？">撤回公开展示</button>
     </form>
     {{end}}
   </section>

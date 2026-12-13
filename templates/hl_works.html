@@ -1,43 +1,70 @@
 {{define "content"}}
+{{$ex := .Exhibit}}
+{{$filtered := or .GroupFilter .StationFilter .KindFilter}}
 <section class="hl-hero">
-  <div class="hl-section-head">
-    <div>
-      <h1>小组作品</h1>
-      <p class="hl-hero-intro">沿历史路线浏览各小组创作成果，点击图片可看原图，视频由浏览者主动点击播放。</p>
-    </div>
-    <a class="hl-btn hl-btn-soft hl-btn-sm" href="{{.SharePath}}/station/10">永坪全营共同终点</a>
-  </div>
-  <div class="hl-filter-bar" aria-label="按小组或站点筛选">
-    <a class="hl-filter-chip {{if and (eq .GroupFilter 0) (eq .StationFilter 0)}}is-active{{end}}" href="{{.SharePath}}/works">全部 9 组</a>
-    {{range .Groups}}
-      <a class="hl-filter-chip {{if or (eq $.GroupFilter .GroupNo) (eq $.StationFilter .StationNo)}}is-active{{end}}" href="{{$.SharePath}}/works?group={{.GroupNo}}">{{.Name}} · {{.StationName}}</a>
-    {{end}}
-  </div>
-</section>
-
-<section class="hl-works-grid">
-  {{range .Stations}}
-    {{if not .Station.IsFinale}}
-      <article class="hl-work-card">
-        {{if and .Published .Version.CoverPublicID}}
-          <a href="{{$.SharePath}}/media/{{.Version.CoverPublicID}}" data-lightbox-src="{{$.SharePath}}/media/{{.Version.CoverPublicID}}" data-lightbox-caption="{{.Version.Title}}">
-            <img class="hl-work-thumb" src="{{$.SharePath}}/media/{{.Version.CoverPublicID}}?size=preview" alt="{{.Version.Title}}" loading="lazy">
-          </a>
-        {{end}}
-        <div class="hl-work-card-body">
-          <span class="hl-badge">{{.Badge}}</span>
-          <h2>{{if .Published}}{{.Version.Title}}{{else}}{{.Group.Name}} · {{.Station.Name}}{{end}}</h2>
-          {{if .Published}}
-            {{if .Version.Summary}}<p class="hl-meta">{{.Version.Summary}}</p>{{end}}
-            <p class="hl-meta">收录 {{len .Version.Items}} 项素材 · {{dateLabel .Version.PublishedAt}}</p>
-            <a class="hl-link" href="{{$.SharePath}}/station/{{.Station.StationNo}}">查看完整成果</a>
-          {{else}}
-            <div class="hl-empty-box">本组成果正在整理</div>
-            <a class="hl-link" href="{{$.SharePath}}/station/{{.Station.StationNo}}">先看本站历史故事</a>
-          {{end}}
-        </div>
-      </article>
-    {{end}}
+  <h1>小组作品</h1>
+  {{if $ex.Published}}
+    <p class="hl-hero-intro">{{len .Groups}} 个小组中，已有 {{$ex.Published}} 组发布作品。{{if $filtered}}符合筛选条件的有 {{len $ex.Shown}} 组。{{end}}</p>
+  {{else}}
+    <p class="hl-hero-intro">各组作品正在整理。先选一站，读读长征路上的故事。</p>
   {{end}}
 </section>
+{{if or $ex.Published $filtered}}
+<div class="hl-exhibit-filter hl-mb">
+  <details>
+    <summary>筛选作品{{if $filtered}} · 已筛选{{end}}</summary>
+    <form class="hl-form" method="get" action="{{.SharePath}}/works">
+      <label>小组<select name="group">
+        <option value="">全部小组</option>
+        {{range .Groups}}<option value="{{.GroupNo}}" {{if eq $.GroupFilter .GroupNo}}selected{{end}}>{{.Name}}</option>{{end}}
+      </select></label>
+      <label>站点<select name="station">
+        <option value="">全部站点</option>
+        {{range .Stations}}{{if not .Station.IsFinale}}<option value="{{.Station.StationNo}}" {{if eq $.StationFilter .Station.StationNo}}selected{{end}}>{{.Station.HistoryOrder}}. {{.Station.Name}}</option>{{end}}{{end}}
+      </select></label>
+      <label>作品类型<select name="kind">
+        <option value="">全部类型</option>
+        <option value="image" {{if eq .KindFilter "image"}}selected{{end}}>图片</option>
+        <option value="video" {{if eq .KindFilter "video"}}selected{{end}}>视频</option>
+        <option value="doc" {{if eq .KindFilter "doc"}}selected{{end}}>文档</option>
+        <option value="note" {{if eq .KindFilter "note"}}selected{{end}}>文字记录</option>
+      </select></label>
+      <button class="hl-btn" type="submit">筛选</button>
+    </form>
+  </details>
+  {{if $filtered}}<a class="hl-link" href="{{.SharePath}}/works">清除筛选</a>{{end}}
+</div>
+{{end}}
+{{if $ex.Shown}}
+<section class="hl-works-grid" aria-label="已发布的小组作品">
+  {{range $ex.Shown}}
+    <article class="hl-work-card">
+      {{if .Version.CoverPublicID}}
+        <a href="{{$.SharePath}}/media/{{.Version.CoverPublicID}}" data-lightbox-src="{{$.SharePath}}/media/{{.Version.CoverPublicID}}" data-lightbox-caption="{{.Version.Title}}">
+          <img class="hl-work-thumb" src="{{$.SharePath}}/media/{{.Version.CoverPublicID}}?size=preview" alt="放大《{{.Version.Title}}》封面" loading="lazy" decoding="async">
+        </a>
+      {{end}}
+      <div class="hl-work-card-body">
+        <span class="hl-meta">{{.Group.Name}} · {{.Station.Name}}</span>
+        <h2><a href="{{$.SharePath}}/station/{{.Station.StationNo}}#works">{{.Version.Title}}</a></h2>
+        {{with .Highlight}}<p>{{.}}</p>{{end}}
+        <a class="hl-link" href="{{$.SharePath}}/station/{{.Station.StationNo}}#works">查看完整成果</a>
+      </div>
+    </article>
+  {{end}}
+</section>
+{{else if $filtered}}
+<p>没有符合条件的公开作品。<a href="{{.SharePath}}/works">查看全部小组</a></p>
+{{end}}
+{{with $ex.Pending}}
+<section class="hl-exhibit-progress">
+  <h2>{{if $ex.Published}}正在整理的 {{len .}} 个小组{{else}}站点故事{{end}}</h2>
+  <ul>{{range .}}
+    <li><a href="{{$.SharePath}}/station/{{.Station.StationNo}}"><span>{{.Station.HistoryOrder}}. {{.Station.Name}}</span><span>{{.Group.Name}}</span></a></li>
+  {{end}}</ul>
+</section>
+{{end}}
+{{with $ex.Finale}}
+<p class="hl-mt"><a href="{{$.SharePath}}/station/10">永坪 · {{if .Published}}全营成果：{{.Version.Title}}{{else}}全营成果正在整理{{end}}</a></p>
+{{end}}
 {{end}}

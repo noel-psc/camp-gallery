@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="{{asset "hl.css"}}">
   <script src="{{asset "hl-map.js"}}" defer></script>
 </head>
-<body class="hl-body">
+<body class="hl-body{{if and .SharePath (not .IsStudentSpace)}} hl-public{{end}}">
 <header class="hl-header hl-no-print">
   <div class="hl-header-inner">
     <a class="hl-brand" href="{{.SharePath}}">
@@ -21,15 +21,22 @@
       </span>
     </a>
     <nav class="hl-nav" aria-label="主导航">
-      {{if not .IsStudentSpace}}
-        <a href="{{.SharePath}}" {{if eq .ActiveNav "route"}}aria-current="page"{{end}}>长征路线</a>
-        <a href="{{.SharePath}}/works" {{if eq .ActiveNav "works"}}aria-current="page"{{end}}>小组作品</a>
-        <a href="{{.SharePath}}/about" {{if eq .ActiveNav "about"}}aria-current="page"{{end}}>关于课程</a>
-        <span class="hl-nav-sep" aria-hidden="true"></span>
-        <a class="hl-nav-aux" href="{{.SharePath}}/present">课堂投屏</a>
-        <a class="hl-nav-aux" href="/admin/login?next=%2Fadmin%2Fhl">老师管理</a>
-      {{else}}
+      {{if .IsStudentSpace}}
         <a class="hl-nav-aux" href="{{.SharePath}}">全班公开成果页</a>
+      {{else if .SharePath}}
+        <div class="hl-public-links">
+          <a href="{{.SharePath}}" {{if and (eq .ActiveNav "route") (not .Current.Station.IsFinale)}}aria-current="page"{{end}}>长征路线</a>
+          <a href="{{.SharePath}}/works" {{if eq .ActiveNav "works"}}aria-current="page"{{end}}>小组作品</a>
+          <a href="{{.SharePath}}/station/10" {{if .Current.Station.IsFinale}}aria-current="page"{{end}}>全营成果</a>
+          <a href="{{.SharePath}}/about" {{if eq .ActiveNav "about"}}aria-current="page"{{end}}>关于课程</a>
+        </div>
+        <div class="hl-public-tools">{{template "hl_tools" .}}</div>
+        <details class="hl-public-menu">
+          <summary>菜单</summary>
+          <div>{{template "hl_tools" .}}</div>
+        </details>
+      {{else}}
+        <a href="/">网站首页</a>
       {{end}}
     </nav>
   </div>
@@ -44,7 +51,7 @@
   <span>课程成果留存与家校回看</span>
 </footer>
 <div id="hl-lightbox" class="hl-lightbox" hidden role="dialog" aria-modal="true" aria-label="原图预览">
-  <img id="hl-lightbox-img" class="hl-lightbox-img" src="" alt="作品原图">
+  <img id="hl-lightbox-img" class="hl-lightbox-img" alt="作品原图">
   <div class="hl-lightbox-bar">
     <button id="hl-lightbox-prev" type="button" class="hl-btn hl-btn-soft hl-btn-sm" aria-label="上一张" hidden>← 上一张</button>
     <span id="hl-lightbox-caption"></span>
@@ -56,3 +63,9 @@
 </div>
 </body>
 </html>{{end}}
+
+{{define "hl_tools"}}
+  <a class="hl-nav-aux" href="{{.SharePath}}/book">班级纪念册</a>
+  <a class="hl-nav-aux" href="{{.SharePath}}/present{{if .Current.Station.StationNo}}?station={{.Current.Station.StationNo}}{{end}}">课堂投屏</a>
+  <a class="hl-nav-aux" href="/admin/login?next=%2Fadmin%2Fhl">老师管理</a>
+{{end}}
