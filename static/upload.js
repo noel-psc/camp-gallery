@@ -12,6 +12,7 @@
   const button = form.querySelector('button[type="submit"]');
   const fileInputs = Array.from(form.querySelectorAll('input[type="file"]'));
   const fileInput = fileInputs[0];
+  const selectionSummaries = fileInputs.map((input) => document.getElementById(input.id === 'work-files' ? 'photo-file-summary' : 'document-file-summary'));
   const selectedFiles = () => fileInputs.flatMap((input) => Array.from(input.files || []));
   const requestInput = form.querySelector('input[name="request_id"]');
   const controls = Array.from(form.querySelectorAll('input, textarea, button'));
@@ -23,10 +24,20 @@
     if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
     return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
   }
-  function changed() {
+  function changed(event) {
     if (busy) return;
     requestInput.value = window.crypto?.randomUUID?.() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
     feedback.hidden = true;
+    if (event?.target && !fileInputs.includes(event.target)) return;
+    fileInputs.forEach((input, index) => {
+      const summary = selectionSummaries[index];
+      if (!summary) return;
+      const files = Array.from(input.files || []);
+      const total = files.reduce((sum, file) => sum + file.size, 0);
+      summary.textContent = files.length
+        ? `已选 ${files.length} 个文件 · ${formatBytes(total)} · 尚未上传\n${files[0].name}${files.length > 1 ? ' 等' : ''}`
+        : '';
+    });
     if (!list) return;
     list.replaceChildren();
     const files = selectedFiles();
@@ -43,7 +54,9 @@
       list.append(item);
     });
   }
-  form.addEventListener('input', changed);
+  form.addEventListener('input', (event) => {
+    if (event.target?.type !== 'file') changed(event);
+  });
   fileInputs.forEach((input) => input.addEventListener('change', changed));
   if (drop && window.DataTransfer) {
     ['dragenter', 'dragover'].forEach((type) => drop.addEventListener(type, (event) => {

@@ -1,4 +1,7 @@
 """Isolated operations checks for both teacher rosters."""
+import os
+from pathlib import Path
+
 from playwright.sync_api import expect
 
 
@@ -45,10 +48,30 @@ def check_operations(browser, base, password):
     page.goto(base + '/admin?activity=1')
     space = page.locator('tbody a[href^="/s/"]').first.get_attribute('href')
     page.goto(base + space)
+    page.set_viewport_size({'width': 360, 'height': 740})
+    media = page.locator('#file-drop')
+    document = page.locator('.file-drop:has(#work-documents)')
+    photo = {'name': '研学合影.jpg', 'mimeType': 'image/jpeg', 'buffer': b'x' * 2048}
+    page.set_input_files('#work-files', [photo, {**photo, 'name': '小组合影.jpg'}])
+    expect(media).to_contain_text('已选 2 个文件', timeout=1200)
+    expect(media).to_contain_text('研学合影.jpg')
+    expect(media).to_contain_text('4.0 KB')
+    expect(media).to_contain_text('尚未上传')
+    page.set_input_files('#work-documents', {**photo, 'name': '感想.docx'})
+    expect(document).to_contain_text('感想.docx')
+    if output := os.getenv('SMOKE_SCREENSHOTS'):
+        page.locator('#upload-form').screenshot(path=Path(output) / 'selection.png')
+    expect(media).to_contain_text('已选 2 个文件')
+    page.set_input_files('#work-files', photo)
+    expect(media).to_contain_text('已选 1 个文件')
+    page.set_input_files('#work-documents', [])
+    expect(document).not_to_contain_text('感想.docx')
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     page.set_input_files('#work-files', {'name': 'unsupported.pdf', 'mimeType': 'application/pdf', 'buffer': b'not an image'})
     page.click('.upload-submit')
     expect(page.locator('#upload-details')).to_contain_text('暂不支持')
     page.set_input_files('#work-files', [])
+    expect(media).not_to_contain_text('已选')
     page.fill('#article-text', '我的创作记录')
     page.click('.upload-submit')
     expect(page.locator('.article-text')).to_have_text('我的创作记录')
