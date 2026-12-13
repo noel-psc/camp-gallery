@@ -6,7 +6,7 @@ import struct
 
 from PIL import Image
 
-ROOT = Path.home() / '.cache/camp-gallery/route-surface-2025'
+ROOT = Path.home() / '.cache/camp-gallery/route-geo'
 INDEX = Path(__file__).resolve().parents[1] / 'static/hl-route-v1.json'
 
 

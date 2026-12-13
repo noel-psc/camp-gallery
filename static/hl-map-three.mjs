@@ -1,33 +1,39 @@
 import * as THREE from './vendor/three.module.min.mjs';
 import { OrbitControls } from './vendor/OrbitControls.mjs';
-import { streamTerrain, reliefScale } from './hl-detail.mjs?v=7';
-import { streamPyramid } from './hl-pyramid.mjs?v=10';
+import { streamTerrain, reliefScale } from './hl-detail.mjs?v=8';
+import { streamPyramid } from './hl-pyramid.mjs?v=11';
 import { BBOX, WORLD_W, WORLD_D, clamp, parseDemBinary, resolveTerrain, sampleFloatGrid } from './hl-terrain.mjs?v=4';
 
+// WGS84 locality references, not historic building or crossing coordinates.
+// See docs/HONGLIAN_ROUTE.md. Keys are activity IDs, not chronology.
 const STATION_GEO = {
-  1: { lon: 114.62, lat: 31.83, defX: 845, defY: 495 }, // 何家冲 (河南罗山)
-  2: { lon: 113.10, lat: 33.43, defX: 755, defY: 435 }, // 独树镇 (河南方城)
-  3: { lon: 110.58, lat: 33.80, defX: 620, defY: 425 }, // 庾家河 (陕西丹凤)
-  4: { lon: 106.30, lat: 33.91, defX: 425, defY: 470 }, // 两当 (甘肃两当)
-  5: { lon: 106.21, lat: 35.67, defX: 340, defY: 255 }, // 六盘山 (宁夏隆德，历史第6站)
-  6: { lon: 105.73, lat: 35.52, defX: 230, defY: 345 }, // 静宁 (甘肃静宁，历史第5站)
-  7: { lon: 107.47, lat: 35.29, defX: 490, defY: 315 }, // 四坡村 (甘肃泾川一带)
-  8: { lon: 106.79, lat: 35.16, defX: 385, defY: 370 }, // 安口窑 (甘肃华亭)
-  9: { lon: 108.77, lat: 36.82, defX: 545, defY: 200 }, // 永宁山 (陕西志丹)
-  10: { lon: 110.02, lat: 37.25, defX: 660, defY: 165 }, // 永坪 (陕西延川，终点)
+  1: { lon: 114.30252, lat: 31.81749, defX: 845, defY: 495 }, // 何冲村
+  2: { lon: 113.15969, lat: 33.32543, defX: 755, defY: 435 }, // 独树镇，不是七里岗
+  3: { lon: 110.41556, lat: 33.86972, defX: 620, defY: 425 }, // 庾家河
+  4: { lon: 106.30158, lat: 33.91025, defX: 425, defY: 470 }, // 两当城关
+  5: { lon: 106.20528, lat: 35.65944, defX: 340, defY: 255 }, // 六盘山山系
+  6: { lon: 105.72301, lat: 35.52036, defX: 230, defY: 345 }, // 静宁城关
+  7: { lon: 107.234, lat: 35.331, defX: 490, defY: 315 }, // 泾川四坡
+  8: { lon: 106.79278, lat: 35.22194, defX: 385, defY: 370 }, // 华亭安口
+  9: { lon: 108.75434, lat: 36.56013, defX: 545, defY: 200 }, // 永宁山古寨
+  10: { lon: 109.82429, lat: 37.01027, defX: 660, defY: 165 }, // 永坪镇
 };
 
 // Illustrative course legs keyed by directed station numbers, not display order.
 const LEG_PASS_WAYPOINTS = {
-  '1-2': [[114.08, 32.45], [113.52, 33.02]],
-  '2-3': [[112.15, 33.62], [111.18, 33.92]],
-  '3-4': [[109.65, 33.82], [108.55, 33.68], [107.35, 33.88]],
-  '4-6': [[105.92, 34.48], [105.75, 34.98]],
-  '6-5': [[105.98, 35.60]],
-  '5-7': [[106.82, 35.48]],
-  '7-8': [[107.12, 35.22]],
-  '8-9': [[107.68, 35.72], [108.35, 36.28]],
-  '9-10': [[109.42, 37.06]],
+  // 信阳城南东双河与柳林之间、桐柏山区、平氏、泌阳城东
+  '1-2': [[114.082, 31.97], [113.33296, 32.33725], [113.07806, 32.52861], [113.36, 32.73]],
+  // 拐河、叫河、卢氏文峪一带
+  '2-3': [[113.00583, 33.45972], [111.30333, 33.85222], [111.11611, 34.045]],
+  // 转战半年多后经子午、沣峪口再出发；周至、佛坪老城、留坝江口、双石铺
+  '3-4': [[108.89362, 34.05805], [108.81889, 34.01889], [108.20639, 34.15278],
+    [107.74722, 33.79862], [107.05002, 33.73052], [106.52466, 33.91705]],
+  // 天水、新阳一带渡渭河、秦安
+  '4-6': [[105.74238, 34.57952], [105.51306, 34.68583], [105.66861, 34.85861]],
+  '6-5': [[105.80989, 35.70379], [106.11667, 35.6125]], // 兴隆、隆德
+  '5-7': [[106.296, 35.6932], [106.68611, 35.53917], [107.19639, 35.36889]], // 瓦亭、平凉、王村
+  '7-8': [[107.28472, 35.12222], [107.17667, 35.16778]], // 上良、梁原回旋区
+  '8-9': [[106.85694, 35.475], [107.35, 35.5875], [107.63528, 35.73556], [107.95722, 35.89139]], // 四十里铺、新城、西峰、板桥
 };
 
 const PROVINCE_FONT = {
@@ -331,7 +337,12 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
       float highlights = smoothstep(0.18, 0.85, luminance);
       vec3 terrain = mix(0.38 * photo + 0.99 * lit, photo, 0.72 * highlights);
       float gain = 0.60 + 2.78 / (1.0 + 15.0 * luminance);
-      outgoingLight = terrain * gain;
+      // Reveal sun-facing slopes in dark forest without lowering the shade
+      // floor. World-space lighting stays put when the camera orbits.
+      vec3 slope = inverseTransformDirection(normal, viewMatrix);
+      float facing = max(0.0, dot(slope.xz, normalize(vec2(17.0, 11.0))));
+      float fill = facing * (1.0 - smoothstep(0.035, 0.18, luminance));
+      outgoingLight = terrain * gain * (1.0 + 0.95 * fill);
       #include <opaque_fragment>
     `);
   };

@@ -10,11 +10,11 @@
 Push 和 PR 检查覆盖区域、父级匹配、缓存淘汰、私有读取和发布器的防覆盖行为。手动 `load` 另含 81 路本地签名并发，不连接 OSS。制作完真实图块和校验清单后，从项目根目录运行：
 
 ```bash
-HL_TEST_ROUTE_DIR="$HOME/.cache/camp-gallery/route-v1" node --test tests/test_pyramid.js
-HL_TEST_ROUTE_DIR="$HOME/.cache/camp-gallery/route-v1" uv run --with playwright==1.56.0 python tests/browser_smoke.py
+HL_TEST_ROUTE_DIR="$HOME/.cache/camp-gallery/route-geo" node --test tests/test_pyramid.js
+HL_TEST_ROUTE_DIR="$HOME/.cache/camp-gallery/route-geo" uv run --with playwright==1.56.0 python tests/browser_smoke.py
 ```
 
-首项验证九段中点的真实地形、同级接缝、跨区选档和延迟加载时的画面保留。第二项在临时站点读取本地成品，检查桌面和手机视口、连续平移多屏时是否闪回底图、首次放大传输量、缩小与刷新后高程复用，以及单块缺失时整窗退档。读到的字节数不含网络协议开销，不代表校园网络延迟。云端发布后仍要核实地图页跳转后的响应、跨域下载和实际浏览器显示。
+首项验证九段中点的真实地形、同级接缝、跨区选档和延迟加载时的画面保留。第二项在临时站点读取本地成品，检查桌面和手机视口、连续平移多屏时是否闪回底图、首次放大传输量、缩小与刷新后高程复用，以及单块缺失时是否只在缺图处退档。读到的字节数不含网络协议开销，不代表校园网络延迟。云端发布后仍要核实地图页跳转后的响应、跨域下载和实际浏览器显示。
 
 ## 历史验证记录
 

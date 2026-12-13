@@ -98,7 +98,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	folder := flag.String("dir", filepath.Join(home, ".cache/camp-gallery/route-surface-2025"), "local release directory")
+	folder := flag.String("dir", filepath.Join(home, ".cache/camp-gallery/route-geo"), "local release directory")
 	mode := flag.String("mode", "local", "local, upload (create only and read back), or verify (read only)")
 	level := flag.Int("level", 0, "one level (1..3) or all (0)")
 	flag.Parse()

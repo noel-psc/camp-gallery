@@ -19,8 +19,10 @@ export function patchBounds(st, cols, rows) {
   const v = (BBOX.latMax - st.lat) / spanZ;
   const x = (u - 0.5) * WORLD_W;
   const z = (v - 0.5) * WORLD_D;
-  const c0 = Math.ceil((u - 0.24 / spanX) * (cols - 1));
-  const c1 = Math.floor((u + 0.24 / spanX) * (cols - 1));
+  // The closest stations (四坡、安口) are 0.441° apart. Keep the source
+  // width for UVs but leave the outer 0.02° on each side outside the mesh.
+  const c0 = Math.ceil((u - 0.22 / spanX) * (cols - 1));
+  const c1 = Math.floor((u + 0.22 / spanX) * (cols - 1));
   const r0 = Math.ceil((v - 0.20 / spanZ) * (rows - 1));
   const r1 = Math.floor((v + 0.20 / spanZ) * (rows - 1));
   return { x, z, c0, c1, r0, r1, st,

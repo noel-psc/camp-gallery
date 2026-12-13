@@ -35,7 +35,7 @@ test('a narrow interior ridge retains its surveyed elevation', async () => {
   const { meshTile } = await pyramid;
   const { HEIGHT_SCALE } = await import('../static/hl-terrain.mjs');
   const { MeshStandardMaterial } = await three;
-  const b = (await grid).region('3/135/98');
+  const b = (await grid).region('3/131/98');
   const data = new Uint16Array(4+b.samples**2);
   data.set([b.samples,b.samples,0,1200]);
   data[4+(b.samples**2-1)/2] = 1200;
@@ -67,8 +67,8 @@ async function scene(lon, lat, aspect = 1.2) {
 
 test('pitching down to the horizon keeps the focus survey even with a missing neighbour', async () => {
   for (const mobile of [true,false]) {
-    const {view,index} = await scene(114.62,31.83,mobile ? 0.86 : 1.2);
-    const centre = index.get('3/135/98');
+    const {view,index} = await scene(114.2544,31.83,mobile ? 0.86 : 1.2);
+    const centre = index.get('3/131/98');
     for (const pitch of [.12,.38,.85,1.1,Math.PI*.38]) {
       const batch = view(.16,mobile,3,0,pitch);
       assert.equal(batch[0],centre);
@@ -76,17 +76,17 @@ test('pitching down to the horizon keeps the focus survey even with a missing ne
       assert.ok(batch.filter(b=>b.level===3).length <= (mobile ? 9 : 12));
       if (pitch>1) assert.ok(batch.some(b=>b.level<3));
     }
-    index.delete('3/136/98');
+    index.delete('3/132/98');
     const partial=view(.16,mobile,3);
     assert.ok(partial.includes(centre));
-    assert.ok(partial.includes(index.get('2/68/49')));
+    assert.ok(partial.includes(index.get('2/66/49')));
     assert.equal(view(.42,mobile)[0].level,2);
     assert.deepEqual(view(24,mobile),[]);
   }
 });
 
 test('manual limits keep the camera, cap every tile and fall back to covered data', async () => {
-  const {view,index,camera,focus} = await scene(114.62,31.83,.88);
+  const {view,index,camera,focus} = await scene(114.2544,31.83,.88);
   const {selection} = await pyramid;
   const pick = (limit, distance=.16, available) => {
     view(distance,true);
@@ -105,13 +105,13 @@ test('manual limits keep the camera, cap every tile and fall back to covered dat
 });
 
 test('low-angle mobile views spend fine meshes on the foreground, not the horizon', async () => {
-  const {view} = await scene(114.62,31.83,.88);
+  const {view} = await scene(114.2544,31.83,.88);
   const batch = view(.16,true,3,0,Math.PI*.38);
   const near = batch.filter(b=>b.level===3);
   assert.equal(near.length,4);
   assert.ok(batch.some(b=>b.level===2));
   assert.ok(batch.some(b=>b.level===1));
-  assert.equal(near[0].id,'3/135/98');
+  assert.equal(near[0].id,'3/131/98');
 });
 
 test('a mountain moved to the edge retains the identical survey, including on mobile', async () => {
@@ -193,7 +193,7 @@ test('a slow or failed edge does not hold the focal DEM hostage', async t => {
   const {streamPyramid} = await pyramid;
   const {region} = await grid;
   const {MeshStandardMaterial,Group} = await three;
-  const {view,camera,focus} = await scene(114.62,31.83);
+  const {view,camera,focus} = await scene(114.2544,31.83);
   const surface = new Group();
   surface.scale.y = 5/11;
   const base = {mesh:{visible:true},reliefMat:new MeshStandardMaterial()};
@@ -201,7 +201,7 @@ test('a slow or failed edge does not hold the focal DEM hostage', async t => {
   const stream = streamPyramid(ids,base,surface,stage,{},false);
   const gate = Promise.withResolvers();
   const old = globalThis.fetch;
-  const blocked = '3/136/98';
+  const blocked = '3/132/98';
   const requested = new Set();
   globalThis.fetch = async path => {
     const id = path.split('route-v1/')[1].split('.')[0];
@@ -231,7 +231,7 @@ test('a slow or failed edge does not hold the focal DEM hostage', async t => {
   await advance();
   assert.equal(stage.dataset.settled,'true');
   assert.equal(near(),300);
-  assert.ok(requested.has('2/68/49'));
+  assert.ok(requested.has('2/66/49'));
   assert.equal(stage.dataset.levels,'2,3');
 });
 
@@ -239,7 +239,7 @@ test('turning through uncovered terrain keeps drawing the resident survey withou
   const {streamPyramid} = await pyramid;
   const {region} = await grid;
   const {MeshStandardMaterial,Group,PlaneGeometry,Mesh} = await three;
-  const {view,camera,focus} = await scene(114.62,31.83,.88);
+  const {view,camera,focus} = await scene(114.2544,31.83,.88);
   const surface = new Group();
   surface.scale.y = 5/11;
   const geometry = new PlaneGeometry(24,17,639,447);

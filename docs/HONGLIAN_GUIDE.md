@@ -104,22 +104,22 @@
 
 “精度上限”默认自动。手动选档时，依次列出影像的米/像素与高程的米/格。分级地图可选底图（约 430 / 2100）、概览（100 / 200）、沿线（30 / 90）、精细（30 / 30）。全图只用底图；放大后按所选档位优先细化中心，远处和缺图处可使用较粗的档位。以菜单下方的实际读数为准。未启用分级地图时，只提供底图和站点档（约 43 / 210）。
 
-站点高清资源默认随网站提供。使用私有 OSS 时，将 `static/vendor/detail/` 中的 20 个文件原样上传到 `noel-camp-maps/tiles/stations-v1/`，保持私有。确认 `maps.noel-psc.cn` 的 HTTPS、原站跨域读取和 ECS 角色 `CampMapsRole` 对该目录的读取权限后，在部署环境设置 `HL_OSS_TILES=1` 并重新创建服务。浏览器放大本站时应看到 `/hl-tiles/1.bin` 等请求跳转至地图域名并成功下载。签名仅用于公开地图，不能在该目录存放学生资料。签名或资源失效时自动使用随站文件；设为 `0` 并重新创建服务即可关闭直连。
+站点高清资源默认随网站提供。使用私有 OSS 时，将 `static/vendor/detail/` 中的 20 个文件原样上传到 `noel-camp-maps/tiles/stations-v2/`，保持私有。确认 `maps.noel-psc.cn` 的 HTTPS、原站跨域读取和 ECS 角色 `CampMapsRole` 对该目录的读取权限后，在部署环境设置 `HL_OSS_TILES=1` 并重新创建服务。浏览器放大本站时应看到 `/hl-tiles/1.bin` 等请求跳转至地图域名并成功下载。签名仅用于公开地图，不能在该目录存放学生资料。签名或资源失效时自动使用随站文件；设为 `0` 并重新创建服务即可关闭直连。
 
 高程来自 [Mapzen Terrain Tiles](https://github.com/tilezen/joerd/blob/master/docs/data-sources.md)（USGS）。全图为 640 × 448 网格，低于海平面的值按零米计。局部每站 221 × 201，间距约 193–222 米。沙盘表面轻度平滑，海拔和等高线依据平滑前的网格，仅供教学。局部 [Sentinel-2 影像](https://registry.opendata.aws/sentinel-2-l2a-cogs/) 每站 1024 × 1024，约 42–44 米/像素。Contains modified Copernicus Sentinel data 2024。
 
 站点坐标调整后，联网运行 `uv run --with pillow python scripts/sample-hl-detail.py` 和 `uv run --python 3.13 --with rasterio --with pillow python scripts/sample-hl-imagery.py` 更新局部数据。
 
-**分级地图发布。** 离线制作需要保留 `~/.cache/camp-gallery/route-2025/` 中的原始 `tiles/route-v1/`、`image/tiles.jsonl` 和对应的 `image/*_SCL.tif`。原始 10 米影像仅作制作素材，不随网站发布。缺少这些文件时先恢复该批次缓存，不要用旧版影像替代。
+**分级地图发布。** 离线制作需要保留 `~/.cache/camp-gallery/route-geo/source/` 中的原始 `tiles/route-v1/`、`image/tiles.jsonl` 和对应的 `image/*_SCL.tif`。既有图块沿用 10 米源影像制作的素材，新增范围采用同年度 Sentinel-2 真彩色影像的 20 米概览层，沿线统一输出约 30 米地表。源影像不随网站发布。缺少这些文件时先恢复该批次缓存，不要用旧版影像替代。
 
 ```bash
-node scripts/hl_plan.mjs ~/.cache/camp-gallery/route-surface-2025
+node scripts/hl_plan.mjs ~/.cache/camp-gallery/route-geo
 uv run --python 3.13 --with requests --with rasterio --with pillow python -B scripts/hl_surface.py
 uv run --with pillow python scripts/hl_pack.py
 go run ./scripts/hl_publish
 ```
 
-最后两步检查文件、公共边和 SHA-256，不写入云端。新影像发布到 `tiles/route-v1/surface-2025/`，高程沿用 `tiles/route-v1/` 原路径。不要直接上传本地目录。经批准后，使用限定该目录的独立发布身份运行 `go run ./scripts/hl_publish -mode upload`；只新建、不覆盖，遇到同名文件会读回比对。可加 `-level 1`、`-level 2` 或 `-level 3` 分层处理。`-mode verify` 只读校验。远端读回会产生流量费用。不要上传源缓存、学生资料或清单。
+最后两步检查文件、公共边和 SHA-256，不写入云端。新影像发布到 `tiles/route-v1/surface-2025-geo/`，高程沿用 `tiles/route-v1/` 原路径。不要直接上传本地目录。经批准后，使用限定该目录的独立发布身份运行 `go run ./scripts/hl_publish -mode upload`；只新建、不覆盖，遇到同名文件会读回比对。可加 `-level 1`、`-level 2` 或 `-level 3` 分层处理。`-mode verify` 只读校验。远端读回会产生流量费用。不要上传源缓存、学生资料或清单。
 
 确认全部文件通过后，保持 `HL_OSS_TILES=1`，再设置 `HL_ROUTE_TILES=1` 并重新创建服务。停用沿线图块时只需将第二个开关恢复为 `0`，网站回到十站地图。已经发布的目录不替换内容；更换线路或数据时使用新版本目录。
 

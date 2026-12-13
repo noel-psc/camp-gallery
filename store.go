@@ -57,7 +57,7 @@ func openStore(c Config) (*sql.DB, string, error) {
 		return fail(err)
 	}
 	backup := ""
-	if legacy > 0 && migrated < 5 {
+	if legacy > 0 && migrated < 6 {
 		folder := filepath.Join(c.DataDir, "backups")
 		if err := os.MkdirAll(folder, 0700); err != nil {
 			return fail(err)
@@ -133,11 +133,11 @@ PRAGMA user_version=4;`); err != nil {
 			return fail(err)
 		}
 	}
-	if migrated < 5 {
+	if migrated < 6 {
 		if err := migrateHLHistory(tx); err != nil {
 			return fail(err)
 		}
-		if _, err := tx.Exec("PRAGMA user_version=5"); err != nil {
+		if _, err := tx.Exec("PRAGMA user_version=6"); err != nil {
 			return fail(err)
 		}
 	}

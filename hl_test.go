@@ -186,6 +186,36 @@ func TestHLScenario01StationsGroupsAndYongping(t *testing.T) {
 	}
 }
 
+func TestHLDepartureUpgrade(t *testing.T) {
+	cfg := testConfig(t.TempDir())
+	db, _, err := openStore(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(`PRAGMA user_version=5;
+		UPDATE hl_stations SET story='红二十五军的两千九百多名指战员在何家冲整装出发。第二天，队伍从信阳城南越过平汉铁路，进入桐柏山区。',source_label='中国军网《红二十五军长征》',source_url='http://www.81.cn/yljnt_208627/lsda_208656/16499156.html' WHERE station_no=1;
+		UPDATE hl_stations SET story='红二十五军行至独树镇，遇上寒潮和雨雪。部队当夜改道，27日拂晓进入伏牛山东麓，突破了包围。',source_url='https://example.org/course' WHERE station_no=2;`)
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, backup, err := openStore(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	rows, err := listHLStationsByHistory(context.Background(), db, 1)
+	if err != nil || len(rows) != 10 || backup == "" {
+		t.Fatalf("upgrade: %v, %d stations, backup %q", err, len(rows), backup)
+	}
+	if !strings.Contains(rows[0].Story, "随后进入桐柏山区") || !strings.Contains(rows[0].SourceURL, "dswxyjy") {
+		t.Fatal("departure date and citation not updated together")
+	}
+	if rows[1].SourceURL != "https://example.org/course" || !strings.Contains(rows[1].Story, "行至独树镇") {
+		t.Fatal("teacher's citation should protect the entire record")
+	}
+}
+
 func TestHLRouteHistoryUpgrade(t *testing.T) {
 	cfg := testConfig(t.TempDir())
 	db, _, err := openStore(cfg)

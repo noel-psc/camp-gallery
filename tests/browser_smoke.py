@@ -82,6 +82,8 @@ def check_lighting(page, share):
         quality = page.locator('#hl-quality')
         expect(quality).to_have_value('auto')
         page.click('.hl-order-btn[data-station-no="3"]')
+        # The renderer suspends when scrolling to the selector hides the map.
+        stage.scroll_into_view_if_needed()
         view(page)
         page.click('#hl-detail')
         view(page)
@@ -452,11 +454,16 @@ def check_pyramid(page, share, root):
         # L3 at the focus can be drawn before its neighbours arrive.
         expect(stage).to_have_attribute('data-settled', 'true', timeout=45000)
         assert not errors, errors
-        assert int(stage.get_attribute('data-resident')) >= 4
+        # The village sits north of the tile centre. Only the wider desktop
+        # frustum reaches the south-west and north-east neighbours.
+        visible = {'3/132/98.webp', '3/132/97.webp', '3/131/97.webp'}
+        if width == 1360:
+            visible.update({'3/131/98.webp', '3/133/97.webp'})
+        assert visible <= set(downloaded), downloaded
         print(f'{width}px: {len(downloaded)} tile responses, '
               f'{sum(manifest[k]["bytes"] for k in downloaded):,} payload bytes to first fine view', flush=True)
-        assert any(k.startswith('3/') for k in downloaded), downloaded
-        assert all(f'3/{x}/{y}.webp' in downloaded for x in [135, 136] for y in [97, 98])
+        assert {k[:-4] for k in downloaded if k.endswith('.bin')} == {
+            k[:-5] for k in downloaded if k.endswith('.webp')}, downloaded
         assert len({k for k in downloaded if k.endswith('.webp')}) == int(stage.get_attribute('data-resident'))
         if output := os.getenv('SMOKE_SCREENSHOTS'):
             page.screenshot(path=Path(output) / f'route-{width}.png')
@@ -519,17 +526,17 @@ def check_pyramid(page, share, root):
     page.route('**/hl-tiles/route-v1/**', serve)
     stage = page.locator('#hl-map-stage')
     downloaded.clear()
-    blocked.add('3/136/98.bin')
+    blocked.add('3/132/97.bin')
     open_sandbox(page, share)
     expect(stage).to_have_attribute('data-mode', 'cloud', timeout=30000)
-    with page.expect_response(lambda r: r.url.endswith('/hl-tiles/route-v1/3/136/98.bin'),
+    with page.expect_response(lambda r: r.url.endswith('/hl-tiles/route-v1/3/132/97.bin'),
                               timeout=60000) as failure:
         page.click('#hl-detail')
     assert failure.value.status == 404
     expect(stage).to_have_attribute('data-level', '3', timeout=60000)
     expect(stage).to_have_attribute('data-settled', 'true', timeout=60000)
     expect(stage).to_have_attribute('data-levels', '2,3')
-    assert '2/68/49.webp' in downloaded and '3/135/98.webp' in downloaded
+    assert '2/66/48.webp' in downloaded and '3/132/98.webp' in downloaded
     page.click('#hl-mode-model')
     expect(stage).to_have_attribute('data-level', '3', timeout=30000)
     assert any(key.startswith('3/') and key.endswith('.bin') for key in rejected), rejected

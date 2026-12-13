@@ -51,7 +51,7 @@ func tilesWithProvider(provider credentials.CredentialsProvider) *tileSigner {
 
 func (s *tileSigner) serve(w http.ResponseWriter, r *http.Request) {
 	file := r.PathValue("file")
-	key := "tiles/stations-v1/" + file
+	key := "tiles/stations-v2/" + file
 	valid := stationFile.MatchString(file)
 	if path := r.PathValue("tile"); path != "" {
 		id, ext, _ := strings.Cut(path, ".")

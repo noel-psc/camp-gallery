@@ -2,7 +2,7 @@ import * as THREE from './vendor/three.module.min.mjs';
 import { WORLD_W, WORLD_D, HEIGHT_SCALE, parseDemBinary, sampleHypsometricRGB } from './hl-terrain.mjs?v=4';
 import { across, down, atCell, region } from './hl-grid.mjs?v=2';
 import { readElevation, storeElevation } from './hl-elevation-cache.mjs?v=1';
-import { assemble, tileAt, orbitMesh } from './hl-lod.mjs?v=5';
+import { assemble, tileAt, orbitMesh } from './hl-lod.mjs?v=6';
 
 const routeVersion = 'route-v1';
 const stepX = WORLD_W / across, stepZ = WORLD_D / down;

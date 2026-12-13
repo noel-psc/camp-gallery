@@ -35,6 +35,10 @@ test('station patches match the overview at every edge and restore all triangles
     dataset: { stationNo: i + 1 }, classList: { contains: () => false },
   })));
   const patches = stations.map(s => patchBounds(s, cols, rows));
+  for (const [i, a] of patches.entries()) for (const b of patches.slice(i+1)) {
+    assert.ok(a.c1 <= b.c0 || b.c1 <= a.c0 || a.r1 <= b.r0 || b.r1 <= a.r0,
+      `overlapping terrain at ${a.st.stationNo} and ${b.st.stationNo}`);
+  }
   for (const b of patches) {
     const id = b.st.stationNo;
     const data = binary(`detail/${id}.bin`);
@@ -134,9 +138,29 @@ test('label offsets never move anchors or route points; legs follow station numb
   assert.deepEqual([moved[1].labelDX, moved[1].labelDY], [20, -50]);
   const path = items => buildCorridorLonLatPoints(items).map(v => [v.x, v.y]);
   assert.deepEqual(path(moved), path(stations));
-  assert.deepEqual(path(stations), [[106.30, 33.91], [105.92, 34.48], [105.75, 34.98],
-    [105.73, 35.52], [105.98, 35.60], [106.21, 35.67]]);
-  assert.deepEqual(path(readStations([button(4, 4), button(5, 5)])), [[106.30, 33.91], [106.21, 35.67]]);
+  const legs = path(stations);
+  assert.ok(legs.some(([x,y]) => Math.hypot(x-105.74, y-34.58) < .03), 'missing Tianshui');
+  assert.ok(legs.some(([x,y]) => Math.hypot(x-105.81, y-35.70) < .03), 'missing Xinglong');
+  assert.deepEqual(path(readStations([button(4, 4), button(5, 5)])), [legs[0], legs.at(-1)]);
+});
+
+test('the route starts by Tiepu and ends in Yongping, not the old survey centres', async () => {
+  const { readStations, buildCorridorLonLatPoints } = await map;
+  const stations = readStations([1,2,3,4,6,5,7,8,9,10].map((stationNo,i) => ({
+    dataset:{stationNo,historyOrder:i+1},classList:{contains:()=>false},
+  })));
+  const route = buildCorridorLonLatPoints(stations);
+  const refs = [[114.303,31.817],[113.160,33.325],[110.416,33.870],[106.302,33.910],
+    [105.723,35.520],[106.205,35.659],[107.234,35.331],[106.793,35.222],
+    [108.754,36.560],[109.824,37.010]];
+  let last = -1;
+  for (const [i,[lon,lat]] of refs.entries()) {
+    const station = stations[i];
+    assert.ok(Math.hypot(station.lon-lon,station.lat-lat)<.01, station.stationNo);
+    const next = route.findIndex(p => p.x === station.lon && p.y === station.lat);
+    assert.ok(next > last, `missing or reversed station ${station.stationNo}`);
+    last = next;
+  }
 });
 
 function textureHarness(createTextureModes) {

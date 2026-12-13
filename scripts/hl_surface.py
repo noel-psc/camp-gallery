@@ -13,7 +13,7 @@ import hl_imagery as imagery
 import hl_overview as overview
 from hl_pack import ROOT
 
-SOURCE = ROOT.parent / 'route-2025'
+SOURCE = ROOT / 'source'
 TILES = 'tiles/route-v1'
 CREDIT = imagery.sample.CREDIT.replace(b'2024', b'2025')
 MIXED = overview.CREDIT.replace(b'cropped,', b'combined with modified Copernicus Sentinel data 2025, cropped,')

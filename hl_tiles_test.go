@@ -52,14 +52,14 @@ func TestHLRouteTileCoverage(t *testing.T) {
 		t.Fatal("map did not receive the survey index")
 	}
 	mux := routeTestMux(t)
-	for _, file := range []string{"3/126/85.webp", "1/0/0.bin", "3/0/0.bin", "1/0/0.txt", "1/0/0.bin.webp"} {
+	for _, file := range []string{"3/132/98.webp", "1/0/0.bin", "3/0/0.bin", "1/0/0.txt", "1/0/0.bin.webp"} {
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, httptest.NewRequest("GET", "/hl-tiles/route-v1/"+file, nil))
-		if file == "3/126/85.webp" || file == "1/0/0.bin" {
+		if file == "3/132/98.webp" || file == "1/0/0.bin" {
 			u, err := w.Result().Location()
 			prefix := "/tiles/route-v1/"
 			if strings.HasSuffix(file, ".webp") {
-				prefix += "surface-2025/"
+				prefix += "surface-2025-geo/"
 			}
 			if err != nil || u.Host != "maps.noel-psc.cn" || u.Path != prefix+file {
 				t.Fatalf("missing map object %s", file)
@@ -80,7 +80,7 @@ func TestHLRouteTileConcurrency(t *testing.T) {
 	for range 81 {
 		wg.Go(func() {
 			<-start
-			for _, file := range []string{"1/21/14.bin", "1/21/14.webp", "2/63/42.bin", "2/63/42.webp", "3/126/85.bin", "3/126/85.webp"} {
+			for _, file := range []string{"1/22/16.bin", "1/22/16.webp", "2/66/49.bin", "2/66/49.webp", "3/132/98.bin", "3/132/98.webp"} {
 				w := httptest.NewRecorder()
 				mux.ServeHTTP(w, httptest.NewRequest("GET", "/hl-tiles/route-v1/"+file, nil))
 				if w.Code != http.StatusFound {
@@ -107,7 +107,7 @@ func TestHLTileRedirect(t *testing.T) {
 			continue
 		}
 		u, err := w.Result().Location()
-		if err != nil || w.Code != 302 || u.Host != "maps.noel-psc.cn" || u.Scheme != "https" || u.Path != "/tiles/stations-v1/"+file || w.Header().Get("Cache-Control") != "no-store" {
+		if err != nil || w.Code != 302 || u.Host != "maps.noel-psc.cn" || u.Scheme != "https" || u.Path != "/tiles/stations-v2/"+file || w.Header().Get("Cache-Control") != "no-store" {
 			t.Fatalf("invalid tile redirect for %s: status %d", file, w.Code)
 		}
 		if u.Query().Get("x-oss-signature") == "" || u.Query().Get("x-oss-expires") != "300" {
