@@ -1,4 +1,5 @@
 import * as THREE from './vendor/three.module.min.mjs';
+import terrainLegs from './hl-path.mjs?v=1';
 import { OrbitControls } from './vendor/OrbitControls.mjs';
 import { streamTerrain, reliefScale } from './hl-detail.mjs?v=8';
 import { streamPyramid } from './hl-pyramid.mjs?v=11';
@@ -483,17 +484,27 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     adaptiveDecals.push({ mat, texSat, texRelief });
   }
 
-  // Course route draped over terrain, not a reconstruction of marching tracks.
-  const corridorLonLat = buildCorridorLonLatPoints(stations);
-  const corridorSpline = new THREE.CatmullRomCurve3(corridorLonLat, false, 'centripetal');
-  // Drape the centreline on the active height field, then widen it in screen
-  // space. A strip widened on the ground vanishes when seen edge-on.
-  const routeSegments = routeIndex ? 16384 : 4096;
-  corridorSpline.arcLengthDivisions = routeSegments;
-  const path = corridorSpline.getSpacedPoints(routeSegments).map(ll => {
-    const { x, z } = lonLatToWorld(ll.x, ll.y);
-    return new THREE.Vector3(x, meshYAt(ll.x, ll.y), z);
-  });
+  // The course can be reordered. Only use a surveyed leg between matching stops.
+  const path = [], stops = [];
+  function addPoint(lon, lat) {
+    const { x, z } = lonLatToWorld(lon, lat);
+    path.push(new THREE.Vector3(x, meshYAt(lon, lat), z));
+  }
+  for (const [i, st] of stations.entries()) {
+    stops.push(path.length);
+    addPoint(st.lon, st.lat);
+    const next = stations[i+1];
+    if (!next) break;
+    const leg = terrainLegs[`${st.stationNo}-${next.stationNo}`];
+    if (leg) {
+      for (let j=1; j<leg.length-1; j++) addPoint(...leg[j]);
+    } else {
+      const count = Math.ceil(Math.hypot(next.lon-st.lon,next.lat-st.lat)*1000);
+      for (let j=1; j<count; j++) addPoint(THREE.MathUtils.lerp(st.lon,next.lon,j/count),
+        THREE.MathUtils.lerp(st.lat,next.lat,j/count));
+    }
+  }
+  const routeSegments = path.length - 1;
   const ribbon = trackGeo(new THREE.PlaneGeometry(1, 1, 1, routeSegments));
   const viewport = new THREE.Vector2(width, height);
   const tangents = new THREE.BufferAttribute(new Float32Array(ribbon.attributes.position.count * 3), 3);
@@ -514,15 +525,14 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
         gl_Position.xy += (uv.x * 2.0 - 1.0) * 2.6 * normalPx * gl_Position.w / viewportSize;
       `);
   };
-  // Treat the course as a map annotation. Exaggerated ridges must not
-  // interrupt the line, but the pulse and station pins still sit above it.
+  // The course is a map annotation, not a road embedded in the mesh.
   if (routeIndex) routeMesh.renderOrder = 1;
   routeMesh.frustumCulled = false;
   scene.add(routeMesh);
 
   // Cull whole sections before projecting chevrons in a close-up.
   const sectionSize = 128;
-  const sections = Array.from({length:routeSegments/sectionSize}, () => new THREE.Box3());
+  const sections = Array.from({length:Math.ceil(routeSegments/sectionSize)}, () => new THREE.Box3());
   const routeFrustum = new THREE.Frustum();
   const arrows = container.querySelector('.hl-route-arrows path');
   const routeProjection = new THREE.Matrix4();
@@ -532,45 +542,38 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     routeProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(surface.matrixWorld);
     const positions = ribbon.attributes.position;
     routeFrustum.setFromProjectionMatrix(routeProjection);
-    const step = Math.max(1, Math.floor(routeSegments * distance / 2500));
-    const spacing = w < 500 ? 80 : 104;
-    let d = '', travelled = 0, px, py;
-    for (let i = 0; i < routeSegments; i += step) {
-      if (step === 1 && i % sectionSize === 0 && !routeFrustum.intersectsBox(sections[i / sectionSize])) {
-        i += sectionSize - 1;
-        px = undefined;
-        continue;
-      }
+    // Nested anchor sets: zoom adds intermediate arrows, pan and rotation
+    // never move an anchor along the line or restart spacing at a screen edge.
+    const stride = 2 ** Math.max(2, Math.round(Math.log2(distance * 33000 / h)));
+    let d = '';
+    for (let i = stride; i < routeSegments; i += stride) {
+      if (!routeFrustum.intersectsBox(sections[Math.floor(i / sectionSize)])) continue;
       projected.fromBufferAttribute(positions, 2*i).applyMatrix4(routeProjection);
       const x = (1 + projected.x)*w/2, y = (1 - projected.y)*h/2;
-      if (projected.z < -1 || projected.z > 1 || x < 0 || x > w || y < 0 || y > h) {
-        px = undefined;
-        continue;
-      }
-      if (px === undefined) {
-        px = x; py = y; travelled = spacing/2;
-        continue;
-      }
-      const dx = x-px, dy = y-py, len = Math.hypot(dx,dy);
-      if (len < 5) continue;
-      travelled += len;
-      px = x; py = y;
-      if (travelled < spacing) continue;
+      if (Math.abs(projected.z)>1 || x<0 || x>w || y<0 || y>h) continue;
       if (labelNodes.some(node => node.visible && Math.abs(node.px-x)<node.wBox/2+9 && Math.abs(node.py-y)<node.hBox+14)) continue;
-      const u = dx/len, v = dy/len;
+      const angle = heading(i, Math.min(32, stride/4), w, h);
+      const u = Math.cos(angle), v = Math.sin(angle);
       const point = (along, side) => `${Math.round(x+along*u-side*v)},${Math.round(y+along*v+side*u)}`;
       d += `M${point(8,0)}L${point(-6,-6)} ${point(-3,0)} ${point(-6,6)}Z`;
-      travelled = 0;
     }
     arrows.setAttribute('d',d);
+    if (tour) {
+      const i = Math.floor(tour.index);
+      const angle = heading(i, 12, w, h);
+      projected.fromBufferAttribute(positions, 2*i).lerp(
+        ahead.fromBufferAttribute(positions, 2*Math.min(i+1,routeSegments)), tour.index-i).applyMatrix4(routeProjection);
+      head.setAttribute('transform', `translate(${(1+projected.x)*w/2} ${(1-projected.y)*h/2}) rotate(${angle*180/Math.PI})`);
+      head.setAttribute('visibility', Math.abs(projected.z)<=1 ? 'visible' : 'hidden');
+    }
   }
-
-  const pulseMesh = new THREE.Mesh(
-    trackGeo(new THREE.SphereGeometry(0.078, 16, 16)),
-    trackMat(new THREE.MeshBasicMaterial({ color: 0xf7ca52 }))
-  );
-  if (routeIndex) pulseMesh.renderOrder = 2;
-  scene.add(pulseMesh);
+  const ahead = new THREE.Vector3();
+  function heading(i, span, w, h) {
+    const positions = ribbon.attributes.position;
+    projected.fromBufferAttribute(positions, 2*Math.max(0,i-span)).applyMatrix4(routeProjection);
+    ahead.fromBufferAttribute(positions, 2*Math.min(routeSegments,i+span)).applyMatrix4(routeProjection);
+    return Math.atan2((projected.y-ahead.y)*h, (ahead.x-projected.x)*w);
+  }
 
   const surface = new THREE.Group();
   for (const child of [...scene.children]) {
@@ -766,7 +769,6 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     }
     tangents.needsUpdate = true;
     vertices.needsUpdate = true;
-    pulseMesh.scale.set(scale, scale / surface.scale.y, scale);
     for (const decal of adaptiveDecals) decal.mat.opacity = THREE.MathUtils.smoothstep(scale, 0.25, 0.7);
     riverGroup.visible = !cloudMode && scale >= 0.25;
     // The shadow camera covers the entire tabletop. At close range its
@@ -875,7 +877,78 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     renderer.shadowMap.needsUpdate = true;
   }
 
+  const play = document.getElementById('hl-play');
+  const stop = document.getElementById('hl-stop');
+  const legStatus = document.getElementById('hl-leg');
+  const head = container.querySelector('.hl-tour-head');
+  const idleText = legStatus.textContent;
+  const tourOffset = new THREE.Vector3(0, 1.9, 1.3);
+  const cursor = new THREE.Vector3();
+  let tour = null;
+
+  function endTour() {
+    if (!tour) return;
+    tour = null;
+    tween = null;
+    head.setAttribute('visibility', 'hidden');
+    stop.hidden = true;
+    play.textContent = '播放导览';
+    legStatus.textContent = idleText;
+    redraw = true;
+  }
+  function arrive(index) {
+    const station = stations[index];
+    applyActive(station.stationNo);
+    onSelect?.(station.stationNo);
+    if (index === stations.length-1) {
+      endTour();
+      legStatus.textContent = `已到达${station.name}`;
+      return;
+    }
+    tour.leg = index;
+    tour.seconds = 0;
+    tour.duration = 5 + (stops[index+1]-stops[index])/220;
+    legStatus.textContent = `${station.name} → ${stations[index+1].name}`;
+  }
+  function toggleTour() {
+    if (!tour) {
+      rememberView(null);
+      let start = stations.findIndex(s => s.stationNo === currentStationNo);
+      if (start < 0 || start === stations.length-1) start = 0;
+      const target = stationEntries[start].floorPos;
+      tweenCamera(target.clone().add(tourOffset), target);
+      tour = {index:stops[start], paused:false};
+      arrive(start);
+      stop.hidden = false;
+      container.scrollIntoView({block:'nearest'});
+    } else {
+      tour.paused = !tour.paused;
+    }
+    play.textContent = tour.paused ? '继续导览' : '暂停导览';
+    arrowsDirty = redraw = true;
+  }
+  function followTour(dt) {
+    const {leg, duration} = tour;
+    tour.seconds += dt;
+    const from = stops[leg], to = stops[leg+1];
+    const t = THREE.MathUtils.smoothstep(tour.seconds, 0, duration);
+    tour.index = from + (to-from)*t;
+    const i = Math.floor(tour.index);
+    cursor.lerpVectors(path[i], path[Math.min(i+1,to)], tour.index-i);
+    // Keep the horizon steady instead of banking at every turn in a valley.
+    cursor.y = ground(cursor.x, cursor.z);
+    controls.target.lerp(cursor, 1-Math.exp(-dt*8));
+    if (t === 1) controls.target.copy(cursor);
+    camera.position.copy(controls.target).add(tourOffset);
+    arrowsDirty = redraw = true;
+    if (t === 1) arrive(leg+1);
+  }
+  play.disabled = false;
+  play.addEventListener('click', toggleTour);
+  stop.addEventListener('click', endTour);
+
   function tweenCamera(destPos, destTarget) {
+    endTour();
     const start = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
     const end = new THREE.Spherical().setFromVector3(destPos.clone().sub(destTarget));
     const angle = end.theta - start.theta;
@@ -886,6 +959,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
   let interacting = false, rotating = false;
   const gestureDirection = new THREE.Quaternion();
   controls.addEventListener('start', () => {
+    endTour();
     tween = null;
     interacting = true;
     gestureDirection.copy(camera.quaternion);
@@ -900,6 +974,10 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
   });
 
   function applyActive(stationNo, shouldFocus = false) {
+    if (shouldFocus) {
+      endTour();
+      legStatus.textContent = idleText;
+    }
     currentStationNo = Number(stationNo);
     for (const item of stationEntries) {
       const isActive = item.st.stationNo === currentStationNo;
@@ -1124,7 +1202,8 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     const dt = Math.min(clock.getDelta(), 0.08);
     const elapsed = clock.elapsedTime;
 
-    if (tween) {
+    if (tour && !tour.paused && !tween) followTour(dt);
+    if (tween && !tour?.paused) {
       tween.t = Math.min(1, tween.t + dt * 1.55);
       const t = THREE.MathUtils.smoothstep(tween.t, 0, 1);
       const { start, end } = tween;
@@ -1136,14 +1215,14 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     }
     const target = controls.target;
     const distance = camera.position.distanceTo(target);
-    const moving = tween ? 'true' : 'false';
+    const moving = (tour ? !tour.paused : !!tween) ? 'true' : 'false';
     if (container.dataset.moving !== moving) container.dataset.moving = moving;
     // Clamp the focus, not the camera: users can pan to any edge without
     // losing the map, and elevation changes move the eye and pivot together.
     tmpVec.copy(target);
     target.x = clamp(target.x, -WORLD_W / 2, WORLD_W / 2);
     target.z = clamp(target.z, -WORLD_D / 2, WORLD_D / 2);
-    if (!tween && distance < 6) {
+    if (!tour && !tween && distance < 6) {
       const follow = 1 - THREE.MathUtils.smoothstep(distance, 3, 6);
       target.y += (ground(target.x, target.z) - target.y) * follow * Math.min(1, dt * 10);
     }
@@ -1165,12 +1244,6 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     const close = routeIndex && distance < 6.2;
     if (close && !redraw && !renderer.shadowMap.needsUpdate) return;
     redraw = false;
-    pulseMesh.visible = !close;
-    const routeT = (elapsed * 0.11) % 1;
-    const index = routeT * routeSegments;
-    pulseMesh.position.lerpVectors(path[Math.floor(index)], path[Math.ceil(index)], index % 1);
-    const pulse = pulseMesh.position;
-    pulse.y = tiles.heightAt(pulse.x, pulse.z, pulse.y) + 0.052 * scale;
     const activeEntry = stationEntries.find((e) => e.st.stationNo === currentStationNo);
     if (activeEntry) {
       activeEntry.activeRing.scale.setScalar(close ? 1 : 1 + 0.16 * Math.sin(elapsed * 4.2));
@@ -1212,6 +1285,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
 
   return {
     applyTextures,
+    stopTour: endTour,
     selectStation(stationNo) {
       applyActive(stationNo, true);
     },
@@ -1226,6 +1300,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
       tweenCamera(offset.setFromSpherical(view).add(controls.target), controls.target);
     },
     rotateBy(deg) {
+      endTour();
       tween = null;
       const rad = (deg * Math.PI) / 180;
       const offset = camera.position.clone().sub(controls.target);
@@ -1234,6 +1309,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
       controls.update();
     },
     zoomBy(factor) {
+      endTour();
       tween = null;
       const offset = camera.position.clone().sub(controls.target);
       const len = THREE.MathUtils.clamp(offset.length() * factor, controls.minDistance, controls.maxDistance);
@@ -1242,6 +1318,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
       controls.update();
     },
     reset() {
+      legStatus.textContent = idleText;
       rememberView(null);
       quality.value = 'auto';
       updateQuality();
@@ -1269,6 +1346,10 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
       slider.removeEventListener('input', updateRelief);
       quality.removeEventListener('change', updateQuality);
       detailBtn.removeEventListener('click', toggleDetail);
+      endTour();
+      play.disabled = true;
+      play.removeEventListener('click', toggleTour);
+      stop.removeEventListener('click', endTour);
       cancelRAF();
       ro.disconnect();
       io?.disconnect?.();
@@ -1381,6 +1462,7 @@ async function initRoute3DMap() {
   });
 
   window.HLMap3D = {
+    stopTour() { controller?.stopTour(); },
     getView() { return controller?.getView(); },
     selectStation(stationNo) {
       activeStationNo = Number(stationNo);

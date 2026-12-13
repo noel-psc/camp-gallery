@@ -14,6 +14,14 @@ test('all nine course legs and ten stations retain native fine coverage and pare
   const { hierarchy } = await pyramid;
   const index = hierarchy(ids);
   assert.deepEqual(tiles.map(t => t.id).sort(), ids);
+  const {default: legs} = await import('../static/hl-path.mjs');
+  const order = [1,2,3,4,6,5,7,8,9,10];
+  for (let i=1;i<order.length;i++) {
+    const leg = legs[`${order[i-1]}-${order[i]}`];
+    assert.deepEqual(leg[0],sites[i-1]);
+    assert.deepEqual(leg.at(-1),sites[i]);
+    for (const p of leg) assert.ok(index.has(atCell(3,...cell(...p))), `missing terrain at ${p}`);
+  }
   for (const p of [...sites, ...midpoints]) {
     const fine = index.get(atCell(3, ...cell(...p)));
     assert.ok(fine);

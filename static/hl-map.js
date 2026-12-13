@@ -157,6 +157,7 @@
       choices.forEach(btn => btn.setAttribute('aria-pressed', String(btn === choice)));
       course.hidden = three;
       sandbox.hidden = !three;
+      if (!three) window.HLMap3D?.stopTour();
     }));
     import(stage.dataset.moduleUrl).catch(() => {
       const status = document.getElementById('hl-map-status');

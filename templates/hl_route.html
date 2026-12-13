@@ -77,12 +77,17 @@
            data-terrain-url="{{asset "vendor/hl-terrain.bin"}}"
            data-satellite-url="{{asset "vendor/hl-satellite.webp"}}"
            data-normal-url="{{asset "vendor/hl-normal.webp"}}">
-        <svg class="hl-route-arrows" aria-hidden="true"><path/></svg>
+        <svg class="hl-route-arrows" aria-hidden="true"><path/><path class="hl-tour-head" d="M12 0L-10 -9L-6 0L-10 9Z" visibility="hidden"/></svg>
       </div>
       <div id="hl-map-status" class="hl-map-status" role="status">正在加载地图，等待时可使用下方站点列表。</div>
       <div id="hl-map-hint" class="hl-map-hint" aria-hidden="true">左键平移 · 右键旋转 · 滚轮缩放</div>
     </div>
 
+    <div class="hl-tour" role="group" aria-label="十站路线导览">
+      <button type="button" class="hl-btn hl-btn-sm" id="hl-play" disabled>播放导览</button>
+      <span id="hl-leg" role="status">地形推演 · 非行军实录</span>
+      <button type="button" class="hl-btn hl-btn-soft hl-btn-sm" id="hl-stop" hidden>结束</button>
+    </div>
     <div class="hl-relief-bar">
       <label for="hl-relief">地形起伏</label>
       <input id="hl-relief" type="range" min="1" max="11" step="1" value="3" aria-describedby="hl-relief-note">
@@ -127,6 +132,7 @@
     </div>
     <details class="hl-route-history hl-meta">
       <summary>红二十五军实际经过了哪些地方？</summary>
+      <p>红军确实翻过山岭，也曾沿河谷和公路行进。三维红线在已知地点间参考今天的地形，尽量绕开陡坡。推演没有还原当年的道路、渡口和临时改道，播放速度也不表示行军速度。把地形起伏调到 1 倍，可以看实际坡度。</p>
       <p>图钉标示村镇或山地，不能用来定位渡口、战场或会师现场。地名参照：<a href="https://www.geonames.org/" target="_blank" rel="noopener noreferrer">GeoNames</a>（<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>）。</p>
       <p><strong>从何家冲到庾家河。</strong>1934 年 11 月 16 日，红二十五军从何家冲出发。17 日晚，队伍在信阳城南越过平汉铁路，随后进入桐柏山区，经平氏、泌阳城东向北走。独树镇的战斗发生在镇外七里岗一带。突围后，队伍经伏牛山区、叫河，绕过朱阳关，从铁锁关入陕。</p>
       <p><strong>为什么从庾家河到两当隔了半年多？</strong>1934 年 12 月，红二十五军到达庾家河，随后在鄂豫陕边区转战，创建根据地。沙盘只画了几个地点间的大致方向。直到 1935 年 7 月，队伍才从长安沣峪口再度西行，经周至、佛坪老城、留坝江口和凤县双石铺，8 月 3 日攻占两当县城。</p>

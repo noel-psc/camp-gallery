@@ -81,6 +81,40 @@ def check_lighting(page, share):
         expect(stage.locator('.hl-3d-label:visible')).to_have_count(10)
         quality = page.locator('#hl-quality')
         expect(quality).to_have_value('auto')
+        play = page.locator('#hl-play')
+        head = stage.locator('.hl-tour-head')
+        expect(head).to_have_attribute('visibility', 'hidden')
+        play.click()
+        expect(page.locator('#hl-leg')).to_have_text('何家冲 → 独树镇')
+        expect(head).to_have_attribute('visibility', 'visible')
+        page.evaluate('''() => new Promise((resolve, reject) => {
+            const end = performance.now() + 30000;
+            function frame() {
+                if (window.HLMap3D.getView().distance < 2.4) resolve();
+                else if (performance.now() > end) reject(Error('tour did not approach the route'));
+                else requestAnimationFrame(frame);
+            }
+            frame();
+        })''')
+        play.click()
+        paused = view(page)
+        expect(play).to_have_text('继续导览')
+        page.evaluate('() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))')
+        assert abs(view(page)['center'][0] - paused['center'][0]) < .00001
+        play.click()
+        page.evaluate('''x => new Promise((resolve, reject) => {
+            const end = performance.now() + 30000;
+            function frame() {
+                if (Math.abs(window.HLMap3D.getView().center[0]-x) > .005) resolve();
+                else if (performance.now() > end) reject(Error('camera stopped following the route'));
+                else requestAnimationFrame(frame);
+            }
+            frame();
+        })''', paused['center'][0])
+        page.click('#hl-stop')
+        expect(head).to_have_attribute('visibility', 'hidden')
+        page.click('#hl-zoom-reset')
+        view(page)
         page.click('.hl-order-btn[data-station-no="3"]')
         # The renderer suspends when scrolling to the selector hides the map.
         stage.scroll_into_view_if_needed()
@@ -96,7 +130,7 @@ def check_lighting(page, share):
             if angle:
                 page.evaluate('window.HLMap3D.rotateBy(180)')
             image = Image.open(BytesIO(stage.locator('canvas').screenshot())).convert('RGB')
-            arrows = stage.locator('.hl-route-arrows path').get_attribute('d')
+            arrows = stage.locator('.hl-route-arrows path:first-child').get_attribute('d')
             assert arrows and 'NaN' not in arrows, (width, angle, 'missing route direction')
             if angle:
                 assert arrows != initial_arrows, 'arrows did not follow camera'

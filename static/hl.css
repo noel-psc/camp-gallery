@@ -237,6 +237,11 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
 .hl-map-status.is-error { border-color: #E2B8B5; color: var(--hl-crimson-deep); }
 .hl-map-viewport.is-failed :is(.hl-zoom-controls, .hl-map-hint) { display: none; }
 .hl-map-viewport.is-failed .hl-map-status { width: 94%; text-align: center; }
+.hl-tour { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; }
+.hl-tour span { flex: 1; color: var(--hl-muted); }
+.hl-tour button { min-height: 38px; white-space: nowrap; }
+.hl-tour [hidden], .hl-map-viewport.is-failed ~ .hl-tour { display: none; }
+.hl-route-arrows .hl-tour-head { fill: #ffda69; stroke: #601d12; stroke-width: 2; }
 .hl-relief-bar { display: flex; align-items: center; gap: 9px; margin-top: 10px; font-size: 13px; }
 .hl-relief-bar input { min-width: 0; width: 0; flex: 1; height: 36px; accent-color: var(--hl-crimson); cursor: pointer; }
 .hl-relief-bar output { min-width: 3em; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
