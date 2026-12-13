@@ -582,6 +582,16 @@ def check(password):
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=shutil.which('google-chrome'),
                                     args=['--enable-unsafe-swiftshader'])
+        if '--upload' in sys.argv:
+            from browser_hl_upload import check_upload
+            check_upload(browser, BASE, password)
+            browser.close()
+            return
+        if '--operations' in sys.argv:
+            from browser_operations import check_operations
+            check_operations(browser, BASE, password)
+            browser.close()
+            return
         page = browser.new_page(has_touch=True)
         if '--workbench' in sys.argv:
             from browser_workbench import check_workbench
