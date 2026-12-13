@@ -57,7 +57,7 @@ func openStore(c Config) (*sql.DB, string, error) {
 		return fail(err)
 	}
 	backup := ""
-	if legacy > 0 && migrated < 4 {
+	if legacy > 0 && migrated < 5 {
 		folder := filepath.Join(c.DataDir, "backups")
 		if err := os.MkdirAll(folder, 0700); err != nil {
 			return fail(err)
@@ -130,6 +130,14 @@ INSERT INTO hl_asset_sequence SELECT 1, MAX(1000000000,
  COALESCE((SELECT MAX(draft_cover_asset_id) FROM hl_showcases),0),
  COALESCE((SELECT MAX(json_extract(j.value,'$.asset_id')) FROM hl_showcases s, json_each(s.draft_items_json) j),0));
 PRAGMA user_version=4;`); err != nil {
+			return fail(err)
+		}
+	}
+	if migrated < 5 {
+		if err := migrateHLHistory(tx); err != nil {
+			return fail(err)
+		}
+		if _, err := tx.Exec("PRAGMA user_version=5"); err != nil {
 			return fail(err)
 		}
 	}

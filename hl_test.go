@@ -176,8 +176,48 @@ func TestHLScenario01StationsGroupsAndYongping(t *testing.T) {
 	if !strings.Contains(st6, "本组成果正在整理") || strings.Contains(st6, "<video") {
 		t.Fatal("unpublished station must show placeholder without blank video player")
 	}
-	if !strings.Contains(st6, "静宁") || !strings.Contains(st6, "红军主力途经静宁") {
-		t.Fatal("unpublished station must still render story")
+	if !strings.Contains(st6, "1935年8月") || !strings.Contains(st6, "红二十五军渡过渭河") || !strings.Contains(st6, hlGansuURL) {
+		t.Fatal("Jingning must show the Red 25th Army's August march and source")
+	}
+	for i, name := range []string{"何家冲", "独树镇", "庾家河", "两当", "静宁", "六盘山", "四坡村", "安口窑", "永宁山", "永坪"} {
+		if stations[i].Name != name || stations[i].SourceURL == "" {
+			t.Fatalf("route stop %d: %s without source or out of sequence", i+1, stations[i].Name)
+		}
+	}
+}
+
+func TestHLRouteHistoryUpgrade(t *testing.T) {
+	cfg := testConfig(t.TempDir())
+	db, _, err := openStore(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(`PRAGMA user_version=4;
+		UPDATE hl_stations SET hist_time='1935年',location='陕西省永寿县/陕甘沿线四坡村',
+		story='队伍穿行陕甘黄土高原村落，与当地群众鱼水相依、互帮互助。',source_label='地方志资料（待项目组核定）',source_url='',task_summary='观察地形' WHERE station_no=7;
+		UPDATE hl_stations SET hist_time='1935年10月',location='甘肃省静宁县',story='老师核定正文',
+		source_label='长征路线资料（待项目组核定）',source_url='' WHERE station_no=6;`)
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, backup, err := openStore(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if info, err := os.Stat(backup); err != nil || info.Size() == 0 {
+		t.Fatal("missing backup of original course")
+	}
+	stations, err := listHLStationsByHistory(context.Background(), db, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := stations[6]; !strings.Contains(s.Location, "泾川") || s.HistTime != "1935年8月21日" || s.TaskSummary != "观察地形" {
+		t.Fatalf("incorrect historical correction: %+v", s)
+	}
+	if s := stations[4]; s.Story != "老师核定正文" || s.SourceURL != "" || s.StationNo != 6 {
+		t.Fatalf("teacher's record changed: %+v", s)
 	}
 }
 
