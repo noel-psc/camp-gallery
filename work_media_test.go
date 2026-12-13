@@ -61,20 +61,20 @@ func TestHeartSignedMedia(t *testing.T) {
 	s.get(t, "/s/token-1/file/1", 404)
 	s.get(t, "/s/token-0/file/1?v=old.mp4", 404)
 	path := "/s/token-0/file/1?v=clip.mp4"
-	q := signedMediaLocation(t, s, "GET", path, "activities/heart/000001/originals/clip.mp4")
+	q := signedMediaLocation(t, s, "GET", path, "activities/a-thousand-years-on-paper/000001/originals/clip.mp4")
 	if q.Get("response-content-type") != "video/mp4" || !strings.HasPrefix(q.Get("response-content-disposition"), "inline") {
 		t.Fatal("video should play inline")
 	}
-	head := signedMediaLocation(t, s, "HEAD", path, "activities/heart/000001/originals/clip.mp4")
+	head := signedMediaLocation(t, s, "HEAD", path, "activities/a-thousand-years-on-paper/000001/originals/clip.mp4")
 	if head.Get("x-oss-signature") == q.Get("x-oss-signature") {
 		t.Fatal("HEAD reused the GET signature")
 	}
-	q = signedMediaLocation(t, s, "GET", "/s/token-0/file/2", "activities/heart/000001/originals/page.docx")
+	q = signedMediaLocation(t, s, "GET", "/s/token-0/file/2", "activities/a-thousand-years-on-paper/000001/originals/page.docx")
 	if !strings.HasPrefix(q.Get("response-content-disposition"), "attachment") {
 		t.Fatal("documents must download")
 	}
-	signedMediaLocation(t, s, "GET", "/s/token-0/file/3?size=medium", "activities/heart/000001/previews/photo-large.jpg")
-	signedMediaLocation(t, s, "GET", "/s/token-0/file/3?size=medium&download=1", "activities/heart/000001/originals/photo.png")
+	signedMediaLocation(t, s, "GET", "/s/token-0/file/3?size=medium", "activities/a-thousand-years-on-paper/000001/previews/photo-large.jpg")
+	signedMediaLocation(t, s, "GET", "/s/token-0/file/3?size=medium&download=1", "activities/a-thousand-years-on-paper/000001/originals/photo.png")
 }
 
 func TestMediaSigningUnavailable(t *testing.T) {

@@ -9,6 +9,33 @@ import (
 	"time"
 )
 
+func TestPaperActivityTitleMigration(t *testing.T) {
+	cfg := testConfig(t.TempDir())
+	db, _, err := openStore(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(`UPDATE activities SET title='心纹研学营' WHERE id=1;
+INSERT INTO activities(id,title,deadline,created_at) VALUES(2,'心纹探源专题课','',''); PRAGMA user_version=9;`)
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, backup, err := openStore(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if backup == "" {
+		t.Fatal("missing pre-migration backup")
+	}
+	for id, want := range map[int64]string{1: "一纸千年", 2: "心纹探源专题课"} {
+		activity, err := getActivity(t.Context(), db, id)
+		if err != nil || activity.Title != want {
+			t.Fatalf("activity %d: %q, %v", id, activity.Title, err)
+		}
+	}
+}
 func TestQueueRestartAndRollback(t *testing.T) {
 	cfg := testConfig(t.TempDir())
 	db, _, err := openStore(cfg)
@@ -133,7 +160,7 @@ func TestOperationsAuditScope(t *testing.T) {
 			t.Fatal("private input or rejected operation recorded")
 		}
 	}
-	for _, want := range []string{"指定负责人", "修改学生", "assistant", "心纹第 1 期"} {
+	for _, want := range []string{"指定负责人", "修改学生", "assistant", "一纸千年第 1 期"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("missing %s", want)
 		}

@@ -1,6 +1,6 @@
 {
   "openapi": "3.1.0",
-  "info": {"title": "心纹与红联 · 作品和教师工作台", "version": "1.1.0", "description": "站内表单契约。异步提交使用 Accept: application/json；普通表单成功后 303 跳转。"},
+  "info": {"title": "一纸千年与红联 · 作品和教师工作台", "version": "1.1.0", "description": "站内表单契约。异步提交使用 Accept: application/json；普通表单成功后 303 跳转。"},
   "paths": {
     "/s/{student}/chunks/{op}": {
       "parameters": [{"$ref":"#/components/parameters/Student"}],

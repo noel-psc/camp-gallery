@@ -15,13 +15,13 @@
   <nav aria-label="主导航">{{if .IsAdmin}}
     <a href="/admin/workbench" {{if eq .ActiveNav "workbench"}}aria-current="page"{{end}}>活动工作台</a>
     {{if not .Staff}}
-    <a href="/admin{{if and .ActiveNav .Activity.ID}}?activity={{.Activity.ID}}{{end}}" {{if eq .ActiveNav "students"}}aria-current="page"{{end}}>心纹名单</a>
-    <a href="/admin/activities{{if and .ActiveNav .Activity.ID}}?activity={{.Activity.ID}}#activity-{{.Activity.ID}}{{end}}" {{if eq .ActiveNav "activities"}}aria-current="page"{{end}}>心纹管理</a>
+    <a href="/admin{{if and .ActiveNav .Activity.ID}}?activity={{.Activity.ID}}{{end}}" {{if eq .ActiveNav "students"}}aria-current="page"{{end}}>一纸千年名单</a>
+    <a href="/admin/activities{{if and .ActiveNav .Activity.ID}}?activity={{.Activity.ID}}#activity-{{.Activity.ID}}{{end}}" {{if eq .ActiveNav "activities"}}aria-current="page"{{end}}>一纸千年管理</a>
     <a href="/admin/hl">红联科创营</a>
     <a href="/admin/team" {{if eq .ActiveNav "team"}}aria-current="page"{{end}}>教师管理</a>
     <a href="/admin/operations" {{if .Operations}}aria-current="page"{{end}}>任务与记录</a>
     {{else}}
-    {{if and .Activity.ID (eq .ActiveNav "students")}}<a href="/admin?activity={{.Activity.ID}}" aria-current="page">心纹名单</a>{{end}}
+    {{if and .Activity.ID (eq .ActiveNav "students")}}<a href="/admin?activity={{.Activity.ID}}" aria-current="page">一纸千年名单</a>{{end}}
     {{if eq .ActiveNav "team"}}<a href="/admin/team" aria-current="page">教师管理</a>{{end}}
     <span>{{.Staff.Username}}</span>
     {{end}}

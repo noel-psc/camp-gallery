@@ -252,7 +252,7 @@ func (a *App) changeTeamRole(ctx context.Context, kind string, id int64, name, a
 	if err != nil {
 		return "", err
 	}
-	label := "心纹"
+	label := "一纸千年"
 	if kind == "hl" {
 		label = "红联"
 	}

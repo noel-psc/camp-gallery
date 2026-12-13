@@ -49,7 +49,7 @@ func TestObjectExportDownloadAndCleanup(t *testing.T) {
  (1,'photo.png','照片.png','作品',''),(1,'missing.png','遗失.png','缺失','')`); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.objects.put(t.Context(), "activities/heart/000001/originals/photo.png", bytes.NewReader(tinyPNG), int64(len(tinyPNG))); err != nil {
+	if err := a.objects.put(t.Context(), "activities/a-thousand-years-on-paper/000001/originals/photo.png", bytes.NewReader(tinyPNG), int64(len(tinyPNG))); err != nil {
 		t.Fatal(err)
 	}
 	check := func(files map[string]string) {

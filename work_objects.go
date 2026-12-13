@@ -162,6 +162,10 @@ func (a *App) discardObject(key string) {
 	}
 }
 func workKey(scope string, id int64, name string) string {
+	// The existing database scope is independent of the activity's public name.
+	if scope == "heart" {
+		scope = "a-thousand-years-on-paper"
+	}
 	kind := "originals"
 	if strings.HasSuffix(name, "-small.jpg") || strings.HasSuffix(name, "-large.jpg") {
 		kind = "previews"

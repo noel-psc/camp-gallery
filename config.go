@@ -128,7 +128,7 @@ func loadConfig() (Config, error) {
 	if err := loadDotEnv(".env"); err != nil {
 		return Config{}, err
 	}
-	c := Config{Addr: env("LISTEN_ADDR", ":8000"), DataDir: env("DATA_DIR", "data"), SecretKey: os.Getenv("SECRET_KEY"), AdminPassword: os.Getenv("ADMIN_PASSWORD"), PublicBaseURL: strings.TrimRight(env("PUBLIC_BASE_URL", "http://127.0.0.1:8000"), "/"), ActivityTitle: env("ACTIVITY_TITLE", "心纹研学营"), DefaultDeadline: env("UPLOAD_DEADLINE", "2026-11-19T23:59:59+08:00")}
+	c := Config{Addr: env("LISTEN_ADDR", ":8000"), DataDir: env("DATA_DIR", "data"), SecretKey: os.Getenv("SECRET_KEY"), AdminPassword: os.Getenv("ADMIN_PASSWORD"), PublicBaseURL: strings.TrimRight(env("PUBLIC_BASE_URL", "http://127.0.0.1:8000"), "/"), ActivityTitle: env("ACTIVITY_TITLE", "一纸千年"), DefaultDeadline: env("UPLOAD_DEADLINE", "2026-11-19T23:59:59+08:00")}
 	if c.AdminPassword == "" {
 		return c, fmt.Errorf("请设置 ADMIN_PASSWORD，可复制 .env.example 为 .env 后填写")
 	}

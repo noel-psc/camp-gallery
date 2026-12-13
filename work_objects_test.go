@@ -84,7 +84,7 @@ func TestWorkActivityNamespaces(t *testing.T) {
 	if err := o.remove(ctx, workKey("heart", 1, "same.jpg")); err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"activities/hl/000001/originals/same.jpg", "activities/heart/000002/originals/same.jpg"} {
+	for _, key := range []string{"activities/hl/000001/originals/same.jpg", "activities/a-thousand-years-on-paper/000002/originals/same.jpg"} {
 		r, err := o.get(ctx, key)
 		if err != nil {
 			t.Fatal(err)
@@ -122,10 +122,10 @@ func TestWorkMigration(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := o.get(ctx, "activities/heart/000001/originals/unused.txt"); !errors.Is(err, os.ErrNotExist) {
+	if _, err := o.get(ctx, "activities/a-thousand-years-on-paper/000001/originals/unused.txt"); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("unreferenced data copied")
 	}
-	if err := o.put(ctx, "activities/heart/000001/previews/b-large.jpg", strings.NewReader("bad"), 3); err != nil {
+	if err := o.put(ctx, "activities/a-thousand-years-on-paper/000001/previews/b-large.jpg", strings.NewReader("bad"), 3); err != nil {
 		t.Fatal(err)
 	}
 	if run("copy") == nil || run("verify") == nil {

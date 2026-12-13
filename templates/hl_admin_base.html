@@ -24,7 +24,7 @@
     <nav class="hl-nav" aria-label="后台导航">
       <a class="hl-nav-aux" href="{{.SharePath}}" target="_blank" rel="noopener">公开页</a>
       <a class="hl-nav-aux" href="/admin/workbench">活动工作台</a>
-      {{if not .Staff}}<a class="hl-nav-aux" href="/admin">心纹名单</a>{{end}}
+      {{if not .Staff}}<a class="hl-nav-aux" href="/admin">一纸千年名单</a>{{end}}
       {{if .CanManage}}<a class="hl-nav-aux" href="/admin/team#hl-{{.Campaign.ID}}">教师分工</a>{{end}}
       <span class="hl-nav-sep" aria-hidden="true"></span>
       <form method="post" action="/admin/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button type="submit" class="hl-text-btn">退出</button></form>

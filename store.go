@@ -172,6 +172,12 @@ PRAGMA user_version=9;`); err != nil {
 			return fail(err)
 		}
 	}
+	if migrated < 10 {
+		if _, err := tx.Exec(`UPDATE activities SET title='一纸千年' WHERE title='心纹研学营';
+PRAGMA user_version=10;`); err != nil {
+			return fail(err)
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return fail(err)
 	}
