@@ -122,17 +122,21 @@ type exportEntry struct {
 	Created, Expires    string
 	Size                string
 	created, updated    int64
+	object              string
+	size                int64
 }
 
 func (e *exportEntry) scan(row interface{ Scan(...any) error }) error {
-	return row.Scan(&e.ID, &e.Scope, &e.ActivityID, &e.Title, &e.State, &e.created, &e.updated)
+	return row.Scan(&e.ID, &e.Scope, &e.ActivityID, &e.Title, &e.State, &e.created, &e.updated, &e.object, &e.size)
 }
 
 // Both the listing and file lookup are private to the requester. Even when
 // two periods have the same numeric ID, only the original scope can match.
-const exportQuery = `SELECT j.id,j.scope,j.activity_id,COALESCE(a.title,c.title),j.state,j.created_at,j.updated_at
+const exportQuery = `SELECT j.id,j.scope,j.activity_id,COALESCE(a.title,c.title),j.state,j.created_at,j.updated_at,
+ COALESCE(o.filename,''),COALESCE(o.size_bytes,0)
  FROM jobs j LEFT JOIN activities a ON j.scope='heart' AND a.id=j.activity_id
  LEFT JOIN hl_campaigns c ON j.scope='hl' AND c.id=j.activity_id
+ LEFT JOIN export_objects o ON o.job_id=j.id AND o.size_bytes IS NOT NULL
  WHERE j.kind='export' AND j.teacher_id=? AND (a.id IS NOT NULL OR c.id IS NOT NULL)`
 
 func (a *App) listExports(ctx context.Context) (*exportsPage, error) {
@@ -176,15 +180,24 @@ func (a *App) listExports(ctx context.Context) (*exportsPage, error) {
 		if e.State != "done" {
 			continue
 		}
-		info, err := os.Stat(a.exportPath(e.ID))
-		if os.IsNotExist(err) {
+		if e.object == "" {
+			info, err := os.Stat(a.exportPath(e.ID))
+			if os.IsNotExist(err) {
+				e.State = "missing"
+				continue
+			}
+			if err != nil {
+				return nil, err
+			}
+			e.size = info.Size()
+		} else if a.objects == nil {
 			e.State = "missing"
-		} else if err != nil {
-			return nil, err
-		} else if info.Size() < 1<<20 {
-			e.Size = fmt.Sprintf("%.1f KB", float64(info.Size())/1024)
+			continue
+		}
+		if e.size < 1<<20 {
+			e.Size = fmt.Sprintf("%.1f KB", float64(e.size)/1024)
 		} else {
-			e.Size = humanBytes(info.Size())
+			e.Size = humanBytes(e.size)
 		}
 	}
 	return page, nil
@@ -229,8 +242,22 @@ func (a *App) downloadExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	completed := time.Unix(e.updated, 0)
-	if !completed.Add(exportLifetime).After(a.now()) {
+	remaining := completed.Add(exportLifetime).Sub(a.now())
+	if remaining <= 0 {
 		a.fail(w, r, 410, "文件已过期，请重新导出")
+		return
+	}
+	if e.object != "" {
+		if a.objects == nil {
+			a.fail(w, r, 410, "文件不可用，请重新导出")
+			return
+		}
+		ttl := min(workMediaTTL, remaining.Truncate(time.Second))
+		if ttl == 0 {
+			a.fail(w, r, 410, "文件已过期，请重新导出")
+			return
+		}
+		a.redirectSignedObject(w, r, "exports/"+e.object, exportFilename(e.Scope, e.Title, completed), "application/zip", true, ttl)
 		return
 	}
 	file, err := os.Open(a.exportPath(id))

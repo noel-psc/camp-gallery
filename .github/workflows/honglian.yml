@@ -55,7 +55,9 @@ jobs:
           python tests/browser_exhibit.py
           python tests/browser_smoke.py --book
       - name: Deployment script tests with fake Docker and SSH
-        run: python3 -m unittest discover -s tests -p test_deploy.py
+        run: |
+          python3 -m unittest discover -s tests -p test_deploy.py
+          python3 -m unittest discover -s tests -p test_backup_oss.py
   load:
     if: github.event_name == 'workflow_dispatch' && inputs.suite == 'load'
     runs-on: ubuntu-latest

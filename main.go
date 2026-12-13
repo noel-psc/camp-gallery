@@ -32,6 +32,24 @@ func main() {
 		logger.Error("configuration invalid", "error", err)
 		os.Exit(1)
 	}
+	if len(os.Args) > 1 && os.Args[1] == "works-oss" {
+		if len(os.Args) != 3 {
+			logger.Error("works-oss inventory|copy|verify")
+			os.Exit(2)
+		}
+		o, err := configuredObjects()
+		if err == nil && os.Args[2] != "inventory" {
+			err = o.checkPrivate()
+		}
+		if err == nil {
+			err = migrateWorks(context.Background(), cfg.DataDir, os.Args[2], o)
+		}
+		if err != nil {
+			logger.Error("作品迁移未完成", "error", err)
+			os.Exit(1)
+		}
+		return
+	}
 	app, err := NewApp(cfg, logger)
 	if err != nil {
 		logger.Error("startup failed", "error", err)

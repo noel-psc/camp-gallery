@@ -66,7 +66,8 @@ func (a *App) media(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, r, err)
 		return
 	}
-	if version := r.URL.Query().Get("v"); version != "" && version != work.Filename {
+	query := r.URL.Query()
+	if version := query.Get("v"); version != "" && version != work.Filename {
 		a.fail(w, r, 404, "这件作品已删除或替换")
 		return
 	}
@@ -76,10 +77,21 @@ func (a *App) media(w http.ResponseWriter, r *http.Request) {
 	}
 	targetFile := work.Filename
 	etag := work.Filename
-	size := r.URL.Query().Get("size")
-	if preview, suffix, ok := a.selectHLPreview(a.files, work.PreviewFilename, size); ok && r.URL.Query().Get("download") != "1" {
+	size := query.Get("size")
+	download := work.IsDocument() || query.Get("download") == "1"
+	if preview, suffix, ok := a.selectHLPreview(a.files, work.PreviewFilename, size, download); ok {
 		targetFile = preview
 		etag += suffix
+	}
+	contentType := mime.TypeByExtension(extension(targetFile))
+	if work.IsDocument() {
+		contentType = hlMimeByExt[".docx"]
+	} else if contentType == "" {
+		contentType = "application/octet-stream"
+	}
+	if a.objects != nil {
+		a.redirectWorkMedia(w, r, "heart/"+targetFile, work.OriginalName, contentType, download)
+		return
 	}
 	file, err := a.files.Open(targetFile)
 	if err != nil {
@@ -92,22 +104,15 @@ func (a *App) media(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, 404, "作品文件不存在")
 		return
 	}
-	contentType := mime.TypeByExtension(extension(targetFile))
-	if contentType == "" {
-		contentType = "application/octet-stream"
-	}
 	w.Header().Set("Content-Type", contentType)
 	disposition := "inline"
-	if work.IsDocument() || r.URL.Query().Get("download") == "1" {
+	if download {
 		disposition = "attachment"
-	}
-	if work.IsDocument() {
-		w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
 	}
 	w.Header().Set("Content-Disposition", mime.FormatMediaType(disposition, map[string]string{"filename": work.OriginalName}))
 	// SQLite can reuse a deleted work ID. Cache only URLs bound to this file.
 	w.Header().Set("ETag", `"`+etag+`"`)
-	if r.URL.Query().Get("v") == work.Filename && (size == "" || targetFile != work.Filename) {
+	if query.Get("v") == work.Filename && (size == "" || targetFile != work.Filename) {
 		w.Header().Set("Cache-Control", "private, max-age=3600")
 	} else {
 		w.Header().Set("Cache-Control", "private, no-cache")
@@ -171,6 +176,7 @@ func (a *App) editWork(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if action == "delete" && filepath.Base(filename) == filename && !strings.HasPrefix(filename, ".") {
+		a.discardObject("heart/"+filename)
 		if err := a.files.Remove(filename); err != nil {
 			a.logger.Warn("deleted work file could not be removed", "work_id", id, "error", err)
 		}

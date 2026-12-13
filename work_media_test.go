@@ -1,0 +1,143 @@
+package main
+
+import (
+	"fmt"
+	"io"
+	"mime"
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+
+	"github.com/aliyun/alibabacloud-oss-go-sdk-v2/oss"
+	"github.com/aliyun/alibabacloud-oss-go-sdk-v2/oss/credentials"
+)
+
+func signedMediaLocation(t *testing.T, s *testSite, method, path, key string) url.Values {
+	t.Helper()
+	req, err := http.NewRequest(method, s.server.URL+path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if method == http.MethodGet {
+		req.Header.Set("Range", "bytes=5-15")
+	}
+	resp, err := s.client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil || resp.StatusCode != http.StatusTemporaryRedirect || len(body) != 0 {
+		t.Fatalf("media redirect: status=%d body bytes=%d err=%v", resp.StatusCode, len(body), err)
+	}
+	if !strings.Contains(resp.Header.Get("Cache-Control"), "no-store") || resp.Header.Get("Referrer-Policy") != "no-referrer" || resp.Header.Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatal("media redirect must be private and suppress the referrer")
+	}
+	u, err := resp.Location()
+	if err != nil || !strings.HasSuffix(u.Path, "/"+key) {
+		t.Fatalf("incorrect redirect for %s", key)
+	}
+	q := u.Query()
+	if q.Get("x-oss-signature") == "" || q.Get("x-oss-expires") != "300" || strings.Contains(q.Get("x-oss-additional-headers"), "range") {
+		t.Fatal("expected a short-lived media signature usable with different ranges")
+	}
+	if method == http.MethodGet && !strings.Contains(q.Get("response-cache-control"), "no-store") {
+		t.Fatal("object response must not be cached")
+	}
+	return q
+}
+
+func TestHeartSignedMedia(t *testing.T) {
+	s := newTestSite(t)
+	s.app.objects = testWorkObjects(t)
+	s.seed(t, 2)
+	_, err := s.app.db.Exec(`INSERT INTO works(student_id,filename,original_name,preview_filename,title,created_at) VALUES
+		(1,'clip.mp4','录像.mp4','','录像',''), (1,'page.docx','报告.docx','','报告',''),
+		(1,'photo.png','照片.png','photo-small.jpg','照片','')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.get(t, "/s/token-1/file/1", 404)
+	s.get(t, "/s/token-0/file/1?v=old.mp4", 404)
+	path := "/s/token-0/file/1?v=clip.mp4"
+	q := signedMediaLocation(t, s, "GET", path, "heart/clip.mp4")
+	if q.Get("response-content-type") != "video/mp4" || !strings.HasPrefix(q.Get("response-content-disposition"), "inline") {
+		t.Fatal("video should play inline")
+	}
+	head := signedMediaLocation(t, s, "HEAD", path, "heart/clip.mp4")
+	if head.Get("x-oss-signature") == q.Get("x-oss-signature") {
+		t.Fatal("HEAD reused the GET signature")
+	}
+	q = signedMediaLocation(t, s, "GET", "/s/token-0/file/2", "heart/page.docx")
+	if !strings.HasPrefix(q.Get("response-content-disposition"), "attachment") {
+		t.Fatal("documents must download")
+	}
+	signedMediaLocation(t, s, "GET", "/s/token-0/file/3?size=medium", "heart/photo-large.jpg")
+	signedMediaLocation(t, s, "GET", "/s/token-0/file/3?size=medium&download=1", "heart/photo.png")
+}
+
+func TestMediaSigningUnavailable(t *testing.T) {
+	for _, key := range []string{"OSS_ACCESS_KEY_ID", "OSS_ACCESS_KEY_SECRET", "OSS_SESSION_TOKEN"} {
+		t.Setenv(key, "")
+	}
+	s := newTestSite(t)
+	s.seed(t, 1)
+	s.app.objects = &workObjects{
+		bucket: "test-media",
+		public: oss.NewClient(oss.LoadDefaultConfig().WithRegion("cn-shanghai").WithCredentialsProvider(credentials.NewEnvironmentVariableCredentialsProvider())),
+	}
+	if _, err := s.app.db.Exec(`INSERT INTO works(student_id,filename,original_name,title,created_at) VALUES(1,'clip.mp4','录像.mp4','录像','')`); err != nil {
+		t.Fatal(err)
+	}
+	resp, err := s.client.Get(s.server.URL + "/s/token-0/file/1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusServiceUnavailable || resp.Header.Get("Location") != "" || !strings.Contains(resp.Header.Get("Cache-Control"), "no-store") {
+		t.Fatalf("signing failure should return a non-cacheable error, got %d", resp.StatusCode)
+	}
+}
+
+func TestHLSignedMedia(t *testing.T) {
+	s := newTestSite(t)
+	s.app.objects = testWorkObjects(t)
+	camp := hlDefaultCampaign(t, s.app)
+	students := hlSeedRoster(t, s, camp.ID, 2)
+	station, err := getHLStationByNo(t.Context(), s.app.db, camp.ID, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = s.app.db.Exec(`INSERT INTO hl_assets(id,campaign_id,scope,student_id,station_id,source,kind,filename,preview_filename,original_name,mime_type,created_at)
+		VALUES(1,?,'student',?,?,'student','image','photo.png','photo-small.jpg','照片.png','image/png','')`, camp.ID, students[0].ID, station.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.get(t, "/m/"+students[1].Token+"/media/1", 404)
+	s.get(t, "/m/"+students[0].Token+"/media/1?v=old.png", 404)
+	s.login(t)
+	s.post(t, fmt.Sprintf("/admin/hl/publish?campaign=%d&station=%d", camp.ID, station.ID), url.Values{
+		"action": {"publish"}, "draft_title": {"精选"}, "draft_version": {"1"}, "item_asset_id": {"1"},
+	}, 303)
+	var publicID string
+	if err := s.app.db.QueryRow(`SELECT public_id FROM hl_publish_items WHERE source_asset_id=1`).Scan(&publicID); err != nil {
+		t.Fatal(err)
+	}
+	s.get(t, "/c/wrong/media/"+publicID, 404)
+	for _, path := range []string{
+		"/m/" + students[0].Token + "/media/1?",
+		fmt.Sprintf("/admin/hl/assets/1/file?campaign=%d&", camp.ID),
+		"/c/" + camp.ShareToken + "/media/" + publicID + "?",
+	} {
+		q := signedMediaLocation(t, s, "GET", path+"size=preview", "hl/photo-small.jpg")
+		if q.Get("response-content-type") != "image/jpeg" {
+			t.Fatal("preview must use its own MIME type")
+		}
+		q = signedMediaLocation(t, s, "GET", path+"size=preview&download=1", "hl/photo.png")
+		disposition, params, err := mime.ParseMediaType(q.Get("response-content-disposition"))
+		if err != nil || disposition != "attachment" || params["filename"] != "照片.png" || q.Get("response-content-type") != "image/png" {
+			t.Fatal("download must preserve the original name and type")
+		}
+	}
+}

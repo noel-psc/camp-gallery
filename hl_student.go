@@ -219,19 +219,21 @@ func (a *App) hlStudentMedia(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, r, err)
 		return
 	}
-	if v := r.URL.Query().Get("v"); v != "" && v != ast.Filename {
+	query := r.URL.Query()
+	if v := query.Get("v"); v != "" && v != ast.Filename {
 		a.fail(w, r, 404, "这件作品已删除或替换")
 		return
 	}
 	targetFile := ast.Filename
 	etag := ast.Filename
-	if preview, suffix, ok := a.selectHLPreview(a.hlFiles, ast.PreviewFilename, r.URL.Query().Get("size")); ok {
+	download := query.Get("download") == "1"
+	if preview, suffix, ok := a.selectHLPreview(a.hlFiles, ast.PreviewFilename, query.Get("size"), download); ok {
 		targetFile = preview
 		etag += suffix
 	}
 	cacheHeader := "private, no-cache"
-	if r.URL.Query().Get("v") == ast.Filename && (r.URL.Query().Get("size") == "" || targetFile != ast.Filename) {
+	if query.Get("v") == ast.Filename && (query.Get("size") == "" || targetFile != ast.Filename) {
 		cacheHeader = "private, max-age=3600"
 	}
-	a.serveHLFile(w, r, targetFile, ast.OriginalName, ast.MimeType, r.URL.Query().Get("download") == "1", cacheHeader, etag)
+	a.serveHLFile(w, r, targetFile, ast.OriginalName, ast.MimeType, download, cacheHeader, etag)
 }

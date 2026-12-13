@@ -90,6 +90,7 @@ func (a *App) manageStudent(w http.ResponseWriter, r *http.Request) {
 		for _, pair := range files {
 			for _, file := range append(hlPreviewNames(pair[1]), pair[0]) {
 				if filepath.Base(file) == file && !strings.HasPrefix(file, ".") {
+					a.discardObject("heart/"+file)
 					if err = a.files.Remove(file); err != nil {
 						a.logger.Warn("deleted student file could not be removed", "student_id", child.ID, "error", err)
 					}

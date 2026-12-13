@@ -1,0 +1,177 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"errors"
+	"io"
+	"mime"
+	"os"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/aliyun/alibabacloud-oss-go-sdk-v2/oss"
+	"github.com/aliyun/alibabacloud-oss-go-sdk-v2/oss/credentials"
+)
+
+type workObjects struct {
+	bucket, origin   string
+	internal, public *oss.Client
+}
+
+var errObject = errors.New("作品对象存储操作失败")
+
+func configuredObjects() (*workObjects, error) {
+	bucket, role := os.Getenv("WORK_OSS_BUCKET"), os.Getenv("WORK_OSS_ROLE")
+	if bucket == "" && role == "" {
+		return nil, nil
+	}
+	if !regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$`).MatchString(bucket) || bucket == "noel-camp-maps" || role == "" {
+		return nil, errors.New("请同时配置独立作品桶 WORK_OSS_BUCKET 和 WORK_OSS_ROLE")
+	}
+	provider := credentials.NewEcsRoleCredentialsProvider(func(o *credentials.EcsRoleCredentialsProviderOptions) { o.RamRole = role })
+	config := func() *oss.Config {
+		return oss.LoadDefaultConfig().WithRegion("cn-shanghai").WithCredentialsProvider(provider)
+	}
+	origin := "https://" + bucket + ".oss-cn-shanghai.aliyuncs.com"
+	public := config().WithAdditionalHeaders([]string{"content-length"})
+	if host := os.Getenv("WORK_OSS_DOMAIN"); host != "" {
+		if len(host) > 253 || !regexp.MustCompile(`^([a-z0-9][a-z0-9-]{0,62}\.)+[a-z]{2,63}$`).MatchString(host) {
+			return nil, errors.New("WORK_OSS_DOMAIN 必须为已绑定的域名")
+		}
+		origin = "https://" + host
+		public.WithEndpoint(origin).WithUseCName(true)
+	}
+	return &workObjects{bucket: bucket, origin: origin, internal: oss.NewClient(config().WithUseInternalEndpoint(true)), public: oss.NewClient(public)}, nil
+}
+
+// Never return SDK errors: they can contain request credentials or signed URLs.
+func (o *workObjects) get(ctx context.Context, key string) (io.ReadCloser, error) {
+	r, err := o.internal.GetObject(ctx, &oss.GetObjectRequest{Bucket: &o.bucket, Key: &key})
+	if err != nil {
+		var service *oss.ServiceError
+		if errors.As(err, &service) && service.StatusCode == 404 && service.Code == "NoSuchKey" {
+			return nil, os.ErrNotExist
+		}
+		return nil, errObject
+	}
+	return r.Body, nil
+}
+func (o *workObjects) checkPrivate() error {
+	if o == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	result, err := o.internal.GetBucketAcl(ctx, &oss.GetBucketAclRequest{Bucket: &o.bucket})
+	if err != nil || result.ACL == nil || *result.ACL != "private" {
+		return errors.New("无法确认作品桶为私有读写，停止操作")
+	}
+	return nil
+}
+func (o *workObjects) remove(ctx context.Context, key string) error {
+	_, err := o.internal.DeleteObject(ctx, &oss.DeleteObjectRequest{Bucket: &o.bucket, Key: &key})
+	if err != nil {
+		return errObject
+	}
+	return nil
+}
+func (o *workObjects) put(ctx context.Context, key string, src io.Reader, size int64) error {
+	h := sha256.New()
+	req := &oss.PutObjectRequest{Bucket: &o.bucket, Key: &key, CacheControl: oss.Ptr("private, no-store"), ContentType: oss.Ptr("application/octet-stream")}
+	if typ := mime.TypeByExtension(extension(key)); typ != "" {
+		req.ContentType = &typ
+	}
+	var err error
+	if size > 1<<30 {
+		uploader := o.internal.NewUploader(func(opts *oss.UploaderOptions) { opts.ParallelNum = 2; opts.PartSize = 16 << 20 })
+		_, err = uploader.UploadFrom(ctx, req, io.TeeReader(src, h))
+	} else {
+		req.ContentLength = &size
+		req.Body = io.TeeReader(src, h)
+		_, err = o.internal.PutObject(ctx, req)
+	}
+	if err != nil {
+		return errObject
+	}
+	return o.verify(ctx, key, size, h.Sum(nil))
+}
+func (o *workObjects) verify(ctx context.Context, key string, size int64, want []byte) error {
+	r, err := o.get(ctx, key)
+	if err != nil {
+		return err
+	}
+	defer r.Close()
+	hash := sha256.New()
+	n, err := io.Copy(hash, io.LimitReader(r, size+1))
+	if err != nil || n != size || !bytes.Equal(hash.Sum(nil), want) {
+		return errors.New("OSS 回读长度或 SHA-256 不匹配")
+	}
+	return nil
+}
+func (o *workObjects) sign(ctx context.Context, request any, ttl time.Duration) (string, error) {
+	if ttl <= 0 || ttl > time.Hour {
+		return "", errObject
+	}
+	link, err := o.public.Presign(ctx, request, func(p *oss.PresignOptions) { p.Expires = ttl })
+	if err != nil {
+		return "", errObject
+	}
+	return link.URL, nil
+}
+func (o *workObjects) signedGet(ctx context.Context, key, filename, contentType string, download bool, ttl time.Duration) (string, error) {
+	mode := "inline"
+	if download {
+		mode = "attachment"
+	}
+	disposition := mime.FormatMediaType(mode, map[string]string{"filename": filename})
+	return o.sign(ctx, &oss.GetObjectRequest{Bucket: &o.bucket, Key: &key, ResponseContentType: &contentType, ResponseContentDisposition: &disposition, ResponseCacheControl: oss.Ptr("private, no-store")}, ttl)
+}
+func (o *workObjects) signedHead(ctx context.Context, key string, ttl time.Duration) (string, error) {
+	return o.sign(ctx, &oss.HeadObjectRequest{Bucket: &o.bucket, Key: &key}, ttl)
+}
+func (o *workObjects) signedPart(ctx context.Context, key string, size int64, sha256hex string) (string, error) {
+	if !strings.HasPrefix(key, "staging/") || size <= 0 || size > 2<<20 || len(sha256hex) != 64 {
+		return "", errObject
+	}
+	return o.sign(ctx, &oss.PutObjectRequest{Bucket: &o.bucket, Key: &key, ContentLength: &size, ContentType: oss.Ptr("application/octet-stream")}, 5*time.Minute)
+}
+func (o *workObjects) uploadFile(ctx context.Context, key, path string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	return o.put(ctx, key, f, st.Size())
+}
+func (a *App) discardObject(key string) {
+	if a.objects == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if a.objects.remove(ctx, key) != nil {
+		a.logger.Warn("private object cleanup failed")
+	}
+}
+func (a *App) mirrorPreviews(ctx context.Context, scope string, names ...string) error {
+	if a.objects == nil {
+		return nil
+	}
+	for _, name := range names {
+		path := a.heartPreviewPath(name)
+		if scope == "hl" {
+			path = a.hlPreviewPath(name)
+		}
+		if err := a.objects.uploadFile(ctx, scope+"/"+name, path); err != nil {
+			return err
+		}
+	}
+	return nil
+}

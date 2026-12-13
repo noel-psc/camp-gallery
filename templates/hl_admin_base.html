@@ -8,7 +8,7 @@
   <script src="{{asset "hl-map.js"}}" defer></script>
   <script src="{{asset "hl-admin.js"}}" defer></script>
 </head>
-<body class="hl-body"{{if .Campaign.Archived}} data-hl-archived="1"{{end}}>
+<body class="hl-body"{{if .Campaign.Archived}} data-hl-archived="1"{{end}}{{if useWorkOSS}} data-oss-upload="1"{{end}}>
 <header class="hl-header hl-no-print">
   <div class="hl-header-inner">
     <a class="hl-brand" href="/admin/hl?campaign={{.Campaign.ID}}">

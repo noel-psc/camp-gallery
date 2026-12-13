@@ -957,11 +957,13 @@ func (a *App) hlAdminAssetFile(w http.ResponseWriter, r *http.Request) {
 	}
 	targetFile := ast.Filename
 	etag := ast.Filename
-	if preview, suffix, ok := a.selectHLPreview(a.hlFiles, ast.PreviewFilename, r.URL.Query().Get("size")); ok {
+	query := r.URL.Query()
+	download := query.Get("download") == "1"
+	if preview, suffix, ok := a.selectHLPreview(a.hlFiles, ast.PreviewFilename, query.Get("size"), download); ok {
 		targetFile = preview
 		etag += suffix
 	}
-	a.serveHLFile(w, r, targetFile, ast.OriginalName, ast.MimeType, r.URL.Query().Get("download") == "1", "private, no-cache", etag)
+	a.serveHLFile(w, r, targetFile, ast.OriginalName, ast.MimeType, download, "private, no-cache", etag)
 }
 
 func (a *App) hlAdminAssetAction(w http.ResponseWriter, r *http.Request) {

@@ -98,7 +98,26 @@ func (a *App) generateExport(ctx context.Context, file *os.File, j backgroundJob
 	if err := a.writeExportJob(ctx, dst, j); err != nil {
 		return err
 	}
-	return file.Sync()
+	dst.freeReservation()
+	if a.objects == nil {
+		return file.Sync()
+	}
+	size, err := file.Seek(0, io.SeekCurrent)
+	if err != nil {
+		return err
+	}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	// Track the key before PUT. An interrupted job overwrites the same object
+	// on retry; only the worker's subsequent done commit enables downloads.
+	var name string
+	err = a.db.QueryRowContext(ctx, `INSERT INTO export_objects(job_id,filename,size_bytes) VALUES(?,?,?)
+ ON CONFLICT(job_id) DO UPDATE SET size_bytes=excluded.size_bytes RETURNING filename`, j.ID, randomID()+".zip", size).Scan(&name)
+	if err != nil {
+		return err
+	}
+	return a.objects.put(ctx, "exports/"+name, file, size)
 }
 
 func (a *App) processExport(ctx context.Context, j backgroundJob) error {
@@ -122,7 +141,12 @@ func (a *App) processExport(ctx context.Context, j backgroundJob) error {
 	if err := a.generateExport(ctx, file, j); err != nil {
 		return err
 	}
-	if err := ctx.Err(); err != nil {
+	if a.objects != nil {
+		return ctx.Err()
+	}
+	// A previously interrupted upload may be retried in local-only mode.
+	// Retain its key for cleanup, but never serve it as the completed ZIP.
+	if _, err := a.db.ExecContext(ctx, `UPDATE export_objects SET size_bytes=NULL WHERE job_id=?`, j.ID); err != nil {
 		return err
 	}
 	// If interrupted between rename and the job commit, a retry replaces
@@ -139,7 +163,51 @@ func (a *App) processExport(ctx context.Context, j backgroundJob) error {
 	return dir.Sync()
 }
 
+func (a *App) cleanExportObjects(ctx context.Context, cutoff int64) error {
+	// Startup and hourly maintenance are synchronous. Leave unfinished keys
+	// for the next pass rather than blocking unrelated work on storage outages.
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	rows, err := a.db.QueryContext(ctx, `SELECT o.filename FROM export_objects o JOIN jobs j ON j.id=o.job_id
+ WHERE j.state='failed' OR (j.state='done' AND (j.updated_at<=? OR o.size_bytes IS NULL))`, cutoff)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	var names []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return err
+		}
+		names = append(names, name)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	// Release the sole database connection before any network operations.
+	for _, name := range names {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if err := a.objects.remove(ctx, "exports/"+name); err != nil && !errors.Is(err, os.ErrNotExist) {
+			a.logger.Warn("export object cleanup failed", "error_type", fmt.Sprintf("%T", err))
+			continue
+		}
+		if _, err := a.db.ExecContext(ctx, `DELETE FROM export_objects WHERE filename=?`, name); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (a *App) cleanExports(ctx context.Context) {
+	cutoff := a.now().Add(-exportLifetime).Unix()
+	if a.objects != nil {
+		if err := a.cleanExportObjects(ctx, cutoff); err != nil {
+			a.logger.Warn("export object cleanup unavailable", "error", err)
+		}
+	}
 	entries, err := os.ReadDir(a.exportDir())
 	if os.IsNotExist(err) {
 		return
@@ -148,7 +216,6 @@ func (a *App) cleanExports(ctx context.Context) {
 		a.logger.Warn("export cleanup unavailable", "error", err)
 		return
 	}
-	cutoff := a.now().Add(-exportLifetime).Unix()
 	for _, entry := range entries {
 		if ctx.Err() != nil {
 			return

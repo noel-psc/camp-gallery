@@ -37,7 +37,7 @@
     const path = endpoint.pathname + '/chunks/';
     /** @type {Record<string,string>} */
     const headers = { 'Accept': 'application/json', 'X-CSRF-Token': String(data.get('csrf')) };
-    /** @param {'status'|'part'|'finish'} op @param {Blob|string} body */
+    /** @param {'status'|'part'|'sign'|'confirm'|'finish'} op @param {Blob|string|null} body */
     function post(op, body, offset = 0) {
       return new Promise((resolve, reject) => {
         const xhr = new XMLHttpRequest();
@@ -45,9 +45,9 @@
         xhr.open('POST', endpoint.href);
         xhr.timeout = timeout;
         for (const [name, value] of Object.entries(headers)) xhr.setRequestHeader(name, value);
-        if (op === 'part') {
+        if (op === 'part' || op === 'sign' || op === 'confirm') {
           xhr.setRequestHeader('X-Upload-Offset', String(offset));
-          xhr.upload.onprogress = event => progress(offset + event.loaded, content.size, '');
+          if (op === 'part') xhr.upload.onprogress = event => progress(offset + event.loaded, content.size, '');
         } else {
           xhr.setRequestHeader('Content-Type', 'application/json');
         }
@@ -71,6 +71,41 @@
       });
     }
 
+    // A separate cross-origin request carries only bytes, never the form,
+    // credentials, application headers or the original filename.
+    /** @param {string} signed @param {Blob} piece @param {number} start @returns {Promise<boolean>} */
+    function put(signed, piece, start) {
+      return new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('PUT', signed);
+        xhr.timeout = timeout;
+        xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+        xhr.upload.onprogress = event => progress(start + event.loaded, content.size, '');
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 300) resolve(true);
+          else if ([403, 408, 429].includes(xhr.status) || xhr.status >= 500) resolve(false);
+          else reject(new Error('分片上传失败，请重试续传。'));
+        };
+        xhr.onerror = xhr.ontimeout = () => resolve(false);
+        xhr.onabort = () => reject(new Error('上传已中止，请重试续传。'));
+        xhr.send(piece);
+      });
+    }
+
+    /** @param {Blob} piece @param {number} start */
+    async function directPart(piece, start) {
+      // Renew the URL on an interrupted PUT, never replay an ambiguous commit.
+      for (let attempt = 0; attempt < 2; attempt++) {
+        if (attempt) {
+          progress(start, content.size, '分片传输中断，正在重试…');
+          await new Promise(resolve => setTimeout(resolve, 1000));
+        }
+        const { url } = await post('sign', null, start);
+        if (await put(url, piece, start)) return post('confirm', null, start);
+      }
+      throw new Error('分片传输中断。请检查网络，或在 24 小时内重新选择相同文件续传。');
+    }
+
     // Never identify a file by name, mtime or sampled bytes. Hash one slice at
     // a time so a large mobile video does not have to fit in the JS heap.
     const hashes = [];
@@ -87,7 +122,7 @@
     progress(offset, content.size, offset ? `正在续传，已收到 ${Math.floor(offset * 100 / content.size)}%` : '');
     while (offset < content.size) {
       const piece = content.slice(offset, offset + partSize);
-      const result = await post('part', piece, offset);
+      const result = status.direct ? await directPart(piece, offset) : await post('part', piece, offset);
       if (result.offset !== offset + piece.size) throw new Error('分片未确认，请重试续传。');
       offset = result.offset;
     }
@@ -103,7 +138,8 @@
   /** @param {string} url @param {FormData} data @param {number} timeout @param {ChunkProgress} progress */
   function transfer(url, data, timeout, progress) {
     const files = data.getAll('files').filter(file => file instanceof File).filter(file => file.name);
-    if (files.reduce((sum, file) => sum + file.size, 0) <= partSize) return null;
+    const size = files.reduce((sum, file) => sum + file.size, 0);
+    if (!size || (size <= partSize && document.body.dataset.ossUpload !== '1')) return null;
     return send(url, data, files, timeout, progress);
   }
   Object.assign(window, { campChunks: transfer });

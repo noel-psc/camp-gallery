@@ -91,6 +91,7 @@ type hlDraftEntry struct {
 
 func (a *App) hlTemplateFuncs() template.FuncMap {
 	return template.FuncMap{
+		"useWorkOSS":    func() bool { return a.objects != nil },
 		"useOSSTiles":   func() bool { return a.tileSigner != nil },
 		"useRouteTiles": func() bool { return a.tileSigner != nil && len(a.tileSigner.route) > 0 },
 		"asset": func(name string) string {
@@ -329,7 +330,11 @@ func (a *App) hlRoute(w http.ResponseWriter, r *http.Request) {
 	sharePath := "/c/" + url.PathEscape(camp.ShareToken)
 	if a.tileSigner != nil {
 		const header = "Content-Security-Policy"
-		w.Header().Set(header, w.Header().Get(header)+"; connect-src 'self' https://maps.noel-psc.cn")
+		policy := w.Header().Get(header)
+		if a.objects == nil {
+			policy += "; connect-src 'self'"
+		}
+		w.Header().Set(header, policy+" https://maps.noel-psc.cn")
 	}
 	a.hlRender(w, r, "hl_route", hlPage{
 		Title:           camp.Title + " · 长征路线",
@@ -545,10 +550,11 @@ func (a *App) hlPublicMedia(w http.ResponseWriter, r *http.Request) {
 	}
 	targetFile := item.Filename
 	etag := item.PublicID
-	if preview, suffix, ok := a.selectHLPreview(a.hlFiles, item.PreviewFilename, r.URL.Query().Get("size")); ok {
+	query := r.URL.Query()
+	download := query.Get("download") == "1"
+	if preview, suffix, ok := a.selectHLPreview(a.hlFiles, item.PreviewFilename, query.Get("size"), download); ok {
 		targetFile = preview
 		etag += suffix
 	}
-	download := r.URL.Query().Get("download") == "1"
 	a.serveHLFile(w, r, targetFile, item.OriginalName, item.MimeType, download, "private, no-cache", etag)
 }

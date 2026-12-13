@@ -53,6 +53,7 @@ type App struct {
 	views, hlViews                        map[string]*template.Template
 	assetHashes                           map[string]string
 	tileSigner                            *tileSigner
+	objects                               *workObjects
 	logger                                *slog.Logger
 	now                                   func() time.Time
 	uploadSlots, uploadQueue, exportSlots chan struct{}
@@ -81,6 +82,13 @@ func precomputeAssetHashes() map[string]string {
 }
 
 func NewApp(c Config, logger *slog.Logger) (*App, error) {
+	objects, err := configuredObjects()
+	if err != nil {
+		return nil, err
+	}
+	if err := objects.checkPrivate(); err != nil {
+		return nil, err
+	}
 	db, backup, err := openStore(c)
 	if err != nil {
 		return nil, err
@@ -101,6 +109,7 @@ func NewApp(c Config, logger *slog.Logger) (*App, error) {
 	}
 	a := &App{
 		cfg:              c,
+		objects:          objects,
 		db:               db,
 		files:            root,
 		hlFiles:          hlRoot,
@@ -131,6 +140,7 @@ func NewApp(c Config, logger *slog.Logger) (*App, error) {
 	a.uploadBudget = newByteBudget(c.UploadBytesPerSecond)
 	a.downloadBudget = newByteBudget(c.DownloadBytesPerSecond)
 	funcs := template.FuncMap{
+		"useWorkOSS": func() bool { return a.objects != nil },
 		"asset": func(name string) string {
 			if hash, ok := a.assetHashes[name]; ok {
 				return fmt.Sprintf("/static/%s?v=%s", name, hash)
@@ -248,6 +258,11 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Referrer-Policy", "same-origin")
 	w.Header().Set("X-Frame-Options", "DENY")
 	w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+	if a.objects != nil {
+		const header = "Content-Security-Policy"
+		policy := strings.ReplaceAll(w.Header().Get(header), " blob:", " blob: "+a.objects.origin)
+		w.Header().Set(header, policy+"; connect-src 'self' "+a.objects.origin)
+	}
 	if strings.HasPrefix(r.URL.Path, "/static/") {
 		if r.URL.Query().Get("v") != "" {
 			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")

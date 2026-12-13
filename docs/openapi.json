@@ -76,19 +76,19 @@
   "components": {
     "parameters":{"Student":{"name":"student","in":"path","required":true,"schema":{"type":"string"}}},
     "pathItems":{"Chunks":{"post":{
-      "summary":"分片续传：status 核对清单，part 写入一片，finish 保存作品",
+      "summary":"分片续传：status 核对清单，part 写入或 sign 直传后 confirm 确认，finish 保存作品",
       "parameters":[
-        {"name":"op","in":"path","required":true,"schema":{"enum":["status","part","finish"]}},
+        {"name":"op","in":"path","required":true,"schema":{"enum":["status","part","sign","confirm","finish"]}},
         {"name":"X-CSRF-Token","in":"header","required":true,"schema":{"type":"string"}},
-        {"name":"X-Upload-Key","in":"header","description":"part、finish 使用 status 返回的 key","schema":{"type":"string"}},
-        {"name":"X-Upload-Offset","in":"header","description":"part 的起始字节","schema":{"type":"integer"}},
+        {"name":"X-Upload-Key","in":"header","description":"part、sign、confirm、finish 使用 status 返回的 key","schema":{"type":"string"}},
+        {"name":"X-Upload-Offset","in":"header","description":"part、sign、confirm 的起始字节","schema":{"type":"integer"}},
         {"name":"X-Upload-ID","in":"header","description":"finish 的提交标识","schema":{"type":"string"}}
       ],
-      "requestBody":{"required":true,"content":{
+      "requestBody":{"description":"sign、confirm 不带请求体；其余操作必须提供清单、分片或表单。","content":{
         "application/json":{"schema":{"oneOf":[{"type":"object","required":["files","hashes"],"properties":{"files":{"type":"array","items":{"type":"object","required":["name","size"],"properties":{"name":{"type":"string"},"size":{"type":"integer","minimum":1}}}},"hashes":{"type":"array","items":{"type":"string","pattern":"^[0-9a-f]{64}$"}}}},{"type":"object","additionalProperties":{"type":"string"}}]}},
         "application/octet-stream":{"schema":{"type":"string","format":"binary","description":"按文件清单顺序拼接，每片 2097152 字节，最后一片可更短"}}
       }},
-      "responses":{"200":{"description":"status 返回 key、session 和 offset；part 返回下一 offset；finish 返回对应入口的提交回执。"},"default":{"$ref":"#/components/responses/Failure"}}
+      "responses":{"200":{"description":"status 返回 key、session、direct 和 offset；direct 为真时 sign 返回限时 PUT url；part 或 confirm 返回下一 offset；finish 返回对应入口的提交回执。"},"default":{"$ref":"#/components/responses/Failure"}}
     }}},
     "responses": {
       "Failure": {"description": "校验失败、版本冲突或服务繁忙。普通表单显示 HTML 错误页。", "content": {

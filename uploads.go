@@ -74,6 +74,7 @@ func (a *App) cleanStaging() {
 					continue
 				}
 				if count == 0 {
+					a.discardObject("heart/" + name)
 					if err := a.files.Remove(name); err != nil && !os.IsNotExist(err) {
 						a.logger.Warn("orphan cleanup failed", "error", err)
 					}
@@ -388,6 +389,21 @@ type uploadError struct {
 
 func (e *uploadError) Error() string { return e.Message }
 func (a *App) commitUpload(ctx context.Context, child Student, requestID, fingerprint, number string, works []stagedWork, started time.Time) (err error) {
+	// Keep remote I/O out of the SQLite writer transaction. Staged names are unique even on replay.
+	committed := false
+	if a.objects != nil {
+		for _, work := range works {
+			key := "heart/" + work.Filename
+			defer func() {
+				if !committed {
+					a.discardObject(key)
+				}
+			}()
+			if err := a.objects.uploadFile(ctx, key, work.Path); err != nil {
+				return err
+			}
+		}
+	}
 	tx, err := a.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -454,7 +470,6 @@ func (a *App) commitUpload(ctx context.Context, child Student, requestID, finger
 		return closeErr
 	}
 	var published []string
-	committed := false
 	defer func() {
 		if !committed {
 			for _, name := range published {

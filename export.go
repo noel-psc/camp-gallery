@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/csv"
+	"errors"
 	"fmt"
 	"io"
 	"mime"
@@ -56,12 +57,16 @@ func (a *App) exportWorks(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func exportHeaders(w http.ResponseWriter, scope, title string, created time.Time) {
+func exportFilename(scope, title string, created time.Time) string {
 	suffix := "_作品_"
 	if scope == "hl" {
 		suffix = "_全部成果_"
 	}
-	name := exportComponent(title) + suffix + created.In(shanghai).Format("20060102_150405") + ".zip"
+	return exportComponent(title) + suffix + created.In(shanghai).Format("20060102_150405") + ".zip"
+}
+
+func exportHeaders(w http.ResponseWriter, scope, title string, created time.Time) {
+	name := exportFilename(scope, title, created)
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
 }
@@ -102,29 +107,48 @@ func (a *App) streamExport(w http.ResponseWriter, r *http.Request, scope, title 
 	}
 }
 
-// Missing originals are recorded in the manifest. Once an entry has been
-// started, any read or write error must instead abort the entire archive.
-func writeExportFile(archive *zip.Writer, root *os.Root, path, filename string, buf []byte) (string, error) {
+func (a *App) openExportFile(ctx context.Context, scope, filename string) (io.ReadCloser, os.FileInfo, error) {
 	if filename == "" || filepath.Base(filename) != filename || strings.HasPrefix(filename, ".") {
-		return "文件缺失", nil
+		return nil, nil, os.ErrNotExist
+	}
+	if a.objects != nil {
+		body, err := a.objects.get(ctx, scope+"/"+filename)
+		return body, nil, err
+	}
+	root := a.files
+	if scope == "hl" {
+		root = a.hlFiles
 	}
 	file, err := root.Open(filename)
-	if os.IsNotExist(err) {
+	if err != nil {
+		return nil, nil, err
+	}
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		file.Close()
+		if err == nil {
+			err = os.ErrNotExist
+		}
+		return nil, nil, err
+	}
+	return file, info, nil
+}
+
+// Missing originals are recorded in the manifest. Once an entry has been
+// started, any read or write error must instead abort the entire archive.
+func (a *App) writeExportFile(ctx context.Context, archive *zip.Writer, scope, path, filename string, buf []byte) (string, error) {
+	file, info, err := a.openExportFile(ctx, scope, filename)
+	if errors.Is(err, os.ErrNotExist) {
 		return "文件缺失", nil
 	}
 	if err != nil {
 		return "", err
 	}
 	defer file.Close()
-	info, err := file.Stat()
-	if err != nil {
-		return "", err
-	}
-	if !info.Mode().IsRegular() {
-		return "文件缺失", nil
-	}
 	header := &zip.FileHeader{Name: path, Method: zip.Store}
-	header.SetModTime(info.ModTime())
+	if info != nil {
+		header.SetModTime(info.ModTime())
+	}
 	dst, err := archive.CreateHeader(header)
 	if err != nil {
 		return "", err
@@ -133,7 +157,7 @@ func writeExportFile(archive *zip.Writer, root *os.Root, path, filename string, 
 	if err != nil {
 		return "", err
 	}
-	if n != info.Size() {
+	if info != nil && n != info.Size() {
 		return "", io.ErrUnexpectedEOF
 	}
 	return "已导出", nil
@@ -208,7 +232,7 @@ func (a *App) writeHeartExport(ctx context.Context, dst io.Writer, activity Acti
 		}
 		for _, work := range entry.Works {
 			path := fmt.Sprintf("%s/%d_%s", folder, work.ID, exportComponent(work.OriginalName))
-			status, err := writeExportFile(archive, a.files, path, work.Filename, buf)
+			status, err := a.writeExportFile(ctx, archive, "heart", path, work.Filename, buf)
 			if err != nil {
 				return err
 			}

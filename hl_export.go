@@ -137,14 +137,14 @@ func (a *App) hlAdminQRZip(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (a *App) writeHLExportItem(archive *zip.Writer, path, kind, title, body, filename string, buf []byte) (string, error) {
+func (a *App) writeHLExportItem(ctx context.Context, archive *zip.Writer, path, kind, title, body, filename string, buf []byte) (string, error) {
 	if kind == "note" {
 		if err := writeZipBytes(archive, path, []byte(title+"\n\n"+body)); err != nil {
 			return "", err
 		}
 		return "已导出", nil
 	}
-	return writeExportFile(archive, a.hlFiles, path, filename, buf)
+	return a.writeExportFile(ctx, archive, "hl", path, filename, buf)
 }
 
 func writeHLExportCSV(archive *zip.Writer, name string, w *csv.Writer, data *bytes.Buffer) error {
@@ -279,7 +279,7 @@ func (a *App) writeHLExport(ctx context.Context, dst io.Writer, camp HLCampaign)
 			name = exportComponent(ast.Title) + ".txt"
 		}
 		zipPath := fmt.Sprintf("%s/%d_%s", folder, ast.ID, name)
-		status, err := a.writeHLExportItem(archive, zipPath, ast.Kind, ast.Title, ast.Body, ast.Filename, buf)
+		status, err := a.writeHLExportItem(ctx, archive, zipPath, ast.Kind, ast.Title, ast.Body, ast.Filename, buf)
 		if err != nil {
 			return err
 		}
@@ -334,7 +334,7 @@ func (a *App) writeHLExport(ctx context.Context, dst io.Writer, camp HLCampaign)
 				name = exportComponent(it.Title) + ".txt"
 			}
 			path := fmt.Sprintf("%s/%02d_%.8s_%s", dir, idx+1, exportComponent(it.PublicID), name)
-			status, err := a.writeHLExportItem(archive, path, it.Kind, it.Title, it.Body, it.Filename, buf)
+			status, err := a.writeHLExportItem(ctx, archive, path, it.Kind, it.Title, it.Body, it.Filename, buf)
 			if err != nil {
 				return err
 			}

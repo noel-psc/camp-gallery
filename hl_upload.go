@@ -559,6 +559,12 @@ func (a *App) publishHLStagedFile(ctx context.Context, stage string, target hlUp
 	if err := os.Rename(item.StagePath, filepath.Join(dstDir, item.Filename)); err != nil {
 		return HLAsset{}, err
 	}
+	if a.objects != nil {
+		if err := a.objects.uploadFile(ctx, "hl/"+item.Filename, filepath.Join(dstDir, item.Filename)); err != nil {
+			a.removeHLFileIfUnreferenced(item.Filename)
+			return HLAsset{}, err
+		}
+	}
 	asset := HLAsset{
 		CampaignID:   target.Campaign.ID,
 		Scope:        target.Scope,

@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -133,6 +134,105 @@ func TestChunksHeartResumeMultipleFiles(t *testing.T) {
 	c.post(t, "finish", 0, fields, 200)
 	if s.workCount(t) != 3 {
 		t.Fatal("retry duplicated saved works")
+	}
+}
+
+func (c chunkClient) putStaged(t *testing.T, offset int, data []byte) string {
+	t.Helper()
+	signed := c.post(t, "sign", offset, nil, 200)["url"].(string)
+	r, err := http.NewRequest("PUT", signed, bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, name, ok := strings.Cut(r.URL.Path, "/staging/")
+	if !strings.Contains(r.URL.Query().Get("x-oss-additional-headers"), "content-length") {
+		t.Fatal("upload signature must bind length")
+	}
+	if !ok || !chunkDigest.MatchString(name) || strings.Contains(signed, c.csrf) || strings.Contains(signed, c.key) {
+		t.Fatal("expected an opaque staging URL with no application credentials")
+	}
+	r.Header.Set("Content-Type", "application/octet-stream")
+	resp, err := http.DefaultClient.Do(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode/100 != 2 {
+		t.Fatalf("staging PUT returned %d", resp.StatusCode)
+	}
+	return "staging/" + name
+}
+
+func TestChunksDirectResume(t *testing.T) {
+	s := newTestSite(t)
+	s.app.objects = testWorkObjects(t)
+	s.seed(t, 2)
+	c := chunkClient{testSite: s, path: "/s/token-0", id: randomID()}
+	data := make([]byte, chunkBytes+1)
+	copy(data, tinyPNG)
+	data[chunkBytes] = 42
+	manifest := chunkList(data, chunkFile{"合影.png", int64(len(data))})
+	status := c.post(t, "status", 0, manifest, 200)
+	if status["direct"] != true || status["offset"] != float64(0) {
+		t.Fatal("missing initial direct upload state")
+	}
+	c.key = status["key"].(string)
+	c.post(t, "sign", chunkBytes, nil, 409)
+	c.post(t, "confirm", 0, nil, 409)
+	first := c.putStaged(t, 0, data[:chunkBytes])
+	other := c
+	other.path = "/s/token-1"
+	other.post(t, "sign", 0, nil, 409)
+	other.post(t, "confirm", 0, nil, 409)
+	c.post(t, "finish", 0, []byte(`{}`), 409)
+	c.post(t, "confirm", 0, nil, 200)
+	if body, err := s.app.objects.get(context.Background(), first); !errors.Is(err, os.ErrNotExist) {
+		if body != nil {
+			body.Close()
+		}
+		t.Fatalf("staging cleanup: %v", err)
+	}
+	// A lost acknowledgement must not append the same bytes twice.
+	c.post(t, "confirm", 0, nil, 409)
+	c.status(t, manifest, chunkBytes)
+	if c.putStaged(t, chunkBytes, data[chunkBytes:]) == first {
+		t.Fatal("different offsets shared a staging key")
+	}
+	c.post(t, "confirm", chunkBytes, nil, 200)
+	c.status(t, manifest, len(data))
+	if s.workCount(t) != 0 {
+		t.Fatal("confirmation published a work without finish")
+	}
+	c.post(t, "finish", 0, []byte(`{"title":"活动合影"}`), 200)
+	works, err := listWorks(context.Background(), s.app.db, 1)
+	if err != nil || len(works) != 1 || works[0].Title != "活动合影" {
+		t.Fatalf("published works = %d, err = %v", len(works), err)
+	}
+	got, err := os.ReadFile(filepath.Join(s.app.cfg.DataDir, "uploads", works[0].Filename))
+	if err != nil || !bytes.Equal(got, data) {
+		t.Fatalf("stored bytes differ after resume: %v", err)
+	}
+}
+
+func TestChunksDirectSmallFileIntegrity(t *testing.T) {
+	s := newTestSite(t)
+	s.app.objects = testWorkObjects(t)
+	s.seed(t, 1)
+	c := chunkClient{testSite: s, path: "/s/token-0", id: randomID()}
+	manifest := chunkList(tinyPNG, chunkFile{"课堂.png", int64(len(tinyPNG))})
+	c.status(t, manifest, 0)
+	for _, bad := range [][]byte{tinyPNG[1:], make([]byte, len(tinyPNG)), append(bytes.Clone(tinyPNG), 0)} {
+		c.putStaged(t, 0, bad)
+		c.post(t, "confirm", 0, nil, 400)
+		c.status(t, manifest, 0)
+		c.post(t, "confirm", 0, nil, 409)
+		c.post(t, "finish", 0, []byte(`{}`), 409)
+	}
+	c.putStaged(t, 0, tinyPNG)
+	c.post(t, "confirm", 0, nil, 200)
+	c.post(t, "finish", 0, []byte(`{}`), 200)
+	if s.workCount(t) != 1 {
+		t.Fatal("small direct upload did not publish exactly once")
 	}
 }
 

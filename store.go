@@ -165,6 +165,13 @@ PRAGMA user_version=7;`); err != nil {
 			return fail(err)
 		}
 	}
+	if migrated < 9 {
+		if _, err := tx.Exec(`CREATE TABLE IF NOT EXISTS export_objects (
+ job_id INTEGER PRIMARY KEY REFERENCES jobs(id), filename TEXT NOT NULL UNIQUE, size_bytes INTEGER);
+PRAGMA user_version=9;`); err != nil {
+			return fail(err)
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return fail(err)
 	}

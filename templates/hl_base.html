@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="{{asset "hl.css"}}">
   <script src="{{asset "hl-map.js"}}" defer></script>
 </head>
-<body class="hl-body{{if and .SharePath (not .IsStudentSpace)}} hl-public{{end}}">
+<body class="hl-body{{if and .SharePath (not .IsStudentSpace)}} hl-public{{end}}"{{if useWorkOSS}} data-oss-upload="1"{{end}}>
 <header class="hl-header hl-no-print">
   <div class="hl-header-inner">
     <a class="hl-brand" href="{{.SharePath}}">

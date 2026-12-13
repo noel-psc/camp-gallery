@@ -11,6 +11,7 @@ RUN CGO_ENABLED=0 go build -buildvcs=false -trimpath -ldflags="-s -w" -o /out/ca
 
 FROM scratch
 ENV TZ=Asia/Shanghai DATA_DIR=/data LISTEN_ADDR=:8000 GOMEMLIMIT=512MiB
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=build /out/camp /camp
 COPY --from=build --chown=1000:1000 /out/data /data
 USER 1000:1000

@@ -292,17 +292,18 @@ func (a *App) previewSetComplete(root *os.Root, stored string) bool {
 	return true
 }
 
-func (a *App) selectHLPreview(root *os.Root, stored, size string) (string, string, bool) {
-	if !validPreviewName(stored) {
+func (a *App) selectHLPreview(root *os.Root, stored, size string, download bool) (string, string, bool) {
+	if download || !validPreviewName(stored) {
 		return "", "", false
 	}
 	if size == "medium" {
-		if large := hlPreviewLargeName(stored); a.previewFileExists(root, large) {
+		// OSS variants are persisted before the preview name is published.
+		if large := hlPreviewLargeName(stored); large != "" && (a.objects != nil || a.previewFileExists(root, large)) {
 			return large, "-m", true
 		}
 	}
 	if size == "preview" || size == "medium" {
-		if a.previewFileExists(root, stored) {
+		if a.objects != nil || a.previewFileExists(root, stored) {
 			return stored, "-p", true
 		}
 	}
@@ -354,6 +355,9 @@ func (a *App) processHeartPreview(ctx context.Context, j backgroundJob) error {
 			a.removeHeartFileIfUnreferenced(small, large)
 		}
 	}()
+	if err := a.mirrorPreviews(ctx, "heart", small, large); err != nil {
+		return err
+	}
 	tx, err := a.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -413,6 +417,9 @@ func (a *App) processHLPreview(ctx context.Context, j backgroundJob) error {
 			a.removeHLFileIfUnreferenced(small, large)
 		}
 	}()
+	if err := a.mirrorPreviews(ctx, "hl", small, large); err != nil {
+		return err
+	}
 	tx, err := a.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -459,6 +466,7 @@ func (a *App) removeHeartFileIfUnreferenced(names ...string) {
 		if err := a.db.QueryRow(`SELECT count(*) FROM works WHERE filename IN (?,?) OR preview_filename IN (?,?)`, name, stored, name, stored).Scan(&count); err != nil || count > 0 {
 			continue
 		}
+		a.discardObject("heart/" + name)
 		if err := a.files.Remove(name); err != nil && !os.IsNotExist(err) {
 			a.logger.Warn("orphan preview cleanup failed", "file", name, "error", err)
 		}
@@ -599,6 +607,7 @@ func (a *App) removeHLFileIfUnreferenced(names ...string) {
 			if err != nil || ref {
 				continue
 			}
+			a.discardObject("hl/" + candidate)
 			if err := a.hlFiles.Remove(candidate); err != nil && !os.IsNotExist(err) {
 				a.logger.Warn("hl orphan cleanup failed", "file", candidate, "error", err)
 			}
@@ -642,6 +651,19 @@ func (a *App) serveHLFile(w http.ResponseWriter, r *http.Request, filename, orig
 		a.fail(w, r, 404, "文件不存在")
 		return
 	}
+	ext := extension(filename)
+	contentType := hlMimeByExt[ext]
+	if contentType == "" {
+		contentType = mimeType
+	}
+	if contentType == "" {
+		contentType = "application/octet-stream"
+	}
+	download = download || ext == ".docx"
+	if a.objects != nil {
+		a.redirectWorkMedia(w, r, "hl/"+filename, originalName, contentType, download)
+		return
+	}
 	file, err := a.hlFiles.Open(filename)
 	if err != nil {
 		a.fail(w, r, 404, "文件暂时不可用，请联系老师")
@@ -653,17 +675,9 @@ func (a *App) serveHLFile(w http.ResponseWriter, r *http.Request, filename, orig
 		a.fail(w, r, 404, "文件不存在")
 		return
 	}
-	ext := extension(filename)
-	contentType := hlMimeByExt[ext]
-	if contentType == "" {
-		contentType = mimeType
-	}
-	if contentType == "" {
-		contentType = "application/octet-stream"
-	}
 	w.Header().Set("Content-Type", contentType)
 	disposition := "inline"
-	if download || ext == ".docx" {
+	if download {
 		disposition = "attachment"
 	}
 	w.Header().Set("Content-Disposition", mime.FormatMediaType(disposition, map[string]string{"filename": originalName}))

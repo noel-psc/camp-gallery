@@ -176,7 +176,8 @@ func (s *chunkStore) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	op := r.PathValue("op")
-	if op != "status" && op != "part" && op != "finish" {
+	direct := s.objects != nil && (op == "sign" || op == "confirm")
+	if !direct && op != "status" && op != "part" && op != "finish" {
 		s.fail(w, r, 404, "未知的分片操作")
 		return
 	}
@@ -304,11 +305,11 @@ func (s *chunkStore) serve(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		writeJSON(w, 200, map[string]any{"ok": true, "key": key, "offset": offset, "session": id})
+		writeJSON(w, 200, map[string]any{"ok": true, "key": key, "offset": offset, "session": id, "direct": s.objects != nil})
 		return
 	}
-	if op == "part" {
-		s.appendPart(w, r, dataPath, m, offset, total)
+	if op == "part" || direct {
+		s.appendPart(w, r, id, dataPath, m.Hashes, offset, total)
 		return
 	}
 	if offset != total {
@@ -318,18 +319,36 @@ func (s *chunkStore) serve(w http.ResponseWriter, r *http.Request) {
 	s.finish(w, r, upload, dir, m, total)
 }
 
-func (s *chunkStore) appendPart(w http.ResponseWriter, r *http.Request, path string, m chunkManifest, offset, total int64) {
+func (s *chunkStore) appendPart(w http.ResponseWriter, r *http.Request, id, path string, hashes []string, offset, total int64) {
 	start, err := strconv.ParseInt(r.Header.Get("X-Upload-Offset"), 10, 64)
 	if err != nil || start != offset || offset >= total {
 		s.fail(w, r, 409, "上传进度已变化，请重试续传")
 		return
 	}
 	size := min(int64(chunkBytes), total-offset)
-	if r.ContentLength != size {
-		s.fail(w, r, 400, "分片长度不正确")
-		return
-	}
+	digest := hashes[offset/chunkBytes]
 	ctx := r.Context()
+	var staging string
+	if r.PathValue("op") == "part" {
+		if r.ContentLength != size {
+			s.fail(w, r, 400, "分片长度不正确")
+			return
+		}
+	} else {
+		// Derive the same opaque key on every retry. The browser never chooses
+		// what the server reads or deletes, even across concurrent uploads.
+		staging = fmt.Sprintf("staging/%x", sha256.Sum256([]byte(id+":"+strconv.FormatInt(offset, 10))))
+		if r.PathValue("op") == "sign" {
+			url, err := s.objects.signedPart(ctx, staging, size, digest)
+			if err != nil {
+				s.fail(w, r, 503, "暂时无法连接上传服务，请稍后重试续传")
+				return
+			}
+			w.Header().Set("Cache-Control", "no-store")
+			writeJSON(w, 200, map[string]any{"ok": true, "url": url})
+			return
+		}
+	}
 	if total > 15<<20 && !strings.HasPrefix(r.URL.Path, "/s/") {
 		select {
 		case s.largeUploadSlots <- struct{}{}:
@@ -354,6 +373,26 @@ func (s *chunkStore) appendPart(w http.ResponseWriter, r *http.Request, path str
 		return
 	}
 	defer release()
+	source := r.Body
+	if staging != "" {
+		source, err = s.objects.get(ctx, staging)
+		if errors.Is(err, os.ErrNotExist) {
+			s.fail(w, r, 409, "未收到分片，请重试续传")
+			return
+		}
+		if err != nil {
+			s.fail(w, r, 503, "暂时无法读取分片，请稍后重试续传")
+			return
+		}
+		defer func() {
+			cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+			defer cancel()
+			if err := s.objects.remove(cleanup, staging); err != nil {
+				s.logger.Warn("staged chunk cleanup failed")
+			}
+		}()
+		defer source.Close()
+	}
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY, 0600)
 	if err != nil {
 		s.internal(w, r, err)
@@ -361,7 +400,7 @@ func (s *chunkStore) appendPart(w http.ResponseWriter, r *http.Request, path str
 	}
 	defer file.Close()
 	hash := sha256.New()
-	input := pacedReader{ctx: ctx, reader: http.MaxBytesReader(w, r.Body, size), budget: s.uploadBudget}
+	input := pacedReader{ctx: ctx, reader: http.MaxBytesReader(w, source, size), budget: s.uploadBudget}
 	// File length is the checkpoint. Hold back the last byte until the digest
 	// matches so a crash cannot turn an unverified part into a committed one.
 	out := io.NewOffsetWriter(file, offset)
@@ -370,8 +409,15 @@ func (s *chunkStore) appendPart(w http.ResponseWriter, r *http.Request, path str
 	if err == nil && n == size-1 {
 		_, err = io.ReadFull(input, last[:])
 		_, _ = hash.Write(last[:])
+		if err == nil && staging != "" {
+			// Require EOF: a matching prefix of an oversized object is not a part.
+			var extra [1]byte
+			if _, tailErr := io.ReadFull(input, extra[:]); tailErr != io.EOF {
+				err = io.ErrUnexpectedEOF
+			}
+		}
 	}
-	if err == nil && n == size-1 && hex.EncodeToString(hash.Sum(nil)) == m.Hashes[offset/chunkBytes] {
+	if err == nil && n == size-1 && hex.EncodeToString(hash.Sum(nil)) == digest {
 		if _, err = out.Write(last[:]); err == nil {
 			err = file.Sync()
 		}
