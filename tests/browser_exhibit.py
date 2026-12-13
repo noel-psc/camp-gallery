@@ -95,7 +95,7 @@ def check_map(page, share):
     page.set_viewport_size({'width': 844, 'height': 390})
     page.goto(share + '?station=10')
     expect(page.locator('#hl-map-stage')).to_have_attribute('data-mode', 'cloud', timeout=30000)
-    page.click('[aria-controls="hl-course"]')
+    page.locator('[aria-controls="hl-course"]').click(timeout=15000)
     expect(page.locator('[data-station-panel="10"]')).to_contain_text('全营成果正在整理')
     page.locator('.hl-order-btn').nth(4).click()
     expect(page.locator('[data-station-panel="6"]')).to_be_visible()
