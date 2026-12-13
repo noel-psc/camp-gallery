@@ -114,6 +114,11 @@ func TestHLArchiveTeacherBackfill(t *testing.T) {
 	form := url.Values{"group_id": {fmt.Sprint(group.ID)}, "auto_draft": {"1"}, "body": {"确认补录的文字"}}
 	s.post(t, groupPath+"&backfill_confirm=1", form, 403)
 	form.Set("backfill_confirm", "1")
+	if body := s.post(t, groupPath, form, 400); !strings.Contains(body, "请刷新页面后重试") {
+		t.Fatal("missing upload identifier must explain how to resubmit")
+	}
+	form.Set("request_id", randomID())
+	s.post(t, groupPath, form, 303)
 	s.post(t, groupPath, form, 303)
 	code, _, body := hlUploadMultipart(t, s.client, s.server.URL+"/admin/hl/upload"+query+"&mode=camp", map[string]string{
 		"csrf": s.csrf, "request_id": randomID(), "backfill_confirm": "1", "auto_draft": "1", "title": "确认补录的照片",

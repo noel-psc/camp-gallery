@@ -1,34 +1,30 @@
 {{define "content"}}
-<div class="hl-flash hl-flash-warn">
-  <span><strong>{{.Student.Name}}</strong> 的个人专属空间（仅限本人与家长使用，请勿转发至班级群）· </span>
-  <a href="{{.SharePath}}">去全班公开成果页分享</a>
-</div>
-
-<section class="hl-panel hl-mb">
-  <div class="hl-section-head">
-    <div>
-      <h1>{{.Student.Name}} 的创作空间</h1>
-      <p class="hl-meta">{{.Student.ClassName}} · 编号 {{.Student.StudentCode}} · {{.Group.Name}} · 对应第{{.Station.StationNo}}站 {{.Station.Name}}</p>
+<link rel="stylesheet" href="{{asset "hl-space.css"}}">
+<section class="hl-panel hl-mb hl-space{{if .Editable}} hl-space-editable{{end}}">
+  <div class="hl-space-task">
+    <h1>{{.Student.Name}} 的个人空间</h1>
+    <p>{{.Student.ClassName}}　编号 {{.Student.StudentCode}}　<strong>{{.Group.Name}}</strong></p>
+    <div class="hl-space-station">
+      <span>第{{.Station.StationNo}}站</span>
+      <h2>{{.Station.Name}}</h2>
     </div>
-    {{if .Editable}}
-      <span class="hl-badge hl-badge-green">开放上传至 {{.Campaign.DeadlineLabel}}</span>
-    {{else}}
-      <span class="hl-badge hl-badge-muted">{{.Campaign.StatusLabel .Now}} · 只读回看</span>
+    {{if .Station.TaskSummary}}
+      <p><strong>{{if .Editable}}今天的任务{{else}}本站任务{{end}}：</strong>{{.Station.TaskSummary}}</p>
+    {{else if .Editable}}
+      <p>请向老师确认今天要交什么。</p>
     {{end}}
+    <p class="hl-space-deadline">{{if not .Editable}}<strong>{{.Campaign.StatusLabel .Now}} · 只读回看</strong><br>{{end}}提交截止：{{.Campaign.DeadlineLabel}}</p>
+    <p class="hl-meta">个人码只给本人和家长使用。分享时请用<a href="{{.SharePath}}">全班公开成果页</a>，不要转发本页。</p>
   </div>
-  {{if .Station.TaskSummary}}
-  <div class="hl-task-box"><strong>本站任务：</strong>{{.Station.TaskSummary}}</div>
-  {{end}}
-</section>
-
-{{if .Editable}}
-<section class="hl-panel hl-mb">
-  <h2>上传作品或写下感想</h2>
-  <p class="hl-meta">支持 JPG/PNG/WebP 图片（≤ {{.Campaign.MaxImageMB}} MB）、MP4/MOV/WebM 视频（≤ {{.Campaign.MaxVideoMB}} MB）、DOCX 文档（≤ 20 MB）、文字感想（≤ {{.Campaign.MaxTextChars}} 字）；每次最多 {{.Campaign.MaxSubmitImages}} 图、{{.Campaign.MaxSubmitVideos}} 视频（合计 ≤ {{.Campaign.MaxSubmitMB}} MB）。</p>
+  {{if .Editable}}
+  {{$limits := .UploadLimits}}
   <form id="hl-student-upload-form" class="hl-form" method="post" action="/m/{{.Student.Token}}/upload" enctype="multipart/form-data"
         data-hl-upload-form
-        data-max-image-mb="{{.Campaign.MaxImageMB}}"
-        data-max-video-mb="{{.Campaign.MaxVideoMB}}"
+        data-formats="{{$limits.Formats}}"
+        data-max-files="{{$limits.MaxFiles}}"
+        data-max-image-mb="{{$limits.MaxImageMB}}"
+        data-max-video-mb="{{$limits.MaxVideoMB}}"
+        data-max-doc-mb="{{$limits.MaxDocMB}}"
         data-max-text-chars="{{.Campaign.MaxTextChars}}"
         data-max-submit-images="{{.Campaign.MaxSubmitImages}}"
         data-max-submit-videos="{{.Campaign.MaxSubmitVideos}}"
@@ -36,47 +32,65 @@
         data-timeout-ms="{{.UploadTimeoutMS}}">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     <input type="hidden" name="request_id" value="{{.RequestID}}">
-    <div>
-      <label for="hl-work-title">作品名称（选填）</label>
-      <input id="hl-work-title" type="text" name="title" maxlength="100" placeholder="给这件作品起个名字">
+    <div class="hl-space-actions">
+      <label for="hl-work-photo">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h4l2-3h6l2 3h4v14H3z"/><circle cx="12" cy="13" r="4"/></svg>
+        拍照<input id="hl-work-photo" type="file" name="files" accept="image/*" capture="environment" data-hl-camera>
+      </label>
+      <label for="hl-work-files">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6V4h7l2 3h9v13H3zM3 10h18"/></svg>
+        选文件<input id="hl-work-files" type="file" name="files" multiple accept="{{$limits.Accept}}">
+      </label>
+      <button type="button" data-hl-write aria-controls="hl-write-area" aria-expanded="false" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 13-13 4 4L8 20l-5 1zM14 6l4 4"/></svg>
+        写感想
+      </button>
     </div>
-    <div class="hl-file-picker">
-      <label for="hl-work-files">选择照片、短视频或 Word 文档（可多选，上传前可移除）</label>
-      <input id="hl-work-files" type="file" name="files" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm,.docx">
-    </div>
+    <noscript>拍照和选文件可分别选择；不选文件也能直接写感想。</noscript>
+    <details class="hl-space-rules">
+      <summary>支持哪些格式？一次能交多少？</summary>
+      <ul>
+        <li>JPG、JPEG、PNG、WebP：最多 {{.Campaign.MaxSubmitImages}} 张，每张不超过 {{$limits.MaxImageMB}} MB。</li>
+        <li>MP4、MOV、WebM：最多 {{.Campaign.MaxSubmitVideos}} 段，每段不超过 {{$limits.MaxVideoMB}} MB。</li>
+        <li>DOCX 文档：每份不超过 {{$limits.MaxDocMB}} MB。</li>
+        <li>每次最多 {{$limits.MaxFiles}} 个文件，合计不超过 {{.Campaign.MaxSubmitMB}} MB。感想最多 {{.Campaign.MaxTextChars}} 字。</li>
+      </ul>
+    </details>
     <ul class="hl-preview-list" data-hl-preview-list hidden></ul>
-    <div>
-      <label for="hl-work-body">文字感想（选填，最多 {{.Campaign.MaxTextChars}} 字）</label>
-      <textarea id="hl-work-body" name="body" rows="4" maxlength="{{.Campaign.MaxTextChars}}" placeholder="写下今天的心得体会、制作过程或故事感想…"></textarea>
+    <div id="hl-write-area">
+      <label for="hl-work-body">文字感想</label>
+      <textarea id="hl-work-body" name="body" rows="4" placeholder="今天和组员一起做了什么？"></textarea>
       <div class="hl-char-count" data-hl-char-count>0 / {{.Campaign.MaxTextChars}} 字</div>
     </div>
-    <div class="hl-progress-box" data-hl-feedback hidden>
+    <div>
+      <label for="hl-work-title">作品名称（选填）</label>
+      <input id="hl-work-title" type="text" name="title" maxlength="100">
+    </div>
+    <div class="hl-progress-box" data-hl-feedback role="status" hidden>
       <div class="hl-section-head">
-        <strong data-hl-status role="status">准备上传</strong>
+        <strong data-hl-status>准备上传</strong>
         <span data-hl-percent>0%</span>
       </div>
       <progress max="100" value="0" aria-label="上传进度"></progress>
       <p class="hl-meta" data-hl-detail></p>
     </div>
     <div class="hl-row-gap">
-      <button type="submit" class="hl-btn">上传并保存</button>
+      <button type="submit" class="hl-btn">交给老师</button>
       <button type="button" class="hl-btn hl-btn-soft" data-hl-retry-failed hidden>仅重试失败项</button>
     </div>
   </form>
+  <script src="{{asset "hl-upload.js"}}" defer></script>
+  {{end}}
 </section>
-<script src="{{asset "hl-upload.js"}}" defer></script>
-{{end}}
 
-<section class="hl-panel">
-  <div class="hl-section-head">
-    <h2>我的作品与草稿（{{len .Assets}}）</h2>
-    <span class="hl-meta">个人提交仅本人与老师可见；经老师选用并发布后才会出现在全班公开页面。</span>
-  </div>
-  <p class="hl-meta">微信端保存：点击图片看大图后可长按保存；如无法直接下载视频，请点微信右上角在浏览器中打开。</p>
+<section class="hl-panel hl-space-works">
+  <h2>我的作品（{{len .Assets}}）</h2>
+  <p class="hl-meta">交给老师后，只有标有「已入选公开成果」的作品才会在全班展示。</p>
 
   {{if not .Assets}}
-    <div class="hl-empty-box">还没有上传作品，选好照片或写一段感想就可以开始。</div>
+    <div class="hl-empty-box">还没有作品。{{if .Editable}}可以拍照、选文件，也可以只写感想。{{else}}如需补交，请联系老师。{{end}}</div>
   {{else}}
+    <details class="hl-space-rules"><summary>在微信里怎么保存作品？</summary>点开图片后长按保存。视频无法下载时，请点微信右上角，在浏览器中打开。</details>
     <div class="hl-media-grid">
       {{range .Assets}}
       <article class="hl-media-item">
@@ -90,16 +104,16 @@
             该视频编码在当前浏览器可能无法播放，请 <a href="/m/{{$.Student.Token}}/media/{{.ID}}?v={{.Filename}}&download=1">下载查看</a>
           </div>
         {{else if eq .Kind "doc"}}
-          <div class="hl-note-card"><strong>{{.Title}}</strong><p class="hl-meta">{{.OriginalName}}</p><a class="hl-link" href="/m/{{$.Student.Token}}/media/{{.ID}}?v={{.Filename}}&download=1">下载 DOCX</a></div>
+          <div class="hl-note-card">{{.OriginalName}}<br><a class="hl-link" href="/m/{{$.Student.Token}}/media/{{.ID}}?v={{.Filename}}&download=1">下载 DOCX</a></div>
         {{else}}
-          <div class="hl-note-card"><strong>{{.Title}}</strong><div>{{.Body}}</div></div>
+          <div class="hl-note-card">{{.Body}}</div>
         {{end}}
 
         <div>
           <strong>{{.Title}}</strong>
           <div class="hl-meta">{{.SourceLabel}} · {{dateLabel .CreatedAt}}</div>
           <div class="hl-row-gap">
-            {{if .IsPublished}}<span class="hl-badge hl-badge-green">已入选公开成果</span>{{end}}
+            {{if .IsPublished}}<span class="hl-badge hl-badge-green">已入选公开成果</span>{{else}}<span class="hl-badge hl-badge-muted">老师已收到</span>{{end}}
             {{if and (ne .Kind "note") (ne .Kind "doc")}}
               <a class="hl-link" href="/m/{{$.Student.Token}}/media/{{.ID}}?v={{.Filename}}&download=1">下载原文件</a>
             {{end}}
@@ -108,15 +122,16 @@
 
         {{if $.Editable}}
         <details class="hl-inline-details">
-          <summary>编辑 / 删除</summary>
+          <summary>修改或移除</summary>
+          {{if .IsPublished}}<p class="hl-meta">修改或移除个人作品不会改变公开版。如需撤回，请联系老师。</p>{{end}}
           <form class="hl-form" method="post" action="/m/{{$.Student.Token}}/assets/{{.ID}}">
             <input type="hidden" name="csrf" value="{{$.CSRF}}">
             <input type="hidden" name="asset_version" value="{{if eq .Kind "note"}}note{{else}}{{.Filename}}{{end}}">
             <input type="text" name="title" value="{{.Title}}" maxlength="100" required aria-label="作品名称">
-            {{if eq .Kind "note"}}<textarea name="body" rows="3" maxlength="{{$.Campaign.MaxTextChars}}" required aria-label="感想正文">{{.Body}}</textarea>{{end}}
+            {{if eq .Kind "note"}}<textarea name="body" rows="3" required aria-label="感想正文">{{.Body}}</textarea>{{end}}
             <div class="hl-row-gap">
               <button type="submit" class="hl-btn hl-btn-soft hl-btn-sm" name="action" value="save">保存修改</button>
-              <button type="submit" class="hl-btn hl-btn-danger hl-btn-sm" name="action" value="delete" data-confirm="{{if .IsPublished}}此素材已入选公开小组成果；从个人空间移除不会改变公开展示，撤回公开内容请联系老师。确定移除吗？{{else}}确定从个人空间删除这件作品吗？{{end}}">删除</button>
+              <button type="submit" class="hl-btn hl-btn-danger hl-btn-sm" name="action" value="delete" formnovalidate data-confirm="{{if .IsPublished}}从个人空间移除不会撤回公开版。需要撤回请联系老师。确定移除吗？{{else}}移除后无法恢复。确定移除这件作品吗？{{end}}">移除</button>
             </div>
           </form>
         </details>

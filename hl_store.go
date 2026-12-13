@@ -783,32 +783,37 @@ func findHLAssetByRequestID(ctx context.Context, db *sql.DB, campaignID int64, s
 	return a, err
 }
 
-func batchHLStats(ctx context.Context, db *sql.DB, campaignID int64, scope string, studentID, groupID int64, batchID string) (images, videos int, bytes int64, err error) {
-	if batchID == "" {
-		return 0, 0, 0, nil
-	}
-	rows, err := db.QueryContext(ctx, `SELECT kind, size_bytes FROM hl_assets
-		WHERE campaign_id=? AND scope=? AND COALESCE(student_id,0)=? AND COALESCE(group_id,0)=? AND batch_id=? AND deleted_by_student=0`,
-		campaignID, scope, studentID, groupID, batchID)
+// Check the destination and remaining allowance inside the insertion transaction.
+// A second request cannot spend the last slot while the first is committing.
+func checkHLBatch(ctx context.Context, tx *sql.Tx, target hlUploadTarget, a *HLAsset) error {
+	rows, err := tx.QueryContext(ctx, `SELECT COALESCE(student_id,0), COALESCE(group_id,0), kind, size_bytes, batch_id, deleted_by_student
+		FROM hl_assets WHERE campaign_id=? AND scope=? AND (batch_id=? OR request_id=?)`,
+		target.Campaign.ID, target.Scope, a.BatchID, a.RequestID)
 	if err != nil {
-		return 0, 0, 0, err
+		return err
 	}
 	defer rows.Close()
+	var quota hlBatchQuota
 	for rows.Next() {
-		var kind string
-		var sz int64
-		if err := rows.Scan(&kind, &sz); err != nil {
-			return 0, 0, 0, err
+		var studentID, groupID, size int64
+		var kind, batchID string
+		var deleted bool
+		if err := rows.Scan(&studentID, &groupID, &kind, &size, &batchID, &deleted); err != nil {
+			return err
 		}
-		bytes += sz
-		switch kind {
-		case "image":
-			images++
-		case "video":
-			videos++
+		if studentID != target.StudentID || groupID != target.GroupID {
+			return errHLBatchTarget
+		}
+		if !deleted && batchID == a.BatchID {
+			if err := quota.add(target.Campaign, kind, size); err != nil {
+				return err
+			}
 		}
 	}
-	return images, videos, bytes, rows.Err()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	return quota.add(target.Campaign, a.Kind, a.SizeBytes)
 }
 
 var errHLUploadClosed = errors.New("上传已截止或个人访问码已失效，未能保存")
@@ -839,6 +844,11 @@ func insertHLAssetForTarget(ctx context.Context, db *sql.DB, target hlUploadTarg
 		}
 		if ok == 0 || !freshCamp.Editable(now) {
 			return errHLUploadClosed
+		}
+	}
+	if a.BatchID != "" {
+		if err := checkHLBatch(ctx, tx, target, a); err != nil {
+			return err
 		}
 	}
 	var id int64

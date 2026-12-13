@@ -1,4 +1,5 @@
 {{define "content"}}
+{{$limits := .UploadLimits}}
 <section class="hl-panel hl-mb">
   <div class="hl-section-head">
     <div>
@@ -24,8 +25,11 @@
     <p class="hl-meta">选择学生后自动关联其小组与对应站点，并标记为“教师代传”。</p>
     <form class="hl-form" method="post" action="/admin/hl/upload?campaign={{.Campaign.ID}}&mode=student" enctype="multipart/form-data"
           data-hl-upload-form
-          data-max-image-mb="{{.Campaign.MaxImageMB}}"
-          data-max-video-mb="{{.Campaign.MaxVideoMB}}"
+          data-formats="{{$limits.Formats}}"
+          data-max-files="{{$limits.MaxFiles}}"
+          data-max-image-mb="{{$limits.MaxImageMB}}"
+          data-max-video-mb="{{$limits.MaxVideoMB}}"
+          data-max-doc-mb="{{$limits.MaxDocMB}}"
           data-max-text-chars="{{.Campaign.MaxTextChars}}"
           data-max-submit-images="{{.Campaign.MaxSubmitImages}}"
           data-max-submit-videos="{{.Campaign.MaxSubmitVideos}}"
@@ -51,10 +55,10 @@
       <div><label>标题（选填）</label><input type="text" name="title" maxlength="100" placeholder="例如：课堂作品记录"></div>
       <div class="hl-file-picker">
         <label>选择图片、视频或 DOCX 文档</label>
-        <input type="file" name="files" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm,.docx">
+        <input type="file" name="files" multiple accept="{{$limits.Accept}}">
       </div>
       <ul class="hl-preview-list" data-hl-preview-list hidden></ul>
-      <div><label>代录感想或说明（选填）</label><textarea name="body" rows="3" maxlength="{{.Campaign.MaxTextChars}}"></textarea><div class="hl-char-count" data-hl-char-count>0 / {{.Campaign.MaxTextChars}} 字</div></div>
+      <div><label>代录感想或说明（选填）</label><textarea name="body" rows="3"></textarea><div class="hl-char-count" data-hl-char-count>0 / {{.Campaign.MaxTextChars}} 字</div></div>
       {{if .Campaign.Archived}}<label><input type="checkbox" name="backfill_confirm" value="1" required> 确认补录到本期活动</label>{{end}}
       <div class="hl-progress-box" data-hl-feedback hidden>
         <div class="hl-section-head"><strong data-hl-status>准备上传</strong><span data-hl-percent>0%</span></div>
@@ -73,8 +77,11 @@
     <p class="hl-meta">归属第 1–9 组；未锁定本组时须手动确认目标小组，避免传错组。</p>
     <form class="hl-form" method="post" action="/admin/hl/upload?campaign={{.Campaign.ID}}&mode=group" enctype="multipart/form-data"
           data-hl-upload-form
-          data-max-image-mb="{{.Campaign.MaxImageMB}}"
-          data-max-video-mb="{{.Campaign.MaxVideoMB}}"
+          data-formats="{{$limits.Formats}}"
+          data-max-files="{{$limits.MaxFiles}}"
+          data-max-image-mb="{{$limits.MaxImageMB}}"
+          data-max-video-mb="{{$limits.MaxVideoMB}}"
+          data-max-doc-mb="{{$limits.MaxDocMB}}"
           data-max-text-chars="{{.Campaign.MaxTextChars}}"
           data-max-submit-images="{{.Campaign.MaxSubmitImages}}"
           data-max-submit-videos="{{.Campaign.MaxSubmitVideos}}"
@@ -94,10 +101,10 @@
       <div><label>标题（选填）</label><input type="text" name="title" maxlength="100"></div>
       <div class="hl-file-picker">
         <label>选择图片、视频或 DOCX 文档</label>
-        <input type="file" name="files" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm,.docx">
+        <input type="file" name="files" multiple accept="{{$limits.Accept}}">
       </div>
       <ul class="hl-preview-list" data-hl-preview-list hidden></ul>
-      <div><label>制作/游戏记录或感想（选填）</label><textarea name="body" rows="3" maxlength="{{.Campaign.MaxTextChars}}"></textarea><div class="hl-char-count" data-hl-char-count>0 / {{.Campaign.MaxTextChars}} 字</div></div>
+      <div><label>制作/游戏记录或感想（选填）</label><textarea name="body" rows="3"></textarea><div class="hl-char-count" data-hl-char-count>0 / {{.Campaign.MaxTextChars}} 字</div></div>
       {{if not .Campaign.Archived}}<label><input type="checkbox" name="auto_draft" value="1"> 上传后直接加入本组发布草稿</label>{{end}}
       {{if .Campaign.Archived}}<label><input type="checkbox" name="backfill_confirm" value="1" required> 确认补录到本期活动</label>{{end}}
       <div class="hl-progress-box" data-hl-feedback hidden>
@@ -117,8 +124,11 @@
     <p class="hl-meta">用于全营成果大地图、集体合影、共同收尾说明与全营新年贺卡，独立归属本期活动。</p>
     <form class="hl-form" method="post" action="/admin/hl/upload?campaign={{.Campaign.ID}}&mode=camp" enctype="multipart/form-data"
           data-hl-upload-form
-          data-max-image-mb="{{.Campaign.MaxImageMB}}"
-          data-max-video-mb="{{.Campaign.MaxVideoMB}}"
+          data-formats="{{$limits.Formats}}"
+          data-max-files="{{$limits.MaxFiles}}"
+          data-max-image-mb="{{$limits.MaxImageMB}}"
+          data-max-video-mb="{{$limits.MaxVideoMB}}"
+          data-max-doc-mb="{{$limits.MaxDocMB}}"
           data-max-text-chars="{{.Campaign.MaxTextChars}}"
           data-max-submit-images="{{.Campaign.MaxSubmitImages}}"
           data-max-submit-videos="{{.Campaign.MaxSubmitVideos}}"
@@ -129,10 +139,10 @@
       <div><label>标题（选填）</label><input type="text" name="title" maxlength="100" placeholder="例如：全营集体合影 / 成果大地图"></div>
       <div class="hl-file-picker">
         <label>选择全营大地图、集体合影、视频或文档</label>
-        <input type="file" name="files" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm,.docx">
+        <input type="file" name="files" multiple accept="{{$limits.Accept}}">
       </div>
       <ul class="hl-preview-list" data-hl-preview-list hidden></ul>
-      <div><label>全营共同收尾记录（选填）</label><textarea name="body" rows="3" maxlength="{{.Campaign.MaxTextChars}}"></textarea><div class="hl-char-count" data-hl-char-count>0 / {{.Campaign.MaxTextChars}} 字</div></div>
+      <div><label>全营共同收尾记录（选填）</label><textarea name="body" rows="3"></textarea><div class="hl-char-count" data-hl-char-count>0 / {{.Campaign.MaxTextChars}} 字</div></div>
       {{if not .Campaign.Archived}}<label><input type="checkbox" name="auto_draft" value="1"> 上传后直接加入永坪全营草稿</label>{{end}}
       {{if .Campaign.Archived}}<label><input type="checkbox" name="backfill_confirm" value="1" required> 确认补录到本期活动</label>{{end}}
       <div class="hl-progress-box" data-hl-feedback hidden>

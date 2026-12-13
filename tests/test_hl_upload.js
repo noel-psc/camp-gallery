@@ -34,8 +34,11 @@ function makeNode(tag = 'div') {
   };
 }
 
-function setupUpload({ hasUUID = false, xhrBehavior, group } = {}) {
+const formats = { '.jpg': 'image', '.png': 'image', '.webp': 'image', '.mov': 'video', '.docx': 'doc' };
+
+function setupUpload({ hasUUID = false, xhrBehavior, group, student, limits } = {}) {
   const fileInput = makeNode('input');
+  const cameraInput = makeNode('input');
   const bodyInput = makeNode('textarea');
   const titleInput = makeNode('input');
   const csrfInput = makeNode('input');
@@ -53,6 +56,9 @@ function setupUpload({ hasUUID = false, xhrBehavior, group } = {}) {
   const form = makeNode('form');
   form.action = '/m/tok-1/upload';
   form.dataset = {
+    formats: JSON.stringify(formats),
+    maxFiles: '10',
+    maxDocMb: '20',
     maxImageMb: '10',
     maxVideoMb: '50',
     maxTextChars: '3000',
@@ -60,11 +66,14 @@ function setupUpload({ hasUUID = false, xhrBehavior, group } = {}) {
     maxSubmitVideos: '2',
     maxSubmitMb: '200',
     timeoutMs: '30000',
+    ...limits,
   };
   form.reportValidity = () => true;
   const selectorMap = {
     '[name="group_id"]': group,
-    'input[type="file"]': fileInput,
+    '[name="student_id"]': student,
+    'input[type="file"][multiple]': fileInput,
+    '[data-hl-camera]': cameraInput,
     'textarea[name="body"]': bodyInput,
     'input[name="title"]': titleInput,
     'input[name="csrf"]': csrfInput,
@@ -103,10 +112,11 @@ function setupUpload({ hasUUID = false, xhrBehavior, group } = {}) {
     send(fd) {
       const file = fd.get('files');
       const reqId = fd.get('request_id');
-      calls.push({ url: this.url, name: file ? file.name : 'note', requestId: reqId });
+      calls.push({ url: this.url, name: file ? file.name : 'note', requestId: reqId, batchId: fd.get('batch_id'), header: this.headers['X-Upload-ID'] });
       const res = xhrBehavior({ name: file ? file.name : 'note', requestId: reqId, callIndex: calls.length - 1, fd });
       this.upload.listeners.progress?.({ lengthComputable: true, loaded: 50, total: 100 });
       this.upload.listeners.load?.();
+      if (res.event) return this.listeners[res.event]();
       this.status = res.status;
       this.responseText = JSON.stringify(res.body);
       this.listeners.load?.();
@@ -134,18 +144,18 @@ function setupUpload({ hasUUID = false, xhrBehavior, group } = {}) {
     FormData: FakeFormData,
     module: mod,
   });
-  return { mod, form, fileInput, bodyInput, retryBtn, statusEl, calls, redirects, windowListeners };
+  return { mod, form, fileInput, cameraInput, bodyInput, retryBtn, statusEl, detailEl, listEl, feedbackEl, calls, redirects, windowListeners };
 }
 
 test('makeId works over plain HTTP without crypto.randomUUID and fileKind maps extensions', () => {
   const ui = setupUpload({ hasUUID: false });
   const id = ui.mod.exports.makeId();
   assert.ok(typeof id === 'string' && id.startsWith('hl-'));
-  assert.equal(ui.mod.exports.fileKind('.jpg'), 'image');
-  assert.equal(ui.mod.exports.fileKind('.webp'), 'image');
-  assert.equal(ui.mod.exports.fileKind('.mov'), 'video');
-  assert.equal(ui.mod.exports.fileKind('.docx'), 'doc');
-  assert.equal(ui.mod.exports.fileKind('.exe'), '');
+  assert.equal(ui.mod.exports.fileKind('作品.JPG', formats), 'image');
+  assert.equal(ui.mod.exports.fileKind('作品.webp', formats), 'image');
+  assert.equal(ui.mod.exports.fileKind('作品.mov', formats), 'video');
+  assert.equal(ui.mod.exports.fileKind('作品.docx', formats), 'doc');
+  assert.equal(ui.mod.exports.fileKind('作品.exe', formats), '');
 });
 
 test('partial failure saves completed files and retry-failed-only keeps stable request_id', async () => {
@@ -172,8 +182,6 @@ test('partial failure saves completed files and retry-failed-only keeps stable r
   assert.equal(prevented, true);
 
   await ui.form.listeners.submit({ preventDefault() {} });
-  // Wait microtasks for async queue.
-  await new Promise((r) => setTimeout(r, 10));
 
   assert.equal(ui.calls.length, 2);
   assert.equal(ui.retryBtn.hidden, false);
@@ -183,7 +191,6 @@ test('partial failure saves completed files and retry-failed-only keeps stable r
   // Retry only failed item (b.jpg).
   failSecond = false;
   await ui.retryBtn.listeners.click();
-  await new Promise((r) => setTimeout(r, 10));
 
   assert.equal(ui.calls.length, 3);
   assert.equal(ui.calls[2].name, 'b.jpg');
@@ -208,7 +215,6 @@ test('reflection note failure enables retry-only button without duplicating save
   ui.bodyInput.listeners.input();
 
   await ui.form.listeners.submit({ preventDefault() {} });
-  await new Promise((r) => setTimeout(r, 10));
 
   assert.equal(ui.calls.length, 2);
   assert.equal(ui.retryBtn.hidden, false);
@@ -216,7 +222,6 @@ test('reflection note failure enables retry-only button without duplicating save
 
   failNote = false;
   await ui.retryBtn.listeners.click();
-  await new Promise((r) => setTimeout(r, 10));
 
   assert.equal(ui.calls.length, 3);
   assert.equal(ui.calls[2].name, 'note');
@@ -265,8 +270,80 @@ test('oversized docx (> 20 MB) is blocked before upload XHR runs', async () => {
   ui.fileInput.files = [{ name: 'big-report.docx', size: 21 * 1024 * 1024 }];
   ui.fileInput.listeners.change();
   await ui.form.listeners.submit({ preventDefault() {} });
-  await new Promise((r) => setTimeout(r, 10));
 
   assert.equal(ui.calls.length, 0);
   assert.equal(ui.statusEl.textContent, '无法提交');
+});
+
+test('a lost note response pins the student and retry skips new files', async () => {
+  const student = makeNode('select');
+  student.value = '11';
+  const ui = setupUpload({ student, xhrBehavior: ({ callIndex }) => callIndex === 0
+    ? { event: 'error' } : { status: 200, body: { ok: true, redirect: '/inbox' } } });
+  ui.bodyInput.value = '研学记录';
+  ui.bodyInput.listeners.input();
+  const submit = () => ui.form.listeners.submit({ preventDefault() {} });
+  await Promise.all([submit(), submit()]);
+  assert.equal(ui.calls.length, 1);
+  assert.match(ui.detailEl.textContent, /网络连接中断/);
+  student.value = '12';
+  await ui.retryBtn.listeners.click();
+  assert.equal(ui.calls.length, 1);
+  assert.match(ui.statusEl.textContent, /对象已变更/);
+  student.value = '11';
+  ui.cameraInput.files = [{ name: 'new.jpg', size: 123 }];
+  ui.cameraInput.listeners.change();
+  await ui.retryBtn.listeners.click();
+  assert.deepEqual(ui.calls[1], ui.calls[0]);
+  assert.equal(ui.calls[1].requestId, ui.calls[1].header);
+  assert.deepEqual(ui.redirects, []);
+  await submit();
+  assert.deepEqual(ui.calls.map((c) => c.name), ['note', 'note', 'new.jpg']);
+  assert.deepEqual(ui.redirects, ['/inbox']);
+});
+
+test('retrying a file leaves a newly written reflection pending', async () => {
+  const ui = setupUpload({ xhrBehavior: ({ callIndex }) => callIndex === 0
+    ? { event: 'timeout' } : { status: 200, body: { ok: true, redirect: '/done' } } });
+  ui.fileInput.files = [{ name: 'a.jpg', size: 123 }];
+  ui.fileInput.listeners.change();
+  await ui.form.listeners.submit({ preventDefault() {} });
+  ui.bodyInput.value = '新感想';
+  ui.bodyInput.listeners.input();
+  await ui.retryBtn.listeners.click();
+  assert.deepEqual(ui.calls.map((c) => c.name), ['a.jpg', 'a.jpg']);
+  assert.deepEqual(ui.redirects, []);
+  await ui.form.listeners.submit({ preventDefault() {} });
+  assert.equal(ui.calls[2].name, 'note');
+  assert.deepEqual(ui.redirects, ['/done']);
+});
+
+test('server limits are shown immediately and clear when corrected', () => {
+  const ui = setupUpload({ limits: { maxTextChars: '2', maxSubmitImages: '1', maxDocMb: '1' } });
+  ui.fileInput.files = [{ name: 'large.docx', size: 1048577 }];
+  ui.fileInput.listeners.change();
+  assert.match(ui.detailEl.textContent, /1 MB/);
+  ui.listEl.children[0].children.at(-1).listeners.click();
+  assert.equal(ui.feedbackEl.hidden, true);
+  ui.bodyInput.value = '研学营';
+  ui.bodyInput.listeners.input();
+  assert.match(ui.detailEl.textContent, /2 字/);
+  ui.bodyInput.value = '研学';
+  ui.bodyInput.listeners.input();
+  assert.equal(ui.feedbackEl.hidden, true);
+  ui.fileInput.files = [{ name: 'a.jpg', size: 1 }, { name: 'b.png', size: 1 }];
+  ui.fileInput.listeners.change();
+  assert.match(ui.detailEl.textContent, /1 张图片/);
+  assert.equal(ui.calls.length, 0);
+});
+
+test('a busy server defers the rest of the queue and blocks immediate repeat clicks', async () => {
+  const ui = setupUpload({ xhrBehavior: () => ({ status: 429, body: { ok: false, error: '繁忙', retry_after: 30 } }) });
+  ui.fileInput.files = [{ name: 'a.jpg', size: 1 }, { name: 'b.jpg', size: 1 }];
+  ui.fileInput.listeners.change();
+  await ui.form.listeners.submit({ preventDefault() {} });
+  assert.match(ui.detailEl.textContent, /30 秒/);
+  assert.equal(ui.retryBtn.hidden, false);
+  await ui.retryBtn.listeners.click();
+  assert.equal(ui.calls.length, 1);
 });

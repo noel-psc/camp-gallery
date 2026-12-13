@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -99,6 +100,50 @@ type hlStagedUpload struct {
 	RequestID    string
 }
 
+const hlMaxDocMB = 20
+
+// Both upload pages use the same extension mapping and limits as the receiver.
+type hlUploadLimits struct {
+	Accept, Formats                  string
+	MaxImageMB, MaxVideoMB, MaxDocMB int64
+	MaxFiles                         int
+}
+
+func (c HLCampaign) maxUploadFiles() int {
+	return c.MaxSubmitImages + c.MaxSubmitVideos + 2
+}
+
+var hlUploadAccept, hlUploadFormats = func() (string, string) {
+	formats := make(map[string]string, len(hlMimeByExt))
+	exts := make([]string, 0, len(hlMimeByExt))
+	for ext := range hlMimeByExt {
+		formats[ext] = hlExtensionKind(ext)
+		exts = append(exts, ext)
+	}
+	slices.Sort(exts)
+	encoded, _ := json.Marshal(formats)
+	return strings.Join(exts, ","), string(encoded)
+}()
+
+func (p hlPage) UploadLimits() hlUploadLimits {
+	return hlUploadLimits{
+		Accept:     hlUploadAccept,
+		Formats:    hlUploadFormats,
+		MaxImageMB: min(p.Campaign.MaxImageMB, p.MaxUploadMB),
+		MaxVideoMB: min(p.Campaign.MaxVideoMB, p.MaxUploadMB),
+		MaxDocMB:   min(hlMaxDocMB, p.MaxUploadMB),
+		MaxFiles:   p.Campaign.maxUploadFiles(),
+	}
+}
+
+func (a *App) hlUploadError(w http.ResponseWriter, r *http.Request, status int, msg, field string) {
+	if wantsJSON(r) {
+		writeAPIError(w, status, msg, field)
+		return
+	}
+	a.hlFail(w, r, "", status, msg)
+}
+
 func (a *App) handleHLUpload(w http.ResponseWriter, r *http.Request, target hlUploadTarget) {
 	started := a.now()
 	if r.ContentLength > a.cfg.MaxUploadBytes {
@@ -112,18 +157,23 @@ func (a *App) handleHLUpload(w http.ResponseWriter, r *http.Request, target hlUp
 	_ = controller.SetReadDeadline(time.Now().Add(a.cfg.UploadTimeout))
 	_ = controller.SetWriteDeadline(time.Now().Add(a.cfg.UploadTimeout + time.Minute))
 
-	ct := strings.ToLower(r.Header.Get("Content-Type"))
-	if strings.HasPrefix(ct, "application/x-www-form-urlencoded") {
-		a.handleHLNoteForm(w, r, target, started)
-		return
-	}
-
 	select {
 	case a.uploadQueue <- struct{}{}:
 		defer func() { <-a.uploadQueue }()
 	default:
 		w.Header().Set("Retry-After", "5")
 		a.fail(w, r, 429, "当前上传人数较多，请稍候再试，已选文件会保留")
+		return
+	}
+
+	if strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "application/x-www-form-urlencoded") {
+		// Each UTF-8 byte can occupy three bytes in a percent-encoded form.
+		r.Body = http.MaxBytesReader(w, r.Body, int64(target.Campaign.MaxTextChars*12+32768))
+		if err := r.ParseForm(); err != nil {
+			a.hlUploadError(w, r, 400, "文字内容过大或格式不正确", "body")
+			return
+		}
+		a.saveHLSubmission(w, r, target, started, r.PostForm.Get, "", nil)
 		return
 	}
 
@@ -193,7 +243,7 @@ func (a *App) handleHLUpload(w http.ResponseWriter, r *http.Request, target hlUp
 	}
 
 	maxTextBytes := int64(target.Campaign.MaxTextChars*4 + 1024)
-	maxFilesPerReq := target.Campaign.MaxSubmitImages + target.Campaign.MaxSubmitVideos + 2
+	maxFilesPerReq := target.Campaign.maxUploadFiles()
 	for parts := 0; ; parts++ {
 		part, err := reader.NextPart()
 		if errors.Is(err, io.EOF) {
@@ -205,7 +255,7 @@ func (a *App) handleHLUpload(w http.ResponseWriter, r *http.Request, target hlUp
 		}
 		if parts >= maxFilesPerReq+12 {
 			part.Close()
-			a.fail(w, r, 400, "单次提交文件数量过多，请分批上传")
+			a.hlUploadError(w, r, 400, "单次提交文件数量过多，请分批上传", "files")
 			return
 		}
 		if part.FileName() == "" {
@@ -221,7 +271,7 @@ func (a *App) handleHLUpload(w http.ResponseWriter, r *http.Request, target hlUp
 			}
 			totalFields += int64(len(value))
 			if int64(len(value)) > limit || totalFields > maxTextBytes+32768 {
-				a.fail(w, r, 400, fmt.Sprintf("感想或说明文字不能超过 %d 字", target.Campaign.MaxTextChars))
+				a.hlUploadError(w, r, 400, fmt.Sprintf("感想或说明文字不能超过 %d 字", target.Campaign.MaxTextChars), "body")
 				return
 			}
 			fields[part.FormName()] = string(value)
@@ -234,14 +284,14 @@ func (a *App) handleHLUpload(w http.ResponseWriter, r *http.Request, target hlUp
 		}
 		if (part.FormName() != "files" && part.FormName() != "file") || len(staged) >= maxFilesPerReq {
 			part.Close()
-			a.fail(w, r, 400, "上传字段无效或文件数量超出限制")
+			a.hlUploadError(w, r, 400, "上传字段无效或文件数量超出限制", "files")
 			return
 		}
 		origName := truncate(filepath.Base(strings.ReplaceAll(part.FileName(), "\\", "/")), 255)
 		ext := extension(origName)
 		if !hlAllowedExtension(ext) {
 			part.Close()
-			a.fail(w, r, 400, "支持 JPG/JPEG、PNG、WebP 图片，MP4/MOV/WebM 视频及 DOCX 文档")
+			a.hlUploadError(w, r, 400, "支持 JPG/JPEG、PNG、WebP 图片，MP4/MOV/WebM 视频及 DOCX 文档", "files")
 			return
 		}
 		kind := hlExtensionKind(ext)
@@ -266,13 +316,13 @@ func (a *App) handleHLUpload(w http.ResponseWriter, r *http.Request, target hlUp
 		if n == 0 || !acceptedHeader(ext, header[:n]) {
 			file.Close()
 			part.Close()
-			a.fail(w, r, 400, "文件内容与扩展名不匹配，请选择有效的原始图片、视频或 DOCX")
+			a.hlUploadError(w, r, 400, "文件内容与扩展名不匹配，请选择有效的原始图片、视频或 DOCX", "files")
 			return
 		}
 		if int64(n) > maxFileBytes {
 			file.Close()
 			part.Close()
-			a.fail(w, r, 413, limitMsg)
+			a.hlUploadError(w, r, 413, limitMsg, "files")
 			return
 		}
 
@@ -284,7 +334,7 @@ func (a *App) handleHLUpload(w http.ResponseWriter, r *http.Request, target hlUp
 		if copyErr == nil && written > maxFileBytes {
 			file.Close()
 			part.Close()
-			a.fail(w, r, 413, limitMsg)
+			a.hlUploadError(w, r, 413, limitMsg, "files")
 			return
 		}
 		if copyErr == nil {
@@ -305,7 +355,7 @@ func (a *App) handleHLUpload(w http.ResponseWriter, r *http.Request, target hlUp
 		}
 		if ext == ".docx" {
 			if err := validateDOCX(stagePath); err != nil {
-				a.fail(w, r, 400, err.Error())
+				a.hlUploadError(w, r, 400, err.Error(), "files")
 				return
 			}
 		}
@@ -320,41 +370,56 @@ func (a *App) handleHLUpload(w http.ResponseWriter, r *http.Request, target hlUp
 		})
 	}
 
-	if !a.validCSRF(r, fields["csrf"]) {
-		a.fail(w, r, 403, "页面已过期，请刷新后重试")
+	a.saveHLSubmission(w, r, target, started, func(k string) string { return fields[k] }, stage, staged)
+}
+
+func (a *App) saveHLSubmission(w http.ResponseWriter, r *http.Request, target hlUploadTarget, started time.Time, field func(string) string, stage string, staged []hlStagedUpload) {
+	ctx := r.Context()
+	if !a.validCSRF(r, field("csrf")) {
+		a.hlUploadError(w, r, 403, "页面已过期，请刷新后重试", "csrf")
 		return
 	}
-	if code, msg := a.resolveHLUploadTarget(ctx, &target, func(k string) string { return fields[k] }); code != 0 {
-		a.fail(w, r, code, msg)
-		return
-	}
-	title := truncate(fields["title"], 100)
-	bodyText := strings.TrimSpace(strings.ReplaceAll(fields["body"], "\r\n", "\n"))
-	if bodyText != "" {
-		if !utf8.ValidString(bodyText) || utf8.RuneCountInString(bodyText) > target.Campaign.MaxTextChars {
-			a.fail(w, r, 400, fmt.Sprintf("文字感想或说明最多 %d 字", target.Campaign.MaxTextChars))
-			return
+	if code, msg := a.resolveHLUploadTarget(ctx, &target, field); code != 0 {
+		name := target.Scope + "_id"
+		if code == 403 {
+			name = "backfill_confirm"
 		}
+		a.hlUploadError(w, r, code, msg, name)
+		return
+	}
+	title := truncate(field("title"), 100)
+	bodyText := strings.TrimSpace(strings.ReplaceAll(field("body"), "\r\n", "\n"))
+	if !utf8.ValidString(bodyText) || utf8.RuneCountInString(bodyText) > target.Campaign.MaxTextChars {
+		a.hlUploadError(w, r, 400, fmt.Sprintf("文字感想或说明最多 %d 字", target.Campaign.MaxTextChars), "body")
+		return
 	}
 	if len(staged) == 0 && bodyText == "" {
-		a.fail(w, r, 400, "请先选择图片/视频，或填写感想文字")
+		a.hlUploadError(w, r, 400, "请先选择文件或填写感想文字", "body")
 		return
 	}
-	requestID := fields["request_id"]
+	requestID := field("request_id")
 	if !requestPattern.MatchString(requestID) {
-		a.fail(w, r, 400, "上传标识无效，请刷新页面后重试")
+		a.hlUploadError(w, r, 400, "上传标识无效，请刷新页面后重试", "request_id")
 		return
 	}
 	if hdr := r.Header.Get("X-Upload-ID"); hdr != "" && hdr != requestID {
-		a.fail(w, r, 400, "上传标识不一致，请刷新页面")
+		a.hlUploadError(w, r, 400, "上传标识不一致，请刷新页面", "request_id")
 		return
 	}
-	batchID := fields["batch_id"]
-	if batchID != "" && !requestPattern.MatchString(batchID) {
-		batchID = ""
+	batchID := field("batch_id")
+	if batchID == "" {
+		batchID = requestID // Native multipart forms send one request for the whole batch.
+	} else if !requestPattern.MatchString(batchID) {
+		a.hlUploadError(w, r, 400, "批次标识无效，请刷新页面后重试", "batch_id")
+		return
 	}
 
+	var quota hlBatchQuota
 	for i := range staged {
+		if err := quota.add(target.Campaign, staged[i].Kind, staged[i].SizeBytes); err != nil {
+			a.hlUploadError(w, r, 400, err.Error(), "files")
+			return
+		}
 		if i == 0 {
 			staged[i].RequestID = requestID
 		} else {
@@ -365,25 +430,24 @@ func (a *App) handleHLUpload(w http.ResponseWriter, r *http.Request, target hlUp
 	created := started.In(shanghai).Format(time.RFC3339Nano)
 	var saved []HLAsset
 
-	// Process files outside DB transactions: idempotency, batch limit check, thumbnailing, publish move.
+	// Avoid thumbnailing or publishing a file twice when a response was lost.
 	for i := range staged {
 		item := &staged[i]
+		assetTitle := title
+		if assetTitle == "" {
+			assetTitle = truncate(item.OriginalName, 100)
+		}
 		existing, err := findHLAssetByRequestID(ctx, a.db, target.Campaign.ID, target.Scope, target.StudentID, target.GroupID, item.RequestID)
 		if err == nil {
-			if existing.ContentHash == item.Hash && !existing.DeletedByStudent {
+			if item.matches(existing, assetTitle) {
 				saved = append(saved, existing)
 				continue
 			}
-			a.fail(w, r, 409, "此文件上传标识与已提交内容不一致，请重新选择后重试")
+			a.hlUploadError(w, r, 409, errHLDuplicateHashMismatch.Error(), "request_id")
 			return
 		}
 		if !errors.Is(err, sql.ErrNoRows) {
 			a.internal(w, r, err)
-			return
-		}
-
-		if err := a.checkHLBatchQuota(ctx, target, batchID, item.Kind, item.SizeBytes); err != nil {
-			a.fail(w, r, 400, err.Error())
 			return
 		}
 
@@ -397,21 +461,9 @@ func (a *App) handleHLUpload(w http.ResponseWriter, r *http.Request, target hlUp
 			}
 		}
 
-		assetTitle := title
-		if assetTitle == "" {
-			assetTitle = truncate(item.OriginalName, 100)
-		}
 		published, err := a.publishHLStagedFile(ctx, stage, target, *item, assetTitle, batchID, created)
 		if err != nil {
-			if errors.Is(err, errHLDuplicateHashMismatch) {
-				a.fail(w, r, 409, err.Error())
-				return
-			}
-			if errors.Is(err, errHLUploadClosed) {
-				a.fail(w, r, 403, err.Error())
-				return
-			}
-			a.internal(w, r, err)
+			a.hlSaveError(w, r, err)
 			return
 		}
 		saved = append(saved, published)
@@ -424,25 +476,38 @@ func (a *App) handleHLUpload(w http.ResponseWriter, r *http.Request, target hlUp
 		}
 		noteAsset, err := a.saveHLNoteAsset(ctx, target, title, bodyText, batchID, noteReqID, created)
 		if err != nil {
-			if errors.Is(err, errHLDuplicateHashMismatch) {
-				a.fail(w, r, 409, err.Error())
-				return
-			}
-			if errors.Is(err, errHLUploadClosed) {
-				a.fail(w, r, 403, err.Error())
-				return
-			}
-			a.internal(w, r, err)
+			a.hlSaveError(w, r, err)
 			return
 		}
 		saved = append(saved, noteAsset)
 	}
 
-	a.finishHLUpload(w, r, target, saved, fields["auto_draft"] == "1")
+	a.finishHLUpload(w, r, target, saved, field("auto_draft") == "1")
+}
+
+func (a *App) hlSaveError(w http.ResponseWriter, r *http.Request, err error) {
+	var quotaErr *uploadError
+	switch {
+	case errors.Is(err, errHLDuplicateHashMismatch):
+		a.hlUploadError(w, r, 409, err.Error(), "request_id")
+	case errors.Is(err, errHLBatchTarget):
+		a.hlUploadError(w, r, 409, err.Error(), "batch_id")
+	case errors.Is(err, errHLUploadClosed):
+		a.fail(w, r, 403, err.Error())
+	case errors.As(err, &quotaErr):
+		a.hlUploadError(w, r, quotaErr.Code, quotaErr.Message, "files")
+	default:
+		a.internal(w, r, err)
+	}
+}
+
+func (item hlStagedUpload) matches(existing HLAsset, title string) bool {
+	return !existing.DeletedByStudent && existing.Kind == item.Kind && existing.ContentHash == item.Hash &&
+		existing.OriginalName == item.OriginalName && existing.Title == title
 }
 
 func hlFileLimit(camp HLCampaign, serverMax int64, kind string) (int64, string) {
-	var maxMB int64 = 20
+	var maxMB int64 = hlMaxDocMB
 	var label string
 	switch kind {
 	case "image":
@@ -452,7 +517,7 @@ func hlFileLimit(camp HLCampaign, serverMax int64, kind string) (int64, string) 
 		maxMB = camp.MaxVideoMB
 		label = fmt.Sprintf("单段视频不能超过 %d MB", maxMB)
 	default:
-		label = "单个文档不能超过 20 MB"
+		label = fmt.Sprintf("单个文档不能超过 %d MB", maxMB)
 	}
 	limit := maxMB << 20
 	if limit > serverMax {
@@ -461,29 +526,40 @@ func hlFileLimit(camp HLCampaign, serverMax int64, kind string) (int64, string) 
 	return limit, label
 }
 
-func (a *App) checkHLBatchQuota(ctx context.Context, target hlUploadTarget, batchID, kind string, addBytes int64) error {
-	if batchID == "" {
+type hlBatchQuota struct {
+	files, images, videos int
+	bytes                 int64
+}
+
+func (q *hlBatchQuota) add(c HLCampaign, kind string, size int64) error {
+	if kind == "note" {
 		return nil
 	}
-	imgs, vids, totalBytes, err := batchHLStats(ctx, a.db, target.Campaign.ID, target.Scope, target.StudentID, target.GroupID, batchID)
-	if err != nil {
-		return err
+	q.files++
+	q.bytes += size
+	switch kind {
+	case "image":
+		q.images++
+	case "video":
+		q.videos++
 	}
-	if kind == "image" && imgs+1 > target.Campaign.MaxSubmitImages {
-		return fmt.Errorf("每次最多提交 %d 张图片", target.Campaign.MaxSubmitImages)
-	}
-	if kind == "video" && vids+1 > target.Campaign.MaxSubmitVideos {
-		return fmt.Errorf("每次最多提交 %d 段视频", target.Campaign.MaxSubmitVideos)
-	}
-	if totalBytes+addBytes > target.Campaign.MaxSubmitMB<<20 {
-		return fmt.Errorf("单次提交总大小不能超过 %d MB", target.Campaign.MaxSubmitMB)
+	switch {
+	case q.images > c.MaxSubmitImages:
+		return &uploadError{400, fmt.Sprintf("每次最多提交 %d 张图片", c.MaxSubmitImages)}
+	case q.videos > c.MaxSubmitVideos:
+		return &uploadError{400, fmt.Sprintf("每次最多提交 %d 段视频", c.MaxSubmitVideos)}
+	case q.files > c.maxUploadFiles():
+		return &uploadError{400, fmt.Sprintf("每次最多提交 %d 个文件", c.maxUploadFiles())}
+	case q.bytes > c.MaxSubmitMB<<20:
+		return &uploadError{400, fmt.Sprintf("单次提交总大小不能超过 %d MB", c.MaxSubmitMB)}
 	}
 	return nil
 }
 
-var errHLDuplicateHashMismatch = errors.New("上传标识已占用，请重新选择后再试")
+var errHLDuplicateHashMismatch = errors.New("上传标识与已提交内容不一致，请重新选择后再试")
+var errHLBatchTarget = errors.New("本批作品的提交对象已变更，请切回原来的学生或小组后重试")
 
-func (a *App) publishHLStagedFile(ctx context.Context, stage string, target hlUploadTarget, item hlStagedUpload, title, batchID, created string) (HLAsset, error) {
+func (a *App) publishHLStagedFile(ctx context.Context, stage string, target hlUploadTarget, item hlStagedUpload, assetTitle, batchID, created string) (HLAsset, error) {
 	journal := []string{item.Filename}
 	if item.ThumbName != "" {
 		journal = append(journal, item.ThumbName)
@@ -513,7 +589,7 @@ func (a *App) publishHLStagedFile(ctx context.Context, stage string, target hlUp
 		StationID:       target.StationID,
 		Source:          target.Source,
 		Kind:            item.Kind,
-		Title:           title,
+		Title:           assetTitle,
 		Filename:        item.Filename,
 		PreviewFilename: item.ThumbName,
 		OriginalName:    item.OriginalName,
@@ -531,7 +607,7 @@ func (a *App) publishHLStagedFile(ctx context.Context, stage string, target hlUp
 		}
 		existing, lookupErr := findHLAssetByRequestID(ctx, a.db, target.Campaign.ID, target.Scope, target.StudentID, target.GroupID, item.RequestID)
 		if lookupErr == nil {
-			if existing.ContentHash == item.Hash && !existing.DeletedByStudent {
+			if item.matches(existing, assetTitle) {
 				return existing, nil
 			}
 			return HLAsset{}, errHLDuplicateHashMismatch
@@ -545,10 +621,12 @@ func (a *App) saveHLNoteAsset(ctx context.Context, target hlUploadTarget, title,
 	sum := sha256.Sum256([]byte(title + "\x00" + body))
 	hash := hex.EncodeToString(sum[:])
 	if existing, err := findHLAssetByRequestID(ctx, a.db, target.Campaign.ID, target.Scope, target.StudentID, target.GroupID, requestID); err == nil {
-		if existing.ContentHash == hash && !existing.DeletedByStudent {
+		if existing.Kind == "note" && existing.ContentHash == hash && !existing.DeletedByStudent {
 			return existing, nil
 		}
 		return HLAsset{}, errHLDuplicateHashMismatch
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return HLAsset{}, err
 	}
 	if title == "" {
 		title = "我的感想记录"
@@ -573,61 +651,15 @@ func (a *App) saveHLNoteAsset(ctx context.Context, target hlUploadTarget, title,
 			return HLAsset{}, err
 		}
 		existing, lookupErr := findHLAssetByRequestID(ctx, a.db, target.Campaign.ID, target.Scope, target.StudentID, target.GroupID, requestID)
-		if lookupErr == nil && existing.ContentHash == hash && !existing.DeletedByStudent {
-			return existing, nil
+		if lookupErr == nil {
+			if existing.Kind == "note" && existing.ContentHash == hash && !existing.DeletedByStudent {
+				return existing, nil
+			}
+			return HLAsset{}, errHLDuplicateHashMismatch
 		}
 		return HLAsset{}, err
 	}
 	return asset, nil
-}
-
-func (a *App) handleHLNoteForm(w http.ResponseWriter, r *http.Request, target hlUploadTarget, started time.Time) {
-	r.Body = http.MaxBytesReader(w, r.Body, int64(target.Campaign.MaxTextChars*4+32768))
-	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(30 * time.Second))
-	if err := r.ParseForm(); err != nil {
-		a.fail(w, r, 400, "文字内容过大或格式不正确")
-		return
-	}
-	if !a.validCSRF(r, r.FormValue("csrf")) {
-		a.fail(w, r, 403, "页面已过期，请刷新后重试")
-		return
-	}
-	if code, msg := a.resolveHLUploadTarget(r.Context(), &target, r.PostForm.Get); code != 0 {
-		a.fail(w, r, code, msg)
-		return
-	}
-	title := truncate(r.FormValue("title"), 100)
-	body := strings.TrimSpace(strings.ReplaceAll(r.FormValue("body"), "\r\n", "\n"))
-	if body == "" {
-		a.fail(w, r, 400, "请填写感想或记录内容")
-		return
-	}
-	if !utf8.ValidString(body) || utf8.RuneCountInString(body) > target.Campaign.MaxTextChars {
-		a.fail(w, r, 400, fmt.Sprintf("文字感想或说明最多 %d 字", target.Campaign.MaxTextChars))
-		return
-	}
-	reqID := r.FormValue("request_id")
-	if !requestPattern.MatchString(reqID) {
-		reqID = randomID()
-	}
-	batchID := r.FormValue("batch_id")
-	if batchID != "" && !requestPattern.MatchString(batchID) {
-		batchID = ""
-	}
-	asset, err := a.saveHLNoteAsset(r.Context(), target, title, body, batchID, reqID, started.In(shanghai).Format(time.RFC3339Nano))
-	if err != nil {
-		if errors.Is(err, errHLDuplicateHashMismatch) {
-			a.fail(w, r, 409, err.Error())
-			return
-		}
-		if errors.Is(err, errHLUploadClosed) {
-			a.fail(w, r, 403, err.Error())
-			return
-		}
-		a.internal(w, r, err)
-		return
-	}
-	a.finishHLUpload(w, r, target, []HLAsset{asset}, r.FormValue("auto_draft") == "1")
 }
 
 func (a *App) finishHLUpload(w http.ResponseWriter, r *http.Request, target hlUploadTarget, saved []HLAsset, autoDraft bool) {
@@ -639,7 +671,11 @@ func (a *App) finishHLUpload(w http.ResponseWriter, r *http.Request, target hlUp
 		}
 	}
 	if wantsJSON(r) {
-		writeJSON(w, 200, map[string]any{"ok": true, "count": len(saved), "assets": saved, "redirect": target.RedirectURL, "draft_warning": warning})
+		ids := make([]struct{ ID int64 }, len(saved))
+		for i := range saved {
+			ids[i].ID = saved[i].ID
+		}
+		writeJSON(w, 200, map[string]any{"ok": true, "count": len(saved), "assets": ids, "redirect": target.RedirectURL, "draft_warning": warning})
 		return
 	}
 	if warning != "" {
@@ -655,11 +691,18 @@ func (a *App) appendAssetsToDraft(ctx context.Context, campaignID, stationID int
 		return err
 	}
 	items := decodeHLDraftItems(sh.DraftItemsJSON)
+	before := len(items)
 	for _, ast := range assets {
+		if slices.ContainsFunc(items, func(item HLDraftItem) bool { return item.AssetID == ast.ID }) {
+			continue
+		}
 		items = append(items, HLDraftItem{AssetID: ast.ID, Role: "gallery"})
 		if sh.DraftCoverAssetID == 0 && ast.Kind == "image" {
 			sh.DraftCoverAssetID = ast.ID
 		}
+	}
+	if len(items) == before {
+		return nil
 	}
 	ensureHLDraftTitle(&sh)
 	return saveHLShowcaseDraft(ctx, a.db, sh, sh.DraftVersion, items, now)

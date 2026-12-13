@@ -56,6 +56,8 @@ func (a *App) hlStudentSpace(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, r, err)
 		return
 	}
+	// Native form POSTs need a non-null Origin. Never send the personal URL path.
+	w.Header().Set("Referrer-Policy", "strict-origin")
 	a.hlRender(w, r, "hl_space", hlPage{
 		Title:          student.Name + " · 个人作品空间",
 		Campaign:       camp,
@@ -88,7 +90,7 @@ func (a *App) hlStudentUpload(w http.ResponseWriter, r *http.Request) {
 		StationID:    st.ID,
 		Source:       "student",
 		IsTeacher:    false,
-		RedirectURL:  "/m/" + url.PathEscape(student.Token),
+		RedirectURL:  "/m/" + url.PathEscape(student.Token) + "?notice=" + url.QueryEscape("老师已收到你的作品。"),
 	})
 }
 
