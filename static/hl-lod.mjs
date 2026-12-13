@@ -1,6 +1,6 @@
 import { across, down } from './hl-grid.mjs?v=2';
 import { WORLD_W, WORLD_D, HEIGHT_SCALE, sampleHypsometricRGB, sampleFloatGrid } from './hl-terrain.mjs?v=4';
-import { coverPatch } from './hl-detail.mjs?v=6';
+import { coverPatch } from './hl-detail.mjs?v=7';
 import { BufferAttribute, BufferGeometry, Color } from './vendor/three.module.min.mjs';
 
 const world = { level:0, c0:0, r0:0, c1:across, r1:down };

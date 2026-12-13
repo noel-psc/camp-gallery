@@ -129,6 +129,16 @@
     const course = document.getElementById('hl-course');
     const sandbox = document.getElementById('hl-sandbox');
     const zoom = document.getElementById('hl-course-zoom');
+    const points = course.querySelector('.hl-map-route-line').points;
+    const arrows = course.querySelector('.hl-course-arrows');
+    for (let i = 1; i < points.numberOfItems; i++) {
+      const a = points.getItem(i - 1), b = points.getItem(i);
+      const angle = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
+      const arrow = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      arrow.setAttribute('d', 'M10 0L-9 -8L-5 0L-9 8Z');
+      arrow.setAttribute('transform', `translate(${(a.x + b.x) / 2} ${(a.y + b.y) / 2}) rotate(${angle})`);
+      arrows.appendChild(arrow);
+    }
     zoom.addEventListener('click', () => {
       const enlarged = course.classList.toggle('is-enlarged');
       zoom.setAttribute('aria-pressed', String(enlarged));

@@ -241,7 +241,14 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
 .hl-relief-bar input { min-width: 0; width: 0; flex: 1; height: 36px; accent-color: var(--hl-crimson); cursor: pointer; }
 .hl-relief-bar output { min-width: 3em; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
 .hl-relief-bar button { min-height: 38px; padding: 6px 10px; }
-.hl-map-viewport.is-failed + .hl-relief-bar { display: none; }
+.hl-quality-bar { display: flex; align-items: center; gap: 9px; margin: 5px 0; font-size: 13px; }
+.hl-quality-bar select { flex: 1; min-width: 0; min-height: 38px; border: 1px solid var(--hl-border); border-radius: var(--hl-radius-sm); padding: 5px 6px; background: var(--hl-card); }
+.hl-map-viewport.is-failed ~ :is(.hl-relief-bar, .hl-quality-bar) { display: none; }
+.hl-route-history { margin-top: 10px; }
+.hl-route-history summary { cursor: pointer; color: var(--hl-crimson-deep); }
+.hl-route-history p { color: var(--hl-ink); margin: 7px 0; }
+.hl-route-arrows { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; }
+.hl-course-arrows, .hl-route-arrows { pointer-events: none; fill: #bc3228; stroke: #fff6df; stroke-width: 1.25; stroke-linejoin: round; }
 .hl-map-textures { color: var(--hl-ink); }
 .hl-map-textures button { color: var(--hl-crimson-deep); border: 0; background: transparent; text-decoration: underline; padding: 5px; }
 .hl-map-caption [hidden] { display: none; }

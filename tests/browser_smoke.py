@@ -77,6 +77,10 @@ def check_lighting(page, share):
         expect(stage).to_have_attribute('data-mode', 'cloud', timeout=30000)
         expect(button).to_have_attribute('aria-pressed', 'false')
         expect(legend).to_be_hidden()
+        expect(stage).to_have_attribute('data-relief', '3')
+        expect(stage.locator('.hl-3d-label:visible')).to_have_count(10)
+        quality = page.locator('#hl-quality')
+        expect(quality).to_have_value('auto')
         page.click('.hl-order-btn[data-station-no="3"]')
         view(page)
         page.click('#hl-detail')
@@ -90,6 +94,12 @@ def check_lighting(page, share):
             if angle:
                 page.evaluate('window.HLMap3D.rotateBy(180)')
             image = Image.open(BytesIO(stage.locator('canvas').screenshot())).convert('RGB')
+            arrows = stage.locator('.hl-route-arrows path').get_attribute('d')
+            assert arrows and 'NaN' not in arrows, (width, angle, 'missing route direction')
+            if angle:
+                assert arrows != initial_arrows, 'arrows did not follow camera'
+            else:
+                initial_arrows = arrows
             w, h = image.size
             if stage.get_attribute('data-route-index'):
                 # The course crosses this valley from side to side. A ground-plane
@@ -118,6 +128,30 @@ def check_lighting(page, share):
         expect(stage).to_have_attribute('data-mode', 'cloud')
         expect(legend).to_be_hidden()
         expect(button).to_have_attribute('aria-pressed', 'false')
+        before = view(page)
+        if stage.get_attribute('data-route-index'):
+            for value, level, metres in [('2','2',90), ('1','1',200), ('0','0',2100), ('3','3',30), ('auto','3',30)]:
+                quality.select_option(value)
+                expect(stage).to_have_attribute('data-settled', 'true', timeout=45000)
+                expect(stage).to_have_attribute('data-level', level)
+                expect(page.locator('#hl-detail-status')).to_contain_text(f'高程约 {metres} 米/格')
+        else:
+            quality.select_option('0')
+            expect(stage).to_have_attribute('data-detail', 'overview')
+            quality.select_option('1')
+            expect(stage).to_have_attribute('data-imagery', 'ready', timeout=30000)
+        assert abs(view(page)['distance'] - before['distance']) < .001
+        quality.select_option('0')
+        page.locator('#hl-relief').press('ArrowLeft')
+        expect(stage).to_have_attribute('data-relief', '2')
+        page.click('#hl-zoom-reset')
+        expect(stage).to_have_attribute('data-relief', '3')
+        expect(quality).to_have_value('auto')
+        view(page)
+        expect(stage.locator('.hl-3d-label:visible')).to_have_count(10)
+        page.click('[aria-controls="hl-course"]')
+        expect(page.locator('.hl-course-arrows path')).to_have_count(9)
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     if stage.get_attribute('data-route-index'):
         page.set_viewport_size({'width': 1360, 'height': 900})
         open_sandbox(page, share)
@@ -140,7 +174,8 @@ def check_course(page, share):
         expect(page.locator('.hl-map-node-name')).to_have_text([
             '何家冲', '独树镇', '庾家河', '两当', '静宁', '六盘山', '四坡村', '安口窑', '永宁山', '永坪'])
         expect(page.locator('.hl-map-node.is-active')).to_contain_text('何家冲')
-        expect(page.get_by_text('路线示意，非精确行军轨迹')).to_be_visible()
+        expect(page.locator('.hl-course-arrows path')).to_have_count(9)
+        expect(page.get_by_text('箭头指向下一站，连线不代表实际行军轨迹')).to_be_visible()
         if output := os.getenv('SMOKE_SCREENSHOTS'):
             page.screenshot(path=Path(output) / f'course-{width}.png')
         page.locator('.hl-map-node-ring').nth(4).click()
@@ -215,7 +250,7 @@ def check_map(page, share):
         cloud.click()
         expect(stage).to_have_attribute('data-mode', 'cloud')
         slider = page.locator('#hl-relief')
-        expect(slider).to_have_value('5')
+        expect(slider).to_have_value('3')
         slider.press('Home')
         expect(stage).to_have_attribute('data-relief', '1')
         before = drag_map(page, width == 390)
@@ -250,7 +285,7 @@ def check_map(page, share):
         assert abs(before['distance'] - after['distance']) < 0.001
         page.click('#hl-zoom-reset')
         expect(stage).to_have_attribute('data-detail', 'overview')
-        expect(slider).to_have_value('5')
+        expect(slider).to_have_value('3')
         cloud.click()
         if output := os.getenv('SMOKE_SCREENSHOTS'):
             page.screenshot(path=Path(output) / f'map-{width}.png')

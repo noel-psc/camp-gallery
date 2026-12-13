@@ -1,7 +1,7 @@
 import * as THREE from './vendor/three.module.min.mjs';
 import { OrbitControls } from './vendor/OrbitControls.mjs';
-import { streamTerrain, reliefScale } from './hl-detail.mjs?v=6';
-import { streamPyramid } from './hl-pyramid.mjs?v=9';
+import { streamTerrain, reliefScale } from './hl-detail.mjs?v=7';
+import { streamPyramid } from './hl-pyramid.mjs?v=10';
 import { BBOX, WORLD_W, WORLD_D, clamp, parseDemBinary, resolveTerrain, sampleFloatGrid } from './hl-terrain.mjs?v=4';
 
 const STATION_GEO = {
@@ -11,7 +11,7 @@ const STATION_GEO = {
   4: { lon: 106.30, lat: 33.91, defX: 425, defY: 470 }, // 两当 (甘肃两当)
   5: { lon: 106.21, lat: 35.67, defX: 340, defY: 255 }, // 六盘山 (宁夏隆德，历史第6站)
   6: { lon: 105.73, lat: 35.52, defX: 230, defY: 345 }, // 静宁 (甘肃静宁，历史第5站)
-  7: { lon: 107.47, lat: 35.29, defX: 490, defY: 315 }, // 四坡村 (陕甘沿线)
+  7: { lon: 107.47, lat: 35.29, defX: 490, defY: 315 }, // 四坡村 (甘肃泾川一带)
   8: { lon: 106.79, lat: 35.16, defX: 385, defY: 370 }, // 安口窑 (甘肃华亭)
   9: { lon: 108.77, lat: 36.82, defX: 545, defY: 200 }, // 永宁山 (陕西志丹)
   10: { lon: 110.02, lat: 37.25, defX: 660, defY: 165 }, // 永坪 (陕西延川，终点)
@@ -248,9 +248,11 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
   scene.fog = new THREE.Fog(0xf3ece0, 64, 125);
 
   const camera = new THREE.PerspectiveCamera(35, width / height, 0.025, 160);
-  const DEFAULT_CAM = new THREE.Vector3(1.5, 16.0, 18.2);
-  const DEFAULT_TARGET = new THREE.Vector3(0.0, 0.40, 0.25);
-  camera.position.copy(DEFAULT_CAM);
+  // Frame the course, not the bounding rectangle of the satellite survey.
+  const DEFAULT_TARGET = new THREE.Vector3(1.85, 0.40, 1.60);
+  const defaultPosition = () => new THREE.Vector3(1.5, 15.6, 17.95)
+    .setLength(Math.max(24, 26.5 / camera.aspect + 3.5)).add(DEFAULT_TARGET);
+  camera.position.copy(defaultPosition());
 
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.target.copy(DEFAULT_TARGET);
@@ -258,7 +260,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
   controls.zoomToCursor = true;
   controls.screenSpacePanning = false;
   controls.minDistance = routeIndex ? 0.11 : 0.44;
-  controls.maxDistance = 40;
+  controls.maxDistance = Math.max(40, camera.position.distanceTo(DEFAULT_TARGET));
   controls.minPolarAngle = 0.12;
   controls.maxPolarAngle = Math.PI * 0.38;
   controls.update();
@@ -507,6 +509,51 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
   routeMesh.frustumCulled = false;
   scene.add(routeMesh);
 
+  // Cull whole sections before projecting chevrons in a close-up.
+  const sectionSize = 128;
+  const sections = Array.from({length:routeSegments/sectionSize}, () => new THREE.Box3());
+  const routeFrustum = new THREE.Frustum();
+  const arrows = container.querySelector('.hl-route-arrows path');
+  const routeProjection = new THREE.Matrix4();
+  const projected = new THREE.Vector3();
+  let arrowsDirty = true;
+  function updateArrows(w, h, distance) {
+    routeProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(surface.matrixWorld);
+    const positions = ribbon.attributes.position;
+    routeFrustum.setFromProjectionMatrix(routeProjection);
+    const step = Math.max(1, Math.floor(routeSegments * distance / 2500));
+    const spacing = w < 500 ? 80 : 104;
+    let d = '', travelled = 0, px, py;
+    for (let i = 0; i < routeSegments; i += step) {
+      if (step === 1 && i % sectionSize === 0 && !routeFrustum.intersectsBox(sections[i / sectionSize])) {
+        i += sectionSize - 1;
+        px = undefined;
+        continue;
+      }
+      projected.fromBufferAttribute(positions, 2*i).applyMatrix4(routeProjection);
+      const x = (1 + projected.x)*w/2, y = (1 - projected.y)*h/2;
+      if (projected.z < -1 || projected.z > 1 || x < 0 || x > w || y < 0 || y > h) {
+        px = undefined;
+        continue;
+      }
+      if (px === undefined) {
+        px = x; py = y; travelled = spacing/2;
+        continue;
+      }
+      const dx = x-px, dy = y-py, len = Math.hypot(dx,dy);
+      if (len < 5) continue;
+      travelled += len;
+      px = x; py = y;
+      if (travelled < spacing) continue;
+      if (labelNodes.some(node => node.visible && Math.abs(node.px-x)<node.wBox/2+9 && Math.abs(node.py-y)<node.hBox+14)) continue;
+      const u = dx/len, v = dy/len;
+      const point = (along, side) => `${Math.round(x+along*u-side*v)},${Math.round(y+along*v+side*u)}`;
+      d += `M${point(8,0)}L${point(-6,-6)} ${point(-3,0)} ${point(-6,6)}Z`;
+      travelled = 0;
+    }
+    arrows.setAttribute('d',d);
+  }
+
   const pulseMesh = new THREE.Mesh(
     trackGeo(new THREE.SphereGeometry(0.078, 16, 16)),
     trackMat(new THREE.MeshBasicMaterial({ color: 0xf7ca52 }))
@@ -656,6 +703,16 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
   const tiles = routeIndex ? streamPyramid(routeIndex,base,surface,container,detailStatus,isTouchDevice())
     : streamTerrain(stations,base,surface,container,detailStatus);
   let cloudMode = false;
+  const quality = document.getElementById('hl-quality');
+  for (const [id, tier] of tiles.levels.entries()) {
+    quality.add(new Option(`${tier.name} · 影像 ${tier.image} 米 / 高程 ${tier.elevation} 米`, String(id)));
+  }
+  function updateQuality() {
+    tiles.setLimit(quality.value === 'auto' ? null : Number(quality.value));
+  }
+  quality.value = 'auto';
+  quality.disabled = false;
+  quality.addEventListener('change', updateQuality);
   let previousView = null;
   let lastScale = 0;
   const ground = (x, z) => {
@@ -665,6 +722,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
   };
 
   function updateLayers(scale) {
+    arrowsDirty = true;
     lastScale = scale;
     for (const entry of stationEntries) {
       const { x, z } = entry.floorPos;
@@ -680,6 +738,11 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     for (let i = 0; i <= routeSegments; i++) {
       const { x, y, z } = path[i];
       const height = tiles.heightAt(x, z, y) + 0.052 * scale;
+      if (i < routeSegments) {
+        const section = sections[Math.floor(i / sectionSize)];
+        if (i % sectionSize === 0) section.makeEmpty();
+        section.expandByPoint(projected.set(x, height, z));
+      }
       vertices.setXYZ(i * 2, x, height, z);
       vertices.setXYZ(i * 2 + 1, x, height, z);
     }
@@ -926,15 +989,16 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
   controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN };
 
   let redraw = true;
-  controls.addEventListener('change', () => { redraw = true; });
+  controls.addEventListener('change', () => { redraw = arrowsDirty = true; });
   const ro = new ResizeObserver(() => {
     const w = container.clientWidth || 760;
     const h = container.clientHeight || 540;
     viewport.set(w, h);
     camera.aspect = w / h;
+    controls.maxDistance = Math.max(40, defaultPosition().distanceTo(DEFAULT_TARGET));
     camera.updateProjectionMatrix();
     renderer.setSize(w, h);
-    redraw = true;
+    redraw = arrowsDirty = true;
     measureLabelBoxes();
   });
   ro.observe(container);
@@ -1124,6 +1188,10 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
       node.py = (-tmpVec.y * 0.5 + 0.5 + node.entry.st.labelDY / 620) * h + oy;
     }
     relaxLabels(w, h);
+    if (arrowsDirty) {
+      updateArrows(w,h,distance);
+      arrowsDirty = false;
+    }
     for (const node of labelNodes) {
       if (!node.visible) continue;
       node.btn.style.transform = `translate3d(${node.px.toFixed(1)}px, ${node.py.toFixed(1)}px, 0) translate(-50%, -100%)`;
@@ -1164,9 +1232,11 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     },
     reset() {
       rememberView(null);
-      slider.value = '5';
+      quality.value = 'auto';
+      updateQuality();
+      slider.value = slider.defaultValue;
       updateRelief();
-      tweenCamera(DEFAULT_CAM, DEFAULT_TARGET);
+      tweenCamera(defaultPosition(), DEFAULT_TARGET);
     },
     setTouchOrbit(on) {
       controls.touches.ONE = on ? THREE.TOUCH.ROTATE : THREE.TOUCH.PAN;
@@ -1186,6 +1256,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
       disposed = true;
       tiles.dispose();
       slider.removeEventListener('input', updateRelief);
+      quality.removeEventListener('change', updateQuality);
       detailBtn.removeEventListener('click', toggleDetail);
       cancelRAF();
       ro.disconnect();

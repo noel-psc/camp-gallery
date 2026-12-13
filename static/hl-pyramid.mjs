@@ -2,12 +2,17 @@ import * as THREE from './vendor/three.module.min.mjs';
 import { WORLD_W, WORLD_D, HEIGHT_SCALE, parseDemBinary, sampleHypsometricRGB } from './hl-terrain.mjs?v=4';
 import { across, down, atCell, region } from './hl-grid.mjs?v=2';
 import { readElevation, storeElevation } from './hl-elevation-cache.mjs?v=1';
-import { assemble, tileAt, orbitMesh } from './hl-lod.mjs?v=4';
+import { assemble, tileAt, orbitMesh } from './hl-lod.mjs?v=5';
 
 const routeVersion = 'route-v1';
 const stepX = WORLD_W / across, stepZ = WORLD_D / down;
 const cutoffs = [0, 3.2, 0.95, 0.32];
-const levels = ['基础底图', '全图区块', '沿线区块', '沿线精细区块'];
+const levels = [
+  {name:'底图', image:430, elevation:2100},
+  {name:'概览', image:100, elevation:200},
+  {name:'沿线', image:30, elevation:90},
+  {name:'精细', image:30, elevation:30},
+];
 
 export function hierarchy(ids) {
   const index = new Map();
@@ -39,8 +44,8 @@ function visible(planes, b, relief) {
 // Partition the frustum into fine footprints, then pay for each uncovered
 // footprint at the best available resolution. Never budget by centre alone:
 // a wide tile can have a distant centre while its nearest corner fills the view.
-export function selection(index,camera,distance,mobile,previous,relief,focus,available=()=>true,resident) {
-  let maxLevel = 3;
+export function selection(index,camera,distance,mobile,previous,relief,focus,available=()=>true,resident,limit=null) {
+  let maxLevel = limit ?? 3;
   while (maxLevel && distance >= cutoffs[maxLevel]*(previous >= maxLevel ? 1.18 : 1)) maxLevel--;
   if (!maxLevel) return {batch:[], background:true};
   camera.updateMatrixWorld();
@@ -65,6 +70,17 @@ export function selection(index,camera,distance,mobile,previous,relief,focus,ava
   }
   visit({c0:0,c1:across,r0:0,r1:down},1);
   const batch = [], used = new Set();
+  // An explicit tier can refine the centre without promoting the whole view.
+  // Keep the full-map overview free of tile downloads.
+  if (limit > maxLevel && fc>=0 && fc<across && fr>=0 && fr<down) {
+    for (let tier=limit;tier>maxLevel;tier--) {
+      const centre = index.get(atCell(tier,fc,fr));
+      if (centre && available(centre)) {
+        batch.push(centre);
+        break;
+      }
+    }
+  }
   let uncovered = leaves;
   function rank(b) {
     if (fc>=b.c0 && fc<b.c1 && fr>=b.r0 && fr<b.r1) return -1;
@@ -217,6 +233,11 @@ export function streamPyramid(ids, base, surface, stage, status, mobile) {
   const inflight = new Map();
   let owners = [], dirty = false, lastCommit = 0, shownCloud = false;
   let rotating = false;
+  let limit = null;
+  function describe() {
+    const {name,image,elevation} = levels[level];
+    status.textContent = `中心：${name} · ${cloud ? '影像约 '+image+' 米/像素 · ' : ''}高程约 ${elevation} 米/格`;
+  }
   function drawMode(orbit) {
     rotating = orbit;
     // The cut-out backdrop is already stitched. Reveal it before turning so
@@ -261,6 +282,7 @@ export function streamPyramid(ids, base, surface, stage, status, mobile) {
   let retryAt = Infinity;
   stage.dataset.level = '0';
   stage.dataset.resident = '0';
+  describe();
 
   async function bytes(b, ext, signal) {
     const key = `${b.id}.${ext}`, path = `${routeVersion}/${key}`;
@@ -347,7 +369,7 @@ export function streamPyramid(ids, base, surface, stage, status, mobile) {
 
   function plan(camera,focus,distance) {
     const available = b => !(failed.get(`${b.id}.bin`)>elapsed || (cloud && failed.get(`${b.id}.webp`)>elapsed));
-    const {batch,background} = selection(index,camera,distance,mobile,level,surface.scale.y,focus,available,active);
+    const {batch,background} = selection(index,camera,distance,mobile,level,surface.scale.y,focus,available,active,limit);
     const same = pending && pending.background===background && pending.batch.length===batch.length &&
       pending.batch.every((b,i)=>b===batch[i]);
     if (same) return;
@@ -406,10 +428,16 @@ export function streamPyramid(ids, base, surface, stage, status, mobile) {
     stage.dataset.level = String(level);
     stage.dataset.levels = [...used].sort().join(',');
     stage.dataset.resident = String(active.size);
-    status.textContent = !level ? '' : `中心：${levels[level]} · ${cloud ? '影像约 '+[430,100,30,30][level]+' 米/像素 · ' : ''}高程约 ${[2100,200,90,30][level]} 米/格`;
+    describe();
   }
 
   return {
+    levels,
+    setLimit(value) {
+      limit = value;
+      rescan = true;
+      stage.dataset.settled = 'false';
+    },
     // Keep the last frame across a jump until the new focus is available.
     get waitingForCoverage() { return !covered; },
     setOrbit(orbit) {
@@ -429,6 +457,7 @@ export function streamPyramid(ids, base, surface, stage, status, mobile) {
         contours = lines;
         if (cloud !== satellite) {
           cloud = satellite;
+          describe();
           rescan = true;
           stage.dataset.settled = 'false';
         }

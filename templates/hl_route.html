@@ -34,6 +34,7 @@
           <g class="hl-map-compass" transform="translate(876 154)"><path d="M0 -16L-8 12 0 7 8 12Z"/><text y="-23" text-anchor="middle">北</text></g>
           <polyline class="hl-map-route-halo" points="{{.PolylinePoints}}"/>
           <polyline class="hl-map-route-line" points="{{.PolylinePoints}}"/>
+          <g class="hl-course-arrows" aria-hidden="true"></g>
           {{range .Stations}}
           <g role="button" tabindex="0" data-station-select="{{.Station.StationNo}}" data-station-no="{{.Station.StationNo}}"
              aria-pressed="{{eq .Station.StationNo $.ActiveStationNo}}"
@@ -75,16 +76,24 @@
            data-dem-url="{{asset "vendor/hl-dem.bin"}}"
            data-terrain-url="{{asset "vendor/hl-terrain.bin"}}"
            data-satellite-url="{{asset "vendor/hl-satellite.webp"}}"
-           data-normal-url="{{asset "vendor/hl-normal.webp"}}"></div>
+           data-normal-url="{{asset "vendor/hl-normal.webp"}}">
+        <svg class="hl-route-arrows" aria-hidden="true"><path/></svg>
+      </div>
       <div id="hl-map-status" class="hl-map-status" role="status">正在加载地图，等待时可使用下方站点列表。</div>
       <div id="hl-map-hint" class="hl-map-hint" aria-hidden="true">左键平移 · 右键旋转 · 滚轮缩放</div>
     </div>
 
     <div class="hl-relief-bar">
       <label for="hl-relief">地形起伏</label>
-      <input id="hl-relief" type="range" min="1" max="11" step="1" value="5" aria-describedby="hl-relief-note">
-      <output for="hl-relief" id="hl-relief-value">5 倍</output>
+      <input id="hl-relief" type="range" min="1" max="11" step="1" value="3" aria-describedby="hl-relief-note">
+      <output for="hl-relief" id="hl-relief-value">3 倍</output>
       <button id="hl-detail" class="hl-btn hl-btn-soft hl-btn-sm" type="button" disabled>放大本站</button>
+    </div>
+    <div class="hl-quality-bar">
+      <label for="hl-quality">精度上限</label>
+      <select id="hl-quality" disabled aria-describedby="hl-detail-status">
+        <option value="auto">自动 · 按远近分区</option>
+      </select>
     </div>
     <div id="hl-detail-status" role="status" class="hl-meta"></div>
     <div class="hl-map-caption">
@@ -108,7 +117,7 @@
 
     </div>
     <div class="hl-map-caption">
-      <strong>路线示意，非精确行军轨迹</strong>
+      <strong>箭头指向下一站，连线不代表实际行军轨迹</strong>
       <div class="hl-map-legend">
         <span class="hl-legend-item"><i class="hl-dot is-active" aria-hidden="true"></i>当前选中</span>
         <span class="hl-legend-item"><i class="hl-dot is-published" aria-hidden="true"></i>已发布成果</span>
@@ -116,6 +125,13 @@
         <span class="hl-legend-item"><i class="hl-dot is-finale" aria-hidden="true"></i>永坪终点</span>
       </div>
     </div>
+    <details class="hl-route-history hl-meta">
+      <summary>红二十五军实际经过了哪些地方？</summary>
+      <p>1934 年 11 月，红二十五军从何家冲出发，经桐柏山区、独树镇和伏牛山区进入陕南。12 月到达庾家河后，部队在鄂豫陕边区转战了半年多。</p>
+      <p>1935 年 7 月，队伍从沣峪口继续西行，经留坝江口、凤县双石铺到两当，再经天水、秦安北上。8 月先到静宁一带，后经隆德翻越六盘山。</p>
+      <p>8 月 21 日泾川四坡村战斗后，队伍转到华亭安口等地。随后经镇原、庆阳、豹子川和永宁山，9 月 15 日抵达永坪。</p>
+      <a href="https://www.dswxyjy.org.cn/n1/2026/0903/c244516-40791810.html" target="_blank" rel="noopener noreferrer">河南党史研究室 · 长征路线图与行程</a> · <a href="https://www.cngsda.net/shjj/33212.jhtml" target="_blank" rel="noopener noreferrer">甘肃省委党史研究室 · 在甘肃的历程</a>
+    </details>
     <div class="hl-order-bar" aria-label="按课程顺序切换站点">
       {{range .Stations}}
       <button type="button"

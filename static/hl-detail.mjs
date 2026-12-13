@@ -216,6 +216,7 @@ export async function stationAsset(remote, local, signal, decode) {
 // and fade both directions, including when the network finishes after a zoom.
 export function streamTerrain(stations, base, surface, stage, status) {
   const patches = stations.map(st => patchBounds(st, base.cols, base.rows));
+  let allowDetail = true;
   const active = new Map();
   const frustum = new THREE.Frustum();
   const projection = new THREE.Matrix4();
@@ -265,8 +266,13 @@ export function streamTerrain(stations, base, surface, stage, status) {
   }
 
   return {
+    levels: [{name:'底图',image:430,elevation:2100},{name:'站点',image:43,elevation:210}],
+    setLimit(value) {
+      allowDetail = value !== 0;
+      if (!allowDetail) for (const [b, slot] of active) release(b,slot);
+    },
     update(camera, focus, distance, dt, cloud, contours) {
-      if (distance < 5) {
+      if (allowDetail && distance < 5) {
         camera.updateMatrixWorld();
         projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
         frustum.setFromProjectionMatrix(projection);
@@ -297,9 +303,9 @@ export function streamTerrain(stations, base, surface, stage, status) {
       const imagery = !cloud || !best ? 'off' : best.failed || best.photo === 'failed' ? 'failed'
         : best.fade === 1 ? 'ready' : 'loading';
       if (stage.dataset.imagery !== imagery) stage.dataset.imagery = imagery;
-      const text = !best ? '' : best.failed ? '局部高程暂不可用，保留基础地图。'
+      const text = !best ? `底图 · ${cloud ? '影像约 430 米/像素 · ' : ''}高程约 2100 米/格` : best.failed ? '局部高程暂不可用，保留基础地图。'
         : !best.tile ? '正在加载视野内的地形…'
-        : `${best.tile.bounds.st.name}周边 · 站点海拔约 ${best.tile.elevation} 米${cloud && best.photo === 'failed' ? ' · 使用基础影像' : ''}`;
+        : `${best.tile.bounds.st.name}周边 · 高程约 210 米/格${cloud ? imagery === 'ready' ? ' · 影像约 43 米/像素' : ' · 使用基础影像' : ''} · 站点海拔约 ${best.tile.elevation} 米`;
       if (status.textContent !== text) status.textContent = text;
       const changed = dirty;
       dirty = false;

@@ -85,6 +85,25 @@ test('pitching down to the horizon keeps the focus survey even with a missing ne
   }
 });
 
+test('manual limits keep the camera, cap every tile and fall back to covered data', async () => {
+  const {view,index,camera,focus} = await scene(114.62,31.83,.88);
+  const {selection} = await pyramid;
+  const pick = (limit, distance=.16, available) => {
+    view(distance,true);
+    return selection(index,camera,distance,true,3,3/11,focus,available,null,limit).batch;
+  };
+  assert.deepEqual(pick(0),[]);
+  for (const n of [1,2,3]) {
+    const tiles = pick(n);
+    assert.equal(tiles[0].level,n);
+    assert.ok(tiles.every(t=>t.level<=n));
+  }
+  assert.equal(pick(null,.6)[0].level,2);
+  assert.equal(pick(3,.6)[0].level,3);
+  assert.equal(pick(3,.6,t=>t.level<3)[0].level,2);
+  assert.deepEqual(pick(3,24),[]);
+});
+
 test('low-angle mobile views spend fine meshes on the foreground, not the horizon', async () => {
   const {view} = await scene(114.62,31.83,.88);
   const batch = view(.16,true,3,0,Math.PI*.38);
