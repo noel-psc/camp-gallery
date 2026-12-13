@@ -1,7 +1,7 @@
 import * as THREE from './vendor/three.module.min.mjs';
 import { OrbitControls } from './vendor/OrbitControls.mjs';
 import { streamTerrain, reliefScale } from './hl-detail.mjs?v=6';
-import { streamPyramid } from './hl-pyramid.mjs?v=8';
+import { streamPyramid } from './hl-pyramid.mjs?v=9';
 import { BBOX, WORLD_W, WORLD_D, clamp, parseDemBinary, resolveTerrain, sampleFloatGrid } from './hl-terrain.mjs?v=4';
 
 const STATION_GEO = {
@@ -231,7 +231,8 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
   const isTouchDevice = () => Boolean(window.matchMedia?.('(hover: none), (pointer: coarse)')?.matches);
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouchDevice() ? 1.5 : 2));
+  const pixelRatio = Math.min(window.devicePixelRatio || 1, isTouchDevice() ? 1.5 : 2);
+  renderer.setPixelRatio(pixelRatio);
   renderer.setSize(width, height);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -1100,6 +1101,10 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
       activeEntry.activeRing.scale.setScalar(close ? 1 : 1 + 0.16 * Math.sin(elapsed * 4.2));
     }
 
+    // Change the drawing buffer only when a replacement frame can be drawn.
+    // DOM labels, touch coordinates and the satellite textures stay unchanged.
+    const ratio = rotating ? Math.min(1, pixelRatio) : pixelRatio;
+    if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
     renderer.render(scene, camera);
     if (routeIndex && (changed || container.dataset.orbit !== String(rotating))) {
       container.dataset.orbit = String(rotating);

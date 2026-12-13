@@ -340,8 +340,12 @@ def check_low_angle(page, touch):
     start = view(page)
     dy = -int(box['height']*.15)
     # Compare the same stationary camera immediately before and after release.
+    canvas = stage.locator('canvas')
+    full_width = canvas.evaluate('el=>el.width')
     def held_frame():
         expect(stage).to_have_attribute('data-orbit', 'true', timeout=15000)
+        assert abs(page.evaluate('window.HLMap3D.getView().direction[1]') - start['direction'][1]) > .1
+        assert stage.get_attribute('data-level') == '3'
         return int(stage.get_attribute('data-triangles'))
     if touch:
         page.click('#hl-touch-orbit')
@@ -361,7 +365,8 @@ def check_low_angle(page, touch):
         page.mouse.up(button='right')
     expect(stage).to_have_attribute('data-orbit', 'false', timeout=15000)
     expect(stage).to_have_attribute('data-settled', 'true', timeout=45000)
-    assert 0 < held < int(stage.get_attribute('data-triangles'))
+    assert canvas.evaluate('el=>el.width') == full_width
+    assert 0 < held < int(stage.get_attribute('data-triangles')) / 2
     end = view(page)
     assert end['direction'][1] < .40 and abs(end['distance']-start['distance']) < .001
     expect(stage).to_have_attribute('data-level', '3')

@@ -11,7 +11,9 @@ const tint = new Color();
 function orbitGeometry(tile) {
   const source = tile.geometry;
   const cols = tile.cols ?? tile.bounds.samples, rows = tile.rows ?? cols;
-  const step = tile.bounds?.level === 3 ? 2 : 4;
+  // L2 quadrants span 104 cells; other survey cutouts can start every
+  // four cells. Never step across an edge of a finer child.
+  const step = tile.bounds?.level === 2 ? 8 : 4;
   const w = cols-1, h = rows-1;
   const count = Math.ceil(w/step)*Math.ceil(h/step);
   let geo = tile.orbit;
@@ -126,9 +128,9 @@ function stitch(tile, adjacent) {
     let h = .14+grid[i]*HEIGHT_SCALE;
     let weight = 0, gap = band, neighbour;
     for (const {other,x0,x1,y0,y1} of adjacent) {
-      const d = Math.hypot(Math.max(x0-c,0,c-x1)*dx,Math.max(y0-r,0,r-y1)*dy);
-      if (d>=gap) continue;
-      gap = d;
+      const u = Math.max(x0-c,0,c-x1)*dx, v = Math.max(y0-r,0,r-y1)*dy;
+      if (u*u+v*v >= gap*gap) continue;
+      gap = Math.sqrt(u*u+v*v);
       neighbour = other;
       if (!gap) break;
     }

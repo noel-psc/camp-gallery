@@ -85,6 +85,16 @@ test('pitching down to the horizon keeps the focus survey even with a missing ne
   }
 });
 
+test('low-angle mobile views spend fine meshes on the foreground, not the horizon', async () => {
+  const {view} = await scene(114.62,31.83,.88);
+  const batch = view(.16,true,3,0,Math.PI*.38);
+  const near = batch.filter(b=>b.level===3);
+  assert.equal(near.length,4);
+  assert.ok(batch.some(b=>b.level===2));
+  assert.ok(batch.some(b=>b.level===1));
+  assert.equal(near[0].id,'3/135/98');
+});
+
 test('a mountain moved to the edge retains the identical survey, including on mobile', async () => {
   const { Vector3 } = await three;
   const {view,camera,focus} = await scene(104.6,35.0);
@@ -204,6 +214,63 @@ test('a slow or failed edge does not hold the focal DEM hostage', async t => {
   assert.equal(near(),300);
   assert.ok(requested.has('2/68/49'));
   assert.equal(stage.dataset.levels,'2,3');
+});
+
+test('turning through uncovered terrain keeps drawing the resident survey without fetching until release', async t => {
+  const {streamPyramid} = await pyramid;
+  const {region} = await grid;
+  const {MeshStandardMaterial,Group,PlaneGeometry,Mesh} = await three;
+  const {view,camera,focus} = await scene(114.62,31.83,.88);
+  const surface = new Group();
+  surface.scale.y = 5/11;
+  const geometry = new PlaneGeometry(24,17,639,447);
+  const base = {mesh:new Mesh(geometry),geometry,cols:640,rows:448,
+    heights:new Float32Array(640*448).fill(.14),reliefMat:new MeshStandardMaterial()};
+  const stage = {dataset:{}};
+  const stream = streamPyramid(ids,base,surface,stage,{},true);
+  const old = globalThis.fetch;
+  let requests = 0;
+  globalThis.fetch = async path => {
+    requests++;
+    const {samples} = region(path.split('route-v1/')[1].split('.')[0]);
+    const data = new Uint16Array(samples*samples+4);
+    data[0]=data[1]=samples;
+    data.fill(500,4);
+    return new Response(data);
+  };
+  t.after(()=>{globalThis.fetch=old;stream.dispose();geometry.dispose();base.mesh.material.dispose();base.reliefMat.dispose()});
+  async function tick(held) {
+    stream.update(camera,focus,.16,.06,false,false,held);
+    await new Promise(resolve=>setImmediate(resolve));
+  }
+  view(.16,true,0,0,.12);
+  for (let i=0;i<24;i++) await tick(false);
+  assert.equal(stage.dataset.settled,'true');
+  const height = stream.heightAt(focus.x,focus.z,0);
+  const initial = requests;
+  const near = surface.children.slice();
+  const original = near[0].geometry;
+  stream.setOrbit(true);
+  assert.notEqual(near[0].geometry,original);
+  for (let i=0;i<=12;i++) {
+    camera.position.setFromSphericalCoords(.16,1.19,i*Math.PI/6).add(focus);
+    camera.lookAt(focus);
+    await tick(true);
+    assert.equal(stream.waitingForCoverage,false);
+    assert.equal(requests,initial);
+    assert.equal(stream.heightAt(focus.x,focus.z,0),height);
+    assert.ok(near.every(m=>surface.children.includes(m)));
+  }
+  assert.ok(base.mesh.visible && base.mesh.geometry.drawRange.count>0);
+  stream.setOrbit(false);
+  for (let i=0;i<30;i++) await tick(false);
+  assert.ok(requests>initial);
+  assert.equal(stage.dataset.settled,'true');
+  assert.equal(stage.dataset.level,'3');
+  assert.equal(stream.heightAt(focus.x,focus.z,0),height);
+  assert.ok(surface.children.includes(near[0]));
+  assert.equal(near[0].geometry,original);
+  assert.ok(surface.children.some(m=>Number.isFinite(m.geometry.drawRange.count)), 'distant mesh stayed full density');
 });
 
 test('fine terrain cuts its parent and meets the parent edge without flattening the interior', async () => {

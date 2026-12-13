@@ -2,7 +2,7 @@ import * as THREE from './vendor/three.module.min.mjs';
 import { WORLD_W, WORLD_D, HEIGHT_SCALE, parseDemBinary, sampleHypsometricRGB } from './hl-terrain.mjs?v=4';
 import { across, down, atCell, region } from './hl-grid.mjs?v=2';
 import { readElevation, storeElevation } from './hl-elevation-cache.mjs?v=1';
-import { assemble, tileAt, orbitMesh } from './hl-lod.mjs?v=3';
+import { assemble, tileAt, orbitMesh } from './hl-lod.mjs?v=4';
 
 const routeVersion = 'route-v1';
 const stepX = WORLD_W / across, stepZ = WORLD_D / down;
@@ -39,13 +39,17 @@ function visible(planes, b, relief) {
 // Partition the frustum into fine footprints, then pay for each uncovered
 // footprint at the best available resolution. Never budget by centre alone:
 // a wide tile can have a distant centre while its nearest corner fills the view.
-export function selection(index,camera,distance,mobile,previous,relief,focus,available=()=>true) {
+export function selection(index,camera,distance,mobile,previous,relief,focus,available=()=>true,resident) {
   let maxLevel = 3;
   while (maxLevel && distance >= cutoffs[maxLevel]*(previous >= maxLevel ? 1.18 : 1)) maxLevel--;
   if (!maxLevel) return {batch:[], background:true};
   camera.updateMatrixWorld();
   const fc = (focus.x+WORLD_W/2)/stepX, fr = (focus.z+WORLD_D/2)/stepZ;
-  const limits = mobile ? [0,20,18,9] : [0,28,24,12];
+  // Zoom determines the finest possible survey. Separate ground-distance
+  // rings keep a shallow viewing angle from extending that survey to the horizon.
+  const limits = mobile ? [0,16,12,6] : [0,24,18,9];
+  const rings = [0, cutoffs[1], Math.min(cutoffs[2], Math.max(mobile ? .34 : .46, distance)),
+    Math.min(mobile ? .11 : .15, distance * (mobile ? .60 : .80))];
   const matrix = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
   const planes = new THREE.Frustum().setFromProjectionMatrix(matrix).planes;
   const leaves = [];
@@ -71,13 +75,15 @@ export function selection(index,camera,distance,mobile,previous,relief,focus,ava
     for (const leaf of uncovered) {
       const id = atCell(level,leaf.c0,leaf.r0);
       const b = index.get(id);
-      if (b && !candidates.has(id) && available(b)) candidates.set(id,b);
+      if (!b || candidates.has(id) || !available(b)) continue;
+      // A resident chunk gets a wider exit radius to avoid edge churn.
+      const radius = rings[level] * (level > 1 && resident?.has(id) ? 1.2 : 1);
+      if (rank(b) <= radius) candidates.set(id,b);
     }
     const sorted = [...candidates.values()].sort((a,b)=>rank(a)-rank(b));
     // Reserve room for coarser coverage, including on a near-horizontal view.
     const capacity = Math.min(limits[level],limits[1]-batch.length-(level>1 ? 3 : 0));
     for (const b of sorted.slice(0,Math.max(0,capacity))) {
-      if (rank(b)>cutoffs[level]) break;
       used.add(b.id);
       batch.push(b);
     }
@@ -213,8 +219,11 @@ export function streamPyramid(ids, base, surface, stage, status, mobile) {
   let rotating = false;
   function drawMode(orbit) {
     rotating = orbit;
-    orbitMesh(base,orbit);
-    for (const tile of active.values()) orbitMesh(tile,orbit);
+    // The cut-out backdrop is already stitched. Reveal it before turning so
+    // newly exposed ground can draw without waiting for a single network byte.
+    if (orbit && base.geometry) base.mesh.visible = true;
+    orbitMesh(base,orbit || active.size>0);
+    for (const tile of active.values()) orbitMesh(tile,orbit || tile.bounds.level<level);
   }
   const matrix = new THREE.Matrix4(), frustum = new THREE.Frustum();
   let perimeter = [];
@@ -338,7 +347,7 @@ export function streamPyramid(ids, base, surface, stage, status, mobile) {
 
   function plan(camera,focus,distance) {
     const available = b => !(failed.get(`${b.id}.bin`)>elapsed || (cloud && failed.get(`${b.id}.webp`)>elapsed));
-    const {batch,background} = selection(index,camera,distance,mobile,level,surface.scale.y,focus,available);
+    const {batch,background} = selection(index,camera,distance,mobile,level,surface.scale.y,focus,available,active);
     const same = pending && pending.background===background && pending.batch.length===batch.length &&
       pending.batch.every((b,i)=>b===batch[i]);
     if (same) return;
@@ -381,10 +390,12 @@ export function streamPyramid(ids, base, surface, stage, status, mobile) {
       tile.update(cloud,contours);
     }
     active = next;
-    owners = assemble(active,base,background || !complete);
-    if (rotating) drawMode(true);
+    // Prepare the outer seam at commit time, never in the pointer-move loop.
+    owners = assemble(active,base,true);
+    base.mesh.visible = background || !complete;
     perimeter = base.mesh.visible ? [] : border();
     level = focusTile(focus)?.bounds.level ?? 0;
+    drawMode(rotating);
     covered = true;
     if (complete) pending = null;
     lastCommit = elapsed;
@@ -425,9 +436,19 @@ export function streamPyramid(ids, base, surface, stage, status, mobile) {
         for (const t of active.values()) t.update(showPhotos,contours);
       }
       const flying = stage.dataset.moving === 'true';
-      const moved = lastAspect !== camera.aspect || lastScale !== surface.scale.y ||
-        Math.abs(focus.x-lastX)>1e-5 || Math.abs(focus.z-lastZ)>1e-5 ||
-        Math.abs(distance-lastDistance)>1e-5 || direction.angleTo(camera.quaternion)>1e-5;
+      const shifted = lastAspect !== camera.aspect || lastScale !== surface.scale.y ||
+        Math.abs(focus.x-lastX)>1e-5 || Math.abs(focus.z-lastZ)>1e-5 || Math.abs(distance-lastDistance)>1e-5;
+      // A stationary pivot doesn't need new geometry while turning. Retain
+      // in-flight work and reconcile once with the final heading on release.
+      // Translation, pinch zoom and scripted flights still stream normally.
+      if (rotating && !shifted && !flying && active.size && focusTile(focus)) {
+        covered = true;
+        rescan = true;
+        lastMove = elapsed;
+        if (stage.dataset.settled !== 'false') stage.dataset.settled = 'false';
+        return false;
+      }
+      const moved = shifted || direction.angleTo(camera.quaternion)>1e-5;
       if (moved || Math.abs(focus.y-lastY)>1e-4) {
         lastY = focus.y;
         covered = covers(camera,focus);
