@@ -8,6 +8,18 @@ const binary = name => Uint8Array.from(asset(name)).buffer;
 const terrain = import('../static/hl-terrain.mjs');
 const map = import('../static/hl-map-three.mjs');
 
+test('tile fetch falls back on unavailable or corrupt remote data but not cancellation', async () => {
+  const { stationAsset } = await import('../static/hl-detail.mjs');
+  const decode = async res => JSON.parse(await res.text());
+  const local = 'data:application/json,1';
+  const read = (url, signal = new AbortController().signal) => stationAsset(url, local, signal, decode);
+  assert.equal(await read(null), 1);
+  assert.equal(await read('data:application/json,2'), 2);
+  assert.equal(await read('data:text/plain,invalid'), 1);
+  assert.equal(await read('invalid://unavailable'), 1);
+  await assert.rejects(read('data:application/json,2', AbortSignal.abort()), { name: 'AbortError' });
+});
+
 test('station patches match the overview at every edge and restore all triangles when zooming out', async () => {
   const { makeDetail, patchBounds, coverPatch, reliefScale } = await import('../static/hl-detail.mjs');
   const THREE = await import('../static/vendor/three.module.min.mjs');

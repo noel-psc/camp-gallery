@@ -92,6 +92,8 @@
 
 “地形起伏”可调至 1–11 倍，1 倍表示水平和垂直等比例。“重置”恢复初始全图和 5 倍起伏。
 
+站点高清资源默认随网站提供。使用私有 OSS 时，将 `static/vendor/detail/` 中的 20 个文件原样上传到 `noel-camp-maps/tiles/stations-v1/`，保持私有。确认 `maps.noel-psc.cn` 的 HTTPS、原站跨域读取和 ECS 角色 `CampMapsRole` 对该目录的读取权限后，在部署环境设置 `HL_OSS_TILES=1` 并重新创建服务。浏览器放大本站时应看到 `/hl-tiles/1.bin` 等请求跳转至地图域名并成功下载。签名仅用于公开地图，不能在该目录存放学生资料。签名或资源失效时自动使用随站文件；设为 `0` 并重新创建服务即可关闭直连。
+
 高程来自 [Mapzen Terrain Tiles](https://github.com/tilezen/joerd/blob/master/docs/data-sources.md)（USGS）。全图为 640 × 448 网格，低于海平面的值按零米计。局部每站 221 × 201，间距约 193–222 米。沙盘表面轻度平滑，海拔和等高线依据平滑前的网格，仅供教学。局部 [Sentinel-2 影像](https://registry.opendata.aws/sentinel-2-l2a-cogs/) 每站 1024 × 1024，约 42–44 米/像素。Contains modified Copernicus Sentinel data 2024。
 
 站点坐标调整后，联网运行 `uv run --with pillow python scripts/sample-hl-detail.py` 和 `uv run --python 3.13 --with rasterio --with pillow python scripts/sample-hl-imagery.py` 更新局部数据。

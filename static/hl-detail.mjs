@@ -194,6 +194,23 @@ export function makeDetail(buffer, bounds, base) {
   };
 }
 
+export async function stationAsset(remote, local, signal, decode) {
+  if (remote) {
+    try {
+      const response = await fetch(remote, {
+        credentials: 'omit', signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+      });
+      if (response.ok) return await decode(response);
+    } catch (error) {
+      if (signal.aborted) throw error;
+    }
+  }
+  signal.throwIfAborted();
+  const response = await fetch(local, { signal });
+  if (!response.ok) throw new Error('站点资源不可用');
+  return decode(response);
+}
+
 // The camera drives residency, never the reverse. Keep a margin for small pans
 // and fade both directions, including when the network finishes after a zoom.
 export function streamTerrain(stations, base, surface, stage, status) {
@@ -202,6 +219,7 @@ export function streamTerrain(stations, base, surface, stage, status) {
   const frustum = new THREE.Frustum();
   const projection = new THREE.Matrix4();
   const loader = new THREE.TextureLoader();
+  const remote = (st, ext) => stage.dataset.ossTiles === '1' ? `/hl-tiles/${st.stationNo}.${ext}` : null;
   let dirty = false;
 
   function release(bounds, slot) {
@@ -218,11 +236,10 @@ export function streamTerrain(stations, base, surface, stage, status) {
     const slot = { request: new AbortController(), amount: 0, fade: 0 };
     active.set(bounds, slot);
     try {
-      const res = await fetch(bounds.st.detailDem, { signal: slot.request.signal });
-      if (!res.ok) throw new Error('高程加载失败');
-      const data = await res.arrayBuffer();
-      if (active.get(bounds) !== slot) return;
-      slot.tile = makeDetail(data, bounds, base);
+      const tile = await stationAsset(remote(bounds.st, 'bin'), bounds.st.detailDem, slot.request.signal,
+        async res => makeDetail(await res.arrayBuffer(), bounds, base));
+      if (active.get(bounds) !== slot) { tile.dispose(); return; }
+      slot.tile = tile;
       surface.add(slot.tile.group);
       coverPatch(base.geometry, base.cols, bounds, true);
       dirty = true;
@@ -234,7 +251,10 @@ export function streamTerrain(stations, base, surface, stage, status) {
   async function loadPhoto(bounds, slot) {
     slot.photo = 'loading';
     try {
-      const texture = await loader.loadAsync(bounds.st.detailPhoto);
+      const texture = await stationAsset(remote(bounds.st, 'webp'), bounds.st.detailPhoto, slot.request.signal, async res => {
+        const url = URL.createObjectURL(await res.blob());
+        try { return await loader.loadAsync(url); } finally { URL.revokeObjectURL(url); }
+      });
       if (active.get(bounds) !== slot) { texture.dispose(); return; }
       slot.tile.setTexture(texture);
       slot.photo = 'ready';

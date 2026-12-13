@@ -28,6 +28,7 @@
       </div>
       <div id="hl-map-stage"
            data-module-url="{{asset "hl-map-three.mjs"}}"
+           {{if useOSSTiles}}data-oss-tiles="1"{{end}}
            class="hl-map-stage"
            role="region"
            aria-label="沪皖红联少年长征记十节点 3D 立体地形路线图"

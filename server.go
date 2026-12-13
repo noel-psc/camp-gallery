@@ -49,6 +49,7 @@ type App struct {
 	mux                                        *http.ServeMux
 	views, hlViews                             map[string]*template.Template
 	assetHashes                                map[string]string
+	tileSigner                                 *tileSigner
 	logger                                     *slog.Logger
 	now                                        func() time.Time
 	uploadSlots, uploadQueue, exportSlots      chan struct{}
@@ -113,6 +114,10 @@ func NewApp(c Config, logger *slog.Logger) (*App, error) {
 		largeUploadSlots: make(chan struct{}, 4),
 		qrExportSlots:    make(chan struct{}, 1),
 		attempts:         map[string]loginAttempt{},
+	}
+	if os.Getenv("HL_OSS_TILES") == "1" {
+		a.tileSigner = newTileSigner()
+		a.mux.HandleFunc("GET /hl-tiles/{file}", a.tileSigner.serve)
 	}
 	a.uploadBudget = newByteBudget(c.UploadBytesPerSecond)
 	a.downloadBudget = newByteBudget(c.DownloadBytesPerSecond)
@@ -214,6 +219,10 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Referrer-Policy", "same-origin")
 	w.Header().Set("X-Frame-Options", "DENY")
 	w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+	if a.tileSigner != nil && strings.HasPrefix(r.URL.Path, "/honglian") {
+		const header = "Content-Security-Policy"
+		w.Header().Set(header, w.Header().Get(header)+"; connect-src 'self' https://maps.noel-psc.cn")
+	}
 	if strings.HasPrefix(r.URL.Path, "/static/") {
 		if r.URL.Query().Get("v") != "" {
 			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")

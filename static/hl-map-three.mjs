@@ -1,6 +1,6 @@
 import * as THREE from './vendor/three.module.min.mjs';
 import { OrbitControls } from './vendor/OrbitControls.mjs';
-import { streamTerrain, reliefScale } from './hl-detail.mjs?v=3';
+import { streamTerrain, reliefScale } from './hl-detail.mjs?v=4';
 import { BBOX, WORLD_W, WORLD_D, clamp, parseDemBinary, resolveTerrain, sampleFloatGrid } from './hl-terrain.mjs?v=3';
 
 const STATION_GEO = {
