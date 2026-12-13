@@ -62,9 +62,9 @@ func (a *App) cleanStaging() {
 			continue
 		}
 		folder := filepath.Join(root, entry.Name())
-		var names []string
-		if data, err := os.ReadFile(filepath.Join(folder, "manifest.json")); err == nil && json.Unmarshal(data, &names) == nil {
-			for _, name := range names {
+		var journal uploadJournal
+		if data, err := os.ReadFile(filepath.Join(folder, "manifest.json")); err == nil && journal.decode(data) {
+			for _, name := range journal.Files {
 				if filepath.Base(name) != name || len(strings.TrimSuffix(name, extension(name))) != 48 || (!allowedExtension(extension(name)) && extension(name) != ".txt") {
 					continue
 				}
@@ -74,7 +74,9 @@ func (a *App) cleanStaging() {
 					continue
 				}
 				if count == 0 {
-					a.discardObject("heart/" + name)
+					if journal.ActivityID > 0 {
+						a.discardObject(workKey("heart", journal.ActivityID, name))
+					}
 					if err := a.files.Remove(name); err != nil && !os.IsNotExist(err) {
 						a.logger.Warn("orphan cleanup failed", "error", err)
 					}
@@ -85,6 +87,18 @@ func (a *App) cleanStaging() {
 			a.logger.Warn("staging cleanup failed", "error", err)
 		}
 	}
+}
+
+type uploadJournal struct {
+	ActivityID int64
+	Files      []string
+}
+
+func (j *uploadJournal) decode(data []byte) bool {
+	if len(data) > 0 && data[0] == '[' {
+		return json.Unmarshal(data, &j.Files) == nil
+	}
+	return json.Unmarshal(data, j) == nil && j.ActivityID > 0
 }
 
 type stagedWork struct {
@@ -393,7 +407,7 @@ func (a *App) commitUpload(ctx context.Context, child Student, requestID, finger
 	committed := false
 	if a.objects != nil {
 		for _, work := range works {
-			key := "heart/" + work.Filename
+			key := workKey("heart", child.ActivityID, work.Filename)
 			defer func() {
 				if !committed {
 					a.discardObject(key)
@@ -450,7 +464,7 @@ func (a *App) commitUpload(ctx context.Context, child Student, requestID, finger
 	for _, work := range works {
 		journal = append(journal, work.Filename)
 	}
-	encoded, err := json.Marshal(journal)
+	encoded, err := json.Marshal(uploadJournal{child.ActivityID, journal})
 	if err != nil {
 		return err
 	}

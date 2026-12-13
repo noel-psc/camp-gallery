@@ -107,12 +107,12 @@ func (a *App) streamExport(w http.ResponseWriter, r *http.Request, scope, title 
 	}
 }
 
-func (a *App) openExportFile(ctx context.Context, scope, filename string) (io.ReadCloser, os.FileInfo, error) {
+func (a *App) openExportFile(ctx context.Context, id int64, scope, filename string) (io.ReadCloser, os.FileInfo, error) {
 	if filename == "" || filepath.Base(filename) != filename || strings.HasPrefix(filename, ".") {
 		return nil, nil, os.ErrNotExist
 	}
 	if a.objects != nil {
-		body, err := a.objects.get(ctx, scope+"/"+filename)
+		body, err := a.objects.get(ctx, workKey(scope, id, filename))
 		return body, nil, err
 	}
 	root := a.files
@@ -136,8 +136,8 @@ func (a *App) openExportFile(ctx context.Context, scope, filename string) (io.Re
 
 // Missing originals are recorded in the manifest. Once an entry has been
 // started, any read or write error must instead abort the entire archive.
-func (a *App) writeExportFile(ctx context.Context, archive *zip.Writer, scope, path, filename string, buf []byte) (string, error) {
-	file, info, err := a.openExportFile(ctx, scope, filename)
+func (a *App) writeExportFile(ctx context.Context, archive *zip.Writer, id int64, scope, path, filename string, buf []byte) (string, error) {
+	file, info, err := a.openExportFile(ctx, id, scope, filename)
 	if errors.Is(err, os.ErrNotExist) {
 		return "文件缺失", nil
 	}
@@ -232,7 +232,7 @@ func (a *App) writeHeartExport(ctx context.Context, dst io.Writer, activity Acti
 		}
 		for _, work := range entry.Works {
 			path := fmt.Sprintf("%s/%d_%s", folder, work.ID, exportComponent(work.OriginalName))
-			status, err := a.writeExportFile(ctx, archive, "heart", path, work.Filename, buf)
+			status, err := a.writeExportFile(ctx, archive, activity.ID, "heart", path, work.Filename, buf)
 			if err != nil {
 				return err
 			}

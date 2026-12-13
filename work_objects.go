@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"fmt"
 	"io"
 	"mime"
 	"os"
@@ -160,7 +161,15 @@ func (a *App) discardObject(key string) {
 		a.logger.Warn("private object cleanup failed")
 	}
 }
-func (a *App) mirrorPreviews(ctx context.Context, scope string, names ...string) error {
+func workKey(scope string, id int64, name string) string {
+	kind := "originals"
+	if strings.HasSuffix(name, "-small.jpg") || strings.HasSuffix(name, "-large.jpg") {
+		kind = "previews"
+	}
+	return fmt.Sprintf("activities/%s/%06d/%s/%s", scope, id, kind, name)
+}
+
+func (a *App) mirrorPreviews(ctx context.Context, scope string, id int64, names ...string) error {
 	if a.objects == nil {
 		return nil
 	}
@@ -169,7 +178,7 @@ func (a *App) mirrorPreviews(ctx context.Context, scope string, names ...string)
 		if scope == "hl" {
 			path = a.hlPreviewPath(name)
 		}
-		if err := a.objects.uploadFile(ctx, scope+"/"+name, path); err != nil {
+		if err := a.objects.uploadFile(ctx, workKey(scope, id, name), path); err != nil {
 			return err
 		}
 	}

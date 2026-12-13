@@ -963,7 +963,7 @@ func (a *App) hlAdminAssetFile(w http.ResponseWriter, r *http.Request) {
 		targetFile = preview
 		etag += suffix
 	}
-	a.serveHLFile(w, r, targetFile, ast.OriginalName, ast.MimeType, download, "private, no-cache", etag)
+	a.serveHLFile(w, r, camp.ID, targetFile, ast.OriginalName, ast.MimeType, download, "private, no-cache", etag)
 }
 
 func (a *App) hlAdminAssetAction(w http.ResponseWriter, r *http.Request) {
@@ -1004,7 +1004,7 @@ func (a *App) hlAdminAssetAction(w http.ResponseWriter, r *http.Request) {
 			a.internal(w, r, err)
 			return
 		}
-		a.removeHLFileIfUnreferenced(ast.Filename, ast.PreviewFilename)
+		a.removeHLFileIfUnreferenced(camp.ID, ast.Filename, ast.PreviewFilename)
 	}
 	a.audit(r, "hl", camp.ID, "移除素材", assetID)
 	returnTo := r.FormValue("return_to")

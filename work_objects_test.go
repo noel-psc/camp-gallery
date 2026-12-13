@@ -73,6 +73,29 @@ func TestWorkHLOriginalAndPreviewCopies(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+func TestWorkActivityNamespaces(t *testing.T) {
+	o := testWorkObjects(t)
+	ctx := t.Context()
+	for _, key := range []string{workKey("heart", 1, "same.jpg"), workKey("hl", 1, "same.jpg"), workKey("heart", 2, "same.jpg")} {
+		if err := o.put(ctx, key, strings.NewReader(key), int64(len(key))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := o.remove(ctx, workKey("heart", 1, "same.jpg")); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"activities/hl/000001/originals/same.jpg", "activities/heart/000002/originals/same.jpg"} {
+		r, err := o.get(ctx, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := io.ReadAll(r)
+		r.Close()
+		if err != nil || string(b) != key {
+			t.Fatal("other activity changed")
+		}
+	}
+}
 func TestWorkMigration(t *testing.T) {
 	s := newTestSite(t)
 	s.seed(t, 1)
@@ -99,10 +122,10 @@ func TestWorkMigration(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := o.get(ctx, "heart/unused.txt"); !errors.Is(err, os.ErrNotExist) {
+	if _, err := o.get(ctx, "activities/heart/000001/originals/unused.txt"); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("unreferenced data copied")
 	}
-	if err := o.put(ctx, "heart/b-large.jpg", strings.NewReader("bad"), 3); err != nil {
+	if err := o.put(ctx, "activities/heart/000001/previews/b-large.jpg", strings.NewReader("bad"), 3); err != nil {
 		t.Fatal(err)
 	}
 	if run("copy") == nil || run("verify") == nil {

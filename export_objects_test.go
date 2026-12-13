@@ -49,7 +49,7 @@ func TestObjectExportDownloadAndCleanup(t *testing.T) {
  (1,'photo.png','照片.png','作品',''),(1,'missing.png','遗失.png','缺失','')`); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.objects.put(t.Context(), "heart/photo.png", bytes.NewReader(tinyPNG), int64(len(tinyPNG))); err != nil {
+	if err := a.objects.put(t.Context(), "activities/heart/000001/originals/photo.png", bytes.NewReader(tinyPNG), int64(len(tinyPNG))); err != nil {
 		t.Fatal(err)
 	}
 	check := func(files map[string]string) {
@@ -140,7 +140,7 @@ func TestObjectHLExportRawAndPublished(t *testing.T) {
  VALUES(1,?,'group',?,'student','image','photo.png','照片.png','')`, camp.ID, station.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.app.objects.put(t.Context(), "hl/photo.png", bytes.NewReader(tinyPNG), int64(len(tinyPNG))); err != nil {
+	if err := s.app.objects.put(t.Context(), "activities/hl/000001/originals/photo.png", bytes.NewReader(tinyPNG), int64(len(tinyPNG))); err != nil {
 		t.Fatal(err)
 	}
 	s.post(t, fmt.Sprintf("/admin/hl/publish?campaign=%d&station=%d", camp.ID, station.ID), url.Values{

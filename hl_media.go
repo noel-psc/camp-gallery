@@ -5,7 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/binary"
-	"encoding/json"
+
 	"errors"
 	"fmt"
 	"image"
@@ -352,10 +352,10 @@ func (a *App) processHeartPreview(ctx context.Context, j backgroundJob) error {
 	committed := false
 	defer func() {
 		if !committed {
-			a.removeHeartFileIfUnreferenced(small, large)
+			a.removeHeartFileIfUnreferenced(j.ActivityID, small, large)
 		}
 	}()
-	if err := a.mirrorPreviews(ctx, "heart", small, large); err != nil {
+	if err := a.mirrorPreviews(ctx, "heart", j.ActivityID, small, large); err != nil {
 		return err
 	}
 	tx, err := a.db.BeginTx(ctx, nil)
@@ -376,7 +376,7 @@ func (a *App) processHeartPreview(ctx context.Context, j backgroundJob) error {
 	}
 	committed = true
 	if oldPreview != "" && oldPreview != small {
-		a.removeHeartFileIfUnreferenced(hlPreviewNames(oldPreview)...)
+		a.removeHeartFileIfUnreferenced(j.ActivityID, hlPreviewNames(oldPreview)...)
 	}
 	return nil
 }
@@ -414,10 +414,10 @@ func (a *App) processHLPreview(ctx context.Context, j backgroundJob) error {
 	committed := false
 	defer func() {
 		if !committed {
-			a.removeHLFileIfUnreferenced(small, large)
+			a.removeHLFileIfUnreferenced(j.ActivityID, small, large)
 		}
 	}()
-	if err := a.mirrorPreviews(ctx, "hl", small, large); err != nil {
+	if err := a.mirrorPreviews(ctx, "hl", j.ActivityID, small, large); err != nil {
 		return err
 	}
 	tx, err := a.db.BeginTx(ctx, nil)
@@ -442,7 +442,7 @@ func (a *App) processHLPreview(ctx context.Context, j backgroundJob) error {
 	}
 	committed = true
 	if oldPreview != "" && oldPreview != small {
-		a.removeHLFileIfUnreferenced(oldPreview)
+		a.removeHLFileIfUnreferenced(j.ActivityID, oldPreview)
 	}
 	return nil
 }
@@ -453,7 +453,7 @@ func (a *App) syncHLPublishedPreview(ctx context.Context, campaignID, assetID in
 	return err
 }
 
-func (a *App) removeHeartFileIfUnreferenced(names ...string) {
+func (a *App) removeHeartFileIfUnreferenced(id int64, names ...string) {
 	for _, name := range names {
 		if !validPreviewName(name) {
 			continue
@@ -466,7 +466,7 @@ func (a *App) removeHeartFileIfUnreferenced(names ...string) {
 		if err := a.db.QueryRow(`SELECT count(*) FROM works WHERE filename IN (?,?) OR preview_filename IN (?,?)`, name, stored, name, stored).Scan(&count); err != nil || count > 0 {
 			continue
 		}
-		a.discardObject("heart/" + name)
+		a.discardObject(workKey("heart", id, name))
 		if err := a.files.Remove(name); err != nil && !os.IsNotExist(err) {
 			a.logger.Warn("orphan preview cleanup failed", "file", name, "error", err)
 		}
@@ -597,7 +597,7 @@ func (a *App) hlFileReferenced(ctx context.Context, name string) (bool, error) {
 	return count > 0, nil
 }
 
-func (a *App) removeHLFileIfUnreferenced(names ...string) {
+func (a *App) removeHLFileIfUnreferenced(id int64, names ...string) {
 	for _, name := range names {
 		for _, candidate := range hlPreviewNames(name) {
 			if candidate == "" || filepath.Base(candidate) != candidate || strings.HasPrefix(candidate, ".") {
@@ -607,7 +607,9 @@ func (a *App) removeHLFileIfUnreferenced(names ...string) {
 			if err != nil || ref {
 				continue
 			}
-			a.discardObject("hl/" + candidate)
+			if id > 0 {
+				a.discardObject(workKey("hl", id, candidate))
+			}
 			if err := a.hlFiles.Remove(candidate); err != nil && !os.IsNotExist(err) {
 				a.logger.Warn("hl orphan cleanup failed", "file", candidate, "error", err)
 			}
@@ -631,13 +633,13 @@ func (a *App) cleanHLStaging() {
 			continue
 		}
 		folder := filepath.Join(root, entry.Name())
-		var names []string
-		if data, err := os.ReadFile(filepath.Join(folder, "manifest.json")); err == nil && json.Unmarshal(data, &names) == nil {
-			for _, name := range names {
+		var journal uploadJournal
+		if data, err := os.ReadFile(filepath.Join(folder, "manifest.json")); err == nil && journal.decode(data) {
+			for _, name := range journal.Files {
 				if filepath.Base(name) != name || len(strings.TrimSuffix(name, extension(name))) != 48 || !hlAllowedExtension(extension(name)) {
 					continue
 				}
-				a.removeHLFileIfUnreferenced(name)
+				a.removeHLFileIfUnreferenced(journal.ActivityID, name)
 			}
 		}
 		if err := os.RemoveAll(folder); err != nil {
@@ -646,7 +648,7 @@ func (a *App) cleanHLStaging() {
 	}
 }
 
-func (a *App) serveHLFile(w http.ResponseWriter, r *http.Request, filename, originalName, mimeType string, download bool, cacheHeader, etag string) {
+func (a *App) serveHLFile(w http.ResponseWriter, r *http.Request, id int64, filename, originalName, mimeType string, download bool, cacheHeader, etag string) {
 	if filepath.Base(filename) != filename || strings.HasPrefix(filename, ".") {
 		a.fail(w, r, 404, "文件不存在")
 		return
@@ -661,7 +663,7 @@ func (a *App) serveHLFile(w http.ResponseWriter, r *http.Request, filename, orig
 	}
 	download = download || ext == ".docx"
 	if a.objects != nil {
-		a.redirectWorkMedia(w, r, "hl/"+filename, originalName, contentType, download)
+		a.redirectWorkMedia(w, r, workKey("hl", id, filename), originalName, contentType, download)
 		return
 	}
 	file, err := a.hlFiles.Open(filename)

@@ -548,7 +548,7 @@ var errHLDuplicateHashMismatch = errors.New("上传标识与已提交内容不�
 var errHLBatchTarget = errors.New("本批作品的提交对象已变更，请切回原来的学生或小组后重试")
 
 func (a *App) publishHLStagedFile(ctx context.Context, stage string, target hlUploadTarget, item hlStagedUpload, assetTitle, batchID, created string) (HLAsset, error) {
-	encoded, err := json.Marshal([]string{item.Filename})
+	encoded, err := json.Marshal(uploadJournal{target.Campaign.ID, []string{item.Filename}})
 	if err != nil {
 		return HLAsset{}, err
 	}
@@ -560,8 +560,8 @@ func (a *App) publishHLStagedFile(ctx context.Context, stage string, target hlUp
 		return HLAsset{}, err
 	}
 	if a.objects != nil {
-		if err := a.objects.uploadFile(ctx, "hl/"+item.Filename, filepath.Join(dstDir, item.Filename)); err != nil {
-			a.removeHLFileIfUnreferenced(item.Filename)
+		if err := a.objects.uploadFile(ctx, workKey("hl", target.Campaign.ID, item.Filename), filepath.Join(dstDir, item.Filename)); err != nil {
+			a.removeHLFileIfUnreferenced(target.Campaign.ID, item.Filename)
 			return HLAsset{}, err
 		}
 	}
@@ -584,7 +584,7 @@ func (a *App) publishHLStagedFile(ctx context.Context, stage string, target hlUp
 		CreatedAt:    created,
 	}
 	if err := insertHLAssetForTarget(ctx, a.db, target, &asset, a.now()); err != nil {
-		a.removeHLFileIfUnreferenced(item.Filename)
+		a.removeHLFileIfUnreferenced(target.Campaign.ID, item.Filename)
 		if errors.Is(err, errHLUploadClosed) {
 			return HLAsset{}, err
 		}

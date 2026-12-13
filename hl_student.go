@@ -134,7 +134,7 @@ func (a *App) hlStudentEditAsset(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if len(removed) > 0 {
-			a.removeHLFileIfUnreferenced(removed...)
+			a.removeHLFileIfUnreferenced(student.CampaignID, removed...)
 		}
 		if soft {
 			notice = "已从个人空间移除；该素材已用于公开展示，公开页面保留不变，撤回请联系老师"
@@ -235,5 +235,5 @@ func (a *App) hlStudentMedia(w http.ResponseWriter, r *http.Request) {
 	if query.Get("v") == ast.Filename && (query.Get("size") == "" || targetFile != ast.Filename) {
 		cacheHeader = "private, max-age=3600"
 	}
-	a.serveHLFile(w, r, targetFile, ast.OriginalName, ast.MimeType, download, cacheHeader, etag)
+	a.serveHLFile(w, r, ast.CampaignID, targetFile, ast.OriginalName, ast.MimeType, download, cacheHeader, etag)
 }

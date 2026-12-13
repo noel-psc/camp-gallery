@@ -32,7 +32,7 @@ func migrateWorks(ctx context.Context, dir, mode string, o *workObjects) error {
 		return err
 	}
 	defer db.Close()
-	rows, err := db.QueryContext(ctx, `SELECT 'heart',filename,preview_filename FROM works UNION SELECT 'hl',filename,preview_filename FROM hl_assets UNION SELECT 'hl',filename,preview_filename FROM hl_publish_items`)
+	rows, err := db.QueryContext(ctx, `SELECT 'heart',s.activity_id,w.filename,w.preview_filename FROM works w JOIN students s ON s.id=w.student_id UNION SELECT 'hl',campaign_id,filename,preview_filename FROM hl_assets UNION SELECT 'hl',campaign_id,filename,preview_filename FROM hl_publish_items`)
 	if err != nil {
 		return err
 	}
@@ -47,7 +47,8 @@ func migrateWorks(ctx context.Context, dir, mode string, o *workObjects) error {
 	copied := 0
 	for rows.Next() {
 		var scope, name, preview string
-		if err := rows.Scan(&scope, &name, &preview); err != nil {
+		var id int64
+		if err := rows.Scan(&scope, &id, &name, &preview); err != nil {
 			return err
 		}
 		if preview != "" && !validPreviewName(preview) {
@@ -61,7 +62,7 @@ func migrateWorks(ctx context.Context, dir, mode string, o *workObjects) error {
 			if !validPreviewName(n) {
 				return errors.New("原件路径无效")
 			}
-			key := scope + "/" + n
+			key := workKey(scope, id, n)
 			if seen[key] {
 				continue
 			}

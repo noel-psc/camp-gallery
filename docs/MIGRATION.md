@@ -31,7 +31,7 @@ podman login "$ACR_REGISTRY"
 
 ### 可选：作品迁移到私有 OSS
 
-先备份全卷，参考 [异地备份与恢复](OSS-BACKUP.md)。在上海创建独立私有桶，开启阻止公共访问与服务端加密，不使用地图桶。让 ECS 实例角色保留地图读权限，只增加作品桶的 GetBucketAcl 和 `heart/`、`hl/`、`staging/`、`exports/` 四个前缀下的 GetObject、PutObject、DeleteObject 与 AbortMultipartUpload 权限。配置 CORS 仅允许正式站 HTTPS 来源的 PUT、GET、HEAD 和 Content-Type、Range 请求头。`staging/` 一天过期，`exports/` 两天过期兜底，清理未完成分片；不要给原件和预览设置过期时间。
+先备份全卷，参考 [异地备份与恢复](OSS-BACKUP.md)。在上海创建独立私有桶，开启阻止公共访问与服务端加密，不使用地图桶。让 ECS 实例角色保留地图读权限，只增加作品桶的 GetBucketAcl 和 `activities/`、`staging/`、`exports/` 三个前缀下的 GetObject、PutObject、DeleteObject 与 AbortMultipartUpload 权限。正式文件按 `activities/类型/活动编号/originals/` 和 `activities/类型/活动编号/previews/` 分开。类型为 `heart` 或 `hl`，活动编号至少六位，标题和学生姓名不进入路径。配置 CORS 仅允许正式站 HTTPS 来源的 PUT、GET、HEAD 和 Content-Type、Range 请求头。`staging/` 一天过期，`exports/` 两天过期兜底，清理未完成分片；不要给原件和预览设置过期时间。
 
 以下命令使用含迁移工具的新版镜像和新版 Compose。先在停写的第 8 版或更新的数据卷执行；不要并行启动应用。配置 `WORK_OSS_BUCKET`、`WORK_OSS_ROLE` 后再复制，任何报错都不要切换。`inventory` 仅读本地文件，`copy` 跳过内容相同的对象，遇到冲突停止；`verify` 按数据库引用逐件比对原件、两档预览及发布快照的长度与 SHA-256。命令只输出汇总，不上传学生名单或数据库。
 

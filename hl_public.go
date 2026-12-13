@@ -556,5 +556,5 @@ func (a *App) hlPublicMedia(w http.ResponseWriter, r *http.Request) {
 		targetFile = preview
 		etag += suffix
 	}
-	a.serveHLFile(w, r, targetFile, item.OriginalName, item.MimeType, download, "private, no-cache", etag)
+	a.serveHLFile(w, r, item.CampaignID, targetFile, item.OriginalName, item.MimeType, download, "private, no-cache", etag)
 }
