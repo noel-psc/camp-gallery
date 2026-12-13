@@ -3,11 +3,32 @@ package main
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/aliyun/alibabacloud-oss-go-sdk-v2/oss/credentials"
 )
 
+func TestHLTileMapPolicy(t *testing.T) {
+	for _, enabled := range []string{"0", "1"} {
+		t.Setenv("HL_OSS_TILES", enabled)
+		s := newTestSite(t)
+		entry := httptest.NewRecorder()
+		s.app.ServeHTTP(entry, httptest.NewRequest("GET", "/honglian", nil))
+		if entry.Code != http.StatusSeeOther {
+			t.Fatalf("map entry: %d", entry.Code)
+		}
+		for _, path := range []string{entry.Header().Get("Location"), "/"} {
+			page := httptest.NewRecorder()
+			s.app.ServeHTTP(page, httptest.NewRequest("GET", path, nil))
+			allowed := strings.Contains(page.Header().Get("Content-Security-Policy"), "connect-src 'self' https://maps.noel-psc.cn")
+			want := enabled == "1" && path != "/"
+			if page.Code != 200 || allowed != want || strings.Contains(page.Body.String(), `data-oss-tiles="1"`) != want {
+				t.Fatalf("map=%t enabled=%s: status=%d allowed=%t", path != "/", enabled, page.Code, allowed)
+			}
+		}
+	}
+}
 func TestHLTileRedirect(t *testing.T) {
 	signer := tilesWithProvider(credentials.NewStaticCredentialsProvider("test", "test", "temporary"))
 	mux := http.NewServeMux()

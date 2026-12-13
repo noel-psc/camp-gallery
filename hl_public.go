@@ -308,6 +308,10 @@ func (a *App) hlRoute(w http.ResponseWriter, r *http.Request) {
 		activeNo = views[0].Station.StationNo
 	}
 	sharePath := "/c/" + url.PathEscape(camp.ShareToken)
+	if a.tileSigner != nil {
+		const header = "Content-Security-Policy"
+		w.Header().Set(header, w.Header().Get(header)+"; connect-src 'self' https://maps.noel-psc.cn")
+	}
 	a.hlRender(w, r, "hl_route", hlPage{
 		Title:           camp.Title + " · 长征路线",
 		ActiveNav:       "route",

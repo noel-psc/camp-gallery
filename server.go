@@ -219,10 +219,6 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Referrer-Policy", "same-origin")
 	w.Header().Set("X-Frame-Options", "DENY")
 	w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
-	if a.tileSigner != nil && strings.HasPrefix(r.URL.Path, "/honglian") {
-		const header = "Content-Security-Policy"
-		w.Header().Set(header, w.Header().Get(header)+"; connect-src 'self' https://maps.noel-psc.cn")
-	}
 	if strings.HasPrefix(r.URL.Path, "/static/") {
 		if r.URL.Query().Get("v") != "" {
 			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
