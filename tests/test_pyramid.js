@@ -244,6 +244,43 @@ test('fine terrain cuts its parent and meets the parent edge without flattening 
   base.reliefMat.dispose();
 });
 
+test('orbit strips preserve every rim post, exclude child footprints and restore the full survey', async () => {
+  const {orbitMesh} = await import('../static/hl-lod.mjs');
+  const {coverPatch} = await import('../static/hl-detail.mjs');
+  const {PlaneGeometry,Mesh} = await three;
+  for (const [width,height,level,cut] of [[639,447,0,24],[264,264,1,44],[208,208,2,104],[312,312,3,0]]) {
+    const geometry = new PlaneGeometry(1,1,width,height);
+    const mesh = new Mesh(geometry);
+    const tile = {cols:width+1,rows:height+1,geometry,mesh,bounds:{level}};
+    const rect = {c0:0,r0:0,c1:cut,r1:cut};
+    for (const covered of [true,false]) {
+      if (cut) coverPatch(geometry,tile.cols,rect,covered);
+      orbitMesh(tile,true);
+      const {index,drawRange} = mesh.geometry;
+      assert.ok(drawRange.count <= index.count && drawRange.count < geometry.index.count*.3);
+      const rim = new Set();
+      let area = 0;
+      for (let i=0;i<drawRange.count;i+=3) {
+        const a=index.array[i], b=index.array[i+1], c=index.array[i+2];
+        const ax=a%tile.cols, ay=Math.floor(a/tile.cols);
+        const bx=b%tile.cols, by=Math.floor(b/tile.cols);
+        const cx=c%tile.cols, cy=Math.floor(c/tile.cols);
+        const twice=(by-ay)*(cx-ax)-(bx-ax)*(cy-ay);
+        assert.ok(twice>0);
+        if (covered) assert.ok(ax+bx+cx>=3*cut || ay+by+cy>=3*cut);
+        area+=twice/2;
+        rim.add(a);rim.add(b);rim.add(c);
+      }
+      assert.equal(area,width*height-(covered ? cut*cut : 0));
+      for(let y=0;y<=height;y++) assert.ok(rim.has(y*tile.cols+width));
+      if (covered) for(let x=0;x<cut;x++) assert.ok(rim.has(cut*tile.cols+x));
+      orbitMesh(tile,false);
+      assert.equal(mesh.geometry,geometry);
+    }
+    tile.orbit.dispose();geometry.dispose();mesh.material.dispose();
+  }
+});
+
 test('LRU cache protects recent hits without retaining excess downloads', async () => {
   const { TileCache } = await pyramid;
   const bytes = new ArrayBuffer(5);

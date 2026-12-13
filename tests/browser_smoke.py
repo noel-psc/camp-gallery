@@ -269,11 +269,17 @@ def check_low_angle(page, touch):
     x, y = box['x'] + box['width']*.42, box['y'] + box['height']*.51
     start = view(page)
     dy = -int(box['height']*.15)
+    # Compare the same stationary camera immediately before and after release.
+    def held_frame():
+        expect(stage).to_have_attribute('data-orbit', 'true', timeout=15000)
+        return int(stage.get_attribute('data-triangles'))
     if touch:
         page.click('#hl-touch-orbit')
         session = page.context.new_cdp_session(page)
         for kind, offset in [('touchStart', 0), ('touchMove', dy/2), ('touchMove', dy), ('touchEnd', dy)]:
             points = [] if kind == 'touchEnd' else [{'x': x, 'y': y+offset}]
+            if kind == 'touchEnd':
+                held = held_frame()
             session.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': points})
         session.detach()
         page.click('#hl-touch-orbit')
@@ -281,8 +287,11 @@ def check_low_angle(page, touch):
         page.mouse.move(x, y)
         page.mouse.down(button='right')
         page.mouse.move(x, y+dy, steps=4)
+        held = held_frame()
         page.mouse.up(button='right')
+    expect(stage).to_have_attribute('data-orbit', 'false', timeout=15000)
     expect(stage).to_have_attribute('data-settled', 'true', timeout=45000)
+    assert 0 < held < int(stage.get_attribute('data-triangles'))
     end = view(page)
     assert end['direction'][1] < .40 and abs(end['distance']-start['distance']) < .001
     expect(stage).to_have_attribute('data-level', '3')

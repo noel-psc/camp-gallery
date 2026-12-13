@@ -1,10 +1,63 @@
 import { across, down } from './hl-grid.mjs?v=2';
 import { WORLD_W, WORLD_D, HEIGHT_SCALE, sampleHypsometricRGB, sampleFloatGrid } from './hl-terrain.mjs?v=4';
 import { coverPatch } from './hl-detail.mjs?v=5';
-import { Color } from './vendor/three.module.min.mjs';
+import { BufferAttribute, BufferGeometry, Color } from './vendor/three.module.min.mjs';
 
 const world = { level:0, c0:0, r0:0, c1:across, r1:down };
 const tint = new Color();
+
+// Only the triangle list changes during orbit. Share positions, normals and
+// UVs; never build a second elevation field or change the imagery survey.
+function orbitGeometry(tile) {
+  const source = tile.geometry;
+  const cols = tile.cols ?? tile.bounds.samples, rows = tile.rows ?? cols;
+  const step = tile.bounds?.level === 3 ? 2 : 4;
+  const w = cols-1, h = rows-1;
+  const count = Math.ceil(w/step)*Math.ceil(h/step);
+  let geo = tile.orbit;
+  if (!geo) {
+    geo = tile.orbit = new BufferGeometry();
+    for (const [name,attr] of Object.entries(source.attributes)) geo.setAttribute(name,attr);
+    // Boundary cells fan out to every original post, including cutouts.
+    const capacity = 2*count + 4*(w+h) + 4*step*Math.ceil((w+h)/step)*6;
+    geo.setIndex(new BufferAttribute(new Uint32Array(3*capacity),1));
+  }
+  geo.boundingSphere = source.boundingSphere;
+  if (tile.orbitVersion === source.index.version) return geo;
+  const full = source.index.array, out = geo.index.array;
+  const missing = (x,y)=>x<0 || x>=w || y<0 || y>=h || full[6*(y*w+x)+1]===0;
+  let offset = 0;
+  function triangle(a,b,c) {
+    out[offset++]=a; out[offset++]=b; out[offset++]=c;
+  }
+  // All nested survey footprints are multiples of four cells, including
+  // L1→L3. The last clipped world row and column are three cells wide.
+  for (let y=0;y<h;y+=step) for (let x=0;x<w;x+=step) {
+    if (missing(x,y)) continue;
+    const dx = Math.min(step,w-x), dy = Math.min(step,h-y);
+    const a=y*cols+x, b=a+dy*cols, c=b+dx, d=a+dx;
+    const left=missing(x-1,y), bottom=missing(x,y+dy);
+    const right=missing(x+dx,y), top=missing(x,y-1);
+    if (!(left || bottom || right || top)) {
+      triangle(a,b,d); triangle(b,c,d);
+      continue;
+    }
+    const mid = a+Math.floor(dy/2)*cols+Math.floor(dx/2);
+    for (let i=a, s=left?cols:dy*cols;i<b;i+=s) triangle(mid,i,i+s);
+    for (let i=b, s=bottom?1:dx;i<c;i+=s) triangle(mid,i,i+s);
+    for (let i=c, s=right?cols:dy*cols;i>d;i-=s) triangle(mid,i,i-s);
+    for (let i=d, s=top?1:dx;i>a;i-=s) triangle(mid,i,i-s);
+  }
+  geo.setDrawRange(0,offset);
+  geo.index.needsUpdate=true;
+  tile.orbitVersion=source.index.version;
+  return geo;
+}
+
+export function orbitMesh(tile, rotating) {
+  if (!tile.geometry) return;
+  tile.mesh.geometry = rotating && tile.mesh.visible ? orbitGeometry(tile) : tile.geometry;
+}
 
 // A parent may keep three quadrants while the fourth is refined. Cut the
 // triangles out of its actual index buffer, not a second coplanar overlay.

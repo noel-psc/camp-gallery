@@ -1,7 +1,7 @@
 import * as THREE from './vendor/three.module.min.mjs';
 import { OrbitControls } from './vendor/OrbitControls.mjs';
 import { streamTerrain, reliefScale } from './hl-detail.mjs?v=5';
-import { streamPyramid } from './hl-pyramid.mjs?v=6';
+import { streamPyramid } from './hl-pyramid.mjs?v=7';
 import { BBOX, WORLD_W, WORLD_D, clamp, parseDemBinary, resolveTerrain, sampleFloatGrid } from './hl-terrain.mjs?v=4';
 
 const STATION_GEO = {
@@ -773,9 +773,21 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     tween = { start, end, startTarget: controls.target.clone(), destTarget: destTarget.clone(), t: 0 };
     container.dataset.moving = 'true';
   }
-  let interacting = false;
-  controls.addEventListener('start', () => { tween = null; interacting = true; });
-  controls.addEventListener('end', () => { interacting = false; });
+  let interacting = false, rotating = false;
+  const gestureDirection = new THREE.Quaternion();
+  controls.addEventListener('start', () => {
+    tween = null;
+    interacting = true;
+    gestureDirection.copy(camera.quaternion);
+  });
+  controls.addEventListener('end', () => {
+    interacting = false;
+    if (rotating) {
+      rotating = false;
+      tiles.setOrbit(false);
+      redraw = true;
+    }
+  });
 
   function applyActive(stationNo, shouldFocus = false) {
     currentStationNo = Number(stationNo);
@@ -835,7 +847,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     downPt = { id: e.pointerId, x: e.clientX, y: e.clientY };
   };
   const onPointerMove = (e) => {
-    if (e.pointerType !== 'mouse' || downPt) return;
+    if (e.pointerType !== 'mouse' || interacting || downPt) return;
     const rect = renderer.domElement.getBoundingClientRect();
     pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
@@ -1025,6 +1037,10 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     }
     camera.position.add(target).sub(tmpVec);
     controls.update();
+    if (routeIndex && interacting && !rotating && gestureDirection.angleTo(camera.quaternion)>.001) {
+      rotating = true;
+      tiles.setOrbit(true);
+    }
     const changed = tiles.update(camera, target, distance, dt, cloudMode, contourGroup.visible, interacting);
     if (tiles.waitingForCoverage) return;
     const scale = Math.min(1, distance / 19);
@@ -1049,6 +1065,10 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     }
 
     renderer.render(scene, camera);
+    if (routeIndex && (changed || container.dataset.orbit !== String(rotating))) {
+      container.dataset.orbit = String(rotating);
+      container.dataset.triangles = String(renderer.info.render.triangles);
+    }
 
     const w = renderer.domElement.clientWidth || container.clientWidth;
     const h = renderer.domElement.clientHeight || container.clientHeight;

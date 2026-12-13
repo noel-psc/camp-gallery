@@ -2,7 +2,7 @@ import * as THREE from './vendor/three.module.min.mjs';
 import { WORLD_W, WORLD_D, HEIGHT_SCALE, parseDemBinary, sampleHypsometricRGB } from './hl-terrain.mjs?v=4';
 import { across, down, atCell, region } from './hl-grid.mjs?v=2';
 import { readElevation, storeElevation } from './hl-elevation-cache.mjs?v=1';
-import { assemble, tileAt } from './hl-lod.mjs?v=1';
+import { assemble, tileAt, orbitMesh } from './hl-lod.mjs?v=2';
 
 const routeVersion = 'route-v1';
 const stepX = WORLD_W / across, stepZ = WORLD_D / down;
@@ -165,7 +165,7 @@ export function meshTile(b, data, base) {
       return f+g <= 1 ? heights[a]*(1-f-g)+heights[a+1]*f+heights[a+b.samples]*g
         : heights[a+b.samples+1]*(f+g-1)+heights[a+1]*(1-g)+heights[a+b.samples]*(1-f);
     },
-    dispose() { geo.dispose(); relief.dispose(); photo?.map.dispose(); photo?.dispose(); },
+    dispose() { this.orbit?.dispose(); geo.dispose(); relief.dispose(); photo?.map.dispose(); photo?.dispose(); },
   };
 }
 
@@ -209,6 +209,12 @@ export function streamPyramid(ids, base, surface, stage, status, mobile) {
   let lastY, covered = true, lastPlan = -1;
   const inflight = new Map();
   let owners = [], dirty = false, lastCommit = 0, shownCloud = false;
+  let rotating = false;
+  function drawMode(orbit) {
+    rotating = orbit;
+    orbitMesh(base,orbit);
+    for (const tile of active.values()) orbitMesh(tile,orbit);
+  }
   const matrix = new THREE.Matrix4(), frustum = new THREE.Frustum();
   let perimeter = [];
 
@@ -375,6 +381,7 @@ export function streamPyramid(ids, base, surface, stage, status, mobile) {
     }
     active = next;
     owners = assemble(active,base,background || !complete);
+    if (rotating) drawMode(true);
     perimeter = base.mesh.visible ? [] : border();
     level = focusTile(focus)?.bounds.level ?? 0;
     covered = true;
@@ -393,6 +400,9 @@ export function streamPyramid(ids, base, surface, stage, status, mobile) {
   return {
     // Keep the last frame across a jump until the new focus is available.
     get waitingForCoverage() { return !covered; },
+    setOrbit(orbit) {
+      if (rotating!==orbit) drawMode(orbit);
+    },
     update(camera, focus, distance, dt, satellite, lines, interacting = false) {
       elapsed += dt;
       if (elapsed >= retryAt) {
@@ -474,6 +484,8 @@ export function streamPyramid(ids, base, surface, stage, status, mobile) {
         tile.dispose();
       }
       active.clear();
+      orbitMesh(base,false);
+      base.orbit?.dispose();
       owners = assemble(active,base,true);
     },
   };
