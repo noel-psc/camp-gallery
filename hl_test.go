@@ -251,6 +251,38 @@ func TestHLRouteHistoryUpgrade(t *testing.T) {
 	}
 }
 
+func TestHLRosterSource(t *testing.T) {
+	s := newTestSite(t)
+	s.login(t)
+	s.seed(t, 1)
+	if _, err := s.app.db.Exec(`UPDATE activities SET archived=1;
+		INSERT INTO activities(title,deadline,created_at) SELECT title,deadline,created_at FROM activities WHERE id=1;
+		INSERT INTO activities(title,deadline,created_at) SELECT title,deadline,created_at FROM activities WHERE id=1;
+		INSERT INTO students(activity_id,class_name,name,student_number,token) VALUES(2,'二班','另期学生','002','another')`); err != nil {
+		t.Fatal(err)
+	}
+	const path = "/admin/hl/students?campaign=1"
+	prefill := func(id string, status int) string {
+		return s.post(t, path, url.Values{"action": {"prefill"}, "source_activity": {id}}, status)
+	}
+	body := prefill("1", 200)
+	if !strings.Contains(body, "一班\t000\t学生0\t") || strings.Contains(body, "另期学生") || strings.Contains(body, "token-0") {
+		t.Fatal("expected only the archived roster, with leading zeros and no personal code")
+	}
+	if !strings.Contains(prefill("2", 200), "另期学生") || !strings.Contains(prefill("3", 400), "暂无学生") {
+		t.Fatal("source selection did not distinguish same-title activities")
+	}
+	prefill("", 400)
+	prefill("999", 400)
+	if strings.Contains(s.get(t, path, 200), "学生0") {
+		t.Fatal("cancelled draft persisted")
+	}
+	if _, err := s.app.db.Exec("UPDATE hl_campaigns SET archived=1"); err != nil {
+		t.Fatal(err)
+	}
+	prefill("1", 403)
+}
+
 func TestHLScenario02RosterImportTokensAndQR(t *testing.T) {
 	s := newTestSite(t)
 	s.login(t)

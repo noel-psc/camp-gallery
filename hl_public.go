@@ -59,6 +59,8 @@ type hlPage struct {
 	FreeSpace        string
 	PublicShareURL   string
 	RosterText       string
+	RosterSources    []Activity
+	RosterSourceID   int64
 	Preview          *HLRosterPreview
 	Students         []HLStudent
 	Search           string

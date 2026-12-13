@@ -460,6 +460,13 @@ func (a *App) hlAdminStudents(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, r, err)
 		return
 	}
+	if !camp.Archived {
+		page.RosterSources, err = listActivities(r.Context(), a.db)
+		if err != nil {
+			a.internal(w, r, err)
+			return
+		}
+	}
 	if r.Method == http.MethodPost {
 		formVal := r.FormValue
 		rosterText := formVal("roster_text")
@@ -475,6 +482,32 @@ func (a *App) hlAdminStudents(w http.ResponseWriter, r *http.Request) {
 		}
 
 		switch formVal("action") {
+		case "prefill":
+			id, err := parseID(formVal("source_activity"))
+			i := slices.IndexFunc(page.RosterSources, func(s Activity) bool { return s.ID == id })
+			if err != nil || i < 0 {
+				page.Error = "请选择有效的来源活动"
+				break
+			}
+			page.RosterSourceID = id
+			students, err := listStudents(r.Context(), a.db, id)
+			if err != nil {
+				a.internal(w, r, err)
+				return
+			}
+			if len(students) == 0 {
+				page.Error = "来源活动暂无学生，请选择其他期次"
+				break
+			}
+			var draft strings.Builder
+			for _, student := range students {
+				if draft.Len() != 0 {
+					draft.WriteByte('\n')
+				}
+				fmt.Fprintf(&draft, "%s\t%s\t%s\t", strings.Join(strings.Fields(student.ClassName), " "), student.StudentNumber, student.Name)
+			}
+			page.RosterText = draft.String()
+			page.Notice = fmt.Sprintf("已从「%s」第 %d 期带入 %d 人，尚未导入。请补齐编号和组号，再预览检查冲突。", page.RosterSources[i].Title, id, len(students))
 		case "preview":
 			page.RosterText = rosterText
 			prev, err := previewHLRoster(r.Context(), a.db, camp.ID, rosterText)
@@ -555,26 +588,6 @@ func (a *App) hlAdminStudents(w http.ResponseWriter, r *http.Request) {
 			}
 		default:
 			page.Error = "无效操作"
-		}
-	}
-
-	if r.URL.Query().Get("prefill_legacy") == "1" && page.RosterText == "" {
-		rows, err := a.db.QueryContext(r.Context(), `SELECT class_name, student_number, name FROM students
-			WHERE activity_id = COALESCE((SELECT MAX(id) FROM activities), 1)
-			ORDER BY class_name ASC, student_number ASC, id ASC`)
-		if err == nil {
-			var lines []string
-			for rows.Next() {
-				var cls, num, nm string
-				if rows.Scan(&cls, &num, &nm) == nil {
-					lines = append(lines, fmt.Sprintf("%s,%s,%s,", cls, num, nm))
-				}
-			}
-			rows.Close()
-			if len(lines) > 0 {
-				page.RosterText = strings.Join(lines, "\n")
-				page.Notice = "已从原有 SWEET 活动带入名单草稿，请在每行末尾补填小组号（1–9）后先点“预览检查冲突”。"
-			}
 		}
 	}
 

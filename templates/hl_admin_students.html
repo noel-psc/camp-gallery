@@ -5,8 +5,21 @@
     <p class="hl-meta">每行格式：<code>班级, 学号或编号, 姓名, 小组号(1-9)</code>。支持表格复制或 UTF-8 CSV，保留编号前导零，拒绝第 10 组。</p>
     <div class="hl-flex-row hl-mb">
       <a class="hl-link" href="/admin/hl/students/template.csv">下载 CSV 模板</a>
-      <a class="hl-link" href="/admin/hl/students?campaign={{.Campaign.ID}}&prefill_legacy=1">从原有 SWEET 活动带入名单草稿</a>
     </div>
+    {{if not .Campaign.Archived}}
+    <form class="hl-form hl-mb" method="post" action="/admin/hl/students?campaign={{.Campaign.ID}}">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <label for="hl-source">从个人创作活动带入名单 → {{.Campaign.Title}}（红联 #{{.Campaign.ID}}）</label>
+      <select id="hl-source" name="source_activity" required>
+        <option value="">请选择来源活动</option>
+        {{range .RosterSources}}
+        <option value="{{.ID}}" {{if eq .ID $.RosterSourceID}}selected{{end}}>{{.Title}} · #{{.ID}} · {{.Students}} 人 · {{if .Archived}}已归档{{else if .Editable $.Now}}进行中{{else}}已截止{{end}} · 截止 {{.DeadlineLabel}}</option>
+        {{end}}
+      </select>
+      <p class="hl-meta">带入会替换下方未保存的文本，只复制班级、编号和姓名，不复制二维码或作品。</p>
+      <div><button class="hl-btn hl-btn-soft" name="action" value="prefill">带入名单草稿</button></div>
+    </form>
+    {{end}}
     <form class="hl-form" method="post" action="/admin/hl/students?campaign={{.Campaign.ID}}" enctype="multipart/form-data">
       <input type="hidden" name="csrf" value="{{.CSRF}}">
       <div>
@@ -24,7 +37,8 @@
       {{end}}
       <div class="hl-flex-row">
         <button type="submit" class="hl-btn hl-btn-soft" name="action" value="preview">预览检查冲突</button>
-        <button type="submit" class="hl-btn" name="action" value="commit">确认导入名单</button>
+        {{if .Preview}}<button type="submit" class="hl-btn" name="action" value="commit">确认导入名单</button>{{end}}
+        {{if .RosterText}}<a class="hl-link" href="/admin/hl/students?campaign={{.Campaign.ID}}">放弃草稿</a>{{end}}
       </div>
     </form>
   </section>
