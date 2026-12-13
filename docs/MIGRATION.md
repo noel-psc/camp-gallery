@@ -19,7 +19,11 @@ podman login "$ACR_REGISTRY"
 
 脚本支持 Docker buildx 或 Podman，默认目标架构 `linux/amd64`。如果已在本机验证镜像，可设置 `SOURCE_IMAGE=localhost/camp-gallery:v2.0.0-go` 后执行脚本，复用它来推送。镜像是否发布，以命令成功结果为准。
 
-将本版本 `docker-compose.yml` 复制到服务器原来的 `~/camp-gallery/`。服务器 `.env` 保留现有 `SECRET_KEY`、密码和 `PUBLIC_BASE_URL=http://noel-psc.cn:8000`，不要用示例文件覆盖它；默认 HTTP 8000 和旧二维码继续有效，不需要改配置。要启用 HTTPS 时再单独配置反向代理。保持原 Compose 项目名和部署目录。
+在原部署目录更新 `docker-compose.yml`，保持 Compose 项目名和数据卷不变。保留原 `.env`，不要用示例文件覆盖。
+
+正式站点在 `/opt/camp-gallery`，使用 `PUBLIC_BASE_URL=https://camp.noel-psc.cn`、`BIND_ADDR=127.0.0.1`、`PORT=18081`。`TRUSTED_PROXIES` 只填容器实际看到的代理网关地址（单个 IPv4 用 `/32`）。共享 Caddy 负责 HTTPS 和 HTTP 8000 的 307 跳转，不启用 Compose 的 `tls` profile。保留旧码期间不启用主域 HSTS。
+
+更新后检查 `curl -fsS http://127.0.0.1:18081/healthz` 和 `curl -fsS https://camp.noel-psc.cn/healthz`，确认旧码的路径与查询参数完整。域名切换回退时先恢复共享代理中活动站点的切换前规则并重载，释放 8000，再恢复同一份备份中的 `.env` 和 Compose 配置，只重建 `camp`。不要覆盖其他站点的新改动。
 
 ## 2. 切换前完整备份
 

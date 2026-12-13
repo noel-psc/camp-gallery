@@ -38,10 +38,12 @@ go build -o camp .
 
 ## 容器部署
 
-现有部署的 `.env` 和 `docker-compose.yml` 可以直接沿用：默认仍是 HTTP 8000，旧二维码继续有效，更新后不需要改配置。
+正式入口：[活动首页](https://camp.noel-psc.cn/)、[红联导览](https://camp.noel-psc.cn/honglian)、[教师登录](https://camp.noel-psc.cn/admin/login)。旧 HTTP 8000 链接由共享 Caddy 返回 307，保留路径和查询参数。首次请求仍是明文，新二维码只用正式地址。跨域后需重新登录。更新生产环境请按[迁移说明](docs/MIGRATION.md)保留回环绑定，不启动第二个 Caddy。
+
+以下为独立安装示例，默认 HTTP 仅用于测试：
 
 ```dotenv
-PUBLIC_BASE_URL=http://noel-psc.cn:8000
+PUBLIC_BASE_URL=http://127.0.0.1:8000
 PORT=8000
 ```
 
@@ -74,7 +76,7 @@ docker compose -f docker-compose.yml -f docker-compose.build.yml --profile tls u
 
 **已有 Python 站点请先按 [迁移与部署说明](docs/MIGRATION.md) 备份，再切换镜像。** 保持服务器的部署目录、Compose 项目名和数据卷不变。现有 `.env` 可直接沿用，默认 HTTP 8000 和旧二维码继续有效，`update.sh` 不需要改配置。要启用 HTTPS 时再单独配置反向代理。请勿执行 `docker compose down -v`。
 
-生产入口默认是 HTTP 8000，云安全组和防火墙放通 TCP 8000。启用 HTTPS 时再放通 80/443；旧二维码需要 8000 时可继续保留。反代请求大小、读写超时也要允许视频上传（nginx 可设 `client_max_body_size 210m;`、`proxy_read_timeout 2h;`）。
+正式站点保留 TCP 80/443 和旧二维码所需的 8000。共享代理的请求体读取超时为 60 秒，弱网上传大视频可能中断。
 
 ## 一条命令发布与更新
 
@@ -117,7 +119,7 @@ sudo bash ./update.sh
 | --- | --- |
 | `ADMIN_PASSWORD` | 必填，管理员密码 |
 | `SECRET_KEY` | 正式部署必填，建议 `openssl rand -hex 32` 生成 |
-| `PUBLIC_BASE_URL` | 默认可用 `http://noel-psc.cn:8000`；启用 HTTPS 时改为 `https://...` 并配置 `TRUSTED_PROXIES`；印刷二维码使用此地址 |
+| `PUBLIC_BASE_URL` | 正式站点使用 `https://camp.noel-psc.cn` 并配置 `TRUSTED_PROXIES`；印刷二维码使用此地址 |
 | `TRUSTED_PROXIES` | 可选，反向代理 IP/CIDR（逗号分隔）；只有来自这些地址的 `X-Forwarded-Proto` 和 `X-Forwarded-For` 被信任 |
 | `ALLOW_INSECURE_HTTP` | `0`；设为 `1` 可强制关闭 HTTPS 跳转（仅测试/回退用） |
 | `HSTS_MAX_AGE` | `0`；确认旧 8000 端口二维码退役后再设 `31536000`，否则旧二维码会被浏览器升级到 `https://域名:8000` 而失败 |
