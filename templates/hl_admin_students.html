@@ -91,15 +91,25 @@
 
 <section class="hl-panel">
   <div class="hl-section-head">
-    <h2>学生名单（共 {{len .Students}} 人）</h2>
-    <form method="get" action="/admin/hl/students" class="hl-flex-row">
+    <h2 id="roster">学生名单（共 {{len .Students}} 人）</h2>
+    <form method="get" action="/admin/hl/students#roster" class="hl-flex-row">
       <input type="hidden" name="campaign" value="{{.Campaign.ID}}">
+      <select name="submission" aria-label="提交状态">
+        <option value="">全部状态</option>
+        <option value="missing" {{if eq .Submission "missing"}}selected{{end}}>未提交</option>
+        <option value="submitted" {{if eq .Submission "submitted"}}selected{{end}}>已提交</option>
+      </select>
+      <select name="class" aria-label="班级">
+        <option value="">全部班级</option>
+        {{range .Classes}}<option value="{{.}}" {{if eq . $.ClassFilter}}selected{{end}}>{{.}}</option>{{end}}
+      </select>
       <select name="group" aria-label="按小组筛选">
         <option value="">全部小组</option>
         {{range .Groups}}<option value="{{.GroupNo}}" {{if eq $.GroupFilter .GroupNo}}selected{{end}}>{{.Name}}</option>{{end}}
       </select>
       <input type="search" name="q" value="{{.Search}}" placeholder="搜索姓名或编号">
       <button type="submit" class="hl-btn hl-btn-soft hl-btn-sm">筛选</button>
+      <button class="hl-btn hl-btn-sm" name="format" value="csv">导出筛选名单</button>
     </form>
   </div>
   <div class="hl-table-wrap">
@@ -134,7 +144,7 @@
           </td>
         </tr>
         {{else}}
-        <tr><td colspan="5">暂无匹配学生，请先在上方导入名单。</td></tr>
+        <tr><td colspan="5">没有符合当前条件的学生。</td></tr>
         {{end}}
       </tbody>
     </table>

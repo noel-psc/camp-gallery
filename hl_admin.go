@@ -182,6 +182,11 @@ func (a *App) hlAdminDash(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	page.Stations = views
+	page.Progress, err = a.groupProgress(r.Context(), camp.ID)
+	if err != nil {
+		a.internal(w, r, err)
+		return
+	}
 	if free, err := diskFree(a.cfg.DataDir); err == nil {
 		page.FreeSpace = humanBytes(free)
 	} else {
@@ -598,7 +603,17 @@ func (a *App) hlAdminStudents(w http.ResponseWriter, r *http.Request) {
 	}
 	page.GroupFilter, _ = strconv.Atoi(r.URL.Query().Get("group"))
 	page.Search = truncate(r.URL.Query().Get("q"), 80)
+	page.Submission = r.URL.Query().Get("submission")
+	page.ClassFilter = r.URL.Query().Get("class")
+	classes := make(map[string]bool)
 	for _, st := range students {
+		if !classes[st.ClassName] {
+			classes[st.ClassName] = true
+			page.Classes = append(page.Classes, st.ClassName)
+		}
+		if !matchesSubmission(page.Submission, st.AssetCount) || page.ClassFilter != "" && page.ClassFilter != st.ClassName {
+			continue
+		}
 		if page.GroupFilter > 0 && st.GroupNo != page.GroupFilter {
 			continue
 		}
@@ -607,6 +622,13 @@ func (a *App) hlAdminStudents(w http.ResponseWriter, r *http.Request) {
 		}
 		page.Students = append(page.Students, st)
 	}
+	if r.Method == http.MethodGet && r.URL.Query().Get("format") == "csv" {
+		if err := writeSubmissions(w, camp.Title, nil, page.Students); err != nil {
+			a.logger.Error("export submissions", "error", err)
+		}
+		return
+	}
+	slices.Sort(page.Classes)
 	code := 200
 	if page.Error != "" {
 		code = 400
@@ -973,7 +995,22 @@ func (a *App) hlAdminPublish(w http.ResponseWriter, r *http.Request) {
 
 	if r.Method == http.MethodPost {
 		action := r.FormValue("action")
-		if action == "withdraw" {
+		add := r.FormValue("add_asset_id")
+		if len(r.Form["action"]) > 1 || len(r.Form["add_asset_id"]) > 1 || (action != "" && add != "") {
+			a.fail(w, r, 400, "请一次只选择一个操作")
+			return
+		}
+		if raw := r.FormValue("showcase_id"); raw != "" && raw != strconv.FormatInt(sh.ID, 10) {
+			a.fail(w, r, 409, "站点已变更，请刷新页面后重新确认")
+			return
+		}
+		if add != "" {
+			action = "save_draft"
+		}
+		switch action {
+		case "save_draft", "save_and_preview", "publish":
+			// All three operations require a valid draft and expected version.
+		case "withdraw":
 			publishedID, err := parseID(r.FormValue("published_version_id"))
 			if err != nil {
 				a.fail(w, r, 409, "请刷新页面，核对当前公开版本后再撤回")
@@ -989,6 +1026,9 @@ func (a *App) hlAdminPublish(w http.ResponseWriter, r *http.Request) {
 			}
 			http.Redirect(w, r, fmt.Sprintf("/admin/hl/publish?campaign=%d&station=%d&notice=%s", camp.ID, stationID, url.QueryEscape("已撤回公开发布，草稿、素材与历史故事完整保留")), 303)
 			return
+		default:
+			a.fail(w, r, 400, "无效操作")
+			return
 		}
 
 		expectedVer, err := strconv.ParseInt(r.FormValue("draft_version"), 10, 64)
@@ -1000,7 +1040,8 @@ func (a *App) hlAdminPublish(w http.ResponseWriter, r *http.Request) {
 		for _, rawID := range r.Form["item_asset_id"] {
 			aid, err := parseID(rawID)
 			if err != nil {
-				continue
+				a.fail(w, r, 400, "素材编号无效")
+				return
 			}
 			items = append(items, HLDraftItem{
 				AssetID: aid,
@@ -1008,15 +1049,22 @@ func (a *App) hlAdminPublish(w http.ResponseWriter, r *http.Request) {
 				Caption: r.FormValue("item_caption_" + rawID),
 			})
 		}
-		coverID, _ := strconv.ParseInt(r.FormValue("cover_asset_id"), 10, 64)
+		var coverID int64
+		if raw := r.FormValue("cover_asset_id"); raw != "" {
+			coverID, err = parseID(raw)
+			if err != nil {
+				a.fail(w, r, 400, "封面编号无效")
+				return
+			}
+		}
 		sh.DraftTitle = r.FormValue("draft_title")
 		sh.DraftSummary = r.FormValue("draft_summary")
 		sh.DraftProcess = r.FormValue("draft_process")
 		sh.DraftReflection = r.FormValue("draft_reflection")
 		sh.DraftCoverAssetID = coverID
 
-		if raw := r.FormValue("add_asset_id"); raw != "" && action == "" {
-			id, err := parseID(raw)
+		if add != "" {
+			id, err := parseID(add)
 			if err != nil {
 				a.fail(w, r, 400, "素材编号无效")
 				return
@@ -1035,7 +1083,6 @@ func (a *App) hlAdminPublish(w http.ResponseWriter, r *http.Request) {
 				sh.DraftCoverAssetID = id
 			}
 			ensureHLDraftTitle(&sh)
-			action = "save_draft"
 		}
 		if action == "publish" {
 			if _, err := saveAndPublishHLShowcase(r.Context(), a.db, camp, sh, expectedVer, items, a.now()); err != nil {
@@ -1061,11 +1108,7 @@ func (a *App) hlAdminPublish(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, fmt.Sprintf("/admin/hl/publish?campaign=%d&station=%d&notice=%s", camp.ID, stationID, url.QueryEscape("草稿已保存，线上公开版本不受影响")), 303)
 			return
 		}
-		if action == "save_and_preview" {
-			http.Redirect(w, r, fmt.Sprintf("/admin/hl/publish/preview?campaign=%d&station=%d", camp.ID, stationID), 303)
-			return
-		}
-		a.fail(w, r, 400, "无效操作")
+		http.Redirect(w, r, fmt.Sprintf("/admin/hl/publish/preview?campaign=%d&station=%d", camp.ID, stationID), 303)
 		return
 	}
 

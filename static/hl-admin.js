@@ -103,9 +103,9 @@
       const path = form.getAttribute('action')?.split('?')[0];
       if (!/^\/admin\/hl\/(stations|groups|students|inbox\/add-to-draft|assets\/\d+|publish)$/.test(path)) return;
       if (form.querySelector('[name="action"][value="withdraw"]')) return;
-      const commit = form.querySelector('[name="action"][value="commit"]');
-      if (commit) {
-        commit.disabled = true;
+      if (form.querySelector('[name="action"][value="preview"]')) {
+        const commit = form.querySelector('[name="action"][value="commit"]');
+        if (commit) commit.disabled = true;
         return;
       }
       // form.elements includes candidate buttons and inbox checkboxes outside the form.

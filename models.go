@@ -64,6 +64,7 @@ type Page struct {
 	Works                                     []Work
 	Classes                                   []string
 	ClassFilter, Search, FormClass, FormNames string
+	Submission                                string
 	Editing, Editable, Labels, IsAdmin        bool
 	RequestID, FreeSpace, Next                string
 	MaxUploadMB                               int64

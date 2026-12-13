@@ -1060,6 +1060,23 @@ func TestHLFailedPublishDoesNotBumpDraftVersion(t *testing.T) {
 	st1, _ := getHLStationByNo(context.Background(), s.app.db, camp.ID, 1)
 	sh, _ := getHLShowcaseByStation(context.Background(), s.app.db, camp.ID, st1.ID)
 
+	path := fmt.Sprintf("/admin/hl/publish?campaign=%d&station=%d", camp.ID, st1.ID)
+	for _, form := range []url.Values{
+		{"action": {"unknown"}}, {}, {"action": {"save_draft", "publish"}},
+		{"action": {"publish"}, "add_asset_id": {fmt.Sprint(assetID)}},
+		{"action": {"save_draft"}, "item_asset_id": {"bad"}},
+		{"action": {"save_and_preview"}, "cover_asset_id": {"bad"}},
+	} {
+		form.Set("draft_version", fmt.Sprint(sh.DraftVersion))
+		form.Set("draft_title", "无效操作不能改标题")
+		s.post(t, path, form, 400)
+	}
+	s.post(t, path, url.Values{"showcase_id": {"999"}, "action": {"save_draft"}, "draft_version": {fmt.Sprint(sh.DraftVersion)}}, 409)
+	after, err := getHLShowcaseByStation(t.Context(), s.app.db, camp.ID, st1.ID)
+	if err != nil || after.DraftVersion != sh.DraftVersion || after.DraftTitle != sh.DraftTitle || after.PublishedVersionID != sh.PublishedVersionID {
+		t.Fatal("invalid request changed the draft or publication", err)
+	}
+
 	// Invalid publish (empty title) returns 400 and must NOT bump draft_version.
 	s.post(t, fmt.Sprintf("/admin/hl/publish?campaign=%d&station=%d", camp.ID, st1.ID), url.Values{
 		"showcase_id":   {fmt.Sprintf("%d", sh.ID)},

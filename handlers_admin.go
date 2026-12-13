@@ -78,9 +78,13 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request) {
 	}
 	page.ClassFilter = r.URL.Query().Get("class")
 	page.Search = truncate(r.URL.Query().Get("q"), 80)
+	page.Submission = r.URL.Query().Get("submission")
 	classes := map[string]bool{}
 	for _, child := range students {
 		classes[child.ClassName] = true
+		if !matchesSubmission(page.Submission, child.Count) {
+			continue
+		}
 		if page.ClassFilter != "" && child.ClassName != page.ClassFilter {
 			continue
 		}
@@ -91,6 +95,12 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request) {
 	}
 	for name := range classes {
 		page.Classes = append(page.Classes, name)
+	}
+	if r.Method == http.MethodGet && r.URL.Query().Get("format") == "csv" {
+		if err := writeSubmissions(w, page.Activity.Title, page.Students, nil); err != nil {
+			a.logger.Error("export submissions", "error", err)
+		}
+		return
 	}
 	sort.Strings(page.Classes)
 	free, err := diskFree(a.cfg.DataDir)

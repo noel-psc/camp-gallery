@@ -36,18 +36,25 @@
 <section class="hl-panel">
   <div class="hl-section-head">
     <h2>十站成果进度（按历史路线顺序）</h2>
+    <a class="hl-link" href="/admin/hl/students?campaign={{.Campaign.ID}}&submission=missing#roster">查看未交名单</a>
     <a class="hl-link" href="/admin/hl/upload?campaign={{.Campaign.ID}}">前往教师代传</a>
   </div>
   <div class="hl-table-wrap">
     <table class="hl-table">
       <thead>
-        <tr><th>路线顺序与站点</th><th>成果归属</th><th>发布状态</th><th>操作</th></tr>
+        <tr><th>路线顺序与站点</th><th>成果归属</th><th>已交 / 人数</th><th>素材</th><th>发布状态</th><th>操作</th></tr>
       </thead>
       <tbody>
         {{range .Stations}}
         <tr>
           <td><strong>{{.Station.HistoryOrder}}. {{.Station.Name}}</strong> <span class="hl-meta">活动第{{.Station.StationNo}}站</span></td>
           <td>{{if .Station.IsFinale}}全营共同终点{{else}}{{.Group.Name}}{{end}}</td>
+            {{if .Station.IsFinale}}
+              <td>—</td><td>{{$.Campaign.CampAssetCount}}</td>
+            {{else}}
+              {{$p := index $.Progress .Group.ID}}
+              <td><a class="hl-link" href="/admin/hl/students?campaign={{$.Campaign.ID}}&group={{.Group.GroupNo}}&submission=missing#roster" title="查看本组未交名单">{{$p.Submitted}} / {{.Group.StudentCount}}</a></td><td>{{$p.Assets}}</td>
+            {{end}}
           <td>
             {{if .Published}}
               <span class="hl-badge hl-badge-green">已发布 第{{.Version.VersionNo}}版</span>

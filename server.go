@@ -282,7 +282,7 @@ func (a *App) render(w http.ResponseWriter, r *http.Request, name string, page P
 }
 func (a *App) fail(w http.ResponseWriter, r *http.Request, code int, message string) {
 	if wantsJSON(r) {
-		writeJSON(w, code, map[string]any{"error": message})
+		writeAPIError(w, code, message, "")
 		return
 	}
 	a.render(w, r, "error", Page{Title: "请稍后再试 · SWEET少年", Error: message}, code)

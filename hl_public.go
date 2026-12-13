@@ -52,6 +52,7 @@ type hlPage struct {
 	Now             time.Time
 	RequestID       string
 	UploadTimeoutMS int64
+	MaxUploadMB     int64
 
 	// Admin fields
 	Campaigns        []HLCampaign
@@ -65,6 +66,9 @@ type hlPage struct {
 	Students         []HLStudent
 	Search           string
 	ClassFilter      string
+	Classes          []string
+	Submission       string
+	Progress         map[int64]submissionProgress
 	OnlyShare        bool
 	Inbox            hlInboxPager
 	StationIDFilter  int64
@@ -186,6 +190,7 @@ func (a *App) hlRender(w http.ResponseWriter, r *http.Request, name string, page
 		page.CSRF = a.csrfToken(w, r)
 	}
 	page.UploadTimeoutMS = (a.cfg.UploadTimeout + time.Minute).Milliseconds()
+	page.MaxUploadMB = a.cfg.MaxUploadBytes >> 20
 	page.Now = a.now()
 	if page.Title == "" {
 		page.Title = page.Campaign.Title
@@ -208,7 +213,7 @@ func (a *App) hlRender(w http.ResponseWriter, r *http.Request, name string, page
 
 func (a *App) hlFail(w http.ResponseWriter, r *http.Request, sharePath string, code int, msg string) {
 	if wantsJSON(r) {
-		writeJSON(w, code, map[string]any{"error": msg})
+		writeAPIError(w, code, msg, "")
 		return
 	}
 	a.hlRender(w, r, "hl_error", hlPage{Title: "请稍等 · 沪皖红联", Error: msg, SharePath: sharePath}, code)

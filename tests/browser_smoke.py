@@ -14,7 +14,8 @@ from urllib.request import urlopen
 from playwright.sync_api import expect, sync_playwright
 
 
-ADDR = '127.0.0.1:18764' if '--workbench' in sys.argv else '127.0.0.1:18763'
+PORTS = {'--workbench': 18764, '--operations': 18793, '--upload': 18794, '--book': 18795}
+ADDR = '127.0.0.1:' + str(next((port for flag, port in PORTS.items() if flag in sys.argv), 18763))
 BASE = 'http://' + ADDR
 
 
