@@ -12,6 +12,44 @@
 
 <section id="hl-map-workspace" class="hl-route-grid">
   <div class="hl-panel hl-map-card">
+    <div class="hl-map-choice" role="group" aria-label="地图类型">
+      <button type="button" aria-controls="hl-course" aria-pressed="true">十站路线</button>
+      <button type="button" aria-controls="hl-sandbox" aria-pressed="false">三维沙盘</button>
+    </div>
+    <div id="hl-course">
+      <div class="hl-course-scroll">
+        <svg class="hl-map-svg" viewBox="125 84 810 480" role="group" aria-label="长征十站课程路线，选择站点查看简介">
+          <path class="hl-map-prov is-nx" d="M125 84H420L398 165 358 222 371 270 322 296 272 260 214 214 125 201Z"/>
+          <path class="hl-map-prov is-gs" d="M125 201L214 214 272 260 322 296 371 270 414 283 460 314 413 395 463 444 449 518 340 509 258 564H125Z"/>
+          <path class="hl-map-prov is-sn" d="M420 84H708L674 205 693 291 675 367 711 409 657 495 544 542 449 518 463 444 413 395 460 314 414 283 371 270 358 222 398 165Z"/>
+          <path class="hl-map-prov is-ha" d="M675 367L746 337 822 349 935 327V523L878 541 761 499 687 450 711 409Z"/>
+          <g class="hl-map-prov-label" text-anchor="middle">
+            <text x="266" y="176">宁夏</text><text x="241" y="470">甘肃</text>
+            <text x="598" y="267">陕西</text><text x="838" y="402">河南</text>
+          </g>
+          <path class="hl-map-river" d="M710 84Q670 160 682 207T683 301Q676 349 738 346T830 340L935 320"/>
+          <text class="hl-map-geo-label" x="700" y="254">黄 河</text>
+          <path class="hl-map-mountain" d="M492 482l17 -17 8 10 14 -21 17 25 8 -10 11 13"/>
+          <text class="hl-map-geo-label" x="505" y="504">秦 岭</text>
+          <g class="hl-map-compass" transform="translate(876 154)"><path d="M0 -16L-8 12 0 7 8 12Z"/><text y="-23" text-anchor="middle">北</text></g>
+          <polyline class="hl-map-route-halo" points="{{.PolylinePoints}}"/>
+          <polyline class="hl-map-route-line" points="{{.PolylinePoints}}"/>
+          {{range .Stations}}
+          <g role="button" tabindex="0" data-station-select="{{.Station.StationNo}}" data-station-no="{{.Station.StationNo}}"
+             aria-pressed="{{eq .Station.StationNo $.ActiveStationNo}}"
+             class="hl-map-node {{if .Published}}is-published{{end}} {{if eq .Station.StationNo $.ActiveStationNo}}is-active{{end}}">
+            <circle class="hl-map-node-halo" cx="{{.PinX}}" cy="{{.PinY}}" r="25"/>
+            {{if .Station.IsFinale}}<circle class="hl-map-node-finale-ring" cx="{{.PinX}}" cy="{{.PinY}}" r="21"/>{{end}}
+            <circle class="hl-map-node-ring" cx="{{.PinX}}" cy="{{.PinY}}" r="16"/>
+            <text class="hl-map-node-num" x="{{.PinX}}" y="{{.PinY}}">{{.Station.HistoryOrder}}</text>
+            <text class="hl-map-node-name" x="{{mapLabelX .Station}}" y="{{mapLabelY .Station}}" text-anchor="{{mapLabelAnchor .Station}}">{{.Station.Name}}</text>
+          </g>
+          {{end}}
+        </svg>
+      </div>
+      <button type="button" id="hl-course-zoom" aria-pressed="false">放大路线</button>
+    </div>
+    <div id="hl-sandbox" hidden>
     <div id="hl-map-viewport" class="hl-map-viewport">
       <div class="hl-zoom-controls" aria-label="3D 沙盘视角控制">
         <button type="button" id="hl-mode-cloud" class="is-active" aria-pressed="true" title="云图：Sentinel-2 卫星影像">云图</button>
@@ -50,18 +88,11 @@
     </div>
     <div id="hl-detail-status" role="status" class="hl-meta"></div>
     <div class="hl-map-caption">
-      <div class="hl-map-legend">
-        <span class="hl-legend-item"><i class="hl-dot is-active" aria-hidden="true"></i>当前选中</span>
-        <span class="hl-legend-item"><i class="hl-dot is-published" aria-hidden="true"></i>已发布成果</span>
-        <span class="hl-legend-item"><i class="hl-dot" aria-hidden="true"></i>整理中</span>
-        <span class="hl-legend-item"><i class="hl-dot is-finale" aria-hidden="true"></i>永坪终点</span>
-        <span id="hl-contour-note" class="hl-legend-item">等高距 250m</span>
-      </div>
+      <span id="hl-contour-note" class="hl-legend-item">等高距 250m</span>
       <div class="hl-map-textures">
         <span id="hl-texture-status" role="status"></span>
         <button type="button" id="hl-texture-retry" hidden>重试加载</button>
       </div>
-      <span>课程路线按学习顺序连线，不代表单一历史时间线或实际行军轨迹。站点位置和沿途地理信息待核对。</span>
       <span id="hl-relief-note">1 倍为真实比例，滑块不改变海拔读数。卫星影像：Sentinel-2 · 高程：Mapzen / USGS。</span>
       <small>局部影像：Contains modified Copernicus Sentinel data 2024</small>
       {{if useRouteTiles}}
@@ -74,6 +105,16 @@
       {{end}}
     </div>
 
+    </div>
+    <div class="hl-map-caption">
+      <strong>路线示意，非精确行军轨迹</strong>
+      <div class="hl-map-legend">
+        <span class="hl-legend-item"><i class="hl-dot is-active" aria-hidden="true"></i>当前选中</span>
+        <span class="hl-legend-item"><i class="hl-dot is-published" aria-hidden="true"></i>已发布成果</span>
+        <span class="hl-legend-item"><i class="hl-dot" aria-hidden="true"></i>整理中</span>
+        <span class="hl-legend-item"><i class="hl-dot is-finale" aria-hidden="true"></i>永坪终点</span>
+      </div>
+    </div>
     <div class="hl-order-bar" aria-label="按课程顺序切换站点">
       {{range .Stations}}
       <button type="button"

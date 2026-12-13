@@ -111,7 +111,7 @@
       nodes.forEach((el) => {
         const active = el.dataset.stationNo === String(stationNo);
         el.classList.toggle('is-active', active);
-        if (el.tagName === 'BUTTON' || el.tagName === 'A') {
+        if (el.hasAttribute('data-station-select')) {
           el.setAttribute('aria-pressed', active ? 'true' : 'false');
         }
       });
@@ -126,7 +126,30 @@
     window.__hlOnStationSelect = (stationNo) => selectStation(stationNo, true);
 
     const stage = document.getElementById('hl-map-stage');
-    if (stage) {
+    const course = document.getElementById('hl-course');
+    const sandbox = document.getElementById('hl-sandbox');
+    const zoom = document.getElementById('hl-course-zoom');
+    zoom.addEventListener('click', () => {
+      const enlarged = course.classList.toggle('is-enlarged');
+      zoom.setAttribute('aria-pressed', String(enlarged));
+      zoom.textContent = enlarged ? '查看全图' : '放大路线';
+      if (enlarged) {
+        const scroll = course.querySelector('.hl-course-scroll');
+        const pin = scroll.querySelector('.is-active .hl-map-node-ring').getBoundingClientRect();
+        const box = scroll.getBoundingClientRect();
+        scroll.scrollTo(pin.x + pin.width / 2 - box.x - box.width / 2,
+          pin.y + pin.height / 2 - box.y - box.height / 2);
+      }
+    });
+    const choices = mapWorkspace.querySelectorAll('.hl-map-choice button');
+    let started = false;
+    choices.forEach(choice => choice.addEventListener('click', () => {
+      const three = choice.getAttribute('aria-controls') === sandbox.id;
+      choices.forEach(btn => btn.setAttribute('aria-pressed', String(btn === choice)));
+      course.hidden = three;
+      sandbox.hidden = !three;
+      if (!three || started) return;
+      started = true;
       import(stage.dataset.moduleUrl).catch(() => {
         const status = document.getElementById('hl-map-status');
         document.getElementById('hl-map-viewport').classList.add('is-failed');
@@ -134,7 +157,7 @@
         status.classList.add('is-error');
         status.textContent = '地图组件加载失败，请刷新页面或使用下方站点列表。';
       });
-    }
+    }));
 
     mapWorkspace.addEventListener('click', (event) => {
       const btn = event.target.closest('[data-station-select]');

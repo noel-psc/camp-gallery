@@ -56,10 +56,45 @@ def drag_map(page, touch):
     return rotated
 
 
+def open_sandbox(page, share):
+    page.goto(share)
+    page.click('[aria-controls="hl-sandbox"]')
+
+
+def check_course(page, share):
+    heavy = []
+    def track(request):
+        if any(name in request.url for name in ('hl-map-three', 'hl-satellite', 'hl-tiles/', 'hl-terrain', 'hl-dem', 'three.module')):
+            heavy.append(request.resource_type)
+    page.on('request', track)
+    for width, height in [(1360, 900), (390, 844)]:
+        page.set_viewport_size({'width': width, 'height': height})
+        page.goto(share)
+        expect(page.locator('#hl-sandbox')).to_be_hidden()
+        expect(page.locator('.hl-map-node-name')).to_have_text([
+            '何家冲', '独树镇', '庾家河', '两当', '静宁', '六盘山', '四坡村', '安口窑', '永宁山', '永坪'])
+        expect(page.locator('.hl-map-node.is-active')).to_contain_text('何家冲')
+        expect(page.get_by_text('路线示意，非精确行军轨迹')).to_be_visible()
+        if output := os.getenv('SMOKE_SCREENSHOTS'):
+            page.screenshot(path=Path(output) / f'course-{width}.png')
+        page.locator('.hl-map-node-ring').nth(4).click()
+        expect(page.locator('.hl-order-btn.is-active')).to_contain_text('静宁')
+        expect(page.locator('[data-station-panel="6"]')).to_be_visible()
+        page.locator('.hl-order-btn').nth(5).click()
+        expect(page.locator('.hl-map-node.is-active')).to_contain_text('六盘山')
+        expect(page.locator('[data-station-panel="5"]')).to_be_visible()
+        page.click('#hl-course-zoom')
+        expect(page.locator('.hl-map-node.is-active')).to_be_in_viewport()
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        page.click('#hl-course-zoom')
+    page.remove_listener('request', track)
+    assert not heavy, heavy
+
+
 def check_adjacent_tiles(page, share):
     # Drag from Jingning to Liupanshan without changing the selected station.
     page.set_viewport_size({'width': 1360, 'height': 900})
-    page.goto(share)
+    open_sandbox(page, share)
     stage = page.locator('#hl-map-stage')
     expect(stage).to_have_attribute('data-mode', 'cloud', timeout=20000)
     selected = page.locator('.hl-order-btn[data-station-no="6"]')
@@ -100,9 +135,13 @@ def check_map(page, share):
     model = page.locator('#hl-mode-model')
     for width, height in [(1360, 900), (390, 844)]:
         page.set_viewport_size({'width': width, 'height': height})
-        page.goto(share)
+        open_sandbox(page, share)
         expect(stage).to_have_attribute('data-mode', 'cloud', timeout=20000)
         expect(cloud).to_have_attribute('aria-pressed', 'true')
+        page.click('[aria-controls="hl-course"]')
+        expect(stage).to_be_hidden()
+        page.click('[aria-controls="hl-sandbox"]')
+        expect(stage.locator('canvas')).to_have_count(1)
         model.click()
         expect(stage).to_have_attribute('data-mode', 'model')
         expect(model).to_have_attribute('aria-pressed', 'true')
@@ -150,7 +189,7 @@ def check_map(page, share):
             page.screenshot(path=Path(output) / f'map-{width}.png')
     check_adjacent_tiles(page, share)
     page.route('**/detail/1.bin*', lambda route: route.abort())
-    page.goto(share)
+    open_sandbox(page, share)
     expect(stage).to_have_attribute('data-mode', 'cloud', timeout=20000)
     page.click('#hl-detail')
     expect(stage).to_have_attribute('data-detail', 'failed', timeout=20000)
@@ -160,12 +199,12 @@ def check_map(page, share):
     normal = '**/hl-normal.webp*'
     satellite = '**/hl-satellite.webp*'
     page.route(normal, lambda route: route.abort())
-    page.goto(share)
+    open_sandbox(page, share)
     expect(stage).to_have_attribute('data-normal', 'failed', timeout=20000)
     expect(stage).to_have_attribute('data-mode', 'cloud', timeout=20000)
     page.unroute(normal)
     page.route(satellite, lambda route: route.abort())
-    page.goto(share)
+    open_sandbox(page, share)
     expect(stage).to_have_attribute('data-cloud', 'failed', timeout=20000)
     expect(stage).to_have_attribute('data-mode', 'model')
     page.unroute(satellite)
@@ -173,9 +212,9 @@ def check_map(page, share):
     expect(stage).to_have_attribute('data-mode', 'cloud', timeout=20000)
     page.set_viewport_size({'width': 1360, 'height': 900})
     page.route('**/hl-detail.mjs?*', lambda route: route.abort())
-    page.goto(share)
+    open_sandbox(page, share)
     expect(page.locator('#hl-map-status')).to_contain_text('地图组件加载失败')
-    page.click('[data-station-select="2"]')
+    page.click('.hl-order-btn[data-station-select="2"]')
     expect(page.locator('[data-station-panel="2"]')).to_be_visible()
 
 
@@ -208,7 +247,7 @@ def check_pyramid(page, share, root):
         stage = page.locator('#hl-map-stage')
         downloaded.clear()
         page.set_viewport_size({'width': width, 'height': height})
-        page.goto(share)
+        open_sandbox(page, share)
         expect(stage).to_have_attribute('data-mode', 'cloud', timeout=30000)
         expect(stage).to_have_attribute('data-level', '0')
         assert not downloaded, 'full overview should not request any route tiles'
@@ -235,7 +274,7 @@ def check_pyramid(page, share, root):
     desktop.close()
     assert not rejected, rejected
     blocked.add('3')
-    page.goto(share)
+    open_sandbox(page, share)
     expect(stage).to_have_attribute('data-mode', 'cloud', timeout=30000)
     with page.expect_response(lambda r: '/hl-tiles/route-v1/3/' in r.url and r.url.endswith('.bin'),
                               timeout=60000) as failure:
@@ -275,6 +314,7 @@ def check(password):
         page.goto(BASE + '/honglian')
         share = page.url
         assert share.startswith(BASE + '/c/')
+        check_course(page, share)
         if root := os.getenv('HL_TEST_ROUTE_DIR'):
             check_pyramid(page, share, Path(root))
             browser.close()

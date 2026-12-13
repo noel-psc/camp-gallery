@@ -14,11 +14,12 @@ import (
 )
 
 type hlStationView struct {
-	Station   HLStation
-	Group     *HLGroup
-	Badge     string
-	Published bool
-	Version   HLPublishVersion
+	Station    HLStation
+	PinX, PinY int
+	Group      *HLGroup
+	Badge      string
+	Published  bool
+	Version    HLPublishVersion
 }
 
 type hlFinaleSection struct {
@@ -124,11 +125,11 @@ func (a *App) hlTemplateFuncs() template.FuncMap {
 		"mapLabelY": func(st HLStation) int {
 			switch st.StationNo {
 			case 5:
-				return st.MapY - 22
+				return st.MapY - 26
 			case 6, 7, 9, 10:
-				return st.MapY + 5
+				return st.MapY + 7
 			default:
-				return st.MapY + 30
+				return st.MapY + 42
 			}
 		},
 		"mapLabelAnchor": func(st HLStation) string {
@@ -241,10 +242,13 @@ func (a *App) loadHLRouteBundle(ctx context.Context, camp HLCampaign, withItems 
 	var pts []string
 	views := make([]hlStationView, 0, len(stations))
 	for _, st := range stations {
-		pts = append(pts, fmt.Sprintf("%d,%d", st.MapX, st.MapY))
+		// Editors move labels, not the course landmarks.
+		pin := defaultHLStations[st.StationNo-1]
+		pts = append(pts, fmt.Sprintf("%d,%d", pin.MapX, pin.MapY))
 		grp := groupByStation[st.ID]
 		sh := showcaseByStation[st.ID]
 		sv := hlStationView{
+			PinX: pin.MapX, PinY: pin.MapY,
 			Station: st,
 			Group:   grp,
 			Badge:   st.DisplayBadge(grp),

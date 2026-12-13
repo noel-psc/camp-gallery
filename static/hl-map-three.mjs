@@ -1210,7 +1210,7 @@ async function initRoute3DMap() {
     hintEl.textContent = '单指平移 · 双指缩放 · 点击地标切站';
   }
 
-  const activeStationNo = stations.find((s) => s.active)?.stationNo || stations[0].stationNo;
+  let activeStationNo = stations.find((s) => s.active)?.stationNo || stations[0].stationNo;
   showStatus(statusEl, '正在加载 3D 地形沙盘…');
 
   let controller = null;
@@ -1236,7 +1236,10 @@ async function initRoute3DMap() {
 
   window.HLMap3D = {
     getView() { return controller?.getView(); },
-    selectStation(stationNo) { controller?.selectStation?.(stationNo); },
+    selectStation(stationNo) {
+      activeStationNo = Number(stationNo);
+      controller?.selectStation(activeStationNo);
+    },
     setView(mode) { controller?.setView?.(mode); },
     rotateBy(deg) { controller?.rotateBy?.(deg); },
     zoomBy(factor) { controller?.zoomBy?.(factor); },
