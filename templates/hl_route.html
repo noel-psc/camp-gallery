@@ -13,10 +13,10 @@
 <section id="hl-map-workspace" class="hl-route-grid">
   <div class="hl-panel hl-map-card">
     <div class="hl-map-choice" role="group" aria-label="地图类型">
-      <button type="button" aria-controls="hl-course" aria-pressed="true">十站路线</button>
-      <button type="button" aria-controls="hl-sandbox" aria-pressed="false">三维沙盘</button>
+      <button type="button" aria-controls="hl-sandbox" aria-pressed="true">三维沙盘</button>
+      <button type="button" aria-controls="hl-course" aria-pressed="false">十站路线</button>
     </div>
-    <div id="hl-course">
+    <div id="hl-course" hidden>
       <div class="hl-course-scroll">
         <svg class="hl-map-svg" viewBox="125 84 810 480" role="group" aria-label="长征十站课程路线，选择站点查看简介">
           <path class="hl-map-prov is-nx" d="M125 84H420L398 165 358 222 371 270 322 296 272 260 214 214 125 201Z"/>
@@ -49,7 +49,7 @@
       </div>
       <button type="button" id="hl-course-zoom" aria-pressed="false">放大路线</button>
     </div>
-    <div id="hl-sandbox" hidden>
+    <div id="hl-sandbox">
     <div id="hl-map-viewport" class="hl-map-viewport">
       <div class="hl-zoom-controls" aria-label="3D 沙盘视角控制">
         <button type="button" id="hl-mode-cloud" class="is-active" aria-pressed="true" title="云图：Sentinel-2 卫星影像">云图</button>

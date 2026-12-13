@@ -58,18 +58,18 @@ def drag_map(page, touch):
 
 def open_sandbox(page, share):
     page.goto(share)
-    page.click('[aria-controls="hl-sandbox"]')
+    expect(page.locator('[aria-controls="hl-sandbox"]')).to_have_attribute('aria-pressed', 'true')
+    expect(page.locator('#hl-sandbox')).to_be_visible()
+    expect(page.locator('#hl-course')).to_be_hidden()
 
 
 def check_course(page, share):
-    heavy = []
-    def track(request):
-        if any(name in request.url for name in ('hl-map-three', 'hl-satellite', 'hl-tiles/', 'hl-terrain', 'hl-dem', 'three.module')):
-            heavy.append(request.resource_type)
-    page.on('request', track)
     for width, height in [(1360, 900), (390, 844)]:
         page.set_viewport_size({'width': width, 'height': height})
-        page.goto(share)
+        open_sandbox(page, share)
+        expect(page.locator('#hl-map-stage')).to_have_attribute('data-mode', 'cloud', timeout=30000)
+        expect(page.locator('#hl-map-stage canvas')).to_be_visible()
+        page.click('[aria-controls="hl-course"]')
         expect(page.locator('#hl-sandbox')).to_be_hidden()
         expect(page.locator('.hl-map-node-name')).to_have_text([
             '何家冲', '独树镇', '庾家河', '两当', '静宁', '六盘山', '四坡村', '安口窑', '永宁山', '永坪'])
@@ -87,8 +87,9 @@ def check_course(page, share):
         expect(page.locator('.hl-map-node.is-active')).to_be_in_viewport()
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
         page.click('#hl-course-zoom')
-    page.remove_listener('request', track)
-    assert not heavy, heavy
+        page.click('[aria-controls="hl-sandbox"]')
+        expect(page.locator('#hl-map-stage canvas')).to_be_visible()
+        expect(page.locator('.hl-order-btn.is-active')).to_contain_text('六盘山')
 
 
 def check_adjacent_tiles(page, share):

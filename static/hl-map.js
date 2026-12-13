@@ -142,22 +142,19 @@
       }
     });
     const choices = mapWorkspace.querySelectorAll('.hl-map-choice button');
-    let started = false;
     choices.forEach(choice => choice.addEventListener('click', () => {
       const three = choice.getAttribute('aria-controls') === sandbox.id;
       choices.forEach(btn => btn.setAttribute('aria-pressed', String(btn === choice)));
       course.hidden = three;
       sandbox.hidden = !three;
-      if (!three || started) return;
-      started = true;
-      import(stage.dataset.moduleUrl).catch(() => {
-        const status = document.getElementById('hl-map-status');
-        document.getElementById('hl-map-viewport').classList.add('is-failed');
-        status.hidden = false;
-        status.classList.add('is-error');
-        status.textContent = '地图组件加载失败，请刷新页面或使用下方站点列表。';
-      });
     }));
+    import(stage.dataset.moduleUrl).catch(() => {
+      const status = document.getElementById('hl-map-status');
+      document.getElementById('hl-map-viewport').classList.add('is-failed');
+      status.hidden = false;
+      status.classList.add('is-error');
+      status.textContent = '三维沙盘加载失败，请刷新页面或切换到十站路线。';
+    });
 
     mapWorkspace.addEventListener('click', (event) => {
       const btn = event.target.closest('[data-station-select]');
