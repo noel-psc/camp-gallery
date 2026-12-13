@@ -7,8 +7,8 @@
     </div>
     <div class="hl-flex-row">
       <a class="hl-btn hl-btn-sm" href="{{.SharePath}}/present" target="_blank" rel="noopener">打开教室投屏</a>
-      <a class="hl-btn hl-btn-soft hl-btn-sm" href="/admin/hl/qr?campaign={{.Campaign.ID}}">打印二维码标签</a>
-      <a class="hl-btn hl-btn-soft hl-btn-sm" href="/admin/hl/export?campaign={{.Campaign.ID}}">导出全部资料</a>
+      {{if .CanManage}}<a class="hl-btn hl-btn-soft hl-btn-sm" href="/admin/hl/qr?campaign={{.Campaign.ID}}">打印二维码标签</a>
+      <a class="hl-btn hl-btn-soft hl-btn-sm" href="/admin/hl/export?campaign={{.Campaign.ID}}">导出全部资料</a>{{end}}
     </div>
   </div>
   <div class="hl-kpi-row">
@@ -25,11 +25,11 @@
       <p class="hl-meta"><code>{{.PublicShareURL}}</code> · 仅含已发布成果与历史故事，不显示学生名单或个人访问码</p>
       <div class="hl-flex-row">
         <button type="button" class="hl-btn hl-btn-soft hl-btn-sm" data-copy-text="{{.PublicShareURL}}" data-copy-status="hl-share-copy-status">复制链接</button>
-        <a class="hl-link" href="/admin/hl/qr?campaign={{.Campaign.ID}}&only_share=1">打印分享码海报</a>
+        {{if .CanManage}}<a class="hl-link" href="/admin/hl/qr?campaign={{.Campaign.ID}}&only_share=1">打印分享码海报</a>{{end}}
         <span id="hl-share-copy-status" class="hl-badge hl-badge-green" hidden></span>
       </div>
     </div>
-    <img class="hl-qr-img-sm" src="/admin/hl/qr/share?campaign={{.Campaign.ID}}" alt="全班公开分享二维码">
+    {{if .CanManage}}<img class="hl-qr-img-sm" src="/admin/hl/qr/share?campaign={{.Campaign.ID}}" alt="全班公开分享二维码">{{end}}
   </div>
 </section>
 

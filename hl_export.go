@@ -52,6 +52,9 @@ func (a *App) hlAdminQRStudent(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, r, err)
 		return
 	}
+	if !a.hlAdminRequireManage(w, r, student.CampaignID) {
+		return
+	}
 	target := strings.TrimRight(a.cfg.PublicBaseURL, "/") + "/m/" + url.PathEscape(student.Token)
 	png, err := qrcode.Encode(target, qrcode.Medium, 360)
 	if err != nil {
@@ -85,6 +88,9 @@ func (a *App) hlAdminQRZip(w http.ResponseWriter, r *http.Request) {
 	}
 	camp, ok := a.hlAdminCampaignFromQuery(w, r)
 	if !ok {
+		return
+	}
+	if !a.hlAdminRequireManage(w, r, camp.ID) {
 		return
 	}
 	students, err := listHLStudents(r.Context(), a.db, camp.ID)
@@ -199,6 +205,9 @@ func (a *App) hlAdminExport(w http.ResponseWriter, r *http.Request) {
 	}
 	camp, ok := a.hlAdminCampaignFromQuery(w, r)
 	if !ok {
+		return
+	}
+	if !a.hlAdminRequireManage(w, r, camp.ID) {
 		return
 	}
 	// Preload all metadata and close SQLite rows before streaming the ZIP.

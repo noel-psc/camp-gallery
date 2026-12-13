@@ -3,8 +3,8 @@
 ## GitHub Actions · Camp CI
 
 - Push 和 PR：`go vet ./...`、`go test -short ./...`（含 HTTP 兼容性）、Node 测试及使用模拟 Docker 和 SSH 的部署脚本测试。
-- Push 和 PR 同时检查上传与打印脚本类型，并在临时数据库上运行 `python tests/browser_smoke.py` 的 `--workbench`、`--operations`、`--upload`、`--book` 四个独立场景及 `python tests/browser_exhibit.py`。本地需要 Chrome、Playwright 1.56.0 和 Pillow。纪念册可设置 `SMOKE_SCREENSHOTS` 为已有临时目录，查看手机预览和 A4 PDF。浏览器模拟视口不代表真机或打印机验收。
-- 仅手动：在 Actions → Camp CI → Run workflow 选择 `load`（旧站 81 人、红联 9 组和 81 人并发）或 `browser`（临时站点的 Chrome 教师操作、预览、投屏、桌面与手机尺寸地图切换、贴图失败和重试）。不定时执行，不自动部署。
+- Push 和 PR 同时检查上传与打印脚本类型，并在临时数据库上运行 `python tests/browser_smoke.py` 的 `--workbench`、`--staff`、`--operations`、`--upload`、`--book` 五个独立场景及 `python tests/browser_exhibit.py`。`--staff` 使用一名负责人和五名助教的独立浏览器会话，检查素材收集、旧草稿冲突、发布、撤回和撤权。本地需要 Chrome、Playwright 1.56.0 和 Pillow。纪念册可设置 `SMOKE_SCREENSHOTS` 为已有临时目录，查看手机预览和 A4 PDF。浏览器模拟视口不代表真机或打印机验收。
+- 仅手动：在 Actions → Camp CI → Run workflow 选择 `load`（旧站 81 人、红联 9 组和 81 人并发、`TestMixedTeacherClassroom` 混合图片、视频样本和文字，五名助教代传、一名负责人查看进度）或 `browser`（临时站点的 Chrome 教师操作、预览、投屏、桌面与手机尺寸地图切换、贴图失败和重试）。不定时执行，不自动部署。
 
 `--upload` 还需 `jsonschema`，用于按 [OpenAPI 3.1 表单契约](openapi.json) 检查实际上传回执、发布表单与过期草稿的冲突响应。红联按项保留请求标识，心纹按整批核对；两者普通表单成功都返回 303。使用 `Accept: application/json` 的上传请求成功返回 200，失败通过 `code`、`error`、`retryable` 和可选的 `field`、`retry_after` 指导处理。发布操作成功仍按表单跳转。
 

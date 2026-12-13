@@ -1,8 +1,8 @@
 {{define "content"}}
 <div class="hl-two-col">
   <section class="hl-panel">
-    <h2>{{if .Campaign.Archived}}本期活动与上传限额（只读）{{else}}编辑本期活动与上传限额{{end}}</h2>
-    {{if .Campaign.Archived}}
+    <h2>{{if or .Campaign.Archived .Staff}}本期活动与上传限额（只读）{{else}}编辑本期活动与上传限额{{end}}</h2>
+    {{if or .Campaign.Archived .Staff}}
     <fieldset class="hl-form" disabled>
     {{else}}
     <form class="hl-form" method="post" action="/admin/hl/campaigns?campaign={{.Campaign.ID}}">
@@ -33,7 +33,7 @@
         <div><label for="l-pi">小组精选图片上限</label><input id="l-pi" type="number" name="max_publish_images" min="1" max="30" value="{{.Campaign.MaxPublishImages}}"></div>
         <div><label for="l-pv">小组精选视频上限</label><input id="l-pv" type="number" name="max_publish_videos" min="1" max="10" value="{{.Campaign.MaxPublishVideos}}"></div>
       </div>
-    {{if .Campaign.Archived}}
+    {{if or .Campaign.Archived .Staff}}
     </fieldset>
     {{else}}
       <button type="submit" class="hl-btn">保存设置</button>
@@ -42,7 +42,7 @@
 
     <hr class="hl-divider">
     {{if .Campaign.Archived}}<p class="hl-meta">重新开放后，学生仍须在原截止时间前提交。设为默认展示期或新建活动不会解除本期归档。</p>{{end}}
-    <div class="hl-flex-row" id="campaign-actions">
+    {{if not .Staff}}<div class="hl-flex-row" id="campaign-actions">
       <form method="post" action="/admin/hl/campaigns?campaign={{.Campaign.ID}}">
         <input type="hidden" name="csrf" value="{{.CSRF}}">
         {{if .Campaign.Archived}}
@@ -57,10 +57,10 @@
         <button type="submit" class="hl-btn hl-btn-soft hl-btn-sm" name="action" value="set_default">设为 /honglian 默认展示期</button>
       </form>
       {{end}}
-    </div>
+    </div>{{end}}
   </section>
 
-  <section class="hl-panel">
+  {{if not .Staff}}<section class="hl-panel">
     <h2>新建一期研学营</h2>
     <p class="hl-meta">用于彩排隔离或下一届活动：新建后自动初始化独立分享码、十站故事框架和 9 个小组，不覆盖或影响往期数据。</p>
     <form class="hl-form" method="post" action="/admin/hl/campaigns?campaign={{.Campaign.ID}}">
@@ -72,6 +72,6 @@
       <label><input type="checkbox" name="is_default" value="1"> 创建后立即设为 /honglian 默认展示期</label>
       <button type="submit" class="hl-btn">创建新一期活动</button>
     </form>
-  </section>
+  </section>{{end}}
 </div>
 {{end}}

@@ -57,7 +57,7 @@ func openStore(c Config) (*sql.DB, string, error) {
 		return fail(err)
 	}
 	backup := ""
-	if legacy > 0 && migrated < 6 {
+	if legacy > 0 && migrated < 7 {
 		folder := filepath.Join(c.DataDir, "backups")
 		if err := os.MkdirAll(folder, 0700); err != nil {
 			return fail(err)
@@ -138,6 +138,19 @@ PRAGMA user_version=4;`); err != nil {
 			return fail(err)
 		}
 		if _, err := tx.Exec("PRAGMA user_version=6"); err != nil {
+			return fail(err)
+		}
+	}
+	if migrated < 7 {
+		if _, err := tx.Exec(`CREATE TABLE IF NOT EXISTS teachers (
+ id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+ password_hash TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, revision INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS teacher_roles (
+ teacher_id INTEGER NOT NULL REFERENCES teachers(id), kind TEXT NOT NULL CHECK(kind IN ('hl','heart')),
+ activity_id INTEGER NOT NULL, role TEXT NOT NULL CHECK(role IN ('assistant','owner')),
+ PRIMARY KEY(teacher_id,kind,activity_id));
+CREATE UNIQUE INDEX IF NOT EXISTS single_teacher_owner ON teacher_roles(kind,activity_id) WHERE role='owner';
+PRAGMA user_version=7;`); err != nil {
 			return fail(err)
 		}
 	}

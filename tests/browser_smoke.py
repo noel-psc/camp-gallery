@@ -14,7 +14,7 @@ from urllib.request import urlopen
 from playwright.sync_api import expect, sync_playwright
 
 
-PORTS = {'--workbench': 18764, '--operations': 18793, '--upload': 18794, '--book': 18795}
+PORTS = {'--workbench': 18764, '--operations': 18793, '--upload': 18794, '--book': 18795, '--staff': 18803}
 ADDR = '127.0.0.1:' + str(next((port for flag, port in PORTS.items() if flag in sys.argv), 18763))
 BASE = 'http://' + ADDR
 
@@ -585,6 +585,11 @@ def check(password):
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=shutil.which('google-chrome'),
                                     args=['--enable-unsafe-swiftshader'])
+        if '--staff' in sys.argv:
+            from browser_staff import check_staff
+            check_staff(browser, BASE, password)
+            browser.close()
+            return
         if '--upload' in sys.argv:
             from browser_hl_upload import check_upload
             check_upload(browser, BASE, password)

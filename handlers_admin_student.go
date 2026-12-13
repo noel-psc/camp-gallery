@@ -20,12 +20,16 @@ func (a *App) manageStudent(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, r, err)
 		return
 	}
+	if !staffCanManage(r.Context(), "heart", child.ActivityID) {
+		a.fail(w, r, 403, "无权管理该学生")
+		return
+	}
 	activity, err := getActivity(r.Context(), a.db, child.ActivityID)
 	if err != nil {
 		a.internal(w, r, err)
 		return
 	}
-	page := Page{Title: "修改学生信息", ActiveNav: "students", Student: child, Activity: activity}
+	page := Page{Title: "修改学生信息", ActiveNav: "students", Student: child, Activity: activity, CanManage: true}
 	if r.Method == http.MethodGet {
 		a.render(w, r, "student", page, 200)
 		return

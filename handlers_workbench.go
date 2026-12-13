@@ -12,6 +12,7 @@ type workbenchEntry struct {
 	Honglian, IsDefault, CampPublished bool
 	GroupPublished, Missing            int
 	SharePath                          string
+	CanManage                          bool
 }
 
 type workbenchSection struct {
@@ -54,6 +55,14 @@ func (a *App) listWorkbench(ctx context.Context, now time.Time) (*workbenchPage,
 		archived: {Status: "archived", Label: "已归档"},
 	}}
 	add := func(entry workbenchEntry) {
+		kind := "heart"
+		if entry.Honglian {
+			kind = "hl"
+		}
+		if staffRole(ctx, kind, entry.ID) == "" {
+			return
+		}
+		entry.CanManage = staffCanManage(ctx, kind, entry.ID)
 		section := &board.Sections[active]
 		if entry.Archived {
 			section = &board.Sections[archived]

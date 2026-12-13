@@ -5,15 +5,23 @@
   <meta name="color-scheme" content="light"><title>{{.Title}}</title>
   <link rel="stylesheet" href="{{asset "style.css"}}"><script src="{{asset "app.js"}}" defer></script>
   {{if .IsAdmin}}<link rel="stylesheet" href="{{asset "workbench.css"}}">{{end}}
+  {{if .Team}}<link rel="stylesheet" href="{{asset "team.css"}}">{{end}}
 </head>
 <body>
 <header class="site-header"><div class="header-inner">
   <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">S</span><span>SWEET少年<small>学生作品空间</small></span></a>
   <nav aria-label="主导航">{{if .IsAdmin}}
     <a href="/admin/workbench" {{if eq .ActiveNav "workbench"}}aria-current="page"{{end}}>活动工作台</a>
+    {{if not .Staff}}
     <a href="/admin{{if and .ActiveNav .Activity.ID}}?activity={{.Activity.ID}}{{end}}" {{if eq .ActiveNav "students"}}aria-current="page"{{end}}>心纹名单</a>
     <a href="/admin/activities{{if and .ActiveNav .Activity.ID}}?activity={{.Activity.ID}}#activity-{{.Activity.ID}}{{end}}" {{if eq .ActiveNav "activities"}}aria-current="page"{{end}}>心纹管理</a>
     <a href="/admin/hl">红联科创营</a>
+    <a href="/admin/team" {{if eq .ActiveNav "team"}}aria-current="page"{{end}}>教师管理</a>
+    {{else}}
+    {{if and .Activity.ID (eq .ActiveNav "students")}}<a href="/admin?activity={{.Activity.ID}}" aria-current="page">心纹名单</a>{{end}}
+    {{if eq .ActiveNav "team"}}<a href="/admin/team" aria-current="page">教师管理</a>{{end}}
+    <span>{{.Staff.Username}}</span>
+    {{end}}
     <form method="post" action="/admin/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="text-button">退出</button></form>
   {{else}}<a class="nav-secondary" href="/admin/login">管理入口</a>{{end}}</nav>
 </div></header>

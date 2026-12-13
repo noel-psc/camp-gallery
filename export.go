@@ -40,16 +40,19 @@ func csvCell(value string) string {
 	return value
 }
 func (a *App) exportWorks(w http.ResponseWriter, r *http.Request) {
+	page, ok := a.selectedPage(w, r)
+	if !ok {
+		return
+	}
+	if !page.CanManage {
+		a.fail(w, r, 403, "仅负责人可导出作品")
+		return
+	}
 	select {
 	case a.exportSlots <- struct{}{}:
 		defer func() { <-a.exportSlots }()
 	default:
 		a.fail(w, r, 429, "已有作品正在导出，请稍后再试")
-		return
-	}
-	page, err := a.selectedPage(r)
-	if err != nil {
-		a.fail(w, r, 400, err.Error())
 		return
 	}
 	children, err := listStudents(r.Context(), a.db, page.Activity.ID)

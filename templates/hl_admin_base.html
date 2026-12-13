@@ -24,7 +24,8 @@
     <nav class="hl-nav" aria-label="后台导航">
       <a class="hl-nav-aux" href="{{.SharePath}}" target="_blank" rel="noopener">公开页</a>
       <a class="hl-nav-aux" href="/admin/workbench">活动工作台</a>
-      <a class="hl-nav-aux" href="/admin">心纹名单</a>
+      {{if not .Staff}}<a class="hl-nav-aux" href="/admin">心纹名单</a>{{end}}
+      {{if .CanManage}}<a class="hl-nav-aux" href="/admin/team#hl-{{.Campaign.ID}}">教师分工</a>{{end}}
       <span class="hl-nav-sep" aria-hidden="true"></span>
       <form method="post" action="/admin/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button type="submit" class="hl-text-btn">退出</button></form>
     </nav>
@@ -34,9 +35,11 @@
   <div class="hl-no-print">
     <nav class="hl-admin-subnav" aria-label="红联功能导航">
       <a href="/admin/hl?campaign={{.Campaign.ID}}" {{if eq .ActiveNav "dash"}}aria-current="page"{{end}}>本期概览</a>
+      {{if not .Staff}}
       <a href="/admin/hl/campaigns?campaign={{.Campaign.ID}}" {{if eq .ActiveNav "campaigns"}}aria-current="page"{{end}}>活动与限额</a>
       <a href="/admin/hl/stations?campaign={{.Campaign.ID}}" {{if eq .ActiveNav "stations"}}aria-current="page"{{end}}>十站故事</a>
       <a href="/admin/hl/groups?campaign={{.Campaign.ID}}" {{if eq .ActiveNav "groups"}}aria-current="page"{{end}}>九组设置</a>
+      {{end}}
       <a href="/admin/hl/students?campaign={{.Campaign.ID}}" {{if eq .ActiveNav "students"}}aria-current="page"{{end}}>名单与二维码</a>
       <a href="/admin/hl/upload?campaign={{.Campaign.ID}}" {{if eq .ActiveNav "upload"}}aria-current="page"{{end}}>教师代传</a>
       <a href="/admin/hl/inbox?campaign={{.Campaign.ID}}" {{if eq .ActiveNav "inbox"}}aria-current="page"{{end}}>素材收集箱</a>
@@ -66,8 +69,8 @@
     <div id="hl-group-lock-banner" class="hl-flash hl-flash-warn" hidden></div>
     {{if .Campaign.Archived}}
     <div class="hl-flash hl-flash-warn" role="status">
-      <strong>本期活动已归档。</strong>学生不能再上传或修改作品。教师仍可查看、导出、<a href="/admin/hl/upload?campaign={{.Campaign.ID}}">补录素材</a>，也可在“草稿与发布”中紧急撤回公开展示。
-      如需修改或发布，请先在<a href="/admin/hl/campaigns?campaign={{.Campaign.ID}}#campaign-actions">活动与限额</a>中重新开放活动。
+      <strong>本期活动已归档。</strong>学生不能再上传或修改作品。教师仍可查看、<a href="/admin/hl/upload?campaign={{.Campaign.ID}}">补录素材</a>。{{if .CanManage}}你还可以导出资料或撤回公开展示。{{end}}
+      {{if .Staff}}如需重新开放，请联系总管理员。{{else}}如需修改或发布，请先在<a href="/admin/hl/campaigns?campaign={{.Campaign.ID}}#campaign-actions">活动与限额</a>中重新开放活动。{{end}}
     </div>
     {{end}}
   </div>

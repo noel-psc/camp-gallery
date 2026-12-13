@@ -55,6 +55,9 @@ func (w Work) IsVideo() bool {
 }
 
 type Page struct {
+	Staff                                     *staffIdentity
+	CanManage                                 bool
+	Team                                      *teamPage
 	Title, ActiveNav, CSRF, Notice, Error     string
 	Activity                                  Activity
 	Activities                                []Activity

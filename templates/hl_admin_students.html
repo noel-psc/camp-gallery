@@ -1,12 +1,12 @@
 {{define "content"}}
-<div class="hl-two-col hl-mb">
+{{if .CanManage}}<div class="hl-two-col hl-mb">
   <section class="hl-panel">
     <h2>批量导入名单（先预览，后确认）</h2>
     <p class="hl-meta">每行格式：<code>班级, 学号或编号, 姓名, 小组号(1-9)</code>。支持表格复制或 UTF-8 CSV，保留编号前导零，拒绝第 10 组。</p>
     <div class="hl-flex-row hl-mb">
       <a class="hl-link" href="/admin/hl/students/template.csv">下载 CSV 模板</a>
     </div>
-    {{if not .Campaign.Archived}}
+    {{if .RosterSources}}
     <form class="hl-form hl-mb" method="post" action="/admin/hl/students?campaign={{.Campaign.ID}}">
       <input type="hidden" name="csrf" value="{{.CSRF}}">
       <label for="hl-source">从个人创作活动带入名单 → {{.Campaign.Title}}（红联 #{{.Campaign.ID}}）</label>
@@ -68,7 +68,7 @@
       <a class="hl-btn hl-btn-soft hl-btn-sm" href="/admin/hl/qr-zip?campaign={{.Campaign.ID}}">打包下载二维码 PNG</a>
     </div>
   </section>
-</div>
+</div>{{end}}
 
 {{if .Preview}}
 <section class="hl-panel hl-mb">
@@ -109,7 +109,7 @@
       </select>
       <input type="search" name="q" value="{{.Search}}" placeholder="搜索姓名或编号">
       <button type="submit" class="hl-btn hl-btn-soft hl-btn-sm">筛选</button>
-      <button class="hl-btn hl-btn-sm" name="format" value="csv">导出筛选名单</button>
+      {{if .CanManage}}<button type="submit" class="hl-btn hl-btn-sm" name="format" value="csv">导出筛选名单</button>{{end}}
     </form>
   </div>
   <div class="hl-table-wrap">
@@ -126,7 +126,7 @@
           <td>
             <div class="hl-flex-row">
               <a class="hl-link" href="/m/{{.Token}}" target="_blank" rel="noopener">空间</a>
-              <a class="hl-link" href="/admin/hl/qr?campaign={{$.Campaign.ID}}&student={{.ID}}" target="_blank" rel="noopener">补打码</a>
+              {{if $.CanManage}}<a class="hl-link" href="/admin/hl/qr?campaign={{$.Campaign.ID}}&student={{.ID}}" target="_blank" rel="noopener">补打码</a>
               <details class="hl-inline-details">
                 <summary>编辑 / 重置码</summary>
                 <form class="hl-flex-row" method="post" action="/admin/hl/students?campaign={{$.Campaign.ID}}">
@@ -139,7 +139,7 @@
                   <button type="submit" class="hl-btn hl-btn-soft hl-btn-sm" name="action" value="update_student">保存</button>
                   <button type="submit" class="hl-btn hl-btn-danger hl-btn-sm" name="action" value="reset_token" data-confirm="重置后原二维码立即失效，原作品保留，需要补打新标签。确定重置吗？">重置访问码</button>
                 </form>
-              </details>
+              </details>{{end}}
             </div>
           </td>
         </tr>

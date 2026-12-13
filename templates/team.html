@@ -1,0 +1,111 @@
+{{define "period-fields"}}
+<input type="hidden" name="kind" value="{{.Kind}}">
+<input type="hidden" name="activity_id" value="{{.ID}}">
+{{end}}
+{{define "teacher-name"}}<strong>{{.Username}}</strong>{{if not .Enabled}} <span class="danger">已停用</span>{{end}}{{end}}
+{{define "content"}}
+<div class="team workbench">
+  <div class="wb-heading">
+    <h1>{{if .Staff}}管理本期助教{{else}}教师管理{{end}}</h1>
+    <a href="/admin/workbench">返回活动工作台</a>
+  </div>
+  {{if not .Staff}}
+  <section class="team-accounts" aria-labelledby="account-title">
+    <h2 id="account-title">教师账号</h2>
+    <form class="team-create" method="post" action="/admin/team">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <input type="hidden" name="action" value="create">
+      <label>用户名<input name="username" required maxlength="48" autocomplete="off" placeholder="姓名或常用账号"></label>
+      <label>初始密码<input type="password" name="password" required maxlength="128" autocomplete="new-password" placeholder="12 至 128 字节"></label>
+      <button class="button">创建账号</button>
+    </form>
+    <p>用户名可用中英文、数字和 . _ @ -，最多 48 字节。创建后，在对应活动中指定负责人或添加助教。</p>
+    {{if .Team.Teachers}}
+    <datalist id="teacher-names">{{range .Team.Teachers}}{{if .Enabled}}<option value="{{.Username}}"></option>{{end}}{{end}}</datalist>
+    <details>
+      <summary>管理已有账号（{{len .Team.Teachers}}）</summary>
+      {{range .Team.Teachers}}
+      <div class="team-account">
+        <div>{{template "teacher-name" .}}</div>
+        <form method="post" action="/admin/team" class="team-inline">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}">
+          <input type="hidden" name="action" value="reset">
+          <input type="hidden" name="username" value="{{.Username}}">
+          <input type="password" name="password" required maxlength="128" autocomplete="new-password" placeholder="新密码，12 至 128 字节" aria-label="{{.Username}} 的新密码">
+          <button class="button button-soft" data-confirm="重置密码后，{{.Username}} 需要重新登录。确定重置吗？">重置密码</button>
+        </form>
+        <form method="post" action="/admin/team">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}">
+          <input type="hidden" name="username" value="{{.Username}}">
+          {{if .Enabled}}
+          <button class="text-button danger" name="action" value="disable" data-confirm="停用后，{{.Username}} 将退出所有活动。重新启用会恢复原分工。确定停用吗？">停用账号</button>
+          {{else}}
+          <button class="text-button" name="action" value="enable" data-confirm="启用后将恢复 {{.Username}} 的所有活动权限。确定启用吗？">启用账号</button>
+          {{end}}
+        </form>
+      </div>
+      {{end}}
+    </details>
+    {{end}}
+  </section>
+  {{else}}
+  <p>请输入助教的用户名。还没有账号的老师，请联系总管理员创建。</p>
+  {{end}}
+  {{range .Team.Periods}}
+  {{$period := .}}
+  <article class="team-period" id="{{.Kind}}-{{.ID}}">
+    <div class="wb-period">
+      <div class="wb-type {{if eq .Kind "hl"}}wb-group{{end}}">{{if eq .Kind "hl"}}红联小组研学{{else}}心纹个人创作{{end}} 第{{.ID}}期{{if .Archived}}（已归档）{{end}}</div>
+      <h2>{{.Title}}</h2>
+      <a href="{{if eq .Kind "hl"}}/admin/hl/students?campaign={{else}}/admin?activity={{end}}{{.ID}}">查看本期名单</a>
+    </div>
+    <section>
+      <h3>负责人</h3>
+      {{if .Owner.Username}}
+      <div class="team-member">
+        <div>{{template "teacher-name" .Owner}}</div>
+        {{if not $.Staff}}
+        <form method="post" action="/admin/team">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}">
+          {{template "period-fields" .}}
+          <input type="hidden" name="username" value="{{.Owner.Username}}">
+          <button name="action" value="remove" class="text-button danger" data-confirm="移除后，{{.Owner.Username}} 将失去本期权限。确定移除负责人吗？">移除负责人</button>
+        </form>
+        {{end}}
+      </div>
+      {{else}}<p>暂未指定</p>{{end}}
+      {{if not $.Staff}}
+      <form class="team-inline" method="post" action="/admin/team">
+        <input type="hidden" name="csrf" value="{{$.CSRF}}">
+        {{template "period-fields" .}}
+        <input type="hidden" name="action" value="owner">
+        <input name="username" list="teacher-names" required maxlength="48" autocomplete="off" placeholder="教师用户名" aria-label="负责人用户名">
+        <button class="button button-soft" {{if .Owner.Username}}data-confirm="交接后，原负责人 {{.Owner.Username}} 将失去本期权限。确定更换吗？"{{end}}>{{if .Owner.Username}}更换负责人{{else}}指定负责人{{end}}</button>
+      </form>
+      {{end}}
+    </section>
+    <section>
+      <h3>助教{{if .Assistants}}（{{len .Assistants}}）{{end}}</h3>
+      {{range .Assistants}}
+      <div class="team-member">
+        <div>{{template "teacher-name" .}}</div>
+        <form method="post" action="/admin/team">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}">
+          {{template "period-fields" $period}}
+          <input type="hidden" name="username" value="{{.Username}}">
+          <button name="action" value="remove" class="text-button danger" data-confirm="确定移除 {{.Username}} 的本期助教权限吗？">移除助教</button>
+        </form>
+      </div>
+      {{else}}<p>暂无助教</p>{{end}}
+      <form class="team-inline" method="post" action="/admin/team">
+        <input type="hidden" name="csrf" value="{{$.CSRF}}">
+        {{template "period-fields" .}}
+        <input type="hidden" name="action" value="assistant">
+        <input name="username" {{if not $.Staff}}list="teacher-names"{{end}} required maxlength="48" autocomplete="off" placeholder="教师用户名" aria-label="助教用户名">
+        <button class="button">添加助教</button>
+      </form>
+    </section>
+  </article>
+  {{end}}
+</div>
+{{end}}

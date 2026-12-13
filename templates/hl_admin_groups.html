@@ -21,7 +21,7 @@
               <input type="hidden" name="csrf" value="{{$.CSRF}}">
               <input type="hidden" name="group_id" value="{{.ID}}">
               <input type="text" name="name" value="{{.Name}}" maxlength="40" required aria-label="第{{.GroupNo}}组名称">
-              <button type="submit" class="hl-btn hl-btn-soft hl-btn-sm">保存</button>
+              {{if not $.Staff}}<button type="submit" class="hl-btn hl-btn-soft hl-btn-sm">保存</button>{{end}}
             </form>
           </td>
         </tr>

@@ -87,11 +87,11 @@
       <div class="hl-flex-row">
         <button type="submit" class="hl-btn hl-btn-soft" name="action" value="save_draft">保存草稿</button>
         <button type="submit" class="hl-btn hl-btn-soft" name="action" value="save_and_preview">保存并预览</button>
-        <button type="submit" class="hl-btn" name="action" value="publish" {{if $missing}}disabled{{end}}>{{if .Current.Published}}更新发布{{else}}公开发布{{end}}</button>
+        {{if .CanManage}}<button type="submit" class="hl-btn" name="action" value="publish" {{if $missing}}disabled{{end}}>{{if .Current.Published}}更新发布{{else}}公开发布{{end}}</button>{{end}}
       </div>
     </form>
 
-    {{if .Current.Published}}
+    {{if and .Current.Published .CanManage}}
     <hr class="hl-divider">
     <form method="post" action="/admin/hl/publish?campaign={{.Campaign.ID}}&station={{.Showcase.StationID}}">
       <input type="hidden" name="csrf" value="{{.CSRF}}">

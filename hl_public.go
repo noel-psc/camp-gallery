@@ -78,6 +78,8 @@ type hlPage struct {
 	SourceFilter     string
 	Showcase         HLShowcase
 	DraftEntries     []hlDraftEntry
+	Staff            *staffIdentity
+	CanManage        bool
 }
 
 type hlDraftEntry struct {

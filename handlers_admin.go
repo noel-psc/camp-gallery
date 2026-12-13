@@ -11,13 +11,28 @@ import (
 	qrcode "github.com/skip2/go-qrcode"
 )
 
-func (a *App) selectedPage(r *http.Request) (Page, error) {
+func (a *App) selectedPage(w http.ResponseWriter, r *http.Request) (Page, bool) {
 	activities, err := listActivities(r.Context(), a.db)
 	if err != nil {
-		return Page{}, err
+		a.internal(w, r, err)
+		return Page{}, false
+	}
+	if staffFrom(r.Context()) != nil {
+		visible := activities[:0]
+		for _, activity := range activities {
+			if staffRole(r.Context(), "heart", activity.ID) != "" {
+				visible = append(visible, activity)
+			}
+		}
+		activities = visible
+		if len(activities) == 0 {
+			a.fail(w, r, 403, "未分配心纹活动")
+			return Page{}, false
+		}
 	}
 	if len(activities) == 0 {
-		return Page{}, fmt.Errorf("还没有活动")
+		a.fail(w, r, 400, "还没有活动")
+		return Page{}, false
 	}
 	selected := activities[0]
 	for _, activity := range activities {
@@ -29,7 +44,12 @@ func (a *App) selectedPage(r *http.Request) (Page, error) {
 	if raw := r.URL.Query().Get("activity"); raw != "" {
 		id, err := parseID(raw)
 		if err != nil {
-			return Page{}, err
+			a.fail(w, r, 400, err.Error())
+			return Page{}, false
+		}
+		if staffRole(r.Context(), "heart", id) == "" {
+			a.fail(w, r, 403, "无权访问该活动")
+			return Page{}, false
 		}
 		found := false
 		for _, activity := range activities {
@@ -40,15 +60,20 @@ func (a *App) selectedPage(r *http.Request) (Page, error) {
 			}
 		}
 		if !found {
-			return Page{}, fmt.Errorf("所选活动不存在")
+			a.fail(w, r, 400, "所选活动不存在")
+			return Page{}, false
 		}
 	}
-	return Page{Title: "学生与作品 · SWEET少年", Activity: selected, Activities: activities, ActiveNav: "students"}, nil
+	return Page{Title: "学生与作品 · SWEET少年", Activity: selected, Activities: activities, ActiveNav: "students", CanManage: staffCanManage(r.Context(), "heart", selected.ID)}, true
 }
 func (a *App) admin(w http.ResponseWriter, r *http.Request) {
-	page, err := a.selectedPage(r)
-	if err != nil {
-		a.fail(w, r, 400, err.Error())
+	page, ok := a.selectedPage(w, r)
+	if !ok {
+		return
+	}
+	csv := r.Method == http.MethodGet && r.URL.Query().Get("format") == "csv"
+	if (r.Method == http.MethodPost || csv) && !page.CanManage {
+		a.fail(w, r, 403, "仅负责人可管理或导出名单")
 		return
 	}
 	if r.Method == http.MethodPost {
@@ -96,18 +121,20 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request) {
 	for name := range classes {
 		page.Classes = append(page.Classes, name)
 	}
-	if r.Method == http.MethodGet && r.URL.Query().Get("format") == "csv" {
+	if csv {
 		if err := writeSubmissions(w, page.Activity.Title, page.Students, nil); err != nil {
 			a.logger.Error("export submissions", "error", err)
 		}
 		return
 	}
 	sort.Strings(page.Classes)
-	free, err := diskFree(a.cfg.DataDir)
-	if err == nil {
-		page.FreeSpace = humanBytes(free)
-	} else {
-		page.FreeSpace = "暂不可用"
+	if staffFrom(r.Context()) == nil {
+		free, err := diskFree(a.cfg.DataDir)
+		if err == nil {
+			page.FreeSpace = humanBytes(free)
+		} else {
+			page.FreeSpace = "暂不可用"
+		}
 	}
 	code := 200
 	if page.Error != "" {
@@ -116,9 +143,12 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request) {
 	a.render(w, r, "admin", page, code)
 }
 func (a *App) activities(w http.ResponseWriter, r *http.Request) {
-	page, err := a.selectedPage(r)
-	if err != nil {
-		a.internal(w, r, err)
+	if staffFrom(r.Context()) != nil {
+		a.fail(w, r, 403, "仅总管理员可设置活动")
+		return
+	}
+	page, ok := a.selectedPage(w, r)
+	if !ok {
 		return
 	}
 	page.Title = "活动管理 · SWEET少年"
@@ -149,6 +179,10 @@ func (a *App) activities(w http.ResponseWriter, r *http.Request) {
 	a.render(w, r, "activities", page, code)
 }
 func (a *App) updateActivity(w http.ResponseWriter, r *http.Request) {
+	if staffFrom(r.Context()) != nil {
+		a.fail(w, r, 403, "仅总管理员可设置活动")
+		return
+	}
 	if !a.parseForm(w, r) {
 		return
 	}
@@ -185,12 +219,16 @@ func (a *App) updateActivity(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/admin/activities?notice="+url.QueryEscape("活动设置已保存，旧二维码可继续访问"), 303)
 }
 func (a *App) cards(w http.ResponseWriter, r *http.Request) {
-	page, err := a.selectedPage(r)
-	if err != nil {
-		a.fail(w, r, 400, err.Error())
+	page, ok := a.selectedPage(w, r)
+	if !ok {
 		return
 	}
-	page.Students, err = listStudents(r.Context(), a.db, page.Activity.ID)
+	if !page.CanManage {
+		a.fail(w, r, 403, "仅负责人可打印二维码")
+		return
+	}
+	students, err := listStudents(r.Context(), a.db, page.Activity.ID)
+	page.Students = students
 	if err != nil {
 		a.internal(w, r, err)
 		return
@@ -203,6 +241,10 @@ func (a *App) qr(w http.ResponseWriter, r *http.Request) {
 	child, err := getStudent(r.Context(), a.db, r.PathValue("token"))
 	if err != nil {
 		a.fail(w, r, 404, "学生空间不存在")
+		return
+	}
+	if !staffCanManage(r.Context(), "heart", child.ActivityID) {
+		a.fail(w, r, 403, "无权获取该二维码")
 		return
 	}
 	png, err := qrcode.Encode(a.cfg.PublicBaseURL+"/s/"+url.PathEscape(child.Token), qrcode.Medium, 360)

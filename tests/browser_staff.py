@@ -1,0 +1,79 @@
+"""Separate teacher sessions on the same temporary classroom."""
+import os
+from pathlib import Path
+import secrets
+from playwright.sync_api import expect
+
+
+def check_staff(browser, base, password):
+    def login(name, secret):
+        page = browser.new_page(viewport={'width': 390, 'height': 844})
+        page.set_default_timeout(6000)
+        page.goto(base + '/admin/login')
+        page.fill('#username', name)
+        page.fill('#password', secret)
+        page.click('form button')
+        page.wait_for_url(base + '/admin/workbench')
+        return page
+
+    def assign(page, action, username):
+        form = page.locator(f'#hl-1 form:has([name=action][value={action}])')
+        form.locator('[name=username]').fill(username)
+        form.locator('button').click()
+        expect(page.locator('#hl-1 .team-member strong').filter(has_text=username)).to_be_visible()
+
+    admin = login('', password)
+    admin.goto(base + '/admin/team')
+    expect(admin.locator('form [name=username]').first).to_be_visible()
+    assert admin.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    accounts = {name: secrets.token_hex(12) for name in ['lead', 'east', 'west', 'north', 'south', 'center']}
+    for name, secret in accounts.items():
+        admin.fill('.team-create [name=username]', name)
+        admin.fill('.team-create [name=password]', secret)
+        admin.click('.team-create button')
+        expect(admin.locator(f'#teacher-names option[value={name}]')).to_have_count(1)
+    assign(admin, 'owner', 'lead')
+    owner = login('lead', accounts.pop('lead'))
+    owner.goto(base + '/admin/team')
+    teachers = []
+    for name, secret in accounts.items():
+        assign(owner, 'assistant', name)
+        page = login(name, secret)
+        page.goto(base + '/admin/hl/upload?campaign=1')
+        page.fill('#teacher-camp textarea', '小组课堂记录 ' + name)
+        page.click('#teacher-camp button[type=submit]')
+        expect(page.locator('body')).to_contain_text('小组课堂记录 ' + name)
+        teachers.append(page)
+
+    if output := os.getenv('SMOKE_SCREENSHOTS'):
+        owner.screenshot(path=Path(output) / 'team-mobile.png', full_page=True)
+        admin.set_viewport_size({'width': 1360, 'height': 900})
+        admin.reload()
+        admin.screenshot(path=Path(output) / 'team-desktop.png', full_page=True)
+    draft = base + '/admin/hl/publish?campaign=1&station=10'
+    for page in teachers:
+        page.goto(draft)
+        expect(page.locator('[value=publish]')).to_have_count(0)
+        expect(page.locator('[name=add_asset_id]')).to_have_count(5)
+    first, second = teachers[:2]
+    first.fill('#d-title', '永坪课堂记录')
+    first.locator('[name=add_asset_id]').first.click()
+    expect(first.locator('[data-draft-row]')).to_have_count(1)
+    second.fill('#d-title', '过期草稿')
+    with second.expect_response(lambda r: r.request.method == 'POST' and r.url == draft) as response:
+        second.click('[value=save_draft]')
+    assert response.value.status == 409
+    owner.goto(draft)
+    expect(owner.locator('#d-title')).to_have_value('永坪课堂记录')
+    owner.click('[value=publish]')
+    expect(owner.locator('[value=withdraw]')).to_be_visible()
+    owner.on('dialog', lambda dialog: dialog.accept())
+    owner.click('[value=withdraw]')
+    expect(owner.locator('[value=withdraw]')).to_have_count(0)
+    owner.goto(base + '/admin/team')
+    member = owner.locator('#hl-1 .team-member').filter(has_text='east')
+    member.locator('button').click()
+    expect(member).to_have_count(0)
+    assert first.request.get(draft, max_redirects=0).status == 403
+    assert teachers[-1].request.get(draft).status == 200
+    print('Teacher classroom: owner, five assistants, stale draft, publish, withdraw, revocation passed')

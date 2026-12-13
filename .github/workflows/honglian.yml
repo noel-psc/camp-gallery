@@ -44,6 +44,7 @@ jobs:
       - name: Teacher workspace, rosters and student submissions
         run: |
           python tests/browser_smoke.py --workbench
+          python tests/browser_smoke.py --staff
           python tests/browser_smoke.py --operations
           python tests/browser_smoke.py --upload
       - name: Public exhibition, projection and printable book
@@ -61,7 +62,7 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-      - run: go test -count=1 -v -run '^(TestEightyOneConcurrentUploads|TestHLScenario06LimitsThumbnailsAnd81Concurrency|TestHLRouteTileConcurrency)$' .
+      - run: go test -count=1 -v -run '^(TestEightyOneConcurrentUploads|TestHLScenario06LimitsThumbnailsAnd81Concurrency|TestHLRouteTileConcurrency|TestMixedTeacherClassroom)$' .
   browser:
     if: github.event_name == 'workflow_dispatch' && inputs.suite == 'browser'
     runs-on: ubuntu-latest

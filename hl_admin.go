@@ -92,6 +92,30 @@ func (a *App) registerHLAdmin(funcs template.FuncMap) error {
 	return nil
 }
 
+func (a *App) hlAdminRequireMember(w http.ResponseWriter, r *http.Request, campaignID int64) bool {
+	if staffRole(r.Context(), "hl", campaignID) != "" {
+		return true
+	}
+	a.fail(w, r, http.StatusForbidden, "你没有本期红联活动的访问权限")
+	return false
+}
+
+func (a *App) hlAdminRequireManage(w http.ResponseWriter, r *http.Request, campaignID int64) bool {
+	if staffCanManage(r.Context(), "hl", campaignID) {
+		return true
+	}
+	a.fail(w, r, http.StatusForbidden, "只有本期负责人或总管理员可以执行此操作")
+	return false
+}
+
+func (a *App) hlAdminRequireRoot(w http.ResponseWriter, r *http.Request) bool {
+	if staffFrom(r.Context()) == nil {
+		return true
+	}
+	a.fail(w, r, http.StatusForbidden, "只有总管理员可以执行此操作")
+	return false
+}
+
 func (a *App) parseHLAdminPost(w http.ResponseWriter, r *http.Request, roster bool) bool {
 	if !roster || !strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "multipart/form-data") {
 		return a.parseForm(w, r)
@@ -113,6 +137,9 @@ type hlAdminCampaignKey struct{}
 
 func (a *App) hlAdminCampaignFromQuery(w http.ResponseWriter, r *http.Request) (HLCampaign, bool) {
 	if camp, ok := r.Context().Value(hlAdminCampaignKey{}).(HLCampaign); ok {
+		if !a.hlAdminRequireMember(w, r, camp.ID) {
+			return HLCampaign{}, false
+		}
 		return camp, true
 	}
 	raw := r.URL.Query().Get("campaign")
@@ -136,6 +163,9 @@ func (a *App) hlAdminCampaignFromQuery(w http.ResponseWriter, r *http.Request) (
 		a.internal(w, r, err)
 		return HLCampaign{}, false
 	}
+	if !a.hlAdminRequireMember(w, r, camp.ID) {
+		return HLCampaign{}, false
+	}
 	return camp, true
 }
 
@@ -143,6 +173,15 @@ func (a *App) hlAdminBasePage(ctx context.Context, camp HLCampaign, activeNav, a
 	campaigns, err := listHLCampaigns(ctx, a.db)
 	if err != nil {
 		return hlPage{}, err
+	}
+	if staffFrom(ctx) != nil {
+		filtered := campaigns[:0]
+		for _, c := range campaigns {
+			if staffRole(ctx, "hl", c.ID) != "" {
+				filtered = append(filtered, c)
+			}
+		}
+		campaigns = filtered
 	}
 	for _, c := range campaigns {
 		if c.ID == camp.ID {
@@ -163,6 +202,8 @@ func (a *App) hlAdminBasePage(ctx context.Context, camp HLCampaign, activeNav, a
 		SharePath:        "/c/" + url.PathEscape(camp.ShareToken),
 		CurrentAdminPath: adminPath,
 		PublicShareURL:   strings.TrimRight(a.cfg.PublicBaseURL, "/") + "/c/" + url.PathEscape(camp.ShareToken),
+		CanManage:        staffCanManage(ctx, "hl", camp.ID),
+		Staff:            staffFrom(ctx),
 	}, nil
 }
 
@@ -206,6 +247,9 @@ func parsePositiveInt64(raw string, minVal, maxVal, fallback int64) int64 {
 func (a *App) hlAdminCampaigns(w http.ResponseWriter, r *http.Request) {
 	camp, ok := a.hlAdminCampaignFromQuery(w, r)
 	if !ok {
+		return
+	}
+	if r.Method == http.MethodPost && !a.hlAdminRequireRoot(w, r) {
 		return
 	}
 	if r.Method == http.MethodPost {
@@ -332,6 +376,9 @@ func (a *App) hlAdminStations(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if r.Method == http.MethodPost && !a.hlAdminRequireRoot(w, r) {
+		return
+	}
 	if r.Method == http.MethodPost {
 		stationID, err := parseID(r.FormValue("station_id"))
 		if err != nil {
@@ -423,6 +470,9 @@ func (a *App) hlAdminGroups(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if r.Method == http.MethodPost && !a.hlAdminRequireRoot(w, r) {
+		return
+	}
 	if r.Method == http.MethodPost {
 		gid, err := parseID(r.FormValue("group_id"))
 		if err != nil {
@@ -465,12 +515,18 @@ func (a *App) hlAdminStudents(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, r, err)
 		return
 	}
-	if !camp.Archived {
+	if !camp.Archived && page.CanManage {
 		page.RosterSources, err = listActivities(r.Context(), a.db)
 		if err != nil {
 			a.internal(w, r, err)
 			return
 		}
+		page.RosterSources = slices.DeleteFunc(page.RosterSources, func(source Activity) bool {
+			return !staffCanManage(r.Context(), "heart", source.ID)
+		})
+	}
+	if r.Method == http.MethodPost && !a.hlAdminRequireManage(w, r, camp.ID) {
+		return
 	}
 	if r.Method == http.MethodPost {
 		formVal := r.FormValue
@@ -623,6 +679,9 @@ func (a *App) hlAdminStudents(w http.ResponseWriter, r *http.Request) {
 		page.Students = append(page.Students, st)
 	}
 	if r.Method == http.MethodGet && r.URL.Query().Get("format") == "csv" {
+		if !a.hlAdminRequireManage(w, r, camp.ID) {
+			return
+		}
 		if err := writeSubmissions(w, camp.Title, nil, page.Students); err != nil {
 			a.logger.Error("export submissions", "error", err)
 		}
@@ -639,6 +698,9 @@ func (a *App) hlAdminStudents(w http.ResponseWriter, r *http.Request) {
 func (a *App) hlAdminQR(w http.ResponseWriter, r *http.Request) {
 	camp, ok := a.hlAdminCampaignFromQuery(w, r)
 	if !ok {
+		return
+	}
+	if !a.hlAdminRequireManage(w, r, camp.ID) {
 		return
 	}
 	page, err := a.hlAdminBasePage(r.Context(), camp, "students", "/admin/hl/qr", "打印二维码标签 · "+camp.Title)
@@ -1006,6 +1068,9 @@ func (a *App) hlAdminPublish(w http.ResponseWriter, r *http.Request) {
 		}
 		if add != "" {
 			action = "save_draft"
+		}
+		if (action == "publish" || action == "withdraw") && !a.hlAdminRequireManage(w, r, camp.ID) {
+			return
 		}
 		switch action {
 		case "save_draft", "save_and_preview", "publish":
