@@ -56,20 +56,20 @@ func (a *App) manageStudent(w http.ResponseWriter, r *http.Request) {
 			a.fail(w, r, 404, "学生不存在")
 			return
 		}
-		rows, err := tx.QueryContext(r.Context(), "SELECT filename FROM works WHERE student_id=?", child.ID)
+		rows, err := tx.QueryContext(r.Context(), "SELECT filename,preview_filename FROM works WHERE student_id=?", child.ID)
 		if err != nil {
 			a.internal(w, r, err)
 			return
 		}
-		var files []string
+		var files [][2]string
 		for rows.Next() {
-			var file string
-			if err = rows.Scan(&file); err != nil {
+			var file, preview string
+			if err = rows.Scan(&file, &preview); err != nil {
 				rows.Close()
 				a.internal(w, r, err)
 				return
 			}
-			files = append(files, file)
+			files = append(files, [2]string{file, preview})
 		}
 		err = rows.Err()
 		rows.Close()
@@ -87,10 +87,12 @@ func (a *App) manageStudent(w http.ResponseWriter, r *http.Request) {
 			a.internal(w, r, err)
 			return
 		}
-		for _, file := range files {
-			if filepath.Base(file) == file && !strings.HasPrefix(file, ".") {
-				if err = a.files.Remove(file); err != nil {
-					a.logger.Warn("deleted student file could not be removed", "student_id", child.ID, "error", err)
+		for _, pair := range files {
+			for _, file := range append(hlPreviewNames(pair[1]), pair[0]) {
+				if filepath.Base(file) == file && !strings.HasPrefix(file, ".") {
+					if err = a.files.Remove(file); err != nil {
+						a.logger.Warn("deleted student file could not be removed", "student_id", child.ID, "error", err)
+					}
 				}
 			}
 		}
@@ -124,5 +126,6 @@ func (a *App) manageStudent(w http.ResponseWriter, r *http.Request) {
 		showError("无效操作")
 		return
 	}
+	a.audit(r, "heart", child.ActivityID, map[string]string{"delete": "删除学生与作品", "save": "修改学生"}[action], child.ID)
 	http.Redirect(w, r, fmt.Sprintf("/admin?activity=%d&notice=%s", child.ActivityID, url.QueryEscape(notice)), 303)
 }

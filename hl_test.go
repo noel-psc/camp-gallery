@@ -664,6 +664,24 @@ func TestHLScenario05AuthIDORAndLifecycle(t *testing.T) {
 	}
 }
 
+func awaitHLImage(t *testing.T, s *testSite, campaignID, assetID int64) HLAsset {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		asset, err := getHLAsset(t.Context(), s.app.db, campaignID, assetID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if asset.PreviewFilename != "" {
+			return asset
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("background JPEG preview not ready for asset %d", assetID)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
 func TestHLScenario06LimitsThumbnailsAnd81Concurrency(t *testing.T) {
 	s := newTestSite(t)
 	s.login(t)
@@ -678,10 +696,7 @@ func TestHLScenario06LimitsThumbnailsAnd81Concurrency(t *testing.T) {
 		t.Fatalf("exif jpg upload failed: %d", code)
 	}
 	exifAssetID := int64(res["assets"].([]any)[0].(map[string]any)["ID"].(float64))
-	exifAsset, _ := getHLAsset(context.Background(), s.app.db, camp.ID, exifAssetID)
-	if exifAsset.PreviewFilename == "" {
-		t.Fatal("expected generated JPEG thumbnail")
-	}
+	exifAsset := awaitHLImage(t, s, camp.ID, exifAssetID)
 	thumbFile, err := s.app.hlFiles.Open(exifAsset.PreviewFilename)
 	if err != nil {
 		t.Fatal(err)
@@ -1119,6 +1134,7 @@ func TestHLPreviewETagDistinctFromOriginal(t *testing.T) {
 		"csrf": s.csrf, "request_id": randomID(), "title": "缩略图ETag检查",
 	}, "files", "photo.jpg", buildExifRotatedJPEG(t, 40, 30, 1))
 	assetID := int64(res["assets"].([]any)[0].(map[string]any)["ID"].(float64))
+	awaitHLImage(t, s, camp.ID, assetID)
 
 	origResp, err := s.client.Get(fmt.Sprintf("%s/m/%s/media/%d", s.server.URL, students[0].Token, assetID))
 	if err != nil {

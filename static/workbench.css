@@ -69,8 +69,9 @@
   padding: 4px;
 }
 .wb-personal { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.wb-actions a { padding: 10px 0; text-align: center; font-size: var(--wb-small); text-decoration: none; }
-.wb-actions a:hover, .wb-filters a:hover { text-decoration: underline; }
+.wb-actions button { border: 0; background: none; color: var(--green); width: 100%; }
+.wb-actions a, .wb-actions button { padding: 10px 0; text-align: center; font-size: var(--wb-small); text-decoration: none; }
+.wb-actions a:hover, .wb-actions button:hover, .wb-filters a:hover { text-decoration: underline; }
 .wb-note, .wb-empty { margin: 20px 0 0; }
 @container workbench (min-width: 40rem) {
   .wb-heading h1 { font-size: 36px; }

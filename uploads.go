@@ -184,7 +184,7 @@ func (a *App) upload(w http.ResponseWriter, r *http.Request) {
 	r.Body = struct {
 		io.Reader
 		io.Closer
-	}{pacedReader{ctx: ctx, reader: r.Body, budget: a.uploadBudget}, r.Body}
+	}{pacedReader{ctx: ctx, reader: r.Body, budget: a.requestUploadBudget(r)}, r.Body}
 	reader, err := r.MultipartReader()
 	if err != nil {
 		a.fail(w, r, 400, "请选择作品或粘贴文章后上传")
@@ -373,6 +373,7 @@ func (a *App) upload(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	a.auditHeartHelp(r, child, "教师代传作品")
 	if wantsJSON(r) {
 		writeJSON(w, 200, map[string]any{"ok": true, "redirect": "/s/" + child.Token, "count": len(works)})
 		return
@@ -469,8 +470,18 @@ func (a *App) commitUpload(ctx context.Context, child Student, requestID, finger
 			return err
 		}
 		published = append(published, work.Filename)
-		if _, err := tx.ExecContext(ctx, "INSERT INTO works (student_id,filename,original_name,title,created_at) VALUES (?,?,?,?,?)", child.ID, work.Filename, work.OriginalName, work.Title, created); err != nil {
+		result, err := tx.ExecContext(ctx, "INSERT INTO works (student_id,filename,preview_filename,original_name,title,created_at) VALUES (?,?,?,?,?,?)", child.ID, work.Filename, "", work.OriginalName, work.Title, created)
+		if err != nil {
 			return err
+		}
+		workID, err := result.LastInsertId()
+		if err != nil {
+			return err
+		}
+		if hlExtensionKind(extension(work.Filename)) == "image" {
+			if _, err := enqueueJob(ctx, tx, backgroundJob{Kind: "preview", Scope: "heart", ActivityID: child.ActivityID, ResourceID: workID}); err != nil {
+				return err
+			}
 		}
 	}
 	if _, err = tx.ExecContext(ctx, "INSERT INTO upload_batches (student_id,request_id,fingerprint,created_at) VALUES (?,?,?,?)", child.ID, requestID, fingerprint, created); err != nil {
@@ -480,5 +491,6 @@ func (a *App) commitUpload(ctx context.Context, child Student, requestID, finger
 		return err
 	}
 	committed = true
+	a.wakeJobs()
 	return nil
 }

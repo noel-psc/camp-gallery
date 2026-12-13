@@ -1,0 +1,28 @@
+{{define "content"}}
+{{with .Operations}}
+<section class="workbench ops">
+  <div class="wb-heading"><h1>任务与记录</h1><a href="/admin/operations?tab={{.Tab}}">刷新列表</a></div>
+  <nav class="wb-filters" aria-label="查看后台任务或操作记录">
+    <a href="/admin/operations" {{if not .Tab}}aria-current="page"{{end}}>全部任务</a>
+    <a href="/admin/operations?tab=active" {{if eq .Tab "active"}}aria-current="page"{{end}}>待处理</a>
+    <a href="/admin/operations?tab=failed" {{if eq .Tab "failed"}}aria-current="page"{{end}}>失败</a>
+    <a href="/admin/operations?tab=audit" {{if eq .Tab "audit"}}aria-current="page"{{end}}>操作记录</a>
+  </nav>
+  {{if eq .Tab "audit"}}<p>按操作时间倒序显示。编号用于区分对象，不包含学生姓名或个人链接。</p>{{else}}<p>任务失败后自动重试两次。仍未完成时，请检查磁盘空间和原文件，再手动重试。</p>{{end}}
+  <ol>
+  {{range .Rows}}
+    <li>
+      <div><strong>{{.Label}}</strong> {{if .ResourceID}}<span>对象 #{{.ResourceID}}</span>{{end}}
+        <div>{{if eq .Scope "heart"}}心纹第 {{.ActivityID}} 期{{else if eq .Scope "hl"}}红联第 {{.ActivityID}} 期{{else}}教师账号{{end}} · {{.Actor}}</div>
+      </div>
+      <div>{{if .State}}任务 #{{.ID}} · 已尝试 {{.Attempts}} 次{{end}}<div>{{.When}}</div></div>
+      <div>{{if eq .State "queued"}}{{if .Attempts}}等待重试{{else}}排队中{{end}}{{else if eq .State "running"}}处理中{{else if eq .State "done"}}已完成{{else if eq .State "failed"}}
+        <form method="post" action="/admin/operations/{{.ID}}/retry"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="button button-soft">重试</button></form>
+      {{end}}{{if .Detail}}<span class="danger">{{.Detail}}</span>{{end}}</div>
+    </li>
+  {{else}}<li>当前没有记录。</li>{{end}}
+  </ol>
+  {{if .Next}}<a href="{{.Next}}">查看更早的记录</a>{{end}}
+</section>
+{{end}}
+{{end}}

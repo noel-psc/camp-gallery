@@ -284,6 +284,7 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 	}
 	delete(a.attempts, ip)
 	a.loginMu.Unlock()
+	a.live.endSession(r)
 	a.cookie(w, r, "camp_admin", session, 12*3600)
 	http.Redirect(w, r, next, 303)
 }
@@ -291,6 +292,7 @@ func (a *App) logout(w http.ResponseWriter, r *http.Request) {
 	if !a.parseForm(w, r) {
 		return
 	}
+	a.live.endSession(r)
 	a.cookie(w, r, "camp_admin", "", -1)
 	http.Redirect(w, r, "/admin/login", 303)
 }

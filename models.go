@@ -38,6 +38,7 @@ type Student struct {
 }
 
 type Work struct {
+	PreviewFilename                          string
 	ID, StudentID                            int64
 	Filename, OriginalName, Title, CreatedAt string
 	ArticleText                              string
@@ -55,6 +56,8 @@ func (w Work) IsVideo() bool {
 }
 
 type Page struct {
+	Exports                                   *exportsPage
+	Operations                                *operationsPage
 	Staff                                     *staffIdentity
 	CanManage                                 bool
 	Team                                      *teamPage

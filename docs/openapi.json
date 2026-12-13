@@ -1,7 +1,42 @@
 {
   "openapi": "3.1.0",
-  "info": {"title": "沪皖红联 · 学生提交与教师发布", "version": "1.0.0", "description": "站内表单契约。异步提交使用 Accept: application/json；普通表单成功后 303 跳转。"},
+  "info": {"title": "心纹与红联 · 作品和教师工作台", "version": "1.1.0", "description": "站内表单契约。异步提交使用 Accept: application/json；普通表单成功后 303 跳转。"},
   "paths": {
+    "/s/{student}/chunks/{op}": {
+      "parameters": [{"$ref":"#/components/parameters/Student"}],
+      "post": {"$ref":"#/components/pathItems/Chunks/post"}
+    },
+    "/m/{student}/upload/chunks/{op}": {
+      "parameters": [{"$ref":"#/components/parameters/Student"}],
+      "post": {"$ref":"#/components/pathItems/Chunks/post"}
+    },
+    "/admin/hl/upload/chunks/{op}": {
+      "parameters": [
+        {"name":"campaign","in":"query","required":true,"schema":{"type":"integer","minimum":1}},
+        {"name":"mode","in":"query","required":true,"schema":{"enum":["student","group","camp"]}},
+        {"name":"student_id","in":"query","schema":{"type":"integer"}},
+        {"name":"group_id","in":"query","schema":{"type":"integer"}},
+        {"name":"backfill_confirm","in":"query","schema":{"const":"1"}}
+      ],
+      "post": {"$ref":"#/components/pathItems/Chunks/post"}
+    },
+    "/admin/live": {"get": {
+      "summary":"订阅教师工作台统计，指定 campaign 时返回对应红联十站统计",
+      "parameters":[{"name":"campaign","in":"query","schema":{"type":"integer","minimum":1}}],
+      "responses":{"200":{"description":"progress 为当前授权统计，ping 为心跳，access 表示权限变化。断线后重新建立连接。","content":{"text/event-stream":{"schema":{"type":"string"}}}},"403":{"description":"无本期权限"}}
+    }},
+    "/admin/exports": {
+      "get":{"summary":"查看本人下载中心","responses":{"200":{"description":"近 48 小时的记录及未完成任务"}}},
+      "post":{"summary":"申请打包，activity 与 campaign 必须且只能提供一个",
+        "parameters":[{"name":"activity","in":"query","schema":{"type":"integer"}},{"name":"campaign","in":"query","schema":{"type":"integer"}}],
+        "requestBody":{"required":true,"content":{"application/x-www-form-urlencoded":{"schema":{"type":"object","required":["csrf"],"properties":{"csrf":{"type":"string"}}}}}},
+        "responses":{"303":{"description":"转到下载中心对应任务"},"403":{"description":"无导出权限"},"429":{"description":"申请过于频繁"}}}
+    },
+    "/admin/exports/{id}": {"get": {
+      "summary":"按申请人和当前期次权限下载已生成的 ZIP",
+      "parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"integer"}}],
+      "responses":{"200":{"description":"ZIP 文件"},"206":{"description":"文件片段"},"404":{"description":"无匹配记录"},"409":{"description":"尚未生成"},"410":{"description":"已过期或清理"}}
+    }},
     "/m/{student}/upload": {
       "post": {
         "summary": "向自己的空间提交作品。重复请求沿用原标识与内容。",
@@ -39,6 +74,22 @@
     }
   },
   "components": {
+    "parameters":{"Student":{"name":"student","in":"path","required":true,"schema":{"type":"string"}}},
+    "pathItems":{"Chunks":{"post":{
+      "summary":"分片续传：status 核对清单，part 写入一片，finish 保存作品",
+      "parameters":[
+        {"name":"op","in":"path","required":true,"schema":{"enum":["status","part","finish"]}},
+        {"name":"X-CSRF-Token","in":"header","required":true,"schema":{"type":"string"}},
+        {"name":"X-Upload-Key","in":"header","description":"part、finish 使用 status 返回的 key","schema":{"type":"string"}},
+        {"name":"X-Upload-Offset","in":"header","description":"part 的起始字节","schema":{"type":"integer"}},
+        {"name":"X-Upload-ID","in":"header","description":"finish 的提交标识","schema":{"type":"string"}}
+      ],
+      "requestBody":{"required":true,"content":{
+        "application/json":{"schema":{"oneOf":[{"type":"object","required":["files","hashes"],"properties":{"files":{"type":"array","items":{"type":"object","required":["name","size"],"properties":{"name":{"type":"string"},"size":{"type":"integer","minimum":1}}}},"hashes":{"type":"array","items":{"type":"string","pattern":"^[0-9a-f]{64}$"}}}},{"type":"object","additionalProperties":{"type":"string"}}]}},
+        "application/octet-stream":{"schema":{"type":"string","format":"binary","description":"按文件清单顺序拼接，每片 2097152 字节，最后一片可更短"}}
+      }},
+      "responses":{"200":{"description":"status 返回 key、session 和 offset；part 返回下一 offset；finish 返回对应入口的提交回执。"},"default":{"$ref":"#/components/responses/Failure"}}
+    }}},
     "responses": {
       "Failure": {"description": "校验失败、版本冲突或服务繁忙。普通表单显示 HTML 错误页。", "content": {
         "application/json": {"schema": {"$ref": "#/components/schemas/Failure"}},

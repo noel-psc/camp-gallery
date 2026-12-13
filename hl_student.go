@@ -225,12 +225,12 @@ func (a *App) hlStudentMedia(w http.ResponseWriter, r *http.Request) {
 	}
 	targetFile := ast.Filename
 	etag := ast.Filename
-	if r.URL.Query().Get("size") == "preview" && ast.PreviewFilename != "" {
-		targetFile = ast.PreviewFilename
-		etag = ast.Filename + "-p"
+	if preview, suffix, ok := a.selectHLPreview(a.hlFiles, ast.PreviewFilename, r.URL.Query().Get("size")); ok {
+		targetFile = preview
+		etag += suffix
 	}
 	cacheHeader := "private, no-cache"
-	if r.URL.Query().Get("v") == ast.Filename {
+	if r.URL.Query().Get("v") == ast.Filename && (r.URL.Query().Get("size") == "" || targetFile != ast.Filename) {
 		cacheHeader = "private, max-age=3600"
 	}
 	a.serveHLFile(w, r, targetFile, ast.OriginalName, ast.MimeType, r.URL.Query().Get("download") == "1", cacheHeader, etag)

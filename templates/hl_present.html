@@ -98,7 +98,7 @@
   <article class="hl-media-item" data-slide>
     {{if eq $it.Kind "image"}}
       <a href="{{.SharePath}}/media/{{$it.PublicID}}" data-lightbox-src="{{.SharePath}}/media/{{$it.PublicID}}" data-lightbox-caption="{{$it.Title}}">
-        <img src="{{.SharePath}}/media/{{$it.PublicID}}?size=preview" alt="{{$it.Title}}" loading="lazy" decoding="async">
+        <img src="{{.SharePath}}/media/{{$it.PublicID}}?size=preview" srcset="{{.SharePath}}/media/{{$it.PublicID}}?size=preview 480w, {{.SharePath}}/media/{{$it.PublicID}}?size=medium 1280w" sizes="(max-width: 720px) 100vw, 480px" alt="{{$it.Title}}" loading="lazy" decoding="async">
       </a>
     {{else if eq $it.Kind "video"}}
       <video controls preload="none" playsinline data-hl-video src="{{.SharePath}}/media/{{$it.PublicID}}" aria-label="{{$it.Title}}"></video>

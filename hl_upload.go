@@ -91,12 +91,10 @@ type hlStagedUpload struct {
 	Kind         string
 	OriginalName string
 	Filename     string
-	ThumbName    string
 	MimeType     string
 	SizeBytes    int64
 	Hash         string
 	StagePath    string
-	ThumbPath    string
 	RequestID    string
 }
 
@@ -214,7 +212,7 @@ func (a *App) handleHLUpload(w http.ResponseWriter, r *http.Request, target hlUp
 	r.Body = struct {
 		io.Reader
 		io.Closer
-	}{pacedReader{ctx: ctx, reader: r.Body, budget: a.uploadBudget}, r.Body}
+	}{pacedReader{ctx: ctx, reader: r.Body, budget: a.requestUploadBudget(r)}, r.Body}
 
 	reader, err := r.MultipartReader()
 	if err != nil {
@@ -451,16 +449,6 @@ func (a *App) saveHLSubmission(w http.ResponseWriter, r *http.Request, target hl
 			return
 		}
 
-		if item.Kind == "image" {
-			thumbName, thumbErr := a.generateHLThumbnail(ctx, item.StagePath, extension(item.Filename), stage)
-			if thumbErr != nil {
-				a.logger.Warn("hl thumbnail skipped", "file", item.Filename, "error", thumbErr)
-			} else if thumbName != "" {
-				item.ThumbName = thumbName
-				item.ThumbPath = filepath.Join(stage, thumbName)
-			}
-		}
-
 		published, err := a.publishHLStagedFile(ctx, stage, target, *item, assetTitle, batchID, created)
 		if err != nil {
 			a.hlSaveError(w, r, err)
@@ -560,11 +548,7 @@ var errHLDuplicateHashMismatch = errors.New("上传标识与已提交内容不�
 var errHLBatchTarget = errors.New("本批作品的提交对象已变更，请切回原来的学生或小组后重试")
 
 func (a *App) publishHLStagedFile(ctx context.Context, stage string, target hlUploadTarget, item hlStagedUpload, assetTitle, batchID, created string) (HLAsset, error) {
-	journal := []string{item.Filename}
-	if item.ThumbName != "" {
-		journal = append(journal, item.ThumbName)
-	}
-	encoded, err := json.Marshal(journal)
+	encoded, err := json.Marshal([]string{item.Filename})
 	if err != nil {
 		return HLAsset{}, err
 	}
@@ -575,33 +559,26 @@ func (a *App) publishHLStagedFile(ctx context.Context, stage string, target hlUp
 	if err := os.Rename(item.StagePath, filepath.Join(dstDir, item.Filename)); err != nil {
 		return HLAsset{}, err
 	}
-	if item.ThumbPath != "" {
-		if err := os.Rename(item.ThumbPath, filepath.Join(dstDir, item.ThumbName)); err != nil {
-			_ = os.Remove(filepath.Join(dstDir, item.Filename))
-			return HLAsset{}, err
-		}
-	}
 	asset := HLAsset{
-		CampaignID:      target.Campaign.ID,
-		Scope:           target.Scope,
-		StudentID:       target.StudentID,
-		GroupID:         target.GroupID,
-		StationID:       target.StationID,
-		Source:          target.Source,
-		Kind:            item.Kind,
-		Title:           assetTitle,
-		Filename:        item.Filename,
-		PreviewFilename: item.ThumbName,
-		OriginalName:    item.OriginalName,
-		MimeType:        item.MimeType,
-		SizeBytes:       item.SizeBytes,
-		BatchID:         batchID,
-		RequestID:       item.RequestID,
-		ContentHash:     item.Hash,
-		CreatedAt:       created,
+		CampaignID:   target.Campaign.ID,
+		Scope:        target.Scope,
+		StudentID:    target.StudentID,
+		GroupID:      target.GroupID,
+		StationID:    target.StationID,
+		Source:       target.Source,
+		Kind:         item.Kind,
+		Title:        assetTitle,
+		Filename:     item.Filename,
+		OriginalName: item.OriginalName,
+		MimeType:     item.MimeType,
+		SizeBytes:    item.SizeBytes,
+		BatchID:      batchID,
+		RequestID:    item.RequestID,
+		ContentHash:  item.Hash,
+		CreatedAt:    created,
 	}
 	if err := insertHLAssetForTarget(ctx, a.db, target, &asset, a.now()); err != nil {
-		a.removeHLFileIfUnreferenced(item.Filename, item.ThumbName)
+		a.removeHLFileIfUnreferenced(item.Filename)
 		if errors.Is(err, errHLUploadClosed) {
 			return HLAsset{}, err
 		}
@@ -613,6 +590,9 @@ func (a *App) publishHLStagedFile(ctx context.Context, stage string, target hlUp
 			return HLAsset{}, errHLDuplicateHashMismatch
 		}
 		return HLAsset{}, err
+	}
+	if asset.Kind == "image" {
+		a.wakeJobs()
 	}
 	return asset, nil
 }
@@ -663,6 +643,11 @@ func (a *App) saveHLNoteAsset(ctx context.Context, target hlUploadTarget, title,
 }
 
 func (a *App) finishHLUpload(w http.ResponseWriter, r *http.Request, target hlUploadTarget, saved []HLAsset, autoDraft bool) {
+	if target.IsTeacher {
+		for _, item := range saved {
+			a.audit(r, "hl", target.Campaign.ID, "教师代传素材", item.ID)
+		}
+	}
 	warning := ""
 	if target.AllowAutoDraft && autoDraft {
 		if err := a.appendAssetsToDraft(r.Context(), target.Campaign.ID, target.StationID, saved, a.now()); err != nil {

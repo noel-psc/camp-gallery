@@ -92,6 +92,7 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			page.Error = err.Error()
 		} else {
+			a.audit(r, "heart", page.Activity.ID, "导入名单", 0)
 			http.Redirect(w, r, fmt.Sprintf("/admin?activity=%d&notice=%s", page.Activity.ID, url.QueryEscape("名单已导入，已有学生的二维码保持不变")), 303)
 			return
 		}
@@ -168,6 +169,7 @@ func (a *App) activities(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			id, _ := result.LastInsertId()
+			a.audit(r, "heart", id, "新建活动", 0)
 			http.Redirect(w, r, fmt.Sprintf("/admin?activity=%d&notice=%s", id, url.QueryEscape("新活动已创建，现在可以导入学生名单")), 303)
 			return
 		}
@@ -216,6 +218,7 @@ func (a *App) updateActivity(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, r, err)
 		return
 	}
+	a.audit(r, "heart", id, "更新活动设置", 0)
 	http.Redirect(w, r, "/admin/activities?notice="+url.QueryEscape("活动设置已保存，旧二维码可继续访问"), 303)
 }
 func (a *App) cards(w http.ResponseWriter, r *http.Request) {

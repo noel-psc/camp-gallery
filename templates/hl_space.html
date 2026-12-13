@@ -79,6 +79,7 @@
       <button type="button" class="hl-btn hl-btn-soft" data-hl-retry-failed hidden>仅重试失败项</button>
     </div>
   </form>
+  <script src="{{asset "chunks.js"}}" defer></script>
   <script src="{{asset "hl-upload.js"}}" defer></script>
   {{end}}
 </section>
@@ -96,7 +97,7 @@
       <article class="hl-media-item">
         {{if eq .Kind "image"}}
           <a href="/m/{{$.Student.Token}}/media/{{.ID}}?v={{.Filename}}" data-lightbox-src="/m/{{$.Student.Token}}/media/{{.ID}}?v={{.Filename}}" data-lightbox-caption="{{.Title}}">
-            <img src="/m/{{$.Student.Token}}/media/{{.ID}}?v={{.Filename}}&size=preview" alt="{{.Title}}" loading="lazy">
+            <img src="/m/{{$.Student.Token}}/media/{{.ID}}?v={{.Filename}}&size=preview" srcset="/m/{{$.Student.Token}}/media/{{.ID}}?v={{.Filename}}&size=preview 480w, /m/{{$.Student.Token}}/media/{{.ID}}?v={{.Filename}}&size=medium 1280w" sizes="(max-width: 720px) 100vw, 480px" alt="{{.Title}}" loading="lazy">
           </a>
         {{else if eq .Kind "video"}}
           <video controls preload="metadata" playsinline data-hl-video src="/m/{{$.Student.Token}}/media/{{.ID}}?v={{.Filename}}" aria-label="{{.Title}}"></video>

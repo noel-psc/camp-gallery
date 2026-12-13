@@ -76,4 +76,15 @@ def check_staff(browser, base, password):
     expect(member).to_have_count(0)
     assert first.request.get(draft, max_redirects=0).status == 403
     assert teachers[-1].request.get(draft).status == 200
+    admin.click('a[href="/admin/operations"]')
+    admin.click('a[href="/admin/operations?tab=audit"]')
+    records = admin.locator('.ops ol')
+    for event in ['指定负责人', '添加助教', '教师代传素材', '保存草稿', '发布成果', '撤回展示', '移除教师分工']:
+        expect(records).to_contain_text(event)
+    expect(records).not_to_contain_text('小组课堂记录')
+    for width in [360, 1280]:
+        admin.set_viewport_size({'width': width, 'height': 820})
+        assert admin.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        if output := os.getenv('SMOKE_SCREENSHOTS'):
+            admin.screenshot(path=Path(output) / f'audit-{width}.png')
     print('Teacher classroom: owner, five assistants, stale draft, publish, withdraw, revocation passed')

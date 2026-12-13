@@ -88,6 +88,127 @@ func migrateHLHistory(tx *sql.Tx) error {
 	return nil
 }
 
+func ensurePreviewColumn(tx *sql.Tx, table string) error {
+	rows, err := tx.Query("PRAGMA table_info(" + table + ")")
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	found := false
+	for rows.Next() {
+		var cid, notNull, pk int
+		var name, typ string
+		var def sql.NullString
+		if err := rows.Scan(&cid, &name, &typ, &notNull, &def, &pk); err != nil {
+			return err
+		}
+		if name == "preview_filename" {
+			found = true
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if found {
+		return nil
+	}
+	_, err = tx.Exec("ALTER TABLE " + table + " ADD COLUMN preview_filename TEXT NOT NULL DEFAULT ''")
+	return err
+}
+
+func enqueuePreviewMigrationJob(ctx context.Context, tx *sql.Tx, scope string, activityID, resourceID int64) error {
+	var exists int
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM jobs
+		WHERE kind='preview' AND scope=? AND activity_id=? AND resource_id=?`, scope, activityID, resourceID).Scan(&exists); err != nil {
+		return err
+	}
+	if exists > 0 {
+		return nil
+	}
+	_, err := enqueueJob(ctx, tx, backgroundJob{Kind: "preview", Scope: scope, ActivityID: activityID, ResourceID: resourceID})
+	return err
+}
+
+// migratePreviews adds derivative columns and queues every historical image.
+// It is safe to rerun: columns are checked and jobs are deduplicated by target.
+func migratePreviews(tx *sql.Tx) error {
+	ctx := context.Background()
+	for _, table := range []string{"works", "hl_assets", "hl_publish_items"} {
+		if err := ensurePreviewColumn(tx, table); err != nil {
+			return err
+		}
+	}
+
+	rows, err := tx.QueryContext(ctx, `SELECT w.id,s.activity_id,w.filename
+		FROM works w JOIN students s ON s.id=w.student_id
+		WHERE w.filename<>'' AND w.preview_filename=''`)
+	if err != nil {
+		return err
+	}
+	type heartPreview struct {
+		id, activityID int64
+		filename       string
+	}
+	var heart []heartPreview
+	for rows.Next() {
+		var p heartPreview
+		if err := rows.Scan(&p.id, &p.activityID, &p.filename); err != nil {
+			rows.Close()
+			return err
+		}
+		if hlExtensionKind(extension(p.filename)) == "image" {
+			heart = append(heart, p)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	rows.Close()
+	for _, p := range heart {
+		if err := enqueuePreviewMigrationJob(ctx, tx, "heart", p.activityID, p.id); err != nil {
+			return err
+		}
+	}
+
+	rows, err = tx.QueryContext(ctx, `SELECT id,campaign_id,filename,preview_filename
+		FROM hl_assets WHERE filename<>'' AND (preview_filename='' OR preview_filename NOT LIKE '%-small.jpg')`)
+	if err != nil {
+		return err
+	}
+	type hlPreview struct {
+		id, campaignID    int64
+		filename, preview string
+	}
+	var hl []hlPreview
+	for rows.Next() {
+		var p hlPreview
+		if err := rows.Scan(&p.id, &p.campaignID, &p.filename, &p.preview); err != nil {
+			rows.Close()
+			return err
+		}
+		if hlExtensionKind(extension(p.filename)) == "image" {
+			hl = append(hl, p)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	rows.Close()
+	for _, p := range hl {
+		if err := enqueuePreviewMigrationJob(ctx, tx, "hl", p.campaignID, p.id); err != nil {
+			return err
+		}
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE hl_publish_items
+		SET preview_filename=(SELECT a.preview_filename FROM hl_assets a WHERE a.id=hl_publish_items.source_asset_id)
+		WHERE source_asset_id IS NOT NULL AND preview_filename='' AND EXISTS (
+			SELECT 1 FROM hl_assets a WHERE a.id=hl_publish_items.source_asset_id AND a.preview_filename<>''
+		)`)
+	return err
+}
+
 func migrateHL(tx *sql.Tx, c Config) error {
 	schema := `CREATE TABLE IF NOT EXISTS hl_campaigns (
 	id INTEGER PRIMARY KEY,
@@ -869,6 +990,11 @@ func insertHLAssetForTarget(ctx context.Context, db *sql.DB, target hlUploadTarg
 		a.Filename, a.PreviewFilename, a.OriginalName, a.MimeType, a.SizeBytes, a.BatchID, a.RequestID, a.ContentHash, a.CreatedAt)
 	if err != nil {
 		return err
+	}
+	if a.Kind == "image" && a.Filename != "" && a.PreviewFilename == "" {
+		if _, err := enqueueJob(ctx, tx, backgroundJob{Kind: "preview", Scope: "hl", ActivityID: a.CampaignID, ResourceID: id}); err != nil {
+			return err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return err

@@ -3,9 +3,11 @@ package main
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"image"
 	"image/color"
 	"image/jpeg"
@@ -22,7 +24,6 @@ import (
 const (
 	hlMaxDecodePixels = 16_000_000
 	hlMaxDecodeSide   = 12000
-	hlThumbMaxSide    = 960
 )
 
 var hlMimeByExt = map[string]string{
@@ -144,82 +145,324 @@ func parseExifAPP1Orientation(data []byte) int {
 	return 1
 }
 
-func (a *App) generateHLThumbnail(ctx context.Context, srcPath, ext, dstDir string) (string, error) {
-	if ext != ".jpg" && ext != ".jpeg" && ext != ".png" {
-		// WebP skips server-side thumbnailing to preserve zero external deps and low memory.
-		return "", nil
+func hlPreviewLargeName(small string) string {
+	if strings.HasSuffix(small, "-small.jpg") {
+		return strings.TrimSuffix(small, "-small.jpg") + "-large.jpg"
 	}
-	select {
-	case a.thumbSlots <- struct{}{}:
-		defer func() { <-a.thumbSlots }()
-	case <-ctx.Done():
-		return "", ctx.Err()
-	}
+	return ""
+}
 
+func hlPreviewNames(stored string) []string {
+	if !validPreviewName(stored) {
+		return nil
+	}
+	large := hlPreviewLargeName(stored)
+	if large == "" {
+		return []string{stored}
+	}
+	return []string{stored, large}
+}
+
+func (a *App) generateHLPreviewVariants(ctx context.Context, srcPath, ext, dstDir string) (string, string, error) {
+	if ext != ".jpg" && ext != ".jpeg" && ext != ".png" {
+		return "", "", nil
+	}
+	if err := ctx.Err(); err != nil {
+		return "", "", err
+	}
 	file, err := os.Open(srcPath)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	defer file.Close()
-
 	cfg, _, err := image.DecodeConfig(file)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > hlMaxDecodeSide || cfg.Height > hlMaxDecodeSide || int64(cfg.Width)*int64(cfg.Height) > hlMaxDecodePixels {
-		return "", errors.New("image dimensions exceed thumbnail decode safety limit")
+		return "", "", errors.New("image dimensions exceed thumbnail decode safety limit")
 	}
 	orient := 1
 	if ext == ".jpg" || ext == ".jpeg" {
 		orient = readJPEGExifOrientation(file)
 	}
 	if _, err := file.Seek(0, io.SeekStart); err != nil {
-		return "", err
+		return "", "", err
 	}
 	src, _, err := image.Decode(file)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-
 	bounds := src.Bounds()
 	srcW, srcH := bounds.Dx(), bounds.Dy()
 	if srcW <= 0 || srcH <= 0 {
-		return "", errors.New("empty decoded image")
+		return "", "", errors.New("empty decoded image")
 	}
-	dstW, dstH := srcW, srcH
-	if srcW > hlThumbMaxSide || srcH > hlThumbMaxSide {
-		if srcW >= srcH {
-			dstW = hlThumbMaxSide
-			dstH = max(1, srcH*hlThumbMaxSide/srcW)
-		} else {
-			dstH = hlThumbMaxSide
-			dstW = max(1, srcW*hlThumbMaxSide/srcH)
+	base := randomID()
+	var names []string
+	write := func(side int, suffix string) error {
+		dstW, dstH := srcW, srcH
+		if dstW > side || dstH > side {
+			if dstW >= dstH {
+				dstW = side
+				dstH = max(1, srcH*side/srcW)
+			} else {
+				dstH = side
+				dstW = max(1, srcW*side/srcH)
+			}
+		}
+		oriented := applyExifOrientation(downscaleNRGBA(src, dstW, dstH), orient)
+		name := base + suffix + ".jpg"
+		path := filepath.Join(dstDir, name)
+		out, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+		if err != nil {
+			return err
+		}
+		encodeErr := jpeg.Encode(out, oriented, &jpeg.Options{Quality: 82})
+		if encodeErr == nil {
+			encodeErr = out.Sync()
+		}
+		closeErr := out.Close()
+		if encodeErr != nil {
+			_ = os.Remove(path)
+			return encodeErr
+		}
+		if closeErr != nil {
+			_ = os.Remove(path)
+			return closeErr
+		}
+		names = append(names, name)
+		return nil
+	}
+	if err := write(480, "-small"); err != nil {
+		return "", "", err
+	}
+	if err := write(1280, "-large"); err != nil {
+		for _, name := range names {
+			_ = os.Remove(filepath.Join(dstDir, name))
+		}
+		return "", "", err
+	}
+	return names[0], names[1], nil
+}
+
+// processPreview creates a compressed JPEG derivative without touching the original.
+// A missing or deleted resource is a successful no-op so stale jobs are harmless.
+func (a *App) processPreview(ctx context.Context, j backgroundJob) error {
+	if j.Kind != "preview" {
+		return fmt.Errorf("unsupported media job kind %q", j.Kind)
+	}
+	switch j.Scope {
+	case "heart":
+		return a.processHeartPreview(ctx, j)
+	case "hl":
+		return a.processHLPreview(ctx, j)
+	default:
+		return fmt.Errorf("unsupported preview scope %q", j.Scope)
+	}
+}
+
+func validPreviewName(name string) bool {
+	return name != "" && filepath.Base(name) == name && !strings.HasPrefix(name, ".")
+}
+
+func (a *App) previewFileExists(root *os.Root, name string) bool {
+	if !validPreviewName(name) {
+		return false
+	}
+	file, err := root.Open(name)
+	if err != nil {
+		return false
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	return err == nil && info.Mode().IsRegular()
+}
+
+func (a *App) previewSetComplete(root *os.Root, stored string) bool {
+	names := hlPreviewNames(stored)
+	if len(names) != 2 {
+		return false
+	}
+	for _, name := range names {
+		if !a.previewFileExists(root, name) {
+			return false
 		}
 	}
+	return true
+}
 
-	scaled := downscaleNRGBA(src, dstW, dstH)
-	oriented := applyExifOrientation(scaled, orient)
+func (a *App) selectHLPreview(root *os.Root, stored, size string) (string, string, bool) {
+	if !validPreviewName(stored) {
+		return "", "", false
+	}
+	if size == "medium" {
+		if large := hlPreviewLargeName(stored); a.previewFileExists(root, large) {
+			return large, "-m", true
+		}
+	}
+	if size == "preview" || size == "medium" {
+		if a.previewFileExists(root, stored) {
+			return stored, "-p", true
+		}
+	}
+	return "", "", false
+}
 
-	thumbName := randomID() + ".jpg"
-	thumbPath := filepath.Join(dstDir, thumbName)
-	out, err := os.OpenFile(thumbPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+func (a *App) heartPreviewPath(name string) string {
+	return filepath.Join(a.cfg.DataDir, "uploads", name)
+}
+
+func (a *App) hlPreviewPath(name string) string {
+	return filepath.Join(a.cfg.DataDir, "uploads", "hl", name)
+}
+
+func (a *App) processHeartPreview(ctx context.Context, j backgroundJob) error {
+	if j.ActivityID <= 0 || j.ResourceID <= 0 {
+		return fmt.Errorf("invalid heart preview job")
+	}
+	var filename, oldPreview string
+	err := a.db.QueryRowContext(ctx, `SELECT w.filename,w.preview_filename
+		FROM works w JOIN students s ON s.id=w.student_id
+		WHERE w.id=? AND s.activity_id=?`, j.ResourceID, j.ActivityID).Scan(&filename, &oldPreview)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
 	if err != nil {
-		return "", err
+		return err
 	}
-	encodeErr := jpeg.Encode(out, oriented, &jpeg.Options{Quality: 82})
-	if encodeErr == nil {
-		encodeErr = out.Sync()
+	ext := extension(filename)
+	if hlExtensionKind(ext) != "image" || !validPreviewName(filename) {
+		return nil
 	}
-	closeErr := out.Close()
-	if encodeErr != nil {
-		_ = os.Remove(thumbPath)
-		return "", encodeErr
+	if a.previewSetComplete(a.files, oldPreview) {
+		return nil
 	}
-	if closeErr != nil {
-		_ = os.Remove(thumbPath)
-		return "", closeErr
+	if !a.previewFileExists(a.files, filename) {
+		return nil
 	}
-	return thumbName, nil
+	small, large, err := a.generateHLPreviewVariants(ctx, a.heartPreviewPath(filename), ext, filepath.Join(a.cfg.DataDir, "uploads"))
+	if err != nil {
+		return err
+	}
+	if small == "" || large == "" {
+		return nil
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			a.removeHeartFileIfUnreferenced(small, large)
+		}
+	}()
+	tx, err := a.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `UPDATE works SET preview_filename=?
+		WHERE id=? AND filename=? AND preview_filename=?`, small, j.ResourceID, filename, oldPreview)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return nil
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	committed = true
+	if oldPreview != "" && oldPreview != small {
+		a.removeHeartFileIfUnreferenced(hlPreviewNames(oldPreview)...)
+	}
+	return nil
+}
+
+func (a *App) processHLPreview(ctx context.Context, j backgroundJob) error {
+	if j.ActivityID <= 0 || j.ResourceID <= 0 {
+		return fmt.Errorf("invalid hl preview job")
+	}
+	var filename, oldPreview string
+	err := a.db.QueryRowContext(ctx, `SELECT filename,preview_filename
+		FROM hl_assets WHERE id=? AND campaign_id=?`, j.ResourceID, j.ActivityID).Scan(&filename, &oldPreview)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	ext := extension(filename)
+	if hlExtensionKind(ext) != "image" || !validPreviewName(filename) {
+		return nil
+	}
+	if a.previewSetComplete(a.hlFiles, oldPreview) {
+		return a.syncHLPublishedPreview(ctx, j.ActivityID, j.ResourceID, oldPreview)
+	}
+	if !a.previewFileExists(a.hlFiles, filename) {
+		return nil
+	}
+	small, large, err := a.generateHLPreviewVariants(ctx, a.hlPreviewPath(filename), ext, filepath.Join(a.cfg.DataDir, "uploads", "hl"))
+	if err != nil {
+		return err
+	}
+	if small == "" || large == "" {
+		return nil
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			a.removeHLFileIfUnreferenced(small, large)
+		}
+	}()
+	tx, err := a.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `UPDATE hl_assets SET preview_filename=?
+		WHERE id=? AND campaign_id=? AND filename=? AND preview_filename=?`, small, j.ResourceID, j.ActivityID, filename, oldPreview)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return nil
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE hl_publish_items SET preview_filename=?
+		WHERE campaign_id=? AND source_asset_id=?`, small, j.ActivityID, j.ResourceID); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	committed = true
+	if oldPreview != "" && oldPreview != small {
+		a.removeHLFileIfUnreferenced(oldPreview)
+	}
+	return nil
+}
+
+func (a *App) syncHLPublishedPreview(ctx context.Context, campaignID, assetID int64, preview string) error {
+	_, err := a.db.ExecContext(ctx, `UPDATE hl_publish_items SET preview_filename=?
+		WHERE campaign_id=? AND source_asset_id=? AND preview_filename<>?`, preview, campaignID, assetID, preview)
+	return err
+}
+
+func (a *App) removeHeartFileIfUnreferenced(names ...string) {
+	for _, name := range names {
+		if !validPreviewName(name) {
+			continue
+		}
+		stored := name
+		if strings.HasSuffix(name, "-large.jpg") {
+			stored = strings.TrimSuffix(name, "-large.jpg") + "-small.jpg"
+		}
+		var count int
+		if err := a.db.QueryRow(`SELECT count(*) FROM works WHERE filename IN (?,?) OR preview_filename IN (?,?)`, name, stored, name, stored).Scan(&count); err != nil || count > 0 {
+			continue
+		}
+		if err := a.files.Remove(name); err != nil && !os.IsNotExist(err) {
+			a.logger.Warn("orphan preview cleanup failed", "file", name, "error", err)
+		}
+	}
 }
 
 func sampleNRGBAPixel(src image.Image, x, y int) color.NRGBA {
@@ -332,11 +575,15 @@ func (a *App) hlFileReferenced(ctx context.Context, name string) (bool, error) {
 	if name == "" {
 		return false, nil
 	}
+	stored := name
+	if strings.HasSuffix(name, "-large.jpg") {
+		stored = strings.TrimSuffix(name, "-large.jpg") + "-small.jpg"
+	}
 	var count int
 	if err := a.db.QueryRowContext(ctx, `SELECT
-		(SELECT count(*) FROM hl_assets WHERE filename=? OR preview_filename=?) +
-		(SELECT count(*) FROM hl_publish_items WHERE filename=? OR preview_filename=?)`,
-		name, name, name, name).Scan(&count); err != nil {
+		(SELECT count(*) FROM hl_assets WHERE filename IN (?,?) OR preview_filename IN (?,?)) +
+		(SELECT count(*) FROM hl_publish_items WHERE filename IN (?,?) OR preview_filename IN (?,?))`,
+		name, stored, name, stored, name, stored, name, stored).Scan(&count); err != nil {
 		return true, err
 	}
 	return count > 0, nil
@@ -344,15 +591,17 @@ func (a *App) hlFileReferenced(ctx context.Context, name string) (bool, error) {
 
 func (a *App) removeHLFileIfUnreferenced(names ...string) {
 	for _, name := range names {
-		if name == "" || filepath.Base(name) != name || strings.HasPrefix(name, ".") {
-			continue
-		}
-		ref, err := a.hlFileReferenced(context.Background(), name)
-		if err != nil || ref {
-			continue
-		}
-		if err := a.hlFiles.Remove(name); err != nil && !os.IsNotExist(err) {
-			a.logger.Warn("hl orphan cleanup failed", "file", name, "error", err)
+		for _, candidate := range hlPreviewNames(name) {
+			if candidate == "" || filepath.Base(candidate) != candidate || strings.HasPrefix(candidate, ".") {
+				continue
+			}
+			ref, err := a.hlFileReferenced(context.Background(), candidate)
+			if err != nil || ref {
+				continue
+			}
+			if err := a.hlFiles.Remove(candidate); err != nil && !os.IsNotExist(err) {
+				a.logger.Warn("hl orphan cleanup failed", "file", candidate, "error", err)
+			}
 		}
 	}
 }

@@ -235,6 +235,16 @@
      * @returns {Promise<Extract<UploadResponse, {ok: true}>>}
      */
     function sendOneXHR(url, fd, requestId, onProgress) {
+      /** @typedef {(sent: number, total: number, message: string) => void} ChunkProgress */
+      /** @typedef {(url: string, body: FormData, timeout: number, update: ChunkProgress) => Promise<Extract<UploadResponse, {ok: true}>>|null} ChunkTransport */
+      const transport = /** @type {Window & {campChunks?: ChunkTransport}} */ (window);
+      const transfer = transport.campChunks?.(url, fd, limits.timeoutMs, (sent, total, message) => {
+        onProgress(Math.floor(sent * 100 / total), message || `${formatBytes(sent)} / ${formatBytes(total)}`);
+      });
+      if (transfer) return transfer.catch(err => {
+        if (err.retryAfter) retryAt = Date.now() + err.retryAfter * 1000;
+        throw err;
+      });
       return new Promise((resolve, reject) => {
         const xhr = new XMLHttpRequest();
         xhr.upload.addEventListener('progress', (event) => {

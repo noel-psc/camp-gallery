@@ -83,11 +83,16 @@ func TestWorkbenchPersonalAndGroupCounts(t *testing.T) {
 		t.Fatal("only the group's own public page may be linked")
 	}
 	for _, link := range []string{
-		"/admin?activity=1", "/admin?activity=1&amp;submission=missing", "/admin/cards?activity=1&amp;layout=labels", "/admin/export?activity=1", "/admin/activities?activity=1#activity-1",
-		"/admin/hl?campaign=1", "/admin/hl/students?campaign=1", "/admin/hl/students?campaign=1&amp;submission=missing", "/admin/hl/qr?campaign=1", "/admin/hl/export?campaign=1", "/admin/hl/campaigns?campaign=1",
+		"/admin?activity=1", "/admin?activity=1&amp;submission=missing", "/admin/cards?activity=1&amp;layout=labels", "/admin/activities?activity=1#activity-1",
+		"/admin/hl?campaign=1", "/admin/hl/students?campaign=1", "/admin/hl/students?campaign=1&amp;submission=missing", "/admin/hl/qr?campaign=1", "/admin/hl/campaigns?campaign=1",
 	} {
 		if !strings.Contains(page, `href="`+link+`"`) {
 			t.Errorf("missing scoped action %s", link)
+		}
+	}
+	for _, query := range []string{"activity=1", "campaign=1"} {
+		if !strings.Contains(page, `method="post" action="/admin/exports?`+query+`"`) {
+			t.Errorf("missing queued export for %s", query)
 		}
 	}
 }

@@ -14,11 +14,13 @@ type submissionProgress struct {
 
 // Follow the student's current group after reassignment. Shared work counts as
 // material for its group, never as a submission by each group member.
+const groupProgressSQL = `SELECT COALESCE(s.group_id,a.group_id) AS group_id,count(DISTINCT s.id) AS submitted,count(*) AS assets
+	FROM hl_assets a LEFT JOIN hl_students s ON s.id=a.student_id AND s.campaign_id=a.campaign_id
+	WHERE a.campaign_id=? AND a.deleted_by_student=0 AND COALESCE(s.group_id,a.group_id) IS NOT NULL
+	GROUP BY COALESCE(s.group_id,a.group_id)`
+
 func (a *App) groupProgress(ctx context.Context, campaign int64) (map[int64]submissionProgress, error) {
-	rows, err := a.db.QueryContext(ctx, `SELECT COALESCE(s.group_id,a.group_id),count(DISTINCT s.id),count(*)
-		FROM hl_assets a LEFT JOIN hl_students s ON s.id=a.student_id AND s.campaign_id=a.campaign_id
-		WHERE a.campaign_id=? AND a.deleted_by_student=0 AND COALESCE(s.group_id,a.group_id) IS NOT NULL
-		GROUP BY COALESCE(s.group_id,a.group_id)`, campaign)
+	rows, err := a.db.QueryContext(ctx, groupProgressSQL, campaign)
 	if err != nil {
 		return nil, err
 	}

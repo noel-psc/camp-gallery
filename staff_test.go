@@ -73,7 +73,7 @@ func TestTeacherMigrationFromSix(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer old.Close()
-	for conn, want := range map[*sql.DB]int{old: 6, db: 7} {
+	for conn, want := range map[*sql.DB]int{old: 6, db: schemaVersion} {
 		var got int
 		if err := conn.QueryRow("PRAGMA user_version").Scan(&got); err != nil || got != want {
 			t.Fatalf("version %d: %v", got, err)

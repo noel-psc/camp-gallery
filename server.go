@@ -43,23 +43,26 @@ type loginAttempt struct {
 	Until    time.Time
 }
 type App struct {
-	cfg                                        Config
-	db                                         *sql.DB
-	files, hlFiles                             *os.Root
-	mux                                        *http.ServeMux
-	views, hlViews                             map[string]*template.Template
-	assetHashes                                map[string]string
-	tileSigner                                 *tileSigner
-	logger                                     *slog.Logger
-	now                                        func() time.Time
-	uploadSlots, uploadQueue, exportSlots      chan struct{}
-	thumbSlots, largeUploadSlots, qrExportSlots chan struct{}
-	activeUploads                              atomic.Int64
-	uploadBudget, downloadBudget               *byteBudget
-	diskMu                                     sync.Mutex
-	reserved                                   int64
-	loginMu                                    sync.Mutex
-	attempts                                   map[string]loginAttempt
+	worker                                jobWorker
+	chunks                                chunkStore
+	live                                  liveHub
+	cfg                                   Config
+	db                                    *sql.DB
+	files, hlFiles                        *os.Root
+	mux                                   *http.ServeMux
+	views, hlViews                        map[string]*template.Template
+	assetHashes                           map[string]string
+	tileSigner                            *tileSigner
+	logger                                *slog.Logger
+	now                                   func() time.Time
+	uploadSlots, uploadQueue, exportSlots chan struct{}
+	largeUploadSlots, qrExportSlots       chan struct{}
+	activeUploads                         atomic.Int64
+	uploadBudget, downloadBudget          *byteBudget
+	diskMu                                sync.Mutex
+	reserved                              int64
+	loginMu                               sync.Mutex
+	attempts                              map[string]loginAttempt
 }
 
 func precomputeAssetHashes() map[string]string {
@@ -110,7 +113,6 @@ func NewApp(c Config, logger *slog.Logger) (*App, error) {
 		uploadSlots:      make(chan struct{}, c.MaxConcurrentUploads),
 		uploadQueue:      make(chan struct{}, c.MaxConcurrentUploads+c.MaxQueuedUploads),
 		exportSlots:      make(chan struct{}, 1),
-		thumbSlots:       make(chan struct{}, 1),
 		largeUploadSlots: make(chan struct{}, 4),
 		qrExportSlots:    make(chan struct{}, 1),
 		attempts:         map[string]loginAttempt{},
@@ -164,7 +166,7 @@ func NewApp(c Config, logger *slog.Logger) (*App, error) {
 	}
 	// Each page owns its content definition while sharing the same shell.
 	funcs["isOpen"] = func(activity Activity) bool { return activity.Editable(a.now()) }
-	for _, name := range []string{"home", "space", "admin", "activities", "workbench", "student", "login", "error", "team"} {
+	for _, name := range []string{"home", "space", "admin", "activities", "workbench", "student", "login", "error", "team", "exports", "operations"} {
 		t, err := template.New("base.html").Funcs(funcs).ParseFS(assets, "templates/base.html", "templates/"+name+".html")
 		if err != nil {
 			a.Close()
@@ -215,10 +217,24 @@ func NewApp(c Config, logger *slog.Logger) (*App, error) {
 	}
 	a.cleanStaging()
 	a.cleanHLStaging()
+	a.registerChunks()
+	a.registerLive()
+	a.registerExports()
+	a.mux.HandleFunc("GET /admin/operations", a.adminOnly(a.operations))
+	a.mux.HandleFunc("POST /admin/operations/{id}/retry", a.adminOnly(a.retryJob))
+	if err := a.startJobs(); err != nil {
+		a.Close()
+		return nil, err
+	}
 	return a, nil
 }
 
 func (a *App) Close() error {
+	a.live.stop()
+	if a.worker.cancel != nil {
+		a.worker.cancel()
+		a.worker.wg.Wait()
+	}
 	if a.hlFiles != nil {
 		a.hlFiles.Close()
 	}
@@ -261,6 +277,9 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			return
 		}
+	}
+	if r.Method == http.MethodPost && !strings.HasSuffix(r.URL.Path, "/chunks/status") && !strings.HasSuffix(r.URL.Path, "/chunks/part") {
+		defer a.live.notify()
 	}
 	a.mux.ServeHTTP(w, r)
 }

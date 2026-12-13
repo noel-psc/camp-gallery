@@ -545,9 +545,9 @@ func (a *App) hlPublicMedia(w http.ResponseWriter, r *http.Request) {
 	}
 	targetFile := item.Filename
 	etag := item.PublicID
-	if r.URL.Query().Get("size") == "preview" && item.PreviewFilename != "" {
-		targetFile = item.PreviewFilename
-		etag = item.PublicID + "-p"
+	if preview, suffix, ok := a.selectHLPreview(a.hlFiles, item.PreviewFilename, r.URL.Query().Get("size")); ok {
+		targetFile = preview
+		etag += suffix
 	}
 	download := r.URL.Query().Get("download") == "1"
 	a.serveHLFile(w, r, targetFile, item.OriginalName, item.MimeType, download, "private, no-cache", etag)

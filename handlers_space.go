@@ -57,7 +57,7 @@ func (a *App) media(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var work Work
-	err = a.db.QueryRowContext(r.Context(), "SELECT filename,original_name FROM works WHERE id=? AND student_id=?", id, child.ID).Scan(&work.Filename, &work.OriginalName)
+	err = a.db.QueryRowContext(r.Context(), "SELECT filename,preview_filename,original_name FROM works WHERE id=? AND student_id=?", id, child.ID).Scan(&work.Filename, &work.PreviewFilename, &work.OriginalName)
 	if errors.Is(err, sql.ErrNoRows) {
 		a.fail(w, r, 404, "没有找到这件作品")
 		return
@@ -74,7 +74,14 @@ func (a *App) media(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, 404, "作品文件不存在")
 		return
 	}
-	file, err := a.files.Open(work.Filename)
+	targetFile := work.Filename
+	etag := work.Filename
+	size := r.URL.Query().Get("size")
+	if preview, suffix, ok := a.selectHLPreview(a.files, work.PreviewFilename, size); ok && r.URL.Query().Get("download") != "1" {
+		targetFile = preview
+		etag += suffix
+	}
+	file, err := a.files.Open(targetFile)
 	if err != nil {
 		a.fail(w, r, 404, "作品文件暂时不可用，请联系老师")
 		return
@@ -85,7 +92,7 @@ func (a *App) media(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, 404, "作品文件不存在")
 		return
 	}
-	contentType := mime.TypeByExtension(extension(work.Filename))
+	contentType := mime.TypeByExtension(extension(targetFile))
 	if contentType == "" {
 		contentType = "application/octet-stream"
 	}
@@ -99,8 +106,8 @@ func (a *App) media(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Disposition", mime.FormatMediaType(disposition, map[string]string{"filename": work.OriginalName}))
 	// SQLite can reuse a deleted work ID. Cache only URLs bound to this file.
-	w.Header().Set("ETag", `"`+work.Filename+`"`)
-	if r.URL.Query().Get("v") == work.Filename {
+	w.Header().Set("ETag", `"`+etag+`"`)
+	if r.URL.Query().Get("v") == work.Filename && (size == "" || targetFile != work.Filename) {
 		w.Header().Set("Cache-Control", "private, max-age=3600")
 	} else {
 		w.Header().Set("Cache-Control", "private, no-cache")
@@ -139,39 +146,36 @@ func (a *App) editWork(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	action := r.FormValue("action")
-	var result sql.Result
+	var previewFilename string
 	// Match both immutable file identity and current space token in the mutation.
 	predicate := " WHERE id=? AND student_id=? AND filename=? AND EXISTS (SELECT 1 FROM students WHERE id=? AND token=?)"
 	if action == "delete" {
-		result, err = a.db.ExecContext(r.Context(), "DELETE FROM works"+predicate, id, child.ID, filename, child.ID, child.Token)
+		err = a.db.QueryRowContext(r.Context(), "DELETE FROM works"+predicate+" RETURNING preview_filename", id, child.ID, filename, child.ID, child.Token).Scan(&previewFilename)
 	} else if action == "save" {
 		title := truncate(r.FormValue("title"), 100)
 		if title == "" {
 			a.fail(w, r, 400, "作品名称不能为空")
 			return
 		}
-		result, err = a.db.ExecContext(r.Context(), "UPDATE works SET title=?"+predicate, title, id, child.ID, filename, child.ID, child.Token)
+		err = a.db.QueryRowContext(r.Context(), "UPDATE works SET title=?"+predicate+" RETURNING preview_filename", title, id, child.ID, filename, child.ID, child.Token).Scan(&previewFilename)
 	} else {
 		a.fail(w, r, 400, "无效操作")
 		return
 	}
-	if err != nil {
-		a.internal(w, r, err)
-		return
-	}
-	count, err := result.RowsAffected()
-	if err != nil {
-		a.internal(w, r, err)
-		return
-	}
-	if count == 0 {
+	if errors.Is(err, sql.ErrNoRows) {
 		a.fail(w, r, 409, "作品已删除或替换，请刷新页面")
+		return
+	}
+	if err != nil {
+		a.internal(w, r, err)
 		return
 	}
 	if action == "delete" && filepath.Base(filename) == filename && !strings.HasPrefix(filename, ".") {
 		if err := a.files.Remove(filename); err != nil {
 			a.logger.Warn("deleted work file could not be removed", "work_id", id, "error", err)
 		}
+		a.removeHeartFileIfUnreferenced(hlPreviewNames(previewFilename)...)
 	}
+	a.auditHeartHelp(r, child, map[string]string{"delete": "教师删除作品", "save": "教师编辑作品"}[action])
 	http.Redirect(w, r, "/s/"+url.PathEscape(child.Token)+"?edit=1&notice="+url.QueryEscape("作品已更新"), 303)
 }

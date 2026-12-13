@@ -3,6 +3,7 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"database/sql"
 	"encoding/csv"
 	"errors"
@@ -11,7 +12,6 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
-	"path/filepath"
 	"strings"
 
 	qrcode "github.com/skip2/go-qrcode"
@@ -137,8 +137,6 @@ func (a *App) hlAdminQRZip(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// Missing input is a manifest entry. Once a ZIP entry has been started, a
-// failed write or incomplete read must abort the archive, not finalize it.
 func (a *App) writeHLExportItem(archive *zip.Writer, path, kind, title, body, filename string, buf []byte) (string, error) {
 	if kind == "note" {
 		if err := writeZipBytes(archive, path, []byte(title+"\n\n"+body)); err != nil {
@@ -146,32 +144,7 @@ func (a *App) writeHLExportItem(archive *zip.Writer, path, kind, title, body, fi
 		}
 		return "已导出", nil
 	}
-	if filename == "" || filepath.Base(filename) != filename || strings.HasPrefix(filename, ".") {
-		return "文件缺失", nil
-	}
-	file, err := a.hlFiles.Open(filename)
-	if err != nil {
-		return "文件缺失", nil
-	}
-	defer file.Close()
-	info, err := file.Stat()
-	if err != nil || !info.Mode().IsRegular() {
-		return "文件缺失", nil
-	}
-	header := &zip.FileHeader{Name: path, Method: zip.Store}
-	header.SetModTime(info.ModTime())
-	dst, err := archive.CreateHeader(header)
-	if err != nil {
-		return "", err
-	}
-	n, err := io.CopyBuffer(dst, file, buf)
-	if err != nil {
-		return "", err
-	}
-	if n != info.Size() {
-		return "", io.ErrUnexpectedEOF
-	}
-	return "已导出", nil
+	return writeExportFile(archive, a.hlFiles, path, filename, buf)
 }
 
 func writeHLExportCSV(archive *zip.Writer, name string, w *csv.Writer, data *bytes.Buffer) error {
@@ -182,27 +155,7 @@ func writeHLExportCSV(archive *zip.Writer, name string, w *csv.Writer, data *byt
 	return writeZipBytes(archive, name, data.Bytes())
 }
 
-type hlExportStream struct {
-	pacedWriter
-	started bool
-}
-
-func (s *hlExportStream) Write(p []byte) (int, error) {
-	n, err := s.pacedWriter.Write(p)
-	if n > 0 {
-		s.started = true
-	}
-	return n, err
-}
-
 func (a *App) hlAdminExport(w http.ResponseWriter, r *http.Request) {
-	select {
-	case a.exportSlots <- struct{}{}:
-		defer func() { <-a.exportSlots }()
-	default:
-		a.fail(w, r, 429, "已有作品正在导出，请稍后再试")
-		return
-	}
 	camp, ok := a.hlAdminCampaignFromQuery(w, r)
 	if !ok {
 		return
@@ -210,43 +163,25 @@ func (a *App) hlAdminExport(w http.ResponseWriter, r *http.Request) {
 	if !a.hlAdminRequireManage(w, r, camp.ID) {
 		return
 	}
-	// Preload all metadata and close SQLite rows before streaming the ZIP.
-	students, err := listHLStudents(r.Context(), a.db, camp.ID)
-	if err != nil {
-		a.internal(w, r, err)
-		return
-	}
-	assetsList, err := listHLAssets(r.Context(), a.db, HLAssetFilter{CampaignID: camp.ID})
-	if err != nil {
-		a.internal(w, r, err)
-		return
-	}
-	views, _, _, _, err := a.loadHLRouteBundle(r.Context(), camp, true)
-	if err != nil {
-		a.internal(w, r, err)
-		return
-	}
-
-	_ = http.NewResponseController(w).SetWriteDeadline(a.now().Add(a.cfg.UploadTimeout))
-	w.Header().Set("Content-Type", "application/zip")
-	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{
-		"filename": exportComponent(camp.Title) + "_全部成果_" + a.now().In(shanghai).Format("20060102_150405") + ".zip",
-	}))
-	dst := &hlExportStream{pacedWriter: pacedWriter{ResponseWriter: w, ctx: r.Context(), budget: a.downloadBudget}}
-	if err := a.writeHLExport(dst, r, camp, students, assetsList, views); err != nil {
-		if !dst.started && r.Context().Err() == nil {
-			w.Header().Del("Content-Disposition")
-			w.Header().Del("Content-Type")
-			a.internal(w, r, err)
-			return
-		}
-		// The HTTP status is committed. Leave the ZIP incomplete rather than
-		// appending an error page or a directory for a partial archive.
-		a.logger.Warn("hl export interrupted", "error", err)
-	}
+	a.streamExport(w, r, "hl", camp.Title, func(dst io.Writer) error {
+		return a.writeHLExport(r.Context(), dst, camp)
+	})
 }
 
-func (a *App) writeHLExport(dst io.Writer, r *http.Request, camp HLCampaign, students []HLStudent, assetsList []HLAsset, views []hlStationView) error {
+func (a *App) writeHLExport(ctx context.Context, dst io.Writer, camp HLCampaign) error {
+	// Preload all metadata and close SQLite rows before streaming the ZIP.
+	students, err := listHLStudents(ctx, a.db, camp.ID)
+	if err != nil {
+		return err
+	}
+	assetsList, err := listHLAssets(ctx, a.db, HLAssetFilter{CampaignID: camp.ID})
+	if err != nil {
+		return err
+	}
+	views, _, _, _, err := a.loadHLRouteBundle(ctx, camp, true)
+	if err != nil {
+		return err
+	}
 	type publicationLinks struct {
 		refs   []string
 		active bool
@@ -304,7 +239,7 @@ func (a *App) writeHLExport(dst io.Writer, r *http.Request, camp HLCampaign, stu
 	}
 	usedQR := map[string]bool{}
 	for _, st := range students {
-		if err := r.Context().Err(); err != nil {
+		if err := ctx.Err(); err != nil {
 			return err
 		}
 		png, err := qrcode.Encode(baseURL+"/m/"+url.PathEscape(st.Token), qrcode.Medium, 360)
@@ -328,7 +263,7 @@ func (a *App) writeHLExport(dst io.Writer, r *http.Request, camp HLCampaign, stu
 	mw := csv.NewWriter(&manifestBuf)
 	_ = mw.Write([]string{"素材ID", "归属范围", "上传来源", "类型", "标题", "班级", "学号或编号", "姓名", "小组", "站点", "原始文件名", "导出路径", "导出状态", "已发布引用"})
 	for _, ast := range assetsList {
-		if err := r.Context().Err(); err != nil {
+		if err := ctx.Err(); err != nil {
 			return err
 		}
 		folder := fmt.Sprintf("原始素材/第%d组-%s", ast.GroupNo, exportComponent(ast.StationName))
@@ -381,7 +316,7 @@ func (a *App) writeHLExport(dst io.Writer, r *http.Request, camp HLCampaign, stu
 		if !sv.Published {
 			continue
 		}
-		if err := r.Context().Err(); err != nil {
+		if err := ctx.Err(); err != nil {
 			return err
 		}
 		dir := fmt.Sprintf("已发布成果/史%02d_第%02d站_%s", sv.Station.HistoryOrder, sv.Station.StationNo, exportComponent(sv.Station.Name))
@@ -391,7 +326,7 @@ func (a *App) writeHLExport(dst io.Writer, r *http.Request, camp HLCampaign, stu
 			return err
 		}
 		for idx, it := range sv.Version.Items {
-			if err := r.Context().Err(); err != nil {
+			if err := ctx.Err(); err != nil {
 				return err
 			}
 			name := exportComponent(it.OriginalName)

@@ -354,12 +354,14 @@ func (a *App) hlAdminCampaigns(w http.ResponseWriter, r *http.Request) {
 				a.internal(w, r, err)
 				return
 			}
+			a.audit(r, "hl", newID, "新建活动", 0)
 			http.Redirect(w, r, fmt.Sprintf("/admin/hl?campaign=%d&notice=%s", newID, url.QueryEscape("新一期活动已创建并初始化十站九组")), 303)
 			return
 		default:
 			a.fail(w, r, 400, "无效操作")
 			return
 		}
+		a.audit(r, "hl", camp.ID, notice, 0)
 		http.Redirect(w, r, fmt.Sprintf("/admin/hl/campaigns?campaign=%d&notice=%s", camp.ID, url.QueryEscape(notice)), 303)
 		return
 	}
@@ -448,6 +450,7 @@ func (a *App) hlAdminStations(w http.ResponseWriter, r *http.Request) {
 			a.internal(w, r, err)
 			return
 		}
+		a.audit(r, "hl", camp.ID, "保存站点", stationID)
 		http.Redirect(w, r, fmt.Sprintf("/admin/hl/stations?campaign=%d&notice=%s", camp.ID, url.QueryEscape("站点内容已保存")), 303)
 		return
 	}
@@ -488,6 +491,7 @@ func (a *App) hlAdminGroups(w http.ResponseWriter, r *http.Request) {
 			a.internal(w, r, err)
 			return
 		}
+		a.audit(r, "hl", camp.ID, "修改小组", gid)
 		http.Redirect(w, r, fmt.Sprintf("/admin/hl/groups?campaign=%d&notice=%s", camp.ID, url.QueryEscape("小组名称已更新")), 303)
 		return
 	}
@@ -587,6 +591,7 @@ func (a *App) hlAdminStudents(w http.ResponseWriter, r *http.Request) {
 				}
 			} else {
 				msg := fmt.Sprintf("导入完成：新增 %d 人，更新 %d 人，保留原码 %d 人", added, updated, kept)
+				a.audit(r, "hl", camp.ID, "导入名单", 0)
 				http.Redirect(w, r, fmt.Sprintf("/admin/hl/students?campaign=%d&notice=%s", camp.ID, url.QueryEscape(msg)), 303)
 				return
 			}
@@ -613,6 +618,7 @@ func (a *App) hlAdminStudents(w http.ResponseWriter, r *http.Request) {
 						return
 					}
 				} else {
+					a.audit(r, "hl", camp.ID, "新增学生", 0)
 					http.Redirect(w, r, fmt.Sprintf("/admin/hl/students?campaign=%d&notice=%s", camp.ID, url.QueryEscape("已新增学生并生成个人二维码")), 303)
 					return
 				}
@@ -633,6 +639,7 @@ func (a *App) hlAdminStudents(w http.ResponseWriter, r *http.Request) {
 					a.internal(w, r, err)
 					return
 				}
+				a.audit(r, "hl", camp.ID, "修改学生", sid)
 				http.Redirect(w, r, fmt.Sprintf("/admin/hl/students?campaign=%d&notice=%s", camp.ID, url.QueryEscape("学生信息已更新，原二维码与已提交作品保留不变")), 303)
 				return
 			}
@@ -644,6 +651,7 @@ func (a *App) hlAdminStudents(w http.ResponseWriter, r *http.Request) {
 				a.internal(w, r, err)
 				return
 			} else {
+				a.audit(r, "hl", camp.ID, "重置学生访问码", sid)
 				http.Redirect(w, r, fmt.Sprintf("/admin/hl/students?campaign=%d&notice=%s", camp.ID, url.QueryEscape("个人访问码已重置：旧二维码已立即失效，原作品保留，请点击“补打码”打印新标签")), 303)
 				return
 			}
@@ -900,6 +908,9 @@ func (a *App) hlAdminAddToDraft(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, r, err)
 		return
 	}
+	if changed > 0 {
+		a.audit(r, "hl", camp.ID, "素材加入草稿", stationID)
+	}
 	notice := "已加入草稿"
 	if changed == 0 {
 		notice = "所选素材已在草稿中"
@@ -946,9 +957,9 @@ func (a *App) hlAdminAssetFile(w http.ResponseWriter, r *http.Request) {
 	}
 	targetFile := ast.Filename
 	etag := ast.Filename
-	if r.URL.Query().Get("size") == "preview" && ast.PreviewFilename != "" {
-		targetFile = ast.PreviewFilename
-		etag = ast.Filename + "-p"
+	if preview, suffix, ok := a.selectHLPreview(a.hlFiles, ast.PreviewFilename, r.URL.Query().Get("size")); ok {
+		targetFile = preview
+		etag += suffix
 	}
 	a.serveHLFile(w, r, targetFile, ast.OriginalName, ast.MimeType, r.URL.Query().Get("download") == "1", "private, no-cache", etag)
 }
@@ -993,6 +1004,7 @@ func (a *App) hlAdminAssetAction(w http.ResponseWriter, r *http.Request) {
 		}
 		a.removeHLFileIfUnreferenced(ast.Filename, ast.PreviewFilename)
 	}
+	a.audit(r, "hl", camp.ID, "移除素材", assetID)
 	returnTo := r.FormValue("return_to")
 	if strings.HasPrefix(returnTo, "/admin/hl/") && !strings.HasPrefix(returnTo, "//") {
 		sep := "?"
@@ -1089,6 +1101,7 @@ func (a *App) hlAdminPublish(w http.ResponseWriter, r *http.Request) {
 				a.internal(w, r, err)
 				return
 			}
+			a.audit(r, "hl", camp.ID, "撤回展示", sh.ID)
 			http.Redirect(w, r, fmt.Sprintf("/admin/hl/publish?campaign=%d&station=%d&notice=%s", camp.ID, stationID, url.QueryEscape("已撤回公开发布，草稿、素材与历史故事完整保留")), 303)
 			return
 		default:
@@ -1158,6 +1171,7 @@ func (a *App) hlAdminPublish(w http.ResponseWriter, r *http.Request) {
 				a.fail(w, r, 400, err.Error())
 				return
 			}
+			a.audit(r, "hl", camp.ID, "发布成果", sh.ID)
 			http.Redirect(w, r, fmt.Sprintf("/admin/hl/publish?campaign=%d&station=%d&notice=%s", camp.ID, stationID, url.QueryEscape("成果已公开发布到路线页面")), 303)
 			return
 		}
@@ -1169,6 +1183,7 @@ func (a *App) hlAdminPublish(w http.ResponseWriter, r *http.Request) {
 			a.internal(w, r, err)
 			return
 		}
+		a.audit(r, "hl", camp.ID, "保存草稿", sh.ID)
 		if action == "save_draft" {
 			http.Redirect(w, r, fmt.Sprintf("/admin/hl/publish?campaign=%d&station=%d&notice=%s", camp.ID, stationID, url.QueryEscape("草稿已保存，线上公开版本不受影响")), 303)
 			return

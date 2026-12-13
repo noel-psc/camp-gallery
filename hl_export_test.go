@@ -156,11 +156,7 @@ func TestHLExportWriteFailure(t *testing.T) {
 	if !errors.Is(err, io.ErrClosedPipe) || status == "已导出" {
 		t.Fatalf("failed write reported as %q, err=%v", status, err)
 	}
-	req, err := http.NewRequest(http.MethodGet, "/admin/hl/export", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := app.writeHLExport(hlFailingExportWriter{}, req, hlDefaultCampaign(t, app), nil, nil, nil); !errors.Is(err, io.ErrClosedPipe) {
+	if err := app.writeHLExport(t.Context(), hlFailingExportWriter{}, hlDefaultCampaign(t, app)); !errors.Is(err, io.ErrClosedPipe) {
 		t.Fatalf("archive write failure not propagated: %v", err)
 	}
 }

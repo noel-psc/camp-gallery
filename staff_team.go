@@ -107,6 +107,7 @@ func (a *App) staffTeam(w http.ResponseWriter, r *http.Request) {
 		} else if err != nil {
 			a.internal(w, r, err)
 		} else {
+			a.auditTeam(r)
 			http.Redirect(w, r, "/admin/team?notice="+url.QueryEscape(notice), http.StatusSeeOther)
 		}
 		return

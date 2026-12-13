@@ -18,6 +18,8 @@
       <a href="/admin/workbench?status={{.Status}}" {{if eq .Status $.Workbench.Filter}}aria-current="page"{{end}}>{{.Label}} <span>{{len .Entries}}</span></a>
     {{end}}
   </nav>
+  <p class="wb-note" id="live-status" role="status" data-live-total="{{.Total}}">刷新页面可查看最新进度。</p>
+  <script src="{{asset "live.js"}}" defer></script>
   {{range .Sections}}
     {{if or (not $.Workbench.Filter) (eq $.Workbench.Filter .Status)}}
       {{$section := .}}
@@ -31,17 +33,17 @@
           {{if $.Staff}}<span>{{if .CanManage}}负责人{{else}}助教{{end}}</span>{{end}}
           <div class="wb-deadline"><strong class="wb-{{$section.Status}}">{{$section.Label}}</strong> 截止 {{.DeadlineLabel}}</div>
         </div>
-        <div class="wb-progress">
+        <div class="wb-progress" aria-live="polite">
           <dl class="wb-counts">
-            <div><dt>学生</dt><dd>{{.Students}} 人</dd></div>
-            <div><dt>已交</dt><dd>{{.Submitted}} 人</dd></div>
-            <div><dt>未交</dt><dd><a href="{{if .Honglian}}/admin/hl/students?campaign={{.ID}}{{else}}/admin?activity={{.ID}}{{end}}&amp;submission=missing" aria-label="查看未交名单，{{.Missing}} 人">{{.Missing}} 人</a></dd></div>
-            <div><dt>作品</dt><dd>{{.Works}} 件</dd></div>
+            <div><dt>学生</dt><dd data-live-students>{{.Students}} 人</dd></div>
+            <div><dt>已交</dt><dd data-live-submitted>{{.Submitted}} 人</dd></div>
+            <div><dt>未交</dt><dd><a data-live-missing href="{{if .Honglian}}/admin/hl/students?campaign={{.ID}}{{else}}/admin?activity={{.ID}}{{end}}&amp;submission=missing" aria-label="查看未交名单，{{.Missing}} 人">{{.Missing}} 人</a></dd></div>
+            <div><dt>作品</dt><dd data-live-works>{{.Works}} 件</dd></div>
           </dl>
           {{if .Honglian}}
           <div class="wb-publishing">
-            <span>已发布 {{.GroupPublished}} / 9 组</span>
-            <span>永坪全营{{if .CampPublished}}已发布{{else}}未发布{{end}}</span>
+            <span data-live-groups>已发布 {{.GroupPublished}} / 9 组</span>
+            <span data-live-camp>永坪全营{{if .CampPublished}}已发布{{else}}未发布{{end}}</span>
           </div>
           {{end}}
         </div>
@@ -50,7 +52,9 @@
           <a href="/admin/hl/students?campaign={{.ID}}">学生名单</a>
           {{if .CanManage}}
           <a href="/admin/hl/qr?campaign={{.ID}}">二维码</a>
-          <a href="/admin/hl/export?campaign={{.ID}}">导出资料</a>
+          <form method="post" action="/admin/exports?campaign={{.ID}}">
+            <input type="hidden" name="csrf" value="{{$.CSRF}}"><button>导出资料</button>
+          </form>
           <a href="/admin/team#hl-{{.ID}}">教师管理</a>
           {{end}}
           {{if not $.Staff}}<a href="/admin/hl/campaigns?campaign={{.ID}}">活动设置</a>{{end}}
@@ -60,7 +64,9 @@
           <a href="/admin?activity={{.ID}}">学生名单</a>
           {{if .CanManage}}
           <a href="/admin/cards?activity={{.ID}}&amp;layout=labels">二维码</a>
-          <a href="/admin/export?activity={{.ID}}">导出资料</a>
+          <form method="post" action="/admin/exports?activity={{.ID}}">
+            <input type="hidden" name="csrf" value="{{$.CSRF}}"><button>导出资料</button>
+          </form>
           <a href="/admin/team#heart-{{.ID}}">教师管理</a>
           {{end}}
           {{if not $.Staff}}<a href="/admin/activities?activity={{.ID}}#activity-{{.ID}}">活动设置</a>{{end}}

@@ -28,8 +28,8 @@ jobs:
       - name: Go regression including legacy HTTP
         run: go test -short ./...
       - run: node --test tests/test_*.js
-      - name: Check the upload and print clients without emitting bundles
-        run: npx --yes --package=typescript@7.0.2 tsc --allowJs --checkJs --noEmit --target es2020 static/hl-upload.js static/hl-book.js
+      - name: Check upload, live progress and print clients
+        run: npx --yes --package=typescript@7.0.2 tsc --allowJs --checkJs --noEmit --target es2020 static/hl-upload.js static/hl-book.js static/live.js static/chunks.js
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
@@ -45,6 +45,9 @@ jobs:
         run: |
           python tests/browser_smoke.py --workbench
           python tests/browser_smoke.py --staff
+          python tests/browser_smoke.py --chunks
+          python tests/browser_smoke.py --live
+          python tests/browser_smoke.py --exports
           python tests/browser_smoke.py --operations
           python tests/browser_smoke.py --upload
       - name: Public exhibition, projection and printable book

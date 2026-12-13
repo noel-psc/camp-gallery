@@ -31,7 +31,7 @@
       {{if .Version.ProcessNote}}<h3>{{if .Station.IsFinale}}共同收尾{{else}}活动记录{{end}}</h3><p>{{.Version.ProcessNote}}</p>{{end}}
       {{range .Version.Items}}
         {{if eq .Kind "image"}}
-        <figure><img src="{{$.SharePath}}/media/{{.PublicID}}?size=preview" alt="{{.Title}}"><figcaption>{{.Title}}{{with .Caption}} · {{.}}{{end}}</figcaption></figure>
+        <figure><img src="{{$.SharePath}}/media/{{.PublicID}}?size=preview" srcset="{{$.SharePath}}/media/{{.PublicID}}?size=preview 480w, {{$.SharePath}}/media/{{.PublicID}}?size=medium 1280w" sizes="(max-width: 720px) 100vw, 480px" alt="{{.Title}}"><figcaption>{{.Title}}{{with .Caption}} · {{.}}{{end}}</figcaption></figure>
         {{else if eq .Kind "note"}}
         <h3>{{.Title}}</h3><p>{{.Body}}</p>
         {{else}}

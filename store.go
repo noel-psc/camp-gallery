@@ -57,7 +57,7 @@ func openStore(c Config) (*sql.DB, string, error) {
 		return fail(err)
 	}
 	backup := ""
-	if legacy > 0 && migrated < 7 {
+	if legacy > 0 && migrated < schemaVersion {
 		folder := filepath.Join(c.DataDir, "backups")
 		if err := os.MkdirAll(folder, 0700); err != nil {
 			return fail(err)
@@ -154,6 +154,17 @@ PRAGMA user_version=7;`); err != nil {
 			return fail(err)
 		}
 	}
+	if migrated < 8 {
+		if err := migrateJobs(tx); err != nil {
+			return fail(err)
+		}
+		if err := migratePreviews(tx); err != nil {
+			return fail(err)
+		}
+		if _, err := tx.Exec("PRAGMA user_version=8"); err != nil {
+			return fail(err)
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return fail(err)
 	}
@@ -208,7 +219,7 @@ func listStudents(ctx context.Context, db *sql.DB, activityID int64) ([]Student,
 	return students, rows.Err()
 }
 func listWorks(ctx context.Context, db *sql.DB, studentID int64) ([]Work, error) {
-	rows, err := db.QueryContext(ctx, "SELECT id,student_id,filename,original_name,title,created_at FROM works WHERE student_id=? ORDER BY id DESC", studentID)
+	rows, err := db.QueryContext(ctx, "SELECT id,student_id,filename,preview_filename,original_name,title,created_at FROM works WHERE student_id=? ORDER BY id DESC", studentID)
 	if err != nil {
 		return nil, err
 	}
@@ -216,7 +227,7 @@ func listWorks(ctx context.Context, db *sql.DB, studentID int64) ([]Work, error)
 	var works []Work
 	for rows.Next() {
 		var w Work
-		if err := rows.Scan(&w.ID, &w.StudentID, &w.Filename, &w.OriginalName, &w.Title, &w.CreatedAt); err != nil {
+		if err := rows.Scan(&w.ID, &w.StudentID, &w.Filename, &w.PreviewFilename, &w.OriginalName, &w.Title, &w.CreatedAt); err != nil {
 			return nil, err
 		}
 		works = append(works, w)

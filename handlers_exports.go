@@ -1,0 +1,248 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"time"
+)
+
+func (a *App) registerExports() {
+	a.mux.HandleFunc("GET /admin/exports", a.adminOnly(a.exportCenter))
+	a.mux.HandleFunc("POST /admin/exports", a.adminOnly(a.requestExport))
+	a.mux.HandleFunc("GET /admin/exports/{id}", a.adminOnly(a.downloadExport))
+	a.cleanExports(context.Background())
+}
+
+func exportRequester(ctx context.Context) int64 {
+	if staff := staffFrom(ctx); staff != nil {
+		return staff.ID
+	}
+	return 0
+}
+
+var errExportRate = errors.New("申请导出过于频繁，请一分钟后再试")
+
+// A second click while the same ZIP is queued or running goes straight to
+// that request. Keep the check and insert together on the SQLite connection.
+func (a *App) submitExport(ctx context.Context, j backgroundJob) (id int64, created bool, err error) {
+	tx, err := a.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, false, err
+	}
+	defer tx.Rollback()
+	err = tx.QueryRowContext(ctx, `SELECT id FROM jobs WHERE kind='export' AND scope=? AND activity_id=?
+ AND teacher_id=? AND state IN ('queued','running') ORDER BY id DESC LIMIT 1`, j.Scope, j.ActivityID, j.TeacherID).Scan(&id)
+	if err == nil {
+		return id, false, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return 0, false, err
+	}
+	var recent int
+	err = tx.QueryRowContext(ctx, `SELECT count(*) FROM jobs WHERE kind='export' AND teacher_id=? AND created_at>?`,
+		j.TeacherID, a.now().Add(-time.Minute).Unix()).Scan(&recent)
+	if err != nil {
+		return 0, false, err
+	}
+	if recent >= 6 {
+		return 0, false, errExportRate
+	}
+	id, err = enqueueJob(ctx, tx, j)
+	if err != nil {
+		return 0, false, err
+	}
+	return id, true, tx.Commit()
+}
+
+func (a *App) requestExport(w http.ResponseWriter, r *http.Request) {
+	if !a.parseForm(w, r) {
+		return
+	}
+	query := r.URL.Query()
+	if len(query["activity"])+len(query["campaign"]) != 1 {
+		a.fail(w, r, 400, "请选择一期活动")
+		return
+	}
+	scope, raw := "heart", query.Get("activity")
+	if query.Has("campaign") {
+		scope, raw = "hl", query.Get("campaign")
+	}
+	id, err := parseID(raw)
+	if err != nil {
+		a.fail(w, r, 400, "活动编号无效")
+		return
+	}
+	ctx := r.Context()
+	if !staffCanManage(ctx, scope, id) {
+		a.fail(w, r, 403, "仅负责人可导出本期资料")
+		return
+	}
+	if scope == "hl" {
+		_, err = getHLCampaignByID(ctx, a.db, id)
+	} else {
+		_, err = getActivity(ctx, a.db, id)
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		a.fail(w, r, 404, "所选活动不存在")
+		return
+	}
+	if err != nil {
+		a.internal(w, r, err)
+		return
+	}
+	jobID, created, err := a.submitExport(ctx, backgroundJob{Kind: "export", Scope: scope, ActivityID: id, TeacherID: exportRequester(ctx)})
+	if errors.Is(err, errExportRate) {
+		w.Header().Set("Retry-After", "60")
+		a.fail(w, r, 429, err.Error())
+		return
+	}
+	if err != nil {
+		a.internal(w, r, err)
+		return
+	}
+	if created {
+		a.wakeJobs()
+		a.audit(r, scope, id, "申请导出资料", jobID)
+	}
+	http.Redirect(w, r, fmt.Sprintf("/admin/exports#export-%d", jobID), http.StatusSeeOther)
+}
+
+type exportsPage struct {
+	Entries []exportEntry
+	Pending bool
+}
+
+type exportEntry struct {
+	ID, ActivityID      int64
+	Scope, Title, State string
+	Created, Expires    string
+	Size                string
+	created, updated    int64
+}
+
+func (e *exportEntry) scan(row interface{ Scan(...any) error }) error {
+	return row.Scan(&e.ID, &e.Scope, &e.ActivityID, &e.Title, &e.State, &e.created, &e.updated)
+}
+
+// Both the listing and file lookup are private to the requester. Even when
+// two periods have the same numeric ID, only the original scope can match.
+const exportQuery = `SELECT j.id,j.scope,j.activity_id,COALESCE(a.title,c.title),j.state,j.created_at,j.updated_at
+ FROM jobs j LEFT JOIN activities a ON j.scope='heart' AND a.id=j.activity_id
+ LEFT JOIN hl_campaigns c ON j.scope='hl' AND c.id=j.activity_id
+ WHERE j.kind='export' AND j.teacher_id=? AND (a.id IS NOT NULL OR c.id IS NOT NULL)`
+
+func (a *App) listExports(ctx context.Context) (*exportsPage, error) {
+	now := a.now()
+	rows, err := a.db.QueryContext(ctx, exportQuery+` AND (j.state IN ('queued','running') OR j.updated_at>?) ORDER BY j.id DESC`,
+		exportRequester(ctx), now.Add(-2*exportLifetime).Unix())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	page := &exportsPage{}
+	for rows.Next() {
+		var e exportEntry
+		if err := e.scan(rows); err != nil {
+			return nil, err
+		}
+		if !staffCanManage(ctx, e.Scope, e.ActivityID) {
+			continue
+		}
+		const layout = "01月02日 15:04"
+		e.Created = time.Unix(e.created, 0).In(shanghai).Format(layout)
+		switch e.State {
+		case "queued", "running":
+			page.Pending = true
+		case "done":
+			expires := time.Unix(e.updated, 0).Add(exportLifetime)
+			if !expires.After(now) {
+				e.State = "expired"
+			} else {
+				e.Expires = expires.In(shanghai).Format(layout)
+			}
+		}
+		page.Entries = append(page.Entries, e)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	// File metadata is not needed while holding the database connection.
+	for i := range page.Entries {
+		e := &page.Entries[i]
+		if e.State != "done" {
+			continue
+		}
+		info, err := os.Stat(a.exportPath(e.ID))
+		if os.IsNotExist(err) {
+			e.State = "missing"
+		} else if err != nil {
+			return nil, err
+		} else if info.Size() < 1<<20 {
+			e.Size = fmt.Sprintf("%.1f KB", float64(info.Size())/1024)
+		} else {
+			e.Size = humanBytes(info.Size())
+		}
+	}
+	return page, nil
+}
+
+func (a *App) exportCenter(w http.ResponseWriter, r *http.Request) {
+	if !staffFrom(r.Context()).ManagesActivities() {
+		a.fail(w, r, 403, "仅负责人可导出资料")
+		return
+	}
+	page, err := a.listExports(r.Context())
+	if err != nil {
+		a.internal(w, r, err)
+		return
+	}
+	if page.Pending {
+		// Refresh the document, not the #export-ID fragment from the POST redirect.
+		w.Header().Set("Refresh", "5; url=/admin/exports")
+	}
+	a.render(w, r, "exports", Page{Title: "下载中心 · SWEET少年", ActiveNav: "exports", Exports: page}, 200)
+}
+
+func (a *App) downloadExport(w http.ResponseWriter, r *http.Request) {
+	id, err := parseID(r.PathValue("id"))
+	if err != nil {
+		a.fail(w, r, 404, "未找到导出记录")
+		return
+	}
+	ctx := r.Context()
+	var e exportEntry
+	err = e.scan(a.db.QueryRowContext(ctx, exportQuery+" AND j.id=?", exportRequester(ctx), id))
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && !staffCanManage(ctx, e.Scope, e.ActivityID)) {
+		a.fail(w, r, 404, "未找到导出记录")
+		return
+	}
+	if err != nil {
+		a.internal(w, r, err)
+		return
+	}
+	if e.State != "done" {
+		a.fail(w, r, 409, "文件尚未生成，请在下载中心查看进度")
+		return
+	}
+	completed := time.Unix(e.updated, 0)
+	if !completed.Add(exportLifetime).After(a.now()) {
+		a.fail(w, r, 410, "文件已过期，请重新导出")
+		return
+	}
+	file, err := os.Open(a.exportPath(id))
+	if os.IsNotExist(err) {
+		a.fail(w, r, 410, "文件已清理，请重新导出")
+		return
+	}
+	if err != nil {
+		a.internal(w, r, err)
+		return
+	}
+	defer file.Close()
+	exportHeaders(w, e.Scope, e.Title, completed)
+	http.ServeContent(pacedWriter{ResponseWriter: w, ctx: ctx, budget: a.downloadBudget}, r, "export.zip", completed, file)
+}

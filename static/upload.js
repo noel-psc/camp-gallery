@@ -124,31 +124,45 @@
     progress.value = 0;
     details.textContent = '正在连接服务器，繁忙时可能需要等待…';
     feedback.scrollIntoView?.({ block: 'nearest' });
+    function updateProgress(loaded, total, message) {
+      const value = Math.min(100, Math.floor(loaded / total * 100));
+      progress.value = value;
+      percent.textContent = `${value}%`;
+      details.textContent = message || `${formatBytes(loaded)} / ${formatBytes(total)}`;
+      if (value === 100 && message) saving();
+    }
+    function saving() {
+      progress.value = 100;
+      percent.textContent = '100%';
+      feedback.dataset.state = 'saving';
+      status.textContent = '文件已发送，正在保存…';
+      button.textContent = '正在保存…';
+    }
+    function success() {
+      status.textContent = '上传成功，正在打开作品…';
+      window.location.assign(form.action);
+    }
+    const timeout = Number(form.dataset.timeoutMs) || 31 * 60 * 1000;
+    const transfer = window.campChunks?.(form.action, data, timeout, updateProgress);
+    if (transfer) {
+      transfer.then(success, err => fail(err.message));
+      return;
+    }
     xhr.upload.addEventListener('progress', (event) => {
       if (event.lengthComputable && event.total > 0) {
-        const value = Math.min(100, Math.floor(event.loaded / event.total * 100));
-        progress.value = value;
-        percent.textContent = `${value}%`;
-        details.textContent = `${formatBytes(event.loaded)} / ${formatBytes(event.total)}`;
+        updateProgress(event.loaded, event.total);
       } else {
         progress.removeAttribute('value');
         percent.textContent = '';
         details.textContent = `已发送 ${formatBytes(event.loaded)}`;
       }
     });
-    xhr.upload.addEventListener('load', () => {
-      progress.value = 100;
-      percent.textContent = '100%';
-      feedback.dataset.state = 'saving';
-      status.textContent = '文件已发送，正在保存…';
-      button.textContent = '正在保存…';
-    });
+    xhr.upload.addEventListener('load', saving);
     xhr.addEventListener('load', () => {
       let response;
       try { response = JSON.parse(xhr.responseText); } catch { /* A proxy may return an HTML error page. */ }
       if (xhr.status >= 200 && xhr.status < 300 && response?.ok === true) {
-        status.textContent = '上传成功，正在打开作品…';
-        window.location.assign(form.action);
+        success();
         return;
       }
       let message = '服务器暂时未能完成上传，请查看作品确认后再重试。';
@@ -163,7 +177,7 @@
     xhr.addEventListener('timeout', () => fail('上传等待超时，请检查网络后重试，所选文件已保留。'));
     try {
       xhr.open('POST', form.action);
-      xhr.timeout = Number(form.dataset.timeoutMs) || 31 * 60 * 1000;
+      xhr.timeout = timeout;
       xhr.setRequestHeader('Accept', 'application/json');
       xhr.setRequestHeader('X-Upload-ID', data.get('request_id'));
       xhr.send(data);

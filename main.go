@@ -42,6 +42,7 @@ func main() {
 		logger.Warn("PUBLIC_BASE_URL uses HTTP; traffic is not encrypted", "public_base_url", cfg.PublicBaseURL)
 	}
 	server := &http.Server{Addr: cfg.Addr, Handler: app, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 60 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 32 << 10}
+	server.RegisterOnShutdown(app.live.stop)
 	stopping, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	shutdownDone := make(chan struct{})

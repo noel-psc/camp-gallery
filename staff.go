@@ -116,3 +116,15 @@ func (a *App) currentTeacher(r *http.Request) (*staffIdentity, error) {
 	}
 	return s, rows.Err()
 }
+
+func (s *staffIdentity) ManagesActivities() bool {
+	if s == nil {
+		return true
+	}
+	for _, role := range s.roles {
+		if role == "owner" {
+			return true
+		}
+	}
+	return false
+}
