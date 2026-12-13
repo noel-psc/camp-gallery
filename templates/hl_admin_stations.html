@@ -29,7 +29,10 @@
         <div><label>资料来源网址 (可选)</label><input type="url" name="source_url" value="{{$st.SourceURL}}" placeholder="https://..."></div>
       </div>
       <div><label>历史背景故事</label><textarea name="story" rows="3">{{$st.Story}}</textarea></div>
-      <div><label>课堂任务摘要</label><textarea name="task_summary" rows="2">{{$st.TaskSummary}}</textarea></div>
+      <div><label for="task-{{$st.ID}}">课堂任务摘要</label>
+        <p class="hl-meta">请对照本站教案，分行写清要准备的材料、动手步骤和最后要交的作品。学生和家长都能看到。</p>
+        <textarea id="task-{{$st.ID}}" name="task_summary" rows="4">{{$st.TaskSummary}}</textarea>
+      </div>
       <div><button type="submit" class="hl-btn hl-btn-sm">保存第{{$st.StationNo}}站</button></div>
     </form>
   </details>

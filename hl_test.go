@@ -506,6 +506,16 @@ func TestHLScenario04DraftPublishWithdrawAndSnapshots(t *testing.T) {
 		t.Fatal("saving draft leaked into public page")
 	}
 
+	bookPath := "/c/" + camp.ShareToken + "/book"
+	book := s.get(t, bookPath, 200)
+	if !strings.Contains(book, "第1组公开版v1") || strings.Contains(book, "第1组未发布草稿v2") || strings.Contains(book, students[0].Token) || strings.Contains(book, students[0].Name) {
+		t.Fatal("book must contain only public content")
+	}
+	if s.get(t, bookPath+"/share.png", 200) != s.get(t, "/admin/hl/qr/share?campaign="+fmt.Sprint(camp.ID), 200) {
+		t.Fatal("book must link to the same public page as the teacher's share poster")
+	}
+	s.get(t, "/c/not-a-campaign/book/share.png", 404)
+
 	// Optimistic lock test with stale version
 	s.post(t, fmt.Sprintf("/admin/hl/publish?campaign=%d&station=%d", camp.ID, st1.ID), url.Values{
 		"showcase_id":   {fmt.Sprintf("%d", sh.ID)},
@@ -531,6 +541,9 @@ func TestHLScenario04DraftPublishWithdrawAndSnapshots(t *testing.T) {
 	s.post(t, publishPath, withdraw, 409)
 	withdraw.Set("published_version_id", fmt.Sprint(sh.PublishedVersionID))
 	s.post(t, publishPath, withdraw, 303)
+	if body := s.get(t, bookPath, 200); strings.Contains(body, "第1组公开版v1") || strings.Contains(body, pubID) {
+		t.Fatal("withdrawn publication remains in the book")
+	}
 	s.post(t, publishPath, url.Values{
 		"action": {"publish"}, "draft_version": {fmt.Sprint(sh.DraftVersion)},
 		"draft_title": {"旧页面"}, "draft_summary": {"不应重新公开"},

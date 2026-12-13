@@ -119,13 +119,20 @@ func acceptedHeader(ext string, header []byte) bool {
 	}
 	return false
 }
+
+const maxPersonalFiles = 100
+
+var personalFormats = []string{".jpg", ".jpeg", ".png", ".gif", ".webp", ".mp4", ".mov", ".webm", ".docx"}
+
 func allowedExtension(ext string) bool {
-	switch ext {
-	case ".jpg", ".jpeg", ".png", ".gif", ".webp", ".mp4", ".mov", ".webm", ".docx":
-		return true
+	for _, format := range personalFormats {
+		if ext == format {
+			return true
+		}
 	}
 	return false
 }
+
 func (a *App) upload(w http.ResponseWriter, r *http.Request) {
 	started := a.now()
 	child, activity, ok := a.studentActivity(w, r)
@@ -211,9 +218,9 @@ func (a *App) upload(w http.ResponseWriter, r *http.Request) {
 			failRead(err)
 			return
 		}
-		if parts >= 110 {
+		if parts >= maxPersonalFiles+10 {
 			part.Close()
-			a.fail(w, r, 400, "一次最多上传 100 个文件")
+			a.fail(w, r, 400, fmt.Sprintf("一次最多上传 %d 个文件", maxPersonalFiles))
 			return
 		}
 		if part.FileName() == "" {
@@ -240,9 +247,9 @@ func (a *App) upload(w http.ResponseWriter, r *http.Request) {
 			a.fail(w, r, 403, "页面已过期，请刷新后重新选择作品")
 			return
 		}
-		if part.FormName() != "files" || len(works) >= 100 {
+		if part.FormName() != "files" || len(works) >= maxPersonalFiles {
 			part.Close()
-			a.fail(w, r, 400, "一次最多上传 100 个作品文件")
+			a.fail(w, r, 400, fmt.Sprintf("一次最多上传 %d 个作品文件", maxPersonalFiles))
 			return
 		}
 		name := truncate(filepath.Base(strings.ReplaceAll(part.FileName(), "\\", "/")), 255)

@@ -1,4 +1,8 @@
 from base64 import b64decode
+import json
+from pathlib import Path
+
+from jsonschema import validate
 
 from playwright.sync_api import expect
 
@@ -7,6 +11,7 @@ PNG = b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8
 
 
 def check_upload(browser, base, password):
+    schemas = json.loads((Path(__file__).parents[1] / 'docs/openapi.json').read_text())['components']['schemas']
     teacher = browser.new_page()
     teacher.goto(base + '/admin/login?next=/admin/hl')
     teacher.fill('#password', password)
@@ -46,7 +51,9 @@ def check_upload(browser, base, password):
         sent.append(route.request.headers['x-upload-id'])
         if len(sent) == 2:
             # The server has saved the note, but the client never got its acknowledgement.
-            assert route.fetch().status == 200
+            receipt = route.fetch()
+            assert receipt.status == 200
+            validate(receipt.json(), schemas['Receipt'])
             route.abort()
         else:
             route.continue_()
@@ -81,6 +88,12 @@ def check_upload(browser, base, password):
 
     teacher.goto(base + '/admin/hl/publish?campaign=1&station=1')
     teacher.fill('#d-title', '小组作品')
+    draft = teacher.locator('#hl-draft-form').evaluate('e => Object.fromEntries(new FormData(e))')
+    draft['action'] = 'publish'
+    validate(draft, schemas['Publication'])
+    stale = teacher.request.post(teacher.url, form={**draft, 'draft_version': '999'}, headers={'Accept': 'application/json'}, max_redirects=0)
+    assert stale.status == 409
+    validate(stale.json(), schemas['Failure'])
     teacher.locator('[name=add_asset_id]').first.click()
     expect(teacher.locator('[data-draft-row]')).to_have_count(1)
     teacher.click('[value=publish]')

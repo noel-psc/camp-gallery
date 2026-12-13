@@ -1,0 +1,89 @@
+{
+  "openapi": "3.1.0",
+  "info": {"title": "沪皖红联 · 学生提交与教师发布", "version": "1.0.0", "description": "站内表单契约。异步提交使用 Accept: application/json；普通表单成功后 303 跳转。"},
+  "paths": {
+    "/m/{student}/upload": {
+      "post": {
+        "summary": "向自己的空间提交作品。重复请求沿用原标识与内容。",
+        "parameters": [
+          {"name": "student", "in": "path", "required": true, "schema": {"type": "string"}},
+          {"name": "X-Upload-ID", "in": "header", "description": "如提供，须与 request_id 一致", "schema": {"type": "string"}}
+        ],
+        "requestBody": {"required": true, "content": {
+          "multipart/form-data": {"schema": {"$ref": "#/components/schemas/Submission"}},
+          "application/x-www-form-urlencoded": {"schema": {"allOf": [{"$ref": "#/components/schemas/Submission"}, {"required": ["body"], "not": {"required": ["files"]}}]}}
+        }},
+        "responses": {
+          "200": {"description": "已接收；assets 只返回素材编号", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Receipt"}}}},
+          "303": {"description": "普通表单返回个人空间"},
+          "default": {"$ref": "#/components/responses/Failure"}
+        }
+      }
+    },
+    "/admin/hl/publish": {
+      "post": {
+        "summary": "教师保存、预览、发布或撤回指定站点成果",
+        "description": "需要已登录的教师管理会话。station 为站点数据库 ID，不是历史顺序。",
+        "parameters": [
+          {"name": "campaign", "in": "query", "schema": {"type": "integer", "minimum": 1}},
+          {"name": "station", "in": "query", "schema": {"type": "integer", "minimum": 1}}
+        ],
+        "requestBody": {"required": true, "content": {"application/x-www-form-urlencoded": {"schema": {"$ref": "#/components/schemas/Publication"}}}},
+        "responses": {
+          "303": {"description": "保存后返回编辑页或预览页"},
+          "400": {"$ref": "#/components/responses/Failure"},
+          "409": {"$ref": "#/components/responses/Failure"},
+          "default": {"$ref": "#/components/responses/Failure"}
+        }
+      }
+    }
+  },
+  "components": {
+    "responses": {
+      "Failure": {"description": "校验失败、版本冲突或服务繁忙。普通表单显示 HTML 错误页。", "content": {
+        "application/json": {"schema": {"$ref": "#/components/schemas/Failure"}},
+        "text/html": {"schema": {"type": "string"}}
+      }}
+    },
+    "schemas": {
+      "Submission": {
+        "type": "object", "required": ["csrf", "request_id"],
+        "anyOf": [{"required": ["files"]}, {"required": ["body"]}],
+        "properties": {
+          "csrf": {"type": "string"}, "request_id": {"type": "string"}, "batch_id": {"type": "string"},
+          "title": {"type": "string"}, "body": {"type": "string"},
+          "files": {"type": "array", "minItems": 1, "items": {"type": "string", "format": "binary"}}
+        }
+      },
+      "Receipt": {
+        "type": "object", "additionalProperties": false, "required": ["ok", "assets", "count", "redirect", "draft_warning"],
+        "properties": {
+          "ok": {"const": true}, "count": {"type": "integer", "minimum": 1}, "redirect": {"type": "string"}, "draft_warning": {"type": "string"},
+          "assets": {"type": "array", "minItems": 1, "items": {"type": "object", "additionalProperties": false, "required": ["ID"], "properties": {"ID": {"type": "integer", "minimum": 1}}}}
+        }
+      },
+      "Publication": {
+        "type": "object", "required": ["csrf"],
+        "properties": {
+          "csrf": {"type": "string"}, "showcase_id": {"type": "string"}, "published_version_id": {"type": "string"},
+          "draft_version": {"type": "string"}, "draft_title": {"type": "string"}, "draft_summary": {"type": "string"},
+          "draft_process": {"type": "string"}, "draft_reflection": {"type": "string"}, "cover_asset_id": {"type": "string"},
+          "item_asset_id": {"type": "array", "items": {"type": "string"}}, "add_asset_id": {"type": "string"}
+        },
+        "oneOf": [
+          {"required": ["action", "draft_version"], "properties": {"action": {"enum": ["save_draft", "save_and_preview", "publish"]}}, "not": {"required": ["add_asset_id"]}},
+          {"required": ["action", "published_version_id"], "properties": {"action": {"const": "withdraw"}}, "not": {"required": ["add_asset_id"]}},
+          {"required": ["add_asset_id", "draft_version"], "not": {"required": ["action"]}}
+        ]
+      },
+      "Failure": {
+        "type": "object", "required": ["ok", "error", "code", "retryable"],
+        "properties": {
+          "ok": {"const": false}, "error": {"type": "string", "minLength": 1}, "field": {"type": "string"},
+          "code": {"enum": ["invalid_request", "unauthorized", "forbidden", "not_found", "timeout", "conflict", "too_large", "busy", "storage_full", "internal"]},
+          "retryable": {"type": "boolean"}, "retry_after": {"type": "integer", "minimum": 1}
+        }
+      }
+    }
+  }
+}

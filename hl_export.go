@@ -22,6 +22,16 @@ func (a *App) hlAdminQRShare(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	a.serveHLShareQR(w, r, camp)
+}
+
+func (a *App) hlBookQR(w http.ResponseWriter, r *http.Request) {
+	if camp, ok := a.hlCampaignFromPath(w, r); ok {
+		a.serveHLShareQR(w, r, camp)
+	}
+}
+
+func (a *App) serveHLShareQR(w http.ResponseWriter, r *http.Request, camp HLCampaign) {
 	target := strings.TrimRight(a.cfg.PublicBaseURL, "/") + "/c/" + url.PathEscape(camp.ShareToken)
 	png, err := qrcode.Encode(target, qrcode.Medium, 360)
 	if err != nil {

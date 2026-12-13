@@ -48,6 +48,9 @@ function setup({ valid = true, sendError = false, available = true } = {}) {
   const navigation = [];
   form.action = 'http://localhost/s/first';
   form.dataset.maxUploadMb = '200';
+  form.dataset.maxFiles = '100';
+  form.dataset.maxChars = '20000';
+  form.dataset.formats = '.png,.mp4,.docx';
   form.dataset.timeoutMs = '66000';
   form.reportValidity = () => valid;
   form.querySelector = (s) => s.includes('request_id') ? requestInput : s.includes('file') ? file : button;
@@ -239,6 +242,17 @@ test('excessive file size and count stop before sending the request', () => {
   }
 });
 
+
+test('personal upload checks the limits and formats provided for this form', () => {
+  for (const [field, value, message] of [['maxFiles', '1', /最多 1 个/], ['maxChars', '2', /最多 2 字/], ['formats', '.png', /chosen-video.mp4/]]) {
+    const ui = setup();
+    ui.form.dataset[field] = value;
+    ui.article.value = '测试文章';
+    ui.submit();
+    assert.equal(ui.requests[0].data, undefined);
+    assert.match(ui.elements['upload-details'].textContent, message);
+  }
+});
 
 test('pasted article submits without files and survives a failed request', () => {
   const ui = setup();

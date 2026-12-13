@@ -85,12 +85,19 @@
       fail('请选择作品文件或粘贴文章正文。');
       return;
     }
-    if (Array.from(article).length > 20000) {
-      fail('文章正文最多 20000 字，请精简后提交或上传 DOCX。');
+    const { maxChars, maxFiles, formats } = form.dataset;
+    if (Array.from(article).length > Number(maxChars)) {
+      fail(`文章正文最多 ${maxChars} 字，请精简后提交或上传 DOCX。`);
       return;
     }
-    if (files.length > 100 || files.reduce((sum, file) => sum + file.size, 0) > Number(form.dataset.maxUploadMb) * 1024 * 1024) {
-      fail(`请分批上传：每次最多 100 个文件，合计不超过 ${form.dataset.maxUploadMb} MB。`);
+    if (files.length > Number(maxFiles) || files.reduce((sum, file) => sum + file.size, 0) > Number(form.dataset.maxUploadMb) * 1024 * 1024) {
+      fail(`请分批上传：每次最多 ${maxFiles} 个文件，合计不超过 ${form.dataset.maxUploadMb} MB。`);
+      return;
+    }
+    const allowed = formats.split(',');
+    const invalid = files.find(file => !allowed.some(ext => file.name.toLowerCase().endsWith(ext)));
+    if (invalid) {
+      fail(`暂不支持「${invalid.name}」，请重新选择图片、视频或 DOCX。`);
       return;
     }
     busy = true;

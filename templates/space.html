@@ -5,14 +5,15 @@
 {{if .Editable}}{{template "prompt-tools" .}}{{end}}
 {{if .Editing}}
 <section class="upload panel" id="upload-area"><div class="upload-intro"><p class="eyebrow">MAKE SOMETHING YOURS</p><h2>{{if .Works}}继续收藏你的创作{{else}}上传第一件作品{{end}}</h2><p>上传图片、视频或文章，<br>把今天的灵感放进来。</p><ul class="upload-tips"><li>支持一次选择多个文件</li><li>单次合计不超过 {{.MaxUploadMB}} MB</li><li>上传完成后会自动打开作品</li></ul>{{if .Works}}<a class="text-link" href="{{spaceURL .Student}}">完成编辑，查看作品 <span aria-hidden="true">→</span></a>{{end}}</div>
-<form id="upload-form" method="post" action="{{spaceURL .Student}}" enctype="multipart/form-data" data-max-upload-mb="{{.MaxUploadMB}}" data-timeout-ms="{{.UploadTimeoutMS}}">
+<form id="upload-form" method="post" action="{{spaceURL .Student}}" enctype="multipart/form-data" data-max-upload-mb="{{.MaxUploadMB}}" data-timeout-ms="{{.UploadTimeoutMS}}"
+      data-max-files="{{fileLimit}}" data-max-chars="{{articleLimit}}" data-formats="{{fileFormats}}">
   <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="request_id" value="{{.RequestID}}">
   {{if not .Student.StudentNumber}}<label for="student-number">学号 <span class="field-note">只需补充一次</span></label><input id="student-number" name="student_number" required maxlength="32" pattern="[A-Za-z0-9-]{1,32}" placeholder="请填写老师登记的学号">{{end}}
   <label for="work-title">作品名称 <span class="field-note">选填</span></label><input id="work-title" name="title" maxlength="100" placeholder="给这份创作起个名字">
   <label for="work-files">选择作品</label><div class="file-drop" id="file-drop"><span class="file-drop-icon" aria-hidden="true">↥</span><strong>选择图片或视频</strong><span>也可以将文件拖到这里</span><input id="work-files" type="file" name="files" multiple accept="image/jpeg,image/png,image/gif,image/webp,video/mp4,video/webm,video/quicktime" aria-describedby="file-types"></div><p id="file-types" class="form-hint file-types">JPG、PNG、GIF、WebP / MP4、MOV、WebM</p>
   <label for="work-documents">上传 Word 文章</label><div class="file-drop"><span class="file-drop-icon" aria-hidden="true">↥</span><strong>选择 DOCX 文章</strong><span>从手机或电脑的文件中选择</span><input id="work-documents" type="file" name="files" multiple accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" aria-describedby="document-types"></div><p id="document-types" class="form-hint file-types">支持 DOCX，也可以在下方直接粘贴文章正文。</p>
   <ul id="selected-files" class="selected-files" aria-label="已选择的文件" hidden></ul>
-  <label for="article-text">文章正文 <span class="field-note">选填，最多 20000 字</span></label><textarea id="article-text" name="article" rows="9" maxlength="20000" placeholder="可以直接在这里输入或粘贴文章，也可以在上方选择 DOCX 文档。" aria-describedby="article-hint"></textarea><p id="article-hint" class="form-hint">文件和正文至少提供一项，可一起提交。粘贴内容保存为纯文本；DOCX 保留原文件供下载。</p>
+  <label for="article-text">文章正文 <span class="field-note">选填，最多 {{articleLimit}} 字</span></label><textarea id="article-text" name="article" rows="9" maxlength="{{articleLimit}}" placeholder="可以直接在这里输入或粘贴文章，也可以在上方选择 DOCX 文档。" aria-describedby="article-hint"></textarea><p id="article-hint" class="form-hint">文件和正文至少提供一项，可一起提交。粘贴内容保存为纯文本；DOCX 保留原文件供下载。</p>
   <button type="submit" class="button full-width upload-submit">上传作品 <span aria-hidden="true">↑</span></button>
   <div id="upload-feedback" class="upload-feedback" hidden><div class="upload-summary"><span id="upload-status" role="status">准备上传</span><span id="upload-percent">0%</span></div><progress id="upload-progress" max="100" value="0" aria-label="作品上传进度"></progress><p id="upload-details"></p></div>
 </form></section>

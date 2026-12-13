@@ -353,7 +353,9 @@ def check_map(page, share):
     page.set_viewport_size({'width': 1360, 'height': 900})
     page.route('**/hl-detail.mjs?*', lambda route: route.abort())
     open_sandbox(page, share)
-    expect(page.locator('#hl-map-status')).to_contain_text('地图组件加载失败')
+    expect(page.locator('#hl-map-status')).to_contain_text('三维沙盘加载失败')
+    page.click('[aria-controls="hl-course"]')
+    expect(page.locator('#hl-course')).to_be_visible()
     page.click('.hl-order-btn[data-station-select="2"]')
     expect(page.locator('[data-station-panel="2"]')).to_be_visible()
 
@@ -594,6 +596,11 @@ def check(password):
             browser.close()
             return
         page = browser.new_page(has_touch=True)
+        if '--book' in sys.argv:
+            from browser_book import check_book
+            check_book(page, BASE, password)
+            browser.close()
+            return
         if '--workbench' in sys.argv:
             from browser_workbench import check_workbench
             check_workbench(page, BASE, password)
@@ -638,6 +645,9 @@ def check(password):
             page.set_viewport_size({'width': width, 'height': height})
             page.goto(share + '/present?station=10')
             expect(page.locator('.hl-present-title')).to_have_text('永坪')
+            page.click('[data-mode=finale]')
+            page.click('#hl-slide-next')
+            expect(page.locator('.hl-media-item')).to_be_visible()
             expect(page.locator('.hl-media-item')).to_contain_text('全营作品测试')
             if output := os.getenv('SMOKE_SCREENSHOTS'):
                 page.screenshot(path=Path(output) / f'finale-{width}.png')

@@ -160,11 +160,13 @@ func (a *App) registerHL() error {
 		}
 		a.hlViews[name] = t
 	}
-	present, err := template.New("hl_present.html").Funcs(funcs).ParseFS(assets, "templates/hl_present.html")
-	if err != nil {
-		return err
+	for _, name := range []string{"hl_present", "hl_book"} {
+		t, err := template.New(name+".html").Funcs(funcs).ParseFS(assets, "templates/"+name+".html")
+		if err != nil {
+			return err
+		}
+		a.hlViews[name] = t
 	}
-	a.hlViews["hl_present"] = present
 
 	if err := a.registerHLAdmin(funcs); err != nil {
 		return err
@@ -176,6 +178,8 @@ func (a *App) registerHL() error {
 	a.mux.HandleFunc("GET /c/{share}/works", a.hlWorks)
 	a.mux.HandleFunc("GET /c/{share}/about", a.hlAbout)
 	a.mux.HandleFunc("GET /c/{share}/present", a.hlPresent)
+	a.mux.HandleFunc("GET /c/{share}/book", a.hlBook)
+	a.mux.HandleFunc("GET /c/{share}/book/share.png", a.hlBookQR)
 	a.mux.HandleFunc("GET /c/{share}/media/{publicID}", a.hlPublicMedia)
 
 	a.mux.HandleFunc("GET /m/{token}", a.hlStudentSpace)
@@ -186,7 +190,8 @@ func (a *App) registerHL() error {
 }
 
 func (a *App) hlRender(w http.ResponseWriter, r *http.Request, name string, page hlPage, code int) {
-	if name != "hl_present" {
+	standalone := name == "hl_present" || name == "hl_book"
+	if !standalone {
 		page.CSRF = a.csrfToken(w, r)
 	}
 	page.UploadTimeoutMS = (a.cfg.UploadTimeout + time.Minute).Milliseconds()
@@ -201,8 +206,8 @@ func (a *App) hlRender(w http.ResponseWriter, r *http.Request, name string, page
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(code)
 	entry := "hl_base.html"
-	if name == "hl_present" {
-		entry = "hl_present.html"
+	if standalone {
+		entry = name + ".html"
 	} else if strings.HasPrefix(name, "hl_admin") {
 		entry = "hl_admin_base.html"
 	}
@@ -497,6 +502,29 @@ func (a *App) hlPresent(w http.ResponseWriter, r *http.Request) {
 		NextStation:    next,
 		FinaleSections: sections,
 	}, 200)
+}
+
+func (a *App) hlBook(w http.ResponseWriter, r *http.Request) {
+	camp, ok := a.hlCampaignFromPath(w, r)
+	if !ok {
+		return
+	}
+	views, _, _, _, err := a.loadHLRouteBundle(r.Context(), camp, true)
+	if err != nil {
+		a.internal(w, r, err)
+		return
+	}
+	published := views[:0]
+	for _, v := range views {
+		if v.Published {
+			published = append(published, v)
+		}
+	}
+	path := "/c/" + url.PathEscape(camp.ShareToken)
+	a.hlRender(w, r, "hl_book", hlPage{
+		Campaign: camp, Stations: published, SharePath: path,
+		PublicShareURL: strings.TrimRight(a.cfg.PublicBaseURL, "/") + path,
+	}, http.StatusOK)
 }
 
 func (a *App) hlPublicMedia(w http.ResponseWriter, r *http.Request) {
