@@ -261,6 +261,33 @@ def check_snow_pan(page):
     assert page.evaluate('window.levels.every(level => level === "1")'), 'visible snow changed survey during pan'
 
 
+def check_low_angle(page, touch):
+    stage = page.locator('#hl-map-stage')
+    stage.scroll_into_view_if_needed()
+    box = stage.bounding_box()
+    x, y = box['x'] + box['width']*.42, box['y'] + box['height']*.51
+    start = view(page)
+    dy = -int(box['height']*.15)
+    if touch:
+        page.click('#hl-touch-orbit')
+        session = page.context.new_cdp_session(page)
+        for kind, offset in [('touchStart', 0), ('touchMove', dy/2), ('touchMove', dy), ('touchEnd', dy)]:
+            points = [] if kind == 'touchEnd' else [{'x': x, 'y': y+offset}]
+            session.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': points})
+        session.detach()
+        page.click('#hl-touch-orbit')
+    else:
+        page.mouse.move(x, y)
+        page.mouse.down(button='right')
+        page.mouse.move(x, y+dy, steps=4)
+        page.mouse.up(button='right')
+    expect(stage).to_have_attribute('data-settled', 'true', timeout=45000)
+    end = view(page)
+    assert end['direction'][1] < .40 and abs(end['distance']-start['distance']) < .001
+    expect(stage).to_have_attribute('data-level', '3')
+    assert '2' in stage.get_attribute('data-levels').split(',')
+
+
 def check_pyramid(page, share, root):
     """Exercise the real offline survey in Chrome, without a cloud account."""
     manifest = json.loads((root / 'manifest.json').read_text())
@@ -303,11 +330,12 @@ def check_pyramid(page, share, root):
         print(f'{width}px: {len(downloaded)} tile responses, '
               f'{sum(manifest[k]["bytes"] for k in downloaded):,} payload bytes to first fine view', flush=True)
         expect(stage).to_have_attribute('data-settled', 'true', timeout=45000)
-        assert all(k.startswith('3/') for k in downloaded), downloaded
+        assert any(k.startswith('3/') for k in downloaded), downloaded
         assert all(f'3/{x}/{y}.webp' in downloaded for x in [135, 136] for y in [97, 98])
         assert len({k for k in downloaded if k.endswith('.webp')}) == int(stage.get_attribute('data-resident'))
         if output := os.getenv('SMOKE_SCREENSHOTS'):
             page.screenshot(path=Path(output) / f'route-{width}.png')
+        check_low_angle(page, width == 390)
         page.click('#hl-mode-model')
         expect(stage).to_have_attribute('data-mode', 'model')
         page.click('#hl-mode-cloud')
@@ -373,11 +401,12 @@ def check_pyramid(page, share, root):
                               timeout=60000) as failure:
         page.click('#hl-detail')
     assert failure.value.status == 404
-    expect(stage).to_have_attribute('data-level', '2', timeout=60000)
-    expect(stage).to_have_attribute('data-settled', 'true')
-    assert all(f'2/{x}/{y}.webp' in downloaded for x in [67, 68] for y in [48, 49])
+    expect(stage).to_have_attribute('data-level', '3', timeout=60000)
+    expect(stage).to_have_attribute('data-settled', 'true', timeout=60000)
+    expect(stage).to_have_attribute('data-levels', '2,3')
+    assert '2/68/49.webp' in downloaded and '3/135/98.webp' in downloaded
     page.click('#hl-mode-model')
-    expect(stage).to_have_attribute('data-level', '2', timeout=30000)
+    expect(stage).to_have_attribute('data-level', '3', timeout=30000)
     assert any(key.startswith('3/') and key.endswith('.bin') for key in rejected), rejected
     assert not errors, errors
 

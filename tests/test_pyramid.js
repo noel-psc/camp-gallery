@@ -55,28 +55,32 @@ async function scene(lon, lat, aspect = 1.2) {
   const camera = new PerspectiveCamera(35,aspect,0.025,160);
   const { selection, hierarchy } = await pyramid;
   const index = hierarchy(ids);
-  function view(distance, mobile, previous=0, offset=0) {
+  function view(distance, mobile, previous=0, offset=0, tilt=.85) {
     const target = focus.clone();
     target.x += offset;
-    camera.position.copy(target).add(new Vector3(1.5,15.6,17.95).setLength(distance));
+    camera.position.copy(target).add(new Vector3().setFromSphericalCoords(distance,tilt,.083));
     camera.lookAt(target);
-    return selection(index,camera,distance,mobile,previous,5/11).at(-1) || [];
+    return selection(index,camera,distance,mobile,previous,5/11,target).batch;
   }
   return {view,index,camera,focus};
 }
 
-test('the whole viewport uses one survey and a missing edge tile downgrades the whole batch', async () => {
+test('pitching down to the horizon keeps the focus survey even with a missing neighbour', async () => {
   for (const mobile of [true,false]) {
     const {view,index} = await scene(114.62,31.83,mobile ? 0.86 : 1.2);
-    const fine = view(0.16,mobile);
-    assert.ok(fine.length >= 4 && fine.every(b=>b.level===3));
-    for (const distance of [0.159,0.161,0.16]) assert.deepEqual(view(distance,mobile,3),fine);
-    const wide = view(0.42,mobile);
-    assert.ok(wide.length && wide.every(b=>b.level===2));
-    for (const x of [67,68]) for (const y of [48,49]) assert.ok(wide.includes(index.get(`2/${x}/${y}`)));
+    const centre = index.get('3/135/98');
+    for (const pitch of [.12,.38,.85,1.1,Math.PI*.38]) {
+      const batch = view(.16,mobile,3,0,pitch);
+      assert.equal(batch[0],centre);
+      assert.ok(batch.length <= (mobile ? 20 : 28));
+      assert.ok(batch.filter(b=>b.level===3).length <= (mobile ? 9 : 12));
+      if (pitch>1) assert.ok(batch.some(b=>b.level<3));
+    }
     index.delete('3/136/98');
-    const missing = view(0.16,mobile,3);
-    assert.ok(missing.length && missing.every(b=>b.level===2));
+    const partial=view(.16,mobile,3);
+    assert.ok(partial.includes(centre));
+    assert.ok(partial.includes(index.get('2/68/49')));
+    assert.equal(view(.42,mobile)[0].level,2);
     assert.deepEqual(view(24,mobile),[]);
   }
 });
@@ -154,6 +158,90 @@ test('dragging beyond the resident survey keeps the last complete terrain until 
   assert.ok(stream.heightAt(focus.x,focus.z,0)>first,'new survey not shown during a held drag');
   assert.equal(stream.waitingForCoverage,false);
   assert.equal(base.mesh.visible,false);
+});
+
+test('a slow or failed edge does not hold the focal DEM hostage', async t => {
+  const {streamPyramid} = await pyramid;
+  const {region} = await grid;
+  const {MeshStandardMaterial,Group} = await three;
+  const {view,camera,focus} = await scene(114.62,31.83);
+  const surface = new Group();
+  surface.scale.y = 5/11;
+  const base = {mesh:{visible:true},reliefMat:new MeshStandardMaterial()};
+  const stage = {dataset:{}};
+  const stream = streamPyramid(ids,base,surface,stage,{},false);
+  const gate = Promise.withResolvers();
+  const old = globalThis.fetch;
+  const blocked = '3/136/98';
+  const requested = new Set();
+  globalThis.fetch = async path => {
+    const id = path.split('route-v1/')[1].split('.')[0];
+    requested.add(id);
+    if (id===blocked) { await gate.promise; return new Response(null,{status:404}); }
+    const {samples,level} = region(id);
+    const data = new Uint16Array(samples*samples+4);
+    data[0]=data[1]=samples;
+    data.fill(level*100,4);
+    return new Response(data);
+  };
+  t.after(()=>{gate.resolve();globalThis.fetch=old;stream.dispose();base.reliefMat.dispose()});
+  view(.16,false);
+  async function advance() {
+    for(let j=0;j<18;j++) {
+      stream.update(camera,focus,.16,.06,false,false);
+      await new Promise(resolve=>setImmediate(resolve));
+    }
+  }
+  await advance();
+  assert.ok(requested.has(blocked));
+  const {HEIGHT_SCALE} = await import('../static/hl-terrain.mjs');
+  const near = ()=>Math.round((stream.heightAt(focus.x,focus.z,0)-.14)/HEIGHT_SCALE);
+  assert.equal(near(),300);
+  assert.notEqual(stage.dataset.settled,'true');
+  gate.resolve();
+  await advance();
+  assert.equal(stage.dataset.settled,'true');
+  assert.equal(near(),300);
+  assert.ok(requested.has('2/68/49'));
+  assert.equal(stage.dataset.levels,'2,3');
+});
+
+test('fine terrain cuts its parent and meets the parent edge without flattening the interior', async () => {
+  const {assemble} = await import('../static/hl-lod.mjs');
+  const {meshTile} = await pyramid;
+  const {region,down} = await grid;
+  const {MeshStandardMaterial} = await three;
+  const base = {mesh:{visible:true},reliefMat:new MeshStandardMaterial()};
+  function make(id,high) {
+    const b=region(id), n=b.samples;
+    const data=new Uint16Array(n*n+4);
+    data[0]=data[1]=n;
+    for (let i=4;i<data.length;i++) data[i]=high+(i%17)*3;
+    return meshTile(b,data.buffer,base);
+  }
+  for (const [a,b] of [['2/67/49','3/134/98'],['1/22/16','2/66/48']]) {
+    const parent=make(a,100), child=make(b,900);
+    const pair=new Map([[a,parent],[b,child]]);
+    const original=parent.geometry.index.array.slice();
+    const {samples:n,c1,r0,r1}=child.bounds;
+    const interior=child.heights[(n*n-1)/2];
+    const outside=child.heights[Math.floor(n/2)];
+    assemble(pair,base,false);
+    assert.deepEqual([...parent.geometry.index.array.slice(0,6)],[0,0,0,0,0,0]);
+    assert.equal(child.heights[(n*n-1)/2],interior);
+    assert.equal(child.heights[Math.floor(n/2)],outside,'outer edge must not be stitched to a hidden parent');
+    for (let row=0;row<n;row++) {
+      const i=(row+1)*n-1;
+      const r=(1-child.geometry.attributes.uv.getY(i))*down;
+      assert.ok(Math.abs(child.heights[i]-parent.sample(c1,r))<.00002,`${b} row ${row}`);
+    }
+    assert.ok(child.sample(c1,r0)<interior && child.sample(c1,r1)<interior);
+    pair.delete(b);
+    assemble(pair,base,false);
+    assert.deepEqual(parent.geometry.index.array,original);
+    parent.dispose();child.dispose();
+  }
+  base.reliefMat.dispose();
 });
 
 test('LRU cache protects recent hits without retaining excess downloads', async () => {

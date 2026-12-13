@@ -2,6 +2,7 @@ import * as THREE from './vendor/three.module.min.mjs';
 import { WORLD_W, WORLD_D, HEIGHT_SCALE, parseDemBinary, sampleHypsometricRGB } from './hl-terrain.mjs?v=4';
 import { across, down, atCell, region } from './hl-grid.mjs?v=2';
 import { readElevation, storeElevation } from './hl-elevation-cache.mjs?v=1';
+import { assemble, tileAt } from './hl-lod.mjs?v=1';
 
 const routeVersion = 'route-v1';
 const stepX = WORLD_W / across, stepZ = WORLD_D / down;
@@ -35,52 +36,59 @@ function visible(planes, b, relief) {
   return true;
 }
 
-// Descend only if EVERY visible child exists. Missing survey cells must also
-// be tested, not silently skipped by iterating over keys in the manifest.
-function coverage(index, camera, relief, maxLevel, limits, margin) {
-  const projection = camera.projectionMatrix.clone();
-  projection.elements[0] /= margin;
-  projection.elements[5] /= margin;
-  const { planes } = new THREE.Frustum().setFromProjectionMatrix(projection.multiply(camera.matrixWorldInverse));
-  let parents = [{ c0:0, c1:across, r0:0, r1:down }];
-  const choices = [];
-  for (let level=1; level<=maxLevel; level++) {
-    const size = region(`${level}/0/0`).c1;
-    const batch = [];
-    for (const p of parents) {
-      for (let r=p.r0; r<p.r1; r+=size) for (let c=p.c0; c<p.c1; c+=size) {
-        const id = atCell(level,c,r);
-        const tile = index.get(id);
-        if (!visible(planes,tile || region(id),relief)) continue;
-        if (!tile || batch.length >= limits[level]) return choices;
-        batch.push(tile);
-      }
-    }
-    if (!batch.length) break;
-    choices.push(batch);
-    parents = batch;
-  }
-  return choices;
-}
-
-export function selection(index, camera, distance, mobile, previous = 0, relief = 1) {
+// Partition the frustum into fine footprints, then pay for each uncovered
+// footprint at the best available resolution. Never budget by centre alone:
+// a wide tile can have a distant centre while its nearest corner fills the view.
+export function selection(index,camera,distance,mobile,previous,relief,focus,available=()=>true) {
   let maxLevel = 3;
   while (maxLevel && distance >= cutoffs[maxLevel]*(previous >= maxLevel ? 1.18 : 1)) maxLevel--;
-  if (!maxLevel) return [];
+  if (!maxLevel) return {batch:[], background:true};
   camera.updateMatrixWorld();
-  // One mesh per ground tile, not a resident chain of lower resolutions.
+  const fc = (focus.x+WORLD_W/2)/stepX, fr = (focus.z+WORLD_D/2)/stepZ;
   const limits = mobile ? [0,20,18,9] : [0,28,24,12];
-  const exact = coverage(index,camera,relief,maxLevel,limits,1);
-  if (!exact.length) return exact;
-  // Include a pan margin only when it does not reduce the display level.
-  for (const margin of [2.1,1.55,1.2]) {
-    const padded = coverage(index,camera,relief,exact.length,limits,margin);
-    if (padded.length === exact.length) return padded;
+  const matrix = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+  const planes = new THREE.Frustum().setFromProjectionMatrix(matrix).planes;
+  const leaves = [];
+  function visit(rect,level) {
+    const size = level===1 ? 24 : level===2 ? 8 : 4;
+    for (let r=rect.r0;r<rect.r1;r+=size) for (let c=rect.c0;c<rect.c1;c+=size) {
+      const id = atCell(level,c,r);
+      const b = index.get(id) ?? region(id);
+      if (!visible(planes,b,relief)) continue;
+      if (level < maxLevel) visit(b,level+1);
+      else leaves.push(b);
+    }
   }
-  return exact;
+  visit({c0:0,c1:across,r0:0,r1:down},1);
+  const batch = [], used = new Set();
+  let uncovered = leaves;
+  function rank(b) {
+    if (fc>=b.c0 && fc<b.c1 && fr>=b.r0 && fr<b.r1) return -1;
+    return Math.hypot(stepX*Math.max(b.c0-fc,0,fc-b.c1),stepZ*Math.max(b.r0-fr,0,fr-b.r1));
+  }
+  for (let level=maxLevel;level>0 && uncovered.length;level--) {
+    const candidates = new Map();
+    for (const leaf of uncovered) {
+      const id = atCell(level,leaf.c0,leaf.r0);
+      const b = index.get(id);
+      if (b && !candidates.has(id) && available(b)) candidates.set(id,b);
+    }
+    const sorted = [...candidates.values()].sort((a,b)=>rank(a)-rank(b));
+    // Reserve room for coarser coverage, including on a near-horizontal view.
+    const capacity = Math.min(limits[level],limits[1]-batch.length-(level>1 ? 3 : 0));
+    for (const b of sorted.slice(0,Math.max(0,capacity))) {
+      if (rank(b)>cutoffs[level]) break;
+      used.add(b.id);
+      batch.push(b);
+    }
+    uncovered = uncovered.filter(b=>!used.has(atCell(level,b.c0,b.r0)));
+  }
+  batch.sort((a,b)=>rank(a)-rank(b) || b.level-a.level);
+  return {batch,background:uncovered.length>0 || !batch.length};
 }
 
-// One survey per frame. Local imagery UVs, global normal-map UVs.
+// Local photo UVs, global normal-map UVs. Only fade to the base texture
+// where the actual neighbour is the base, never along a fine/fine boundary.
 function material(source, lines, tile) {
   const mat = source.clone();
   mat.onBeforeCompile = shader => {
@@ -97,8 +105,13 @@ function material(source, lines, tile) {
     if (!tile) return;
     const {c0,c1,r0,r1} = tile;
     shader.uniforms.frame = {value:new THREE.Vector4(c0/across,1-r1/down,across/(c1-c0),down/(r1-r0))};
-    shader.fragmentShader = 'uniform vec4 frame;\n' + shader.fragmentShader.replace('#include <map_fragment>',
-      'diffuseColor *= texture2D(map, (vMapUv-frame.xy)*frame.zw);');
+    shader.uniforms.overview = {value:source.map};
+    shader.vertexShader = 'attribute float edge; varying float edgeMix;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\nedgeMix = edge;');
+    shader.fragmentShader = 'uniform vec4 frame; uniform sampler2D overview; varying float edgeMix;\n'+
+      shader.fragmentShader.replace('#include <map_fragment>', `
+        vec4 local = texture2D(map, (vMapUv-frame.xy)*frame.zw);
+        diffuseColor *= mix(local, texture2D(overview, vMapUv), edgeMix);`);
   };
   mat.customProgramCacheKey = () => tile ? 'route-photo-uniform' : 'route-relief-1';
   return mat;
@@ -123,6 +136,7 @@ export function meshTile(b, data, base) {
     color.toArray(colors,i*3);
   }
   geo.setAttribute('color',new THREE.BufferAttribute(colors,3));
+  geo.setAttribute('edge',new THREE.BufferAttribute(new Float32Array(heights.length),1));
   geo.computeVertexNormals();
   const lines = {value:0};
   const relief = material(base.reliefMat,lines);
@@ -131,11 +145,11 @@ export function meshTile(b, data, base) {
   mesh.receiveShadow = true;
   let photo;
   return {
-    mesh, bounds:b, geometry:geo, heights,
+    mesh, bounds:b, geometry:geo, heights, grid:dem.grid,
     get hasPhoto() { return Boolean(photo); },
     setPhoto(texture) {
       texture.colorSpace = THREE.SRGBColorSpace;
-      texture.anisotropy = Math.min(4,base.satMat.map.anisotropy);
+      texture.anisotropy = base.satMat.map.anisotropy;
       photo = material(base.satMat,lines,b);
       photo.map = texture;
     },
@@ -144,7 +158,8 @@ export function meshTile(b, data, base) {
       lines.value = contours ? 1 : 0;
     },
     sample(c,r) {
-      const i = (c-b.c0)*n/(b.c1-b.c0), j = (r-b.r0)*n/(b.r1-b.r0);
+      const i = THREE.MathUtils.clamp((c-b.c0)*n/(b.c1-b.c0),0,n);
+      const j = THREE.MathUtils.clamp((r-b.r0)*n/(b.r1-b.r0),0,n);
       const x = Math.min(Math.floor(i),n-1), y = Math.min(Math.floor(j),n-1);
       const f = i-x, g = j-y, a = y*b.samples+x;
       return f+g <= 1 ? heights[a]*(1-f-g)+heights[a+1]*f+heights[a+b.samples]*g
@@ -193,17 +208,38 @@ export function streamPyramid(ids, base, surface, stage, status, mobile) {
   let elapsed = 0, lastMove = 0, rescan = true, lastX, lastZ, lastDistance, lastAspect, lastScale;
   let lastY, covered = true, lastPlan = -1;
   const inflight = new Map();
-  const projection = new THREE.Matrix4(), frustum = new THREE.Frustum();
+  let owners = [], dirty = false, lastCommit = 0, shownCloud = false;
+  const matrix = new THREE.Matrix4(), frustum = new THREE.Frustum();
   let perimeter = [];
 
-  // Check the perimeter against the actual viewport, not the prefetch margin.
-  function coversView(camera,focus) {
-    if (!level) return true;
-    const c = Math.floor((focus.x+WORLD_W/2)/stepX), r = Math.floor((focus.z+WORLD_D/2)/stepZ);
-    if (!active.has(atCell(level,Math.min(across-1,Math.max(0,c)),Math.min(down-1,Math.max(0,r))))) return false;
+  // Check at the finest cell footprint even when the exposed edge belongs
+  // to a parent. A partially covered window cannot be submitted as a frame.
+  function border() {
+    const edges = new Map();
+    function add(c,r) {
+      if (c<0 || r<0 || c>=across || r>=down || tileAt(owners,c,r)) return;
+      const id = atCell(3,c,r);
+      if (!edges.has(id)) edges.set(id,index.get(id) ?? region(id));
+    }
+    for (const {bounds:b} of active.values()) {
+      for (let c=b.c0;c<b.c1;c+=4) { add(c,b.r0-1); add(c,b.r1); }
+      for (let r=b.r0;r<b.r1;r+=4) { add(b.c0-1,r); add(b.c1,r); }
+    }
+    return [...edges.values()];
+  }
+
+  function covers(camera,focus) {
+    if (!active.size) return true;
+    if (!focusTile(focus)) return false;
+    if (base.mesh.visible) return true;
     camera.updateMatrixWorld();
-    frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
-    return !perimeter.some(b => visible(frustum.planes,b,surface.scale.y));
+    frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    return !perimeter.some(b=>visible(frustum.planes,b,surface.scale.y));
+  }
+  function focusTile(focus) {
+    const c = THREE.MathUtils.clamp((focus.x+WORLD_W/2)/stepX,0,across-1e-6);
+    const r = THREE.MathUtils.clamp((focus.z+WORLD_D/2)/stepZ,0,down-1e-6);
+    return tileAt(owners,c,r);
   }
 
   let retryAt = Infinity;
@@ -278,6 +314,7 @@ export function streamPyramid(ids, base, surface, stage, status, mobile) {
           else texture.dispose();
         } finally { URL.revokeObjectURL(url); }
       }
+      dirty = true;
     } catch {
       if (inflight.get(b) === request) {
         failed.set(`${b.id}.${ext}`,elapsed+30);
@@ -292,57 +329,69 @@ export function streamPyramid(ids, base, surface, stage, status, mobile) {
     }
   }
 
-  function plan(camera, distance) {
-    const options = selection(index,camera,distance,mobile,level,surface.scale.y);
+  function plan(camera,focus,distance) {
     const available = b => !(failed.get(`${b.id}.bin`)>elapsed || (cloud && failed.get(`${b.id}.webp`)>elapsed));
-    let batch = options.at(-1) || [];
-    // If the camera outruns the buffer, don't wait for any offscreen tiles.
-    if (!covered || !batch.every(available)) {
-      const limits = [0,...options.map(group => group.length)];
-      const exact = coverage(index,camera,surface.scale.y,options.length,limits,1);
-      batch = exact.reverse().find(group => group.every(available)) || [];
+    const {batch,background} = selection(index,camera,distance,mobile,level,surface.scale.y,focus,available);
+    const same = pending && pending.background===background && pending.batch.length===batch.length &&
+      pending.batch.every((b,i)=>b===batch[i]);
+    if (same) return;
+    if (!pending && cloud===shownCloud && background===base.mesh.visible && active.size===batch.length &&
+        batch.every(b=>ready(active.get(b.id))) && (focusTile(focus)?.bounds.level ?? 0)===level) {
+      covered = true;
+      return;
     }
-    if (pending && pending.batch.length === batch.length && batch.every((b,i) => pending.batch[i] === b)) return;
     retain(new Set(batch));
-    const tiles = pending?.tiles || new Map();
+    const tiles = pending?.tiles ?? new Map();
     for (const b of batch) if (active.has(b.id)) tiles.set(b.id,active.get(b.id));
-    pending = {batch,tiles};
+    pending = {batch,tiles,background};
+    dirty = true;
   }
 
-  // The last complete survey stays on screen until every new mesh and photo
-  // is ready. Never remove a visible tile to give its slot to the centre.
-  function commit() {
-    const next = pending.tiles;
-    pending = null;
+  function ready(tile) {
+    return tile && (!cloud || tile.hasPhoto);
+  }
+
+  function commit(focus,complete) {
+    const {batch,tiles,background} = pending;
+    const next = new Map();
+    for (const b of batch) {
+      const tile = tiles.get(b.id);
+      if (ready(tile)) next.set(b.id,tile);
+    }
+    // Retain the previous surface under outstanding replacements. A late
+    // photograph must never expose a hole or displace a ready foreground.
+    if (!complete) {
+      for (const [id,tile] of active) {
+        if (ready(tile) && !next.has(id) && next.size < (mobile ? 20 : 28)) next.set(id,tile);
+      }
+    }
     for (const [id,tile] of active) if (!next.has(id)) {
       surface.remove(tile.mesh);
-      tile.dispose();
+      if (!tiles.has(id)) tile.dispose();
     }
     for (const [id,tile] of next) {
       if (!active.has(id)) surface.add(tile.mesh);
       tile.update(cloud,contours);
     }
     active = next;
-    level = active.values().next().value?.bounds.level || 0;
-    const border = new Map();
-    for (const {bounds:b} of active.values()) {
-      for (const c of [b.c0-1,b.c0,b.c1]) for (const r of [b.r0-1,b.r0,b.r1]) {
-        if (c<0 || r<0 || c>=across || r>=down) continue;
-        const id = atCell(level,c,r);
-        if (!active.has(id) && !border.has(id)) border.set(id,index.get(id) || region(id));
-      }
-    }
-    perimeter = [...border.values()];
-    base.mesh.visible = !level;
+    owners = assemble(active,base,background || !complete);
+    perimeter = base.mesh.visible ? [] : border();
+    level = focusTile(focus)?.bounds.level ?? 0;
     covered = true;
-    if (stage.dataset.level !== String(level)) stage.dataset.level = String(level);
+    if (complete) pending = null;
+    lastCommit = elapsed;
+    dirty = false;
+    shownCloud = cloud;
+    const used = new Set([...active.values()].map(t=>t.bounds.level));
+    if (base.mesh.visible) used.add(0);
+    stage.dataset.level = String(level);
+    stage.dataset.levels = [...used].sort().join(',');
     stage.dataset.resident = String(active.size);
-    status.textContent = !level ? '' : `${levels[level]} · ${cloud ? '影像约 '+[430,100,30,30][level]+' 米/像素 · ' : ''}高程约 ${[2100,200,90,30][level]} 米/格`;
+    status.textContent = !level ? '' : `中心：${levels[level]} · ${cloud ? '影像约 '+[430,100,30,30][level]+' 米/像素 · ' : ''}高程约 ${[2100,200,90,30][level]} 米/格`;
   }
 
   return {
-    // The renderer must not submit an incomplete scene: the canvas retains
-    // the previous full frame while the input camera and downloads advance.
+    // Keep the last frame across a jump until the new focus is available.
     get waitingForCoverage() { return !covered; },
     update(camera, focus, distance, dt, satellite, lines, interacting = false) {
       elapsed += dt;
@@ -370,7 +419,7 @@ export function streamPyramid(ids, base, surface, stage, status, mobile) {
         Math.abs(distance-lastDistance)>1e-5 || direction.angleTo(camera.quaternion)>1e-5;
       if (moved || Math.abs(focus.y-lastY)>1e-4) {
         lastY = focus.y;
-        covered = coversView(camera,focus);
+        covered = covers(camera,focus);
         lastX = focus.x; lastZ = focus.z; lastAspect = camera.aspect;
         lastDistance = distance; lastScale = surface.scale.y;
         direction.copy(camera.quaternion);
@@ -381,12 +430,11 @@ export function streamPyramid(ids, base, surface, stage, status, mobile) {
       if (moving || rescan) {
         if (stage.dataset.settled !== 'false') stage.dataset.settled = 'false';
       }
-      // Avoid surveying every intermediate zoom on a scripted flight. During
-      // a pan, refill the margin even while the pointer is still held down.
-      if (moving && !level) return false;
+      // Skip intermediate scripted zooms, but refill the view while dragging.
+      if (moving && !active.size) return false;
       if (flying && distance < cutoffs[1]*1.18) return false;
       if (rescan && (!covered || !moving || elapsed-lastPlan >= 0.1)) {
-        plan(camera,distance);
+        plan(camera,focus,distance);
         lastPlan = elapsed;
         rescan = false;
       }
@@ -399,22 +447,24 @@ export function streamPyramid(ids, base, surface, stage, status, mobile) {
         const tile = pending.tiles.get(b.id);
         if (!inflight.has(b) && (!tile || (cloud && !tile.hasPhoto))) void prepare(b);
       }
-      if (inflight.size || rescan) return false;
-      const refill = !covered;
-      commit();
-      // A fast pan first commits only visible tiles, then fills the margin.
-      rescan = refill && level !== 0;
-      if (!moving && !rescan) stage.dataset.settled = 'true';
+      if (!dirty || (rescan && covered)) return false;
+      const complete = !inflight.size && pending.batch.every(b=>ready(pending.tiles.get(b.id)));
+      if (!complete) {
+        const first = pending.batch[0];
+        if (!ready(pending.tiles.get(first.id))) return false;
+        // An L1 pan has no intermediate survey. Do not replace the previous
+        // snow cover with a patchwork of L1 and the much older base map.
+        if (level===1 && first.level===1 && !pending.background) return false;
+        if (covered && elapsed-lastCommit<.12) return false;
+      }
+      commit(focus,complete);
+      if (!moving && complete) stage.dataset.settled = 'true';
       return true;
     },
     heightAt(x,z,fallback) {
-      if (!level) return fallback;
       const c = (x+WORLD_W/2)/stepX, r = (z+WORLD_D/2)/stepZ;
-      for (const tile of active.values()) {
-        const b = tile.bounds;
-        if (c>=b.c0 && c<b.c1 && r>=b.r0 && r<b.r1) return tile.sample(c,r);
-      }
-      return fallback;
+      if (c<0 || c>=across || r<0 || r>=down) return fallback;
+      return tileAt(owners,c,r)?.sample(c,r) ?? fallback;
     },
     dispose() {
       retain(new Set());
@@ -424,7 +474,7 @@ export function streamPyramid(ids, base, surface, stage, status, mobile) {
         tile.dispose();
       }
       active.clear();
-      base.mesh.visible = true;
+      owners = assemble(active,base,true);
     },
   };
 }

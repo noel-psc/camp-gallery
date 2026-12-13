@@ -1,7 +1,7 @@
 import * as THREE from './vendor/three.module.min.mjs';
 import { OrbitControls } from './vendor/OrbitControls.mjs';
 import { streamTerrain, reliefScale } from './hl-detail.mjs?v=5';
-import { streamPyramid } from './hl-pyramid.mjs?v=5';
+import { streamPyramid } from './hl-pyramid.mjs?v=6';
 import { BBOX, WORLD_W, WORLD_D, clamp, parseDemBinary, resolveTerrain, sampleFloatGrid } from './hl-terrain.mjs?v=4';
 
 const STATION_GEO = {
@@ -239,7 +239,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.04;
 
-  const maxAniso = Math.min(routeIndex ? 4 : Infinity, renderer.capabilities.getMaxAnisotropy?.() || 8);
+  const maxAniso = Math.min(routeIndex ? 8 : Infinity, renderer.capabilities.getMaxAnisotropy?.() || 8);
   const shadowSize = isTouchDevice() ? 1024 : 2048;
 
   const scene = new THREE.Scene();
@@ -691,15 +691,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     if (!entry) return;
     rememberView({ position: camera.position.clone(), target: controls.target.clone() });
     const offset = camera.position.clone().sub(controls.target);
-    if (routeIndex) {
-      // An oblique horizon can extend beyond the fine survey on a narrow ridge.
-      const pose = new THREE.Spherical().setFromVector3(offset);
-      pose.phi = Math.min(pose.phi, 0.38);
-      pose.radius = Math.min(pose.radius, 0.16);
-      offset.setFromSpherical(pose);
-    } else {
-      offset.setLength(Math.min(offset.length(), 1.12));
-    }
+    offset.setLength(Math.min(offset.length(), routeIndex ? 0.16 : 1.12));
     tweenCamera(offset.add(entry.floorPos), entry.floorPos);
   }
   detailBtn.disabled = false;
