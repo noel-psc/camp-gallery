@@ -118,6 +118,13 @@ func NewApp(c Config, logger *slog.Logger) (*App, error) {
 	if os.Getenv("HL_OSS_TILES") == "1" {
 		a.tileSigner = newTileSigner()
 		a.mux.HandleFunc("GET /hl-tiles/{file}", a.tileSigner.serve)
+		if os.Getenv("HL_ROUTE_TILES") == "1" {
+			if err := a.tileSigner.enableRoute(); err != nil {
+				a.Close()
+				return nil, fmt.Errorf("route tile index: %w", err)
+			}
+			a.mux.HandleFunc("GET /hl-tiles/route-v1/{tile...}", a.tileSigner.serve)
+		}
 	}
 	a.uploadBudget = newByteBudget(c.UploadBytesPerSecond)
 	a.downloadBudget = newByteBudget(c.DownloadBytesPerSecond)

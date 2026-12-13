@@ -302,7 +302,7 @@ export function computeTerrain(dem, features) {
   return { heightGrid, colorArray, ...buildContours(dem, heightGrid) };
 }
 
-export { BBOX, WORLD_W, WORLD_D, clamp, parseDemBinary, sampleFloatGrid };
+export { BBOX, WORLD_W, WORLD_D, HEIGHT_SCALE, clamp, parseDemBinary, sampleFloatGrid, reliefHeights, sampleHypsometricRGB };
 
 // HLT2: linear, smoothed relief. Reject caches from the old height model.
 const MAGIC = 0x32544c48;

@@ -1,4 +1,5 @@
 """Manual Chrome smoke test against an isolated, temporary HTTP instance."""
+import json
 import os
 from pathlib import Path
 import secrets
@@ -178,6 +179,75 @@ def check_map(page, share):
     expect(page.locator('[data-station-panel="2"]')).to_be_visible()
 
 
+def check_pyramid(page, share, root):
+    """Exercise the real offline survey in Chrome, without a cloud account."""
+    manifest = json.loads((root / 'manifest.json').read_text())
+    stage = page.locator('#hl-map-stage')
+    errors, downloaded, rejected = [], [], []
+    page.on('pageerror', lambda error: errors.append(str(error)))
+    page.on('console', lambda msg: errors.append(msg.text) if 'Shader Error' in msg.text else None)
+    blocked = set()
+
+    def serve(route):
+        key = route.request.url.split('/route-v1/')[-1]
+        if key not in manifest or key[0] in blocked:
+            rejected.append(key)
+            route.fulfill(status=404)
+            return
+        downloaded.append(key)
+        route.fulfill(path=root / 'tiles/route-v1' / key,
+                      content_type='image/webp' if key.endswith('.webp') else 'application/octet-stream')
+
+    page.route('**/hl-tiles/route-v1/**', serve)
+    touch_page = page
+    desktop = page.context.browser.new_page(has_touch=False)
+    desktop.route('**/hl-tiles/route-v1/**', serve)
+    desktop.on('pageerror', lambda error: errors.append(str(error)))
+    desktop.on('console', lambda msg: errors.append(msg.text) if 'Shader Error' in msg.text else None)
+    for page, width, height, limit in [(desktop, 1360, 900, 10), (touch_page, 390, 844, 7)]:
+        stage = page.locator('#hl-map-stage')
+        downloaded.clear()
+        page.set_viewport_size({'width': width, 'height': height})
+        page.goto(share)
+        expect(stage).to_have_attribute('data-mode', 'cloud', timeout=30000)
+        expect(stage).to_have_attribute('data-level', '0')
+        assert not downloaded, 'full overview should not request any route tiles'
+        before = view(page)
+        page.click('#hl-detail')
+        expect(stage).to_have_attribute('data-level', '3', timeout=90000)
+        assert not errors, errors
+        assert 3 <= int(stage.get_attribute('data-resident')) <= limit
+        print(f'{width}px: {len(downloaded)} tile responses, '
+              f'{sum(manifest[k]["bytes"] for k in downloaded):,} payload bytes to first fine view', flush=True)
+        expect(stage).to_have_attribute('data-settled', 'true', timeout=45000)
+        assert int(stage.get_attribute('data-resident')) <= limit
+        assert all(f'2/{x}/{y}.webp' in downloaded for x in [67, 68] for y in [48, 49])
+        if output := os.getenv('SMOKE_SCREENSHOTS'):
+            page.screenshot(path=Path(output) / f'route-{width}.png')
+        page.click('#hl-mode-model')
+        expect(stage).to_have_attribute('data-mode', 'model')
+        page.click('#hl-mode-cloud')
+        page.click('#hl-detail')
+        after = view(page)
+        assert abs(before['distance'] - after['distance']) < .001
+        expect(stage).to_have_attribute('data-level', '0', timeout=15000)
+        expect(stage).to_have_attribute('data-resident', '0', timeout=15000)
+    desktop.close()
+    assert not rejected, rejected
+    blocked.add('3')
+    page.goto(share)
+    expect(stage).to_have_attribute('data-mode', 'cloud', timeout=30000)
+    with page.expect_response(lambda r: '/hl-tiles/route-v1/3/' in r.url and r.url.endswith('.bin'),
+                              timeout=60000) as failure:
+        page.click('#hl-detail')
+    assert failure.value.status == 404
+    expect(stage).to_have_attribute('data-level', '2', timeout=60000)
+    page.click('#hl-mode-model')
+    expect(stage).to_have_attribute('data-level', '2', timeout=30000)
+    assert any(key.startswith('3/') and key.endswith('.bin') for key in rejected), rejected
+    assert not errors, errors
+
+
 def check(password):
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=shutil.which('google-chrome'),
@@ -205,6 +275,10 @@ def check(password):
         page.goto(BASE + '/honglian')
         share = page.url
         assert share.startswith(BASE + '/c/')
+        if root := os.getenv('HL_TEST_ROUTE_DIR'):
+            check_pyramid(page, share, Path(root))
+            browser.close()
+            return
         check_map(page, share)
         for width, height in [(1360, 900), (390, 844)]:
             page.set_viewport_size({'width': width, 'height': height})
@@ -223,6 +297,8 @@ with tempfile.TemporaryDirectory() as tmp:
     server = subprocess.Popen([binary], cwd=tmp, env={
         'ADMIN_PASSWORD': password, 'PUBLIC_BASE_URL': BASE,
         'LISTEN_ADDR': '127.0.0.1:18763', 'DATA_DIR': str(Path(tmp) / 'data'),
+        'HL_OSS_TILES': '1' if os.getenv('HL_TEST_ROUTE_DIR') else '0',
+        'HL_ROUTE_TILES': '1' if os.getenv('HL_TEST_ROUTE_DIR') else '0',
     })
     try:
         for _ in range(100):

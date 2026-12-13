@@ -82,7 +82,8 @@ type hlDraftEntry struct {
 
 func (a *App) hlTemplateFuncs() template.FuncMap {
 	return template.FuncMap{
-		"useOSSTiles": func() bool { return a.tileSigner != nil },
+		"useOSSTiles":   func() bool { return a.tileSigner != nil },
+		"useRouteTiles": func() bool { return a.tileSigner != nil && len(a.tileSigner.route) > 0 },
 		"asset": func(name string) string {
 			if hash, ok := a.assetHashes[name]; ok {
 				return fmt.Sprintf("/static/%s?v=%s", name, hash)

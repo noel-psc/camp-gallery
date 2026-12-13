@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/aliyun/alibabacloud-oss-go-sdk-v2/oss/credentials"
@@ -29,6 +30,65 @@ func TestHLTileMapPolicy(t *testing.T) {
 		}
 	}
 }
+
+func routeTestMux(t *testing.T) *http.ServeMux {
+	t.Helper()
+	s := tilesWithProvider(credentials.NewStaticCredentialsProvider("test", "test", "temporary"))
+	if err := s.enableRoute(); err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /hl-tiles/route-v1/{tile...}", s.serve)
+	return mux
+}
+
+func TestHLRouteTileCoverage(t *testing.T) {
+	t.Setenv("HL_OSS_TILES", "1")
+	t.Setenv("HL_ROUTE_TILES", "1")
+	s := newTestSite(t)
+	camp := hlDefaultCampaign(t, s.app)
+	page := s.get(t, "/c/"+camp.ShareToken, 200)
+	if !strings.Contains(page, `data-route-index="/static/hl-route-v1.json?v=`) {
+		t.Fatal("map did not receive the survey index")
+	}
+	mux := routeTestMux(t)
+	for _, file := range []string{"3/126/85.webp", "1/0/0.bin", "3/0/0.bin", "1/0/0.txt", "1/0/0.bin.webp"} {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest("GET", "/hl-tiles/route-v1/"+file, nil))
+		if file == "3/126/85.webp" || file == "1/0/0.bin" {
+			u, err := w.Result().Location()
+			if err != nil || u.Host != "maps.noel-psc.cn" || u.Path != "/tiles/route-v1/"+file {
+				t.Fatalf("missing map object %s", file)
+			}
+		} else if w.Code != 404 {
+			t.Errorf("out-of-coverage object %s returned %d", file, w.Code)
+		}
+	}
+}
+
+func TestHLRouteTileConcurrency(t *testing.T) {
+	if testing.Short() {
+		t.Skip("manual map load test")
+	}
+	mux := routeTestMux(t)
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for range 81 {
+		wg.Go(func() {
+			<-start
+			for _, file := range []string{"1/21/14.bin", "1/21/14.webp", "2/63/42.bin", "2/63/42.webp", "3/126/85.bin", "3/126/85.webp"} {
+				w := httptest.NewRecorder()
+				mux.ServeHTTP(w, httptest.NewRequest("GET", "/hl-tiles/route-v1/"+file, nil))
+				if w.Code != http.StatusFound {
+					t.Errorf("missing %s (%d)", file, w.Code)
+				}
+			}
+		})
+	}
+	close(start)
+	wg.Wait()
+}
+
 func TestHLTileRedirect(t *testing.T) {
 	signer := tilesWithProvider(credentials.NewStaticCredentialsProvider("test", "test", "temporary"))
 	mux := http.NewServeMux()

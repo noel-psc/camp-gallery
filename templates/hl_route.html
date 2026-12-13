@@ -29,6 +29,7 @@
       <div id="hl-map-stage"
            data-module-url="{{asset "hl-map-three.mjs"}}"
            {{if useOSSTiles}}data-oss-tiles="1"{{end}}
+           {{if useRouteTiles}}data-route-index="{{asset "hl-route-v1.json"}}"{{end}}
            class="hl-map-stage"
            role="region"
            aria-label="沪皖红联少年长征记十节点 3D 立体地形路线图"
@@ -63,6 +64,14 @@
       <span>课程路线按学习顺序连线，不代表单一历史时间线或实际行军轨迹。站点位置和沿途地理信息待核对。</span>
       <span id="hl-relief-note">1 倍为真实比例，滑块不改变海拔读数。卫星影像：Sentinel-2 · 高程：Mapzen / USGS。</span>
       <small>局部影像：Contains modified Copernicus Sentinel data 2024</small>
+      {{if useRouteTiles}}
+      <details class="hl-meta">
+        <summary>沿线分级地图 · 数据来源</summary>
+        <p>全图影像：<a href="https://cloudless.eox.at">EOxCloudless</a> by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016)，<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>，已裁切、重采样、转码。沿线影像：Contains modified Copernicus Sentinel data 2024。不同季节的地表颜色可能不同。</p>
+        <p>produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.</p>
+        <p>produced using Copernicus WorldDEM-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.</p>
+      </details>
+      {{end}}
     </div>
 
     <div class="hl-order-bar" aria-label="按课程顺序切换站点">

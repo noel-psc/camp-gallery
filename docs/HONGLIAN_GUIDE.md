@@ -88,7 +88,9 @@
 
 电脑左键拖动平移，右键拖动旋转，滚轮朝指针位置缩放。手机单指平移、双指缩放，点“旋转视角”后单指旋转。要滚动网页，请从地图外侧滑动。
 
-放大到十个站点附近时，地图按视野加载当地高清地形和影像。其他地区或图块加载失败时仍显示全图数据。点“放大本站”可沿当前视角靠近所选站点，“返回原视野”回到放大前的位置、角度和缩放级别。手动缩小不会跳回默认位置。
+点“放大本站”可沿当前视角靠近所选站点，“返回原视野”回到放大前的位置、角度和缩放级别。手动缩小不会跳回默认位置。地图只加载当前视野附近的图块，缺块时保留已有地形。
+
+开启沿线分级地图后，放大时依次显示全图（影像约 100 米/像素、高程约 200 米/格）、示意路线两侧各 20 公里（约 30/90 米）和两侧各 5 公里及十站周边（约 10/30 米）。采样范围依据课程连线，不是行军轨迹或定位精度。全图采用 2016 年 EOxCloudless 合成影像，沿线采用 2024 年 Sentinel-2 影像，季节差异可能造成色差。高程为 Copernicus GLO-90、GLO-30 地表模型，包含建筑及植被。
 
 “地形起伏”可调至 1–11 倍，1 倍表示水平和垂直等比例。“重置”恢复初始全图和 5 倍起伏。
 
@@ -97,5 +99,20 @@
 高程来自 [Mapzen Terrain Tiles](https://github.com/tilezen/joerd/blob/master/docs/data-sources.md)（USGS）。全图为 640 × 448 网格，低于海平面的值按零米计。局部每站 221 × 201，间距约 193–222 米。沙盘表面轻度平滑，海拔和等高线依据平滑前的网格，仅供教学。局部 [Sentinel-2 影像](https://registry.opendata.aws/sentinel-2-l2a-cogs/) 每站 1024 × 1024，约 42–44 米/像素。Contains modified Copernicus Sentinel data 2024。
 
 站点坐标调整后，联网运行 `uv run --with pillow python scripts/sample-hl-detail.py` 和 `uv run --python 3.13 --with rasterio --with pillow python scripts/sample-hl-imagery.py` 更新局部数据。
+
+**分级地图发布。** 从项目根目录运行以下命令；生产目录 `~/.cache/camp-gallery/route-v1/` 不随网站发布。原始场景和缓存只用于本地制作。
+
+```bash
+node scripts/hl_plan.mjs ~/.cache/camp-gallery/route-v1
+uv run --with requests --with pillow --with numpy python scripts/hl_elevation.py
+uv run --with requests --with pillow python scripts/hl_overview.py
+uv run --python 3.13 --with requests --with rasterio --with pillow python -B scripts/hl_imagery.py
+uv run --with pillow python scripts/hl_pack.py
+go run ./scripts/hl_publish
+```
+
+最后两步检查文件、公共边和 SHA-256，不写入云端。经批准后，使用只允许读写 `tiles/route-v1/` 的独立发布身份运行 `go run ./scripts/hl_publish -mode upload`。按层发布可加 `-level 1`、`-level 2` 或 `-level 3`。只新建、不覆盖；遇到同名文件会读回比对，校验不一致时停止。重复运行可继续缺失文件。上传后读回会产生流量费用。也可用 OSS 控制台从 Bucket 根目录上传成品 `tiles` 文件夹，保持私有，再用 `-mode verify` 只读校验。不要上传源缓存、学生资料或清单。
+
+确认全部文件通过后，保持 `HL_OSS_TILES=1`，再设置 `HL_ROUTE_TILES=1` 并重新创建服务。停用沿线图块时只需将第二个开关恢复为 `0`，网站回到十站地图。已经发布的目录不替换内容；更换线路或数据时使用新版本目录。
 
 如需重新获取高程，运行 `uv run --with pillow python scripts/sample-hl-dem.py`（需要联网）。更新高程或省界后运行 `node scripts/generate-hl-terrain.mjs` 生成地形数据，再用 `node scripts/generate-hl-terrain.mjs --check` 核对。

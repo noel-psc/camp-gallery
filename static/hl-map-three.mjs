@@ -1,7 +1,8 @@
 import * as THREE from './vendor/three.module.min.mjs';
 import { OrbitControls } from './vendor/OrbitControls.mjs';
-import { streamTerrain, reliefScale } from './hl-detail.mjs?v=4';
-import { BBOX, WORLD_W, WORLD_D, clamp, parseDemBinary, resolveTerrain, sampleFloatGrid } from './hl-terrain.mjs?v=3';
+import { streamTerrain, reliefScale } from './hl-detail.mjs?v=5';
+import { streamPyramid } from './hl-pyramid.mjs?v=1';
+import { BBOX, WORLD_W, WORLD_D, clamp, parseDemBinary, resolveTerrain, sampleFloatGrid } from './hl-terrain.mjs?v=4';
 
 const STATION_GEO = {
   1: { lon: 114.62, lat: 31.83, defX: 845, defY: 495 }, // 何家冲 (河南罗山)
@@ -219,7 +220,7 @@ function showStatus(statusEl, msg, isError = false) {
   statusEl.classList.toggle('is-error', isError);
 }
 
-function mountThreeScene({ container, geojson, dem, terrain, stations, activeStationNo, onSelect, onContextStatus }) {
+function mountThreeScene({ container, geojson, dem, terrain, stations, activeStationNo, onSelect, onContextStatus, routeIndex }) {
   const disposables = [];
   const trackGeo = (g) => { disposables.push(g); return g; };
   const trackMat = (m) => { disposables.push(m); return m; };
@@ -238,7 +239,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.04;
 
-  const maxAniso = renderer.capabilities.getMaxAnisotropy?.() || 8;
+  const maxAniso = Math.min(routeIndex ? 4 : Infinity, renderer.capabilities.getMaxAnisotropy?.() || 8);
   const shadowSize = isTouchDevice() ? 1024 : 2048;
 
   const scene = new THREE.Scene();
@@ -255,7 +256,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
   controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
   controls.zoomToCursor = true;
   controls.screenSpacePanning = false;
-  controls.minDistance = 0.44;
+  controls.minDistance = routeIndex ? 0.21 : 0.44;
   controls.maxDistance = 40;
   controls.minPolarAngle = 0.12;
   controls.maxPolarAngle = Math.PI * 0.38;
@@ -457,7 +458,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
   const corridorSpline = new THREE.CatmullRomCurve3(corridorLonLat, false, 'centripetal');
   // A ribbon follows the active height field. Its width, like the pin size,
   // scales with distance instead of expanding to kilometres at close range.
-  const routeSegments = 4096;
+  const routeSegments = routeIndex ? 16384 : 4096;
   corridorSpline.arcLengthDivisions = routeSegments;
   const path = corridorSpline.getSpacedPoints(routeSegments).map(ll => {
     const { x, z } = lonLatToWorld(ll.x, ll.y);
@@ -466,7 +467,12 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
   const ribbon = trackGeo(new THREE.PlaneGeometry(1, 1, 1, routeSegments));
   const routeMesh = new THREE.Mesh(ribbon, trackMat(new THREE.MeshBasicMaterial({
     color: 0xd4372c, toneMapped: false, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    depthTest: !routeIndex, depthWrite: !routeIndex,
   })));
+  // Treat the course as a map annotation. Exaggerated ridges must not
+  // interrupt the line, but the pulse and station pins still sit above it.
+  if (routeIndex) routeMesh.renderOrder = 1;
   routeMesh.frustumCulled = false;
   scene.add(routeMesh);
 
@@ -474,6 +480,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     trackGeo(new THREE.SphereGeometry(0.078, 16, 16)),
     trackMat(new THREE.MeshBasicMaterial({ color: 0xf7ca52 }))
   );
+  if (routeIndex) pulseMesh.renderOrder = 2;
   scene.add(pulseMesh);
 
   const surface = new THREE.Group();
@@ -498,6 +505,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     const yBase = meshYAt(st.lon, st.lat) + 0.015;
     const elevM = Math.round(elevMetersAt(st.lon, st.lat));
     const group = new THREE.Group();
+    if (routeIndex) group.renderOrder = 2;
     group.position.set(w.x, yBase, w.z);
 
     const discMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 }));
@@ -613,7 +621,9 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
   const output = document.getElementById('hl-relief-value');
   const detailBtn = document.getElementById('hl-detail');
   const detailStatus = document.getElementById('hl-detail-status');
-  const tiles = streamTerrain(stations, { cols, rows, geometry: terrainGeo, reliefMat, satMat }, surface, container, detailStatus);
+  const base = { cols, rows, geometry:terrainGeo, mesh:terrainMesh, heights:heightGrid, reliefMat, satMat };
+  const tiles = routeIndex ? streamPyramid(routeIndex,base,surface,container,detailStatus,isTouchDevice())
+    : streamTerrain(stations,base,surface,container,detailStatus);
   let cloudMode = false;
   let previousView = null;
   let lastScale = 0;
@@ -649,7 +659,9 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     pulseMesh.scale.set(scale, scale / surface.scale.y, scale);
     for (const decal of adaptiveDecals) decal.mat.opacity = THREE.MathUtils.smoothstep(scale, 0.25, 0.7);
     riverGroup.visible = !cloudMode && scale >= 0.25;
-    renderer.shadowMap.needsUpdate = true;
+    // The shadow camera covers the entire tabletop. At close range its
+    // resolution is coarser than the tiles; do not rebuild it for each fade.
+    if (!routeIndex || scale >= 0.25) renderer.shadowMap.needsUpdate = true;
   }
 
   function updateRelief() {
@@ -679,7 +691,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     if (!entry) return;
     rememberView({ position: camera.position.clone(), target: controls.target.clone() });
     const offset = camera.position.clone().sub(controls.target);
-    offset.setLength(Math.min(offset.length(), 1.12));
+    offset.setLength(Math.min(offset.length(), routeIndex ? 0.42 : 1.12));
     tweenCamera(offset.add(entry.floorPos), entry.floorPos);
   }
   detailBtn.disabled = false;
@@ -863,12 +875,15 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
 
   controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN };
 
+  let redraw = true;
+  controls.addEventListener('change', () => { redraw = true; });
   const ro = new ResizeObserver(() => {
     const w = container.clientWidth || 760;
     const h = container.clientHeight || 540;
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     renderer.setSize(w, h);
+    redraw = true;
     measureLabelBoxes();
   });
   ro.observe(container);
@@ -1010,7 +1025,16 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     controls.update();
     const changed = tiles.update(camera, target, distance, dt, cloudMode, contourGroup.visible);
     const scale = Math.min(1, distance / 19);
-    if (changed || Math.abs(scale - lastScale) > 0.0001) updateLayers(scale);
+    if (changed || Math.abs(scale - lastScale) > 0.0001) {
+      updateLayers(scale);
+      redraw = true;
+    }
+    // Keep the overview animation, but don't submit millions of triangles
+    // just to pulse a marker in a stationary close-up. Streaming continues.
+    const close = routeIndex && distance < 6.2;
+    if (close && !redraw && !tiles.photoChanged && !renderer.shadowMap.needsUpdate) return;
+    redraw = false;
+    pulseMesh.visible = !close;
     const routeT = (elapsed * 0.11) % 1;
     const index = routeT * routeSegments;
     pulseMesh.position.lerpVectors(path[Math.floor(index)], path[Math.ceil(index)], index % 1);
@@ -1018,7 +1042,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     pulse.y = tiles.heightAt(pulse.x, pulse.z, pulse.y) + 0.052 * scale;
     const activeEntry = stationEntries.find((e) => e.st.stationNo === currentStationNo);
     if (activeEntry) {
-      activeEntry.activeRing.scale.setScalar(1 + 0.16 * Math.sin(elapsed * 4.2));
+      activeEntry.activeRing.scale.setScalar(close ? 1 : 1 + 0.16 * Math.sin(elapsed * 4.2));
     }
 
     renderer.render(scene, camera);
@@ -1084,10 +1108,12 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
       controls.touches.ONE = on ? THREE.TOUCH.ROTATE : THREE.TOUCH.PAN;
     },
     setContours(visible) {
+      redraw = true;
       contourGroup.visible = Boolean(visible);
       return contourGroup.visible;
     },
     toggleContours() {
+      redraw = true;
       contourGroup.visible = !contourGroup.visible;
       return contourGroup.visible;
     },
@@ -1253,12 +1279,14 @@ async function initRoute3DMap() {
   });
 
   try {
-    const [geoRes, demRes, terrainBuffer] = await Promise.all([
+    const [geoRes, demRes, terrainBuffer, routeIndex] = await Promise.all([
       fetch(stage.dataset.geojsonUrl),
       fetch(stage.dataset.demUrl),
       fetch(stage.dataset.terrainUrl)
         .then(res => res.ok ? res.arrayBuffer() : null)
         .catch(() => null),
+      stage.dataset.routeIndex ? fetch(stage.dataset.routeIndex, {signal:AbortSignal.timeout?.(3500)})
+        .then(res => res.ok ? res.json() : null).catch(() => null) : null,
     ]);
     if (!geoRes.ok) throw new Error(`GeoJSON HTTP ${geoRes.status}`);
     if (!demRes.ok) throw new Error(`DEM HTTP ${demRes.status}`);
@@ -1270,6 +1298,7 @@ async function initRoute3DMap() {
       geojson,
       dem,
       terrain: resolveTerrain(terrainBuffer, dem, geojson.features || []),
+      routeIndex: Array.isArray(routeIndex) && routeIndex.length ? routeIndex : null,
       stations,
       activeStationNo,
       onSelect(stationNo) {
