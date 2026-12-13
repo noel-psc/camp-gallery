@@ -38,7 +38,7 @@ go build -o camp .
 
 ## 容器部署
 
-正式入口：[活动首页](https://camp.noel-psc.cn/)、[红联导览](https://camp.noel-psc.cn/honglian)、[教师登录](https://camp.noel-psc.cn/admin/login)。旧 HTTP 8000 链接由共享 Caddy 返回 307，保留路径和查询参数。首次请求仍是明文，新二维码只用正式地址。跨域后需重新登录。更新生产环境请按[迁移说明](docs/MIGRATION.md)保留回环绑定，不启动第二个 Caddy。
+正式入口：[活动首页](https://camp.noel-psc.cn/)、[红联导览](https://camp.noel-psc.cn/honglian)、[教师登录](https://camp.noel-psc.cn/admin/login)。旧 HTTP 8000 链接由共享 Caddy 返回 308，浏览器私有缓存 24 小时，保留路径和查询参数。首次请求仍是明文，新二维码只用正式地址。跨域后需重新登录。更新生产环境请按[迁移说明](docs/MIGRATION.md)保留回环绑定，不启动第二个 Caddy。
 
 以下为独立安装示例，默认 HTTP 仅用于测试：
 

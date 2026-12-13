@@ -21,7 +21,7 @@ podman login "$ACR_REGISTRY"
 
 在原部署目录更新 `docker-compose.yml`，保持 Compose 项目名和数据卷不变。保留原 `.env`，不要用示例文件覆盖。
 
-正式站点在 `/opt/camp-gallery`，使用 `PUBLIC_BASE_URL=https://camp.noel-psc.cn`、`BIND_ADDR=127.0.0.1`、`PORT=18081`。`TRUSTED_PROXIES` 只填容器实际看到的代理网关地址（单个 IPv4 用 `/32`）。共享 Caddy 负责 HTTPS 和 HTTP 8000 的 307 跳转，不启用 Compose 的 `tls` profile。保留旧码期间不启用主域 HSTS。
+正式站点在 `/opt/camp-gallery`，使用 `PUBLIC_BASE_URL=https://camp.noel-psc.cn`、`BIND_ADDR=127.0.0.1`、`PORT=18081`。`TRUSTED_PROXIES` 只填容器实际看到的代理网关地址（单个 IPv4 用 `/32`）。共享 Caddy 负责 HTTPS 和 HTTP 8000 的 308 跳转（私有缓存 24 小时），不启用 Compose 的 `tls` profile。保留旧码期间不启用主域 HSTS。
 
 更新后检查 `curl -fsS http://127.0.0.1:18081/healthz` 和 `curl -fsS https://camp.noel-psc.cn/healthz`，确认旧码的路径与查询参数完整。域名切换回退时先恢复共享代理中活动站点的切换前规则并重载，释放 8000，再恢复同一份备份中的 `.env` 和 Compose 配置，只重建 `camp`。不要覆盖其他站点的新改动。
 
