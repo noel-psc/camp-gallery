@@ -1,7 +1,7 @@
 import * as THREE from './vendor/three.module.min.mjs';
 import { OrbitControls } from './vendor/OrbitControls.mjs';
 import { streamTerrain, reliefScale } from './hl-detail.mjs?v=5';
-import { streamPyramid } from './hl-pyramid.mjs?v=1';
+import { streamPyramid } from './hl-pyramid.mjs?v=2';
 import { BBOX, WORLD_W, WORLD_D, clamp, parseDemBinary, resolveTerrain, sampleFloatGrid } from './hl-terrain.mjs?v=4';
 
 const STATION_GEO = {
@@ -773,7 +773,9 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     tween = { start, end, startTarget: controls.target.clone(), destTarget: destTarget.clone(), t: 0 };
     container.dataset.moving = 'true';
   }
-  controls.addEventListener('start', () => { tween = null; });
+  let interacting = false;
+  controls.addEventListener('start', () => { tween = null; interacting = true; });
+  controls.addEventListener('end', () => { interacting = false; });
 
   function applyActive(stationNo, shouldFocus = false) {
     currentStationNo = Number(stationNo);
@@ -1023,7 +1025,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     }
     camera.position.add(target).sub(tmpVec);
     controls.update();
-    const changed = tiles.update(camera, target, distance, dt, cloudMode, contourGroup.visible);
+    const changed = tiles.update(camera, target, distance, dt, cloudMode, contourGroup.visible, interacting);
     const scale = Math.min(1, distance / 19);
     if (changed || Math.abs(scale - lastScale) > 0.0001) {
       updateLayers(scale);

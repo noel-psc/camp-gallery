@@ -239,7 +239,8 @@ def check_pyramid(page, share, root):
 
     page.route('**/hl-tiles/route-v1/**', serve)
     touch_page = page
-    desktop = page.context.browser.new_page(has_touch=False)
+    browser = page.context.browser
+    desktop = browser.new_page(has_touch=False)
     desktop.route('**/hl-tiles/route-v1/**', serve)
     desktop.on('pageerror', lambda error: errors.append(str(error)))
     desktop.on('console', lambda msg: errors.append(msg.text) if 'Shader Error' in msg.text else None)
@@ -273,6 +274,46 @@ def check_pyramid(page, share, root):
         expect(stage).to_have_attribute('data-resident', '0', timeout=15000)
     desktop.close()
     assert not rejected, rejected
+    # Reopen from the full overview, then reload to lose all in-memory caches.
+    # The same centre must reach L3 without fetching its DEM again.
+    previous = {key for key in downloaded if key.endswith('.bin')}
+    assert any(key.startswith('3/') for key in previous)
+    for reopen in (False, True):
+        if reopen:
+            open_sandbox(page, share)
+            expect(stage).to_have_attribute('data-mode', 'cloud', timeout=30000)
+        downloaded.clear()
+        page.click('#hl-mode-model')
+        expect(stage).to_have_attribute('data-mode', 'model')
+        page.click('#hl-detail')
+        expect(stage).to_have_attribute('data-level', '3', timeout=90000)
+        expect(stage).to_have_attribute('data-settled', 'true', timeout=45000)
+        assert not previous.intersection(downloaded), downloaded
+        assert not any(k.endswith('.webp') for k in downloaded), downloaded
+    print('Warm zoom and reload: no repeated elevation downloads', flush=True)
+    resident = stage.get_attribute('data-resident')
+    stage.scroll_into_view_if_needed()
+    box = stage.bounding_box()
+    x, y = box['x'] + box['width']*.18, box['y'] + box['height']*.75
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + box['width']*.68, y, steps=4)
+    expect(stage).to_have_attribute('data-settled', 'false')
+    page.wait_for_function('''() => new Promise(resolve => {
+        let frames = 12;
+        function tick() { if (--frames) requestAnimationFrame(tick); else resolve(true); }
+        requestAnimationFrame(tick);
+    })''')
+    assert stage.get_attribute('data-resident') == resident
+    assert not downloaded, downloaded
+    page.mouse.up()
+    expect(stage).to_have_attribute('data-settled', 'true', timeout=60000)
+    page.close()
+    # Use a fresh context: a warm disk cache would mask the missing L3 response.
+    page = browser.new_page(has_touch=True, viewport={'width':390,'height':844})
+    page.on('pageerror', lambda error: errors.append(str(error)))
+    page.route('**/hl-tiles/route-v1/**', serve)
+    stage = page.locator('#hl-map-stage')
     blocked.add('3')
     open_sandbox(page, share)
     expect(stage).to_have_attribute('data-mode', 'cloud', timeout=30000)

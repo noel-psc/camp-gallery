@@ -2,6 +2,9 @@ import * as THREE from './vendor/three.module.min.mjs';
 import { WORLD_W, WORLD_D, HEIGHT_SCALE, parseDemBinary, sampleFloatGrid, reliefHeights, sampleHypsometricRGB } from './hl-terrain.mjs?v=4';
 import { across, down, atCell, region } from './hl-grid.mjs?v=1';
 import { coverPatch } from './hl-detail.mjs?v=5';
+import { readElevation, storeElevation } from './hl-elevation-cache.mjs?v=1';
+
+const routeVersion = 'route-v1';
 
 const smooth = THREE.MathUtils.smoothstep;
 const stepX = WORLD_W / across, stepZ = WORLD_D / down;
@@ -181,20 +184,25 @@ export function hierarchy(ids) {
 
 // Spend the budget on the centre of the view before its margins. The parent
 // chain is pinned while any descendant is selected, including during a pan.
-export function selection(index, camera, focus, distance, limit) {
+export function selection(index, camera, focus, distance, limit, previous = new Set()) {
   const wanted = new Set();
-  if (distance >= cutoffs[1]) return wanted;
+  // Enter at native thresholds, but keep the current resolution through small
+  // zoom reversals. Apply the same threshold to adjacent tiles in that band.
+  const thresholds = cutoffs.slice();
+  for (const b of previous) thresholds[b.level] = cutoffs[b.level]*1.18;
+  if (distance >= thresholds[1]) return wanted;
   camera.updateMatrixWorld();
   const frustum = new THREE.Frustum().setFromProjectionMatrix(
     new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
   const candidates = [];
   for (const b of index.values()) {
-    if (distance >= cutoffs[b.level]) continue;
+    if (distance >= thresholds[b.level]) continue;
     const d = b.box.distanceToPoint(focus);
     if (d > distance*1.2 || !frustum.intersectsBox(b.box)) continue;
     // Pin the finest centre first, then cover nearby quadrants before
     // refining one side at the expense of a neighbouring parent.
-    candidates.push({ b, score:d === 0 ? -b.level : d/distance + b.level*0.08 });
+    const retention = previous.has(b) ? 0.045 : 0;
+    candidates.push({ b, score:d === 0 ? -b.level : d/distance + b.level*0.08 - retention });
   }
   candidates.sort((a,b) => a.score-b.score);
   for (const {b} of candidates) {
@@ -249,12 +257,14 @@ export function streamPyramid(ids, base, surface, stage, status, mobile) {
   const index = hierarchy(ids);
   const root = { bounds:{c0:0,c1:across,r0:0,r1:down}, ...base, amount:1, blend:{value:1} };
   const limit = mobile ? 7 : 10;
-  const cache = new TileCache((mobile ? 8 : 20) * 1024 * 1024);
+  const elevation = new TileCache((mobile ? 12 : 24) * 1024 * 1024);
+  const photos = new TileCache((mobile ? 6 : 16) * 1024 * 1024);
   const loader = new THREE.TextureLoader();
   const loaded = new Map(), pending = new Map(), failed = new Map();
-  const previous = new THREE.Vector3(Infinity,0,0), direction = new THREE.Quaternion();
-  let wanted = new Set(), prefetch, elapsed = 0, lastScan = -1, lastMove = 0;
-  let disposed = false, dirty = false, lastAspect = 0, nextPump = 0;
+  const direction = new THREE.Quaternion();
+  let wanted = new Set(), prefetch, elapsed = 0, lastMove = 0;
+  let disposed = false, dirty = false, nextPump = 0, rescan = true;
+  let lastX, lastZ, lastDistance, lastAspect;
 
   function unload(tile) {
     const p = tile.parent;
@@ -267,15 +277,8 @@ export function streamPyramid(ids, base, surface, stage, status, mobile) {
     dirty = true;
   }
   function choose(camera, focus, distance) {
-    if (elapsed - lastScan < 0.09) return;
-    lastScan = elapsed;
-    if (lastAspect === camera.aspect && previous.distanceToSquared(camera.position) < 1e-8 && direction.angleTo(camera.quaternion)<1e-5) return;
-    previous.copy(camera.position);
-    direction.copy(camera.quaternion);
-    lastAspect = camera.aspect;
-    const next = selection(index, camera, focus, distance, limit);
+    const next = selection(index, camera, focus, distance, limit, wanted);
     if (next.size === wanted.size && [...next].every(b => wanted.has(b))) return;
-    lastMove = elapsed;
     wanted = next;
     prefetch = neighbor(index,wanted);
     for (const {bounds,request} of pending.values()) {
@@ -285,14 +288,34 @@ export function streamPyramid(ids, base, surface, stage, status, mobile) {
 
   async function download(b, ext, request) {
     const key = `${b.id}.${ext}`;
-    const timer = setTimeout(() => request.abort(), 9000);
+    const path = `${routeVersion}/${key}`;
+    const dem = ext === 'bin';
+    function valid(data) {
+      if (!(data instanceof ArrayBuffer) || data.byteLength !== b.samples**2*2+8) return false;
+      const header = new DataView(data);
+      return header.getUint16(0,true) === b.samples && header.getUint16(2,true) === b.samples;
+    }
+    let timer;
     try {
-      const response = await fetch(`/hl-tiles/route-v1/${key}`, {signal:request.signal, credentials:'omit'});
+      if (dem) {
+        const saved = await readElevation(path);
+        if (disposed || request.signal.aborted) return;
+        if (valid(saved)) {
+          elevation.put(key,saved);
+          return;
+        }
+      }
+      timer = setTimeout(() => request.abort(), 9000);
+      const response = await fetch(`/hl-tiles/${path}`, {signal:request.signal, credentials:'omit'});
       if (!response.ok) throw Error('地图资源未就绪');
       const data = await response.arrayBuffer();
       if (!disposed && !request.signal.aborted) {
         if (!data.byteLength || data.byteLength > 2048*1024) throw Error('图块大小异常');
-        cache.put(key,data);
+        if (dem) {
+          if (!valid(data)) throw Error('高程网格尺寸异常');
+          elevation.put(key,data);
+          void storeElevation(path,data);
+        } else photos.put(key,data);
       }
     } catch {
       if (!disposed && (wanted.has(b) || b === prefetch)) failed.set(key,elapsed+30);
@@ -310,7 +333,7 @@ export function streamPyramid(ids, base, surface, stage, status, mobile) {
       else texture.dispose();
     } catch {
       failed.set(key,elapsed+30);
-      cache.remove(key);
+      photos.remove(key);
     } finally {
       tile.decoding = false;
       URL.revokeObjectURL(url);
@@ -327,7 +350,7 @@ export function streamPyramid(ids, base, surface, stage, status, mobile) {
         if (ext === 'bin' ? tile : !cloud || tile?.texture || tile?.decoding) continue;
         const key = `${b.id}.${ext}`;
         if (pending.has(key) || failed.get(key)>elapsed) continue;
-        const data = cache.get(key);
+        const data = (ext === 'bin' ? elevation : photos).get(key);
         if (!data) {
           if (pending.size >= 4) return;
           const request = new AbortController();
@@ -339,7 +362,7 @@ export function streamPyramid(ids, base, surface, stage, status, mobile) {
             tile = meshTile(b,parent,data,base);
           } catch {
             failed.set(key,elapsed+30);
-            cache.remove(key);
+            elevation.remove(key);
             continue;
           }
           surface.add(tile.mesh);
@@ -356,7 +379,7 @@ export function streamPyramid(ids, base, surface, stage, status, mobile) {
     if (waiting || !prefetch || pending.size || elapsed-lastMove < 0.6) return;
     for (const ext of cloud ? ['bin','webp'] : ['bin']) {
       const key = `${prefetch.id}.${ext}`;
-      if (!cache.entries.has(key) && !failed.has(key)) {
+      if (!(ext === 'bin' ? elevation : photos).entries.has(key) && !failed.has(key)) {
         const request = new AbortController();
         pending.set(key,{bounds:prefetch,request});
         download(prefetch,ext,request);
@@ -367,12 +390,28 @@ export function streamPyramid(ids, base, surface, stage, status, mobile) {
 
   return {
     photoChanged: false,
-    update(camera, focus, distance, dt, cloud, contours) {
+    update(camera, focus, distance, dt, cloud, contours, interacting = false) {
       this.photoChanged = false;
       elapsed += dt;
       root.texture = base.satMat.map;
-      choose(camera,focus,distance);
-      if (wanted.size && stage.dataset.moving !== 'true' && elapsed-lastMove >= 0.08 && elapsed >= nextPump) {
+      // Freeze the mesh, not just downloads, through gestures, inertia and
+      // scripted flights. Ignore vertical camera tracking caused by the DEM.
+      if (interacting || stage.dataset.moving === 'true' || lastAspect !== camera.aspect ||
+          Math.abs(focus.x-lastX)>1e-5 || Math.abs(focus.z-lastZ)>1e-5 ||
+          Math.abs(distance-lastDistance)>1e-5 || direction.angleTo(camera.quaternion)>1e-5) {
+        lastX = focus.x; lastZ = focus.z; lastAspect = camera.aspect;
+        lastDistance = distance;
+        direction.copy(camera.quaternion);
+        lastMove = elapsed;
+        rescan = true;
+        if (stage.dataset.settled !== 'false') stage.dataset.settled = 'false';
+      }
+      const frozen = elapsed-lastMove < 0.22;
+      if (!frozen && rescan) {
+        choose(camera,focus,distance);
+        rescan = false;
+      }
+      if (!frozen && wanted.size && elapsed >= nextPump) {
         pump(cloud);
         nextPump = elapsed + 0.04;
       }
@@ -385,15 +424,15 @@ export function streamPyramid(ids, base, surface, stage, status, mobile) {
         // A child and its siblings completely cover a parent once all nine
         // (level 2) or four (level 3) replacement rectangles have arrived.
         tile.mesh.visible = tile.children !== (b.level === 1 ? 9 : 4);
-        if (!active && tile.amount === 0) {
+        if (!frozen && !active && tile.amount === 0) {
           unload(tile);
           continue;
         }
-        const amount = THREE.MathUtils.clamp(tile.amount + (active ? 1 : -1) * dt * 5,0,1);
+        const amount = frozen ? tile.amount : THREE.MathUtils.clamp(tile.amount + (active ? 1 : -1) * dt * 3,0,1);
         if (amount !== tile.amount) dirty = true;
         tile.amount = amount;
         if (tile.texture) {
-          const next = Math.min(amount,tile.blend.value+dt*4);
+          const next = frozen ? tile.blend.value : Math.min(amount,tile.blend.value+dt*3);
           if (next !== tile.blend.value) this.photoChanged = true;
           tile.blend.value = next;
         }
@@ -407,7 +446,7 @@ export function streamPyramid(ids, base, surface, stage, status, mobile) {
       if (dirty || this.photoChanged) {
         for (const tile of loaded.values()) if (tile.texture) photoWeights(tile,loaded);
       }
-      const settled = String(ready === wanted.size && ready === loaded.size);
+      const settled = String(!frozen && ready === wanted.size && ready === loaded.size);
       if (stage.dataset.settled !== settled) stage.dataset.settled = settled;
       const label = String(best);
       if (stage.dataset.level !== label) stage.dataset.level = label;

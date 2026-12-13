@@ -71,6 +71,31 @@ test('a mobile view over a four-way junction retains all intermediate photos and
   for (const x of [c,c+1]) for (const y of [r,r-1]) assert.ok(chosen.has(index.get(atCell(2,x,y))));
 });
 
+test('small zoom reversals at Hejiachong retain the visible meshes until a real zoom out', async () => {
+  const { hierarchy, selection } = await pyramid;
+  const { cell, across, down } = await grid;
+  const { WORLD_W, WORLD_D } = await import('../static/hl-terrain.mjs');
+  const { PerspectiveCamera, Vector3 } = await three;
+  const [c,r] = cell(...(await plan).sites[0]);
+  const focus = new Vector3((c/across-0.5)*WORLD_W,0.16,(r/down-0.5)*WORLD_D);
+  const camera = new PerspectiveCamera(35,1.3,0.025,160);
+  const index = hierarchy(ids);
+  for (const limit of [7,10]) {
+    let visible;
+    function move(distance) {
+      camera.position.copy(focus).add(new Vector3(1.5,15.6,17.95).setLength(distance));
+      camera.lookAt(focus);
+      visible = selection(index,camera,focus,distance,limit,visible);
+      return [...visible].map(b => b.id).sort();
+    }
+    const fine = move(0.755);
+    assert.ok(fine.some(id => id.startsWith('3/')));
+    for (const d of [0.765,0.755,0.765]) assert.deepEqual(move(d),fine);
+    assert.ok(move(1.1).every(id => !id.startsWith('3/')));
+    assert.deepEqual(move(24),[]);
+  }
+});
+
 test('photo fades agree across both sides and all four corners during arrival and eviction', async () => {
   const { hierarchy, photoWeights } = await pyramid;
   const { Vector4 } = await three;
