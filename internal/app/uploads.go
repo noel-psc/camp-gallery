@@ -1,0 +1,272 @@
+package app
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+	"unicode/utf8"
+
+	"sweet-camp/internal/identity"
+	"sweet-camp/internal/individual"
+	"sweet-camp/internal/media"
+	"sweet-camp/internal/roster"
+	"sweet-camp/internal/textutil"
+)
+
+func (a *App) upload(w http.ResponseWriter, r *http.Request) {
+	started := a.now()
+	child, activity, ok := a.studentActivity(w, r)
+	if !ok {
+		return
+	}
+	if !activity.Editable(started) {
+		a.fail(w, r, 403, "上传时间已结束，作品可以继续查看")
+		return
+	}
+	if r.ContentLength > a.cfg.MaxUploadBytes {
+		a.fail(w, r, 413, "本次文件总大小超过上限，请压缩文件或分批上传")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), a.cfg.UploadTimeout)
+	defer cancel()
+	r = r.WithContext(ctx)
+	controller := http.NewResponseController(w)
+	_ = controller.SetReadDeadline(time.Now().Add(a.cfg.UploadTimeout))
+	_ = controller.SetWriteDeadline(time.Now().Add(a.cfg.UploadTimeout + time.Minute))
+	select {
+	case a.uploadQueue <- struct{}{}:
+		defer func() { <-a.uploadQueue }()
+	default:
+		w.Header().Set("Retry-After", "5")
+		a.fail(w, r, 429, "当前上传人数较多，请稍候再试，所选文件会保留")
+		return
+	}
+	select {
+	case a.uploadSlots <- struct{}{}:
+		defer func() { <-a.uploadSlots }()
+	case <-ctx.Done():
+		a.fail(w, r, 408, "等待上传超时，请稍后重试")
+		return
+	}
+	a.activeUploads.Add(1)
+	defer a.activeUploads.Add(-1)
+	reserve := r.ContentLength
+	if reserve <= 0 {
+		reserve = a.cfg.MaxUploadBytes
+	}
+	release, err := a.reserveDisk(reserve)
+	if err != nil {
+		a.fail(w, r, 507, err.Error())
+		return
+	}
+	defer release()
+	r.Body = http.MaxBytesReader(w, r.Body, a.cfg.MaxUploadBytes)
+	r.Body = struct {
+		io.Reader
+		io.Closer
+	}{pacedReader{ctx: ctx, reader: r.Body, budget: a.requestUploadBudget(r)}, r.Body}
+	reader, err := r.MultipartReader()
+	if err != nil {
+		a.fail(w, r, 400, "请选择作品或粘贴文章后上传")
+		return
+	}
+	stage, err := os.MkdirTemp(filepath.Join(a.cfg.DataDir, "uploads", ".staging"), "upload-")
+	if err != nil {
+		a.internal(w, r, err)
+		return
+	}
+	defer os.RemoveAll(stage)
+	fields := map[string]string{}
+	var works []stagedWork
+	var totalFields int64
+	failRead := func(err error) {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			a.fail(w, r, 413, "本次文件总大小超过上限，请分批上传")
+		} else if ctx.Err() != nil {
+			a.fail(w, r, 408, "上传等待超时，请检查网络后重试")
+		} else {
+			a.fail(w, r, 400, "文件传输未完成，请检查网络后重试")
+		}
+	}
+	for parts := 0; ; parts++ {
+		part, err := reader.NextPart()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			failRead(err)
+			return
+		}
+		if parts >= maxPersonalFiles+10 {
+			part.Close()
+			a.fail(w, r, 400, fmt.Sprintf("一次最多上传 %d 个文件", maxPersonalFiles))
+			return
+		}
+		if part.FileName() == "" {
+			limit := int64(8192)
+			if part.FormName() == "article" {
+				limit = maxArticleBytes
+			}
+			value, err := io.ReadAll(io.LimitReader(part, limit+1))
+			if err != nil {
+				failRead(err)
+				return
+			}
+			totalFields += int64(len(value))
+			if int64(len(value)) > limit || totalFields > maxArticleBytes+32768 {
+				a.fail(w, r, 400, "表单文字过长")
+				return
+			}
+			fields[part.FormName()] = string(value)
+			part.Close()
+			continue
+		}
+		if !a.validCSRF(r, fields["csrf"]) {
+			part.Close()
+			a.fail(w, r, 403, "页面已过期，请刷新后重新选择作品")
+			return
+		}
+		if part.FormName() != "files" || len(works) >= maxPersonalFiles {
+			part.Close()
+			a.fail(w, r, 400, fmt.Sprintf("一次最多上传 %d 个作品文件", maxPersonalFiles))
+			return
+		}
+		name := textutil.Truncate(filepath.Base(strings.ReplaceAll(part.FileName(), "\\", "/")), 255)
+		ext := media.Extension(name)
+		if !allowedExtension(ext) {
+			part.Close()
+			a.fail(w, r, 400, "支持 JPG、PNG、GIF、WebP 图片、MP4、MOV、WebM 视频和 DOCX 文章")
+			return
+		}
+		filename := identity.Token() + ext
+		path := filepath.Join(stage, filename)
+		file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+		if err != nil {
+			a.internal(w, r, err)
+			return
+		}
+		hash := sha256.New()
+		var first bytes.Buffer
+		header := make([]byte, 512)
+		n, readErr := io.ReadFull(part, header)
+		if readErr != nil && !errors.Is(readErr, io.EOF) && !errors.Is(readErr, io.ErrUnexpectedEOF) {
+			file.Close()
+			failRead(readErr)
+			return
+		}
+		if n == 0 || !acceptedHeader(ext, header[:n]) {
+			file.Close()
+			part.Close()
+			a.fail(w, r, 400, "文件内容与格式不匹配，请选择原始图片、视频或 DOCX 文档")
+			return
+		}
+		first.Write(header[:n])
+		writer := io.MultiWriter(file, hash)
+		_, err = io.CopyBuffer(writer, io.MultiReader(&first, part), make([]byte, 64<<10))
+		if err == nil {
+			err = file.Sync()
+		}
+		closeErr := file.Close()
+		if err == nil {
+			err = closeErr
+		}
+		if err != nil {
+			if errors.Is(err, syscall.ENOSPC) {
+				a.fail(w, r, 507, "存储空间已满，请联系老师")
+			} else {
+				failRead(err)
+			}
+			return
+		}
+		part.Close()
+		if ext == ".docx" {
+			if err := media.ValidateDOCX(path); err != nil {
+				a.fail(w, r, 400, err.Error())
+				return
+			}
+		}
+		works = append(works, stagedWork{Work: individual.Work{StudentID: child.ID, Filename: filename, OriginalName: name}, Path: path, Hash: hex.EncodeToString(hash.Sum(nil))})
+	}
+	if !a.validCSRF(r, fields["csrf"]) {
+		a.fail(w, r, 403, "页面已过期，请刷新后重试")
+		return
+	}
+	title := textutil.Truncate(fields["title"], 100)
+	if text := strings.TrimSpace(fields["article"]); text != "" {
+		if !utf8.ValidString(text) || utf8.RuneCountInString(text) > maxArticleChars {
+			a.fail(w, r, 400, "文章正文最多 20000 字，请精简后提交或上传 .docx")
+			return
+		}
+		article, err := stageArticle(stage, text, title, child.ID)
+		if err != nil {
+			a.internal(w, r, err)
+			return
+		}
+		works = append(works, article)
+	}
+	if len(works) == 0 {
+		a.fail(w, r, 400, "请至少选择一件作品")
+		return
+	}
+	requestID := fields["request_id"]
+	if !requestPattern.MatchString(requestID) {
+		a.fail(w, r, 400, "上传标识已失效，请刷新页面后重试")
+		return
+	}
+	if header := r.Header.Get("X-Upload-ID"); header != "" && header != requestID {
+		a.fail(w, r, 400, "上传标识不一致，请刷新页面")
+		return
+	}
+	number := strings.TrimSpace(fields["student_number"])
+	if child.StudentNumber != "" {
+		if number != "" && number != child.StudentNumber {
+			a.fail(w, r, 400, "学号与当前学生空间不一致")
+			return
+		}
+		number = child.StudentNumber
+	}
+	if !roster.ValidNumber(number) {
+		a.fail(w, r, 400, "请填写 1–32 位数字、字母或连字符组成的学号")
+		return
+	}
+	if name := strings.TrimSpace(fields["name"]); name != "" && name != child.Name {
+		a.fail(w, r, 400, "学生姓名与此空间不一致")
+		return
+	}
+	fingerprint := sha256.New()
+	fmt.Fprintf(fingerprint, "%q\x00%q", number, title)
+	for i := range works {
+		works[i].Title = title
+		if title == "" {
+			works[i].Title = textutil.Truncate(works[i].OriginalName, 100)
+		}
+		fmt.Fprintf(fingerprint, "\x00%q:%s", works[i].OriginalName, works[i].Hash)
+	}
+	err = a.commitUpload(ctx, child, requestID, hex.EncodeToString(fingerprint.Sum(nil)), number, works, started)
+	if err != nil {
+		var userErr *uploadError
+		if errors.As(err, &userErr) {
+			a.fail(w, r, userErr.Code, userErr.Message)
+		} else {
+			a.internal(w, r, err)
+		}
+		return
+	}
+	a.auditIndividualHelp(r, child, "教师代传作品")
+	if wantsJSON(r) {
+		writeJSON(w, 200, map[string]any{"ok": true, "redirect": "/s/" + child.Token, "count": len(works)})
+		return
+	}
+	http.Redirect(w, r, "/s/"+child.Token, 303)
+}

@@ -39,7 +39,7 @@ chmod 600 .env
 打开 `http://127.0.0.1:8000`，管理入口为 `/admin`。程序自动读取当前目录的 `.env`，已设置的环境变量优先。`run.sh` 会先进入项目目录。也可以编译运行：
 
 ```bash
-go build -o camp .
+go build -o camp ./cmd/camp
 ./camp
 ```
 
@@ -190,7 +190,7 @@ sudo bash ./update.sh
 ```bash
 go test -race -v ./...
 go vet ./...
-node --test tests/test_upload.js
+node --test tests/js/test_upload.js
 ```
 
 Go 集成测试覆盖旧库迁移、二维码与 token 保留、多活动隔离、名单重复导入、CSRF、文件类型和大小限制、上传幂等、超时清理、Range、ZIP、归档，以及慢上传时首页和健康检查仍可响应。并发用例在本机通过真实 HTTP 同时提交 81 个各 1 MiB 的测试图片，检查全部作品入库、文件完整及保存并发上限。
@@ -201,16 +201,19 @@ Go 集成测试覆盖旧库迁移、二维码与 token 保留、多活动隔离�
 
 ## 文件位置
 
-独立前端使用 `templates/` 下的完整 HTML 文件和 `static/` 下的独立资源。在 `frontends.go` 的 `sessionFrontends` 中按项目编号、期号和页面名绑定，例如 `{Project: 2, Period: 3, View: "space"}: "paper-v2.html"`。同一文件可供多期使用；需要保留旧版时另建文件，不覆盖旧资源。项目编号来自项目页地址，期号是项目内的举办序号，不是活动记录 ID。修改后重新构建发布。
+独立前端使用 `web/templates/` 下的完整 HTML 文件和 `web/static/` 下的独立资源。在 `internal/app/frontends.go` 的 `sessionFrontends` 中按项目编号、期号和页面名绑定，例如 `{Project: 2, Period: 3, View: "space"}: "paper-v2.html"`。同一文件可供多期使用；需要保留旧版时另建文件，不覆盖旧资源。项目编号来自项目页地址，期号是项目内的举办序号，不是活动记录 ID。修改后重新构建发布。
 
 个人空间使用 `space`；小组研学使用 `collaborative_space`、`collaborative_route`、`collaborative_station`、`collaborative_works`、`collaborative_about`、`collaborative_present`、`collaborative_book`。只绑定要替换的页面，未绑定的入口保持原样。
 
-- `main.go`、`config.go`：启动、配置、健康检查和退出。
-- `store.go`、`models.go`：SQLite 迁移、活动、学生与作品。
-- `server.go`、`auth.go`、`handlers_*.go`：页面、路由、登录和表单保护。
-- `uploads.go`、`articles.go`、`export.go`、`bandwidth.go`：流式上传、批次核对、文件发布、ZIP 与收发速率控制。
-- `templates/`、`static/`：页面、响应式样式和浏览器脚本。
-- `server_test.go`、`bandwidth_test.go`、`tests/test_upload.js`：后端集成测试和上传交互测试。
+- `cmd/camp/`：服务启动、健康检查、离线作品迁移入口。
+- `internal/app/`：应用组装、HTTP 入口及跨模块集成测试。
+- `internal/project/`、`session/`、`roster/`、`access/`：开期与课程复用、截止时间、名单、教师权限。
+- `internal/individual/`、`collaborative/`、`submission/`：个人空间、小组草稿与发布快照、提交统计。
+- `internal/database/`、`storage/`、`media/`、`jobs/`、`export/`：数据库升级、OSS、预览、后台任务和导出规则。
+- `web/`：嵌入的模板与静态资源。`tests/` 下按 browser、js、ops 和 terrain 分类。
+
+普通 8 位 PNG 和基线 JPEG 可生成长边 480 和 1280 的预览，最大 4800 万像素，单边不超过 12000。渐进式 JPEG 等其他编码仍限制在 1600 万像素。升级前已失败的预览可由总管理员从「任务与记录」重试，不需要学生重新上传。
+
 - `docs/MIGRATION.md`、`docs/VALIDATION.md`、`docs/COLLABORATIVE_GUIDE.md`：发布迁移、备份回退、红联十节点模块运营与交付说明。
 
 ## 沪皖红联 · 少年长征记（可选课程模板）

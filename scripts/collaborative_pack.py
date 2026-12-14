@@ -7,7 +7,7 @@ import struct
 from PIL import Image
 
 ROOT = Path.home() / '.cache/camp-gallery/route-geo'
-INDEX = Path(__file__).resolve().parents[1] / 'static/map-route-v1.json'
+INDEX = Path(__file__).resolve().parents[1] / 'web/static/map-route-v1.json'
 
 
 def check_height(data, n):

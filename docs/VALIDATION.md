@@ -3,7 +3,7 @@
 ## GitHub Actions · Camp CI
 
 - Push 和 PR：`go vet ./...`、`go test -short ./...`（含 HTTP 兼容性）、Node 测试及使用模拟 Docker 和 SSH 的部署脚本测试。
-- Push 和 PR 同时检查上传与打印脚本类型，并在临时数据库上运行 `python tests/browser_smoke.py` 的 `--workbench`、`--staff`、`--operations`、`--upload`、`--book`、`--chunks`、`--live`、`--exports` 八个场景及 `python tests/browser_exhibit.py`。本地使用 Chrome、Playwright 1.56.0、Pillow 和 jsonschema。设置 `SMOKE_SCREENSHOTS` 为已有临时目录，可查看手机文件选择、教师管理、操作记录、下载中心和纪念册的截图。浏览器模拟视口不代表真机或打印机验收。
+- Push 和 PR 同时检查上传与打印脚本类型，并在临时数据库上运行 `python tests/browser/browser_smoke.py` 的 `--workbench`、`--staff`、`--operations`、`--upload`、`--book`、`--chunks`、`--live`、`--exports` 八个场景及 `python tests/browser/browser_exhibit.py`。本地使用 Chrome、Playwright 1.56.0、Pillow 和 jsonschema。设置 `SMOKE_SCREENSHOTS` 为已有临时目录，可查看手机文件选择、教师管理、操作记录、下载中心和纪念册的截图。浏览器模拟视口不代表真机或打印机验收。
 - `--staff` 使用一名负责人和五名助教的独立浏览器会话，检查素材收集、旧草稿冲突、发布、撤回、撤权和审计。`--operations` 检查一纸千年选择框即时反馈；`--chunks` 在确认第一片后中断传输，检查续传偏移和最终回执。`--live` 验证教师进度更新，`--exports` 通过下载中心取回两种 ZIP 并核对清单。
 - 仅手动：在 Actions → Camp CI → Run workflow 选择 `load`（旧站 81 人、红联 9 组和 81 人并发、`TestMixedTeacherClassroom` 混合图片、视频样本和文字，五名助教代传、一名负责人查看进度）或 `browser`（临时站点的 Chrome 教师操作、预览、投屏、桌面与手机尺寸地图切换、贴图失败和重试）。不定时执行，不自动部署。
 
@@ -16,8 +16,8 @@
 Push 和 PR 检查覆盖区域、父级匹配、缓存淘汰、私有读取和发布器的防覆盖行为。手动 `load` 另含 81 路本地签名并发，不连接 OSS。制作完真实图块和校验清单后，从项目根目录运行：
 
 ```bash
-COLLABORATIVE_TEST_ROUTE_DIR="$HOME/.cache/camp-gallery/route-geo" node --test tests/test_pyramid.js
-COLLABORATIVE_TEST_ROUTE_DIR="$HOME/.cache/camp-gallery/route-geo" uv run --with playwright==1.56.0 python tests/browser_smoke.py
+COLLABORATIVE_TEST_ROUTE_DIR="$HOME/.cache/camp-gallery/route-geo" node --test tests/js/test_pyramid.js
+COLLABORATIVE_TEST_ROUTE_DIR="$HOME/.cache/camp-gallery/route-geo" uv run --with playwright==1.56.0 python tests/browser/browser_smoke.py
 ```
 
 首项验证九段中点的真实地形、同级接缝、跨区选档和延迟加载时的画面保留。第二项在临时站点读取本地成品，检查桌面和手机视口、连续平移多屏时是否闪回底图、首次放大传输量、缩小与刷新后高程复用，以及单块缺失时是否只在缺图处退档。读到的字节数不含网络协议开销，不代表校园网络延迟。云端发布后仍要核实地图页跳转后的响应、跨域下载和实际浏览器显示。
@@ -30,7 +30,7 @@ COLLABORATIVE_TEST_ROUTE_DIR="$HOME/.cache/camp-gallery/route-geo" uv run --with
 - `go test -race -v ./...`：14 项通过，覆盖迁移、活动隔离、CSRF、上传幂等、限制、清理、Range、ZIP、归档、并发和共享带宽。
 - `go vet ./...`：通过。
 - 进程退出实测：上传中发送 SIGTERM，进程继续等待，上传收到 HTTP 200、文件 SHA-256 正确后正常退出。
-- `node --test tests/test_upload.js`：10 项通过，覆盖真实字节进度、保存状态、防止重复提交、JSON 成功确认、批次重试、文件保留、拖放和大小检查。
+- `node --test tests/js/test_upload.js`：10 项通过，覆盖真实字节进度、保存状态、防止重复提交、JSON 成功确认、批次重试、文件保留、拖放和大小检查。
 - Go 单独的并发用例：81 个各 1 MiB 的真实 HTTP 上传，全部成功，文件大小一致，活动保存并发没有超过配置。
 - `bash -n run.sh deploy/push-acr.sh`、浏览器脚本语法检查及 Compose YAML 解析：通过。
 
@@ -70,9 +70,9 @@ COLLABORATIVE_TEST_ROUTE_DIR="$HOME/.cache/camp-gallery/route-geo" uv run --with
 
 ## 2026-11-19 安全加固
 
-- `go vet ./...`、`go test ./...`、`go test -race -short ./...` 通过；新增 `security_test.go` 覆盖旧 HTTP 配置兼容、HTTPS 代理可选启用、HTTPS 强制跳转/拒绝、HSTS、Secure cookie、可信代理客户端 IP 与 `X-Forwarded-Proto`，以及登录限流按客户端 IP。
+- `go vet ./...`、`go test ./...`、`go test -race -short ./...` 通过；新增 `internal/app/security_test.go` 覆盖旧 HTTP 配置兼容、HTTPS 代理可选启用、HTTPS 强制跳转/拒绝、HSTS、Secure cookie、可信代理客户端 IP 与 `X-Forwarded-Proto`，以及登录限流按客户端 IP。
 - `python3 -m unittest tests.test_deploy` 8 项通过，原有更新、备份、回滚和并发锁行为保持不变。
-- `node --test tests/test_upload.js` 15 项通过。
+- `node --test tests/js/test_upload.js` 15 项通过。
 - `docker-compose.yml` 由 `podman-compose config`（含 `--profile tls` 和 build overlay）解析通过；未在真实 Docker 和公网证书环境执行。
 
 ## 适用范围

@@ -13,7 +13,7 @@ from struct import pack
 from PIL import Image
 
 
-STATIC = Path(__file__).resolve().parents[1] / 'static'
+STATIC = Path(__file__).resolve().parents[1] / 'web/static'
 COLS, ROWS = 221, 201
 # Reuse the overview downloader, not its coarse raster. At these latitudes
 # zoom 10 supplies ~122–130 m pixels for a ~193–222 m output grid.

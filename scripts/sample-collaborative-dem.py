@@ -60,7 +60,7 @@ def main():
     # The unsigned map format uses sea level as its lower bound.
     print(f'{min(grid)} m minimum; {sum(h < 0 for h in grid)} samples below sea level')
     grid = [max(0, h) for h in grid]
-    target = Path(__file__).resolve().parents[1] / 'static/vendor/map-dem.bin'
+    target = Path(__file__).resolve().parents[1] / 'web/static/vendor/map-dem.bin'
     target.write_bytes(pack('<4H', COLS, ROWS, min(grid), max(grid)) + pack(f'<{len(grid)}H', *grid))
     print(f'{COLS} × {ROWS}, {min(grid)}–{max(grid)} m')
 

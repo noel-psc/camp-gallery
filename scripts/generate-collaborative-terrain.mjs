@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
-import { encodeTerrain, parseDemBinary } from '../static/collaborative-terrain.mjs';
+import { encodeTerrain, parseDemBinary } from '../web/static/collaborative-terrain.mjs';
 
-const asset = name => new URL(`../static/vendor/${name}`, import.meta.url);
+const asset = name => new URL(`../web/static/vendor/${name}`, import.meta.url);
 const bytes = readFileSync(asset('map-dem.bin'));
 const dem = parseDemBinary(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
 const { features } = JSON.parse(readFileSync(asset('map-region.geo.json'), 'utf8'));

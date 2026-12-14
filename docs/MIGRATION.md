@@ -8,7 +8,7 @@
 
 ```bash
 go test -race ./...
-node --test tests/test_upload.js
+node --test tests/js/test_upload.js
 export ACR_REGISTRY=crpi-krl99lxt28fuqfvk.cn-shanghai.personal.cr.aliyuncs.com
 export ACR_NAMESPACE=noel-dev
 # 按安装的工具二选一；交互输入仓库凭证。
@@ -162,26 +162,9 @@ IMAGE="$OLD_IMAGE" docker compose -f docker-compose.yml -f docker-compose.rollba
 
 之后所有 Compose 操作继续带上此 override 文件，直到有计划地恢复正式卷配置。不要删除当前卷或执行 `down -v`。
 
-## 本次文件变更
+## 构建与数据兼容
 
-新增：
-
-- `go.mod`、`go.sum`：Go 模块与校验。
-- `main.go`、`config.go`：启动、配置和健康检查。
-- `models.go`、`store.go`：领域数据、SQLite 和旧库迁移。
-- `server.go`、`auth.go`：HTTP、模板、登录与 CSRF。
-- `handlers_space.go`、`handlers_admin.go`：学生与活动后台流程。
-- `uploads.go`、`export.go`、`bandwidth.go`：流式上传、重试核对、恢复清理、原文件导出及独立收发限速。
-- `server_test.go`、`bandwidth_test.go`：HTTP 集成、安全、迁移、并发、排队和共享带宽测试。
-- `templates/activities.html`、`templates/error.html`：活动管理、错误页面。
-- `static/app.js`：打印、返回及删除确认。
-- `docs/MIGRATION.md`、`docs/VALIDATION.md`：本说明与验证记录。
-
-修改：
-
-- `templates/base.html`、`home.html`、`space.html`、`login.html`、`admin.html`、`cards.html`。
-- `static/style.css`、`static/upload.js`、`tests/test_upload.js`。
-- `Dockerfile`、`docker-compose.yml`、`run.sh`、`.env.example`、`.dockerignore`、`.gitignore`、`README.md`。
+从项目根目录运行 `go build -o camp ./cmd/camp`。代码分包不改变数据库版本、数据目录、对象键和已印发链接。前端资源位于 `web/`，对外仍使用 `/static/`。
 
 移除：`app.py`、`requirements.txt`、`tests/test_export.py`。原实现仍可从 Git 历史检出，服务器旧镜像需要另外保留。
 

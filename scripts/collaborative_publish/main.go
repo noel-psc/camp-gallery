@@ -135,7 +135,7 @@ func run() error {
 	if (!remote && *mode != "local" && *mode != "upload" && *mode != "verify") || *level < 0 || *level > 3 || flag.NArg() != 0 {
 		return errors.New("invalid mode, level or arguments")
 	}
-	index, err := os.ReadFile("static/map-route-v1.json")
+	index, err := os.ReadFile("web/static/map-route-v1.json")
 	if err != nil {
 		return err
 	}
@@ -158,7 +158,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	const details = "static/vendor/detail"
+	const details = "web/static/vendor/detail"
 	if *stations {
 		if *level != 0 {
 			return errors.New("-stations requires the complete route")

@@ -2,11 +2,10 @@ FROM docker.io/library/golang:1.27-alpine AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
-COPY *.go ./
+COPY cmd ./cmd
 COPY internal ./internal
-COPY templates ./templates
-COPY static ./static
-RUN CGO_ENABLED=0 go build -buildvcs=false -trimpath -ldflags="-s -w" -o /out/camp . \
+COPY web ./web
+RUN CGO_ENABLED=0 go build -buildvcs=false -trimpath -ldflags="-s -w" -o /out/camp ./cmd/camp \
     && mkdir /out/data && chown 1000:1000 /out/data
 
 FROM scratch

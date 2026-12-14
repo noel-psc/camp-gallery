@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { CatmullRomCurve3 } from '../static/vendor/three.module.min.mjs';
-import { readStations, buildCorridorLonLatPoints } from '../static/collaborative-map-three.mjs';
-import { across, down, region, cell, atCell } from '../static/collaborative-grid.mjs';
+import { CatmullRomCurve3 } from '../web/static/vendor/three.module.min.mjs';
+import { readStations, buildCorridorLonLatPoints } from '../web/static/collaborative-map-three.mjs';
+import { across, down, region, cell, atCell } from '../web/static/collaborative-grid.mjs';
 
 // Follow the illustrated route, including bends, not the chords between pins.
 export function planRoute() {
@@ -53,7 +53,7 @@ if (import.meta.main) {
   const plan = planRoute();
   mkdirSync(out, { recursive: true });
   writeFileSync(`${out}/plan.json`, JSON.stringify(plan));
-  writeFileSync(new URL('../static/map-route-v1.json', import.meta.url), JSON.stringify(plan.tiles.map(t => t.id).sort()) + '\n');
+  writeFileSync(new URL('../web/static/map-route-v1.json', import.meta.url), JSON.stringify(plan.tiles.map(t => t.id).sort()) + '\n');
   console.log('Illustrative route (km)', plan.kilometres.toFixed(1));
   for (const level of [1,2,3]) {
     const group = plan.tiles.filter(t => t.level === level);

@@ -4,15 +4,17 @@
 data
 __pycache__
 .pytest_cache
-static/demo-qr.png
+web/static/demo-qr.png
+.omp/
+exports/
 .agents
 .aws
 .codex
 .spec-workflow
 tests
 docs
-camp
-camp-gallery
+/camp
+/camp-gallery
 *.test
 coverage.out
 
