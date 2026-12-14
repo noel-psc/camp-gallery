@@ -196,7 +196,7 @@ func (a *App) projectMaterialFile(w http.ResponseWriter, r *http.Request, projec
 	}
 	const contentType = "application/octet-stream"
 	if a.materials != nil {
-		a.redirectSignedObject(a.materials, w, r, key, original, contentType, true, workMediaTTL)
+		a.redirectSignedObject(a.materials, w, r, key, original, true, workMediaTTL)
 		return
 	}
 	file, err := a.files.Open(key)

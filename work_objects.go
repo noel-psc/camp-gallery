@@ -132,7 +132,16 @@ func (o *workObjects) put(ctx context.Context, key string, src io.Reader, size i
 }
 func (o *workObjects) upload(ctx context.Context, key string, src io.Reader, size int64) error {
 	req := &oss.PutObjectRequest{Bucket: &o.bucket, Key: &key, CacheControl: oss.Ptr("private, no-store"), ContentType: oss.Ptr("application/octet-stream")}
-	if typ := mime.TypeByExtension(extension(key)); typ != "" {
+	// OSS rejects response-content-type overrides (0017-00000902). The
+	// scratch image has no OS MIME database, so set known media types here.
+	ext := extension(key)
+	typ := collaborativeMimeByExt[ext]
+	if ext == ".zip" {
+		typ = "application/zip"
+	} else if typ == "" {
+		typ = mime.TypeByExtension(ext)
+	}
+	if typ != "" {
 		req.ContentType = &typ
 	}
 	var err error
@@ -172,13 +181,13 @@ func (o *workObjects) sign(ctx context.Context, request any, ttl time.Duration) 
 	}
 	return link.URL, nil
 }
-func (o *workObjects) signedGet(ctx context.Context, key, filename, contentType string, download bool, ttl time.Duration) (string, error) {
+func (o *workObjects) signedGet(ctx context.Context, key, filename string, download bool, ttl time.Duration) (string, error) {
 	mode := "inline"
 	if download {
 		mode = "attachment"
 	}
 	disposition := mime.FormatMediaType(mode, map[string]string{"filename": filename})
-	return o.sign(ctx, &oss.GetObjectRequest{Bucket: &o.bucket, Key: &key, ResponseContentType: &contentType, ResponseContentDisposition: &disposition, ResponseCacheControl: oss.Ptr("private, no-store")}, ttl)
+	return o.sign(ctx, &oss.GetObjectRequest{Bucket: &o.bucket, Key: &key, ResponseContentDisposition: &disposition, ResponseCacheControl: oss.Ptr("private, no-store")}, ttl)
 }
 func (o *workObjects) signedHead(ctx context.Context, key string, ttl time.Duration) (string, error) {
 	return o.sign(ctx, &oss.HeadObjectRequest{Bucket: &o.bucket, Key: &key}, ttl)

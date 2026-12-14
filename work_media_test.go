@@ -39,6 +39,9 @@ func signedMediaLocation(t *testing.T, s *testSite, method, path, key string) ur
 		t.Fatalf("incorrect redirect for %s", key)
 	}
 	q := u.Query()
+	if q.Has("response-content-type") {
+		t.Fatal("OSS rejects signed Content-Type overrides with HTTP 400")
+	}
 	if q.Get("x-oss-signature") == "" || q.Get("x-oss-expires") != "300" || strings.Contains(q.Get("x-oss-additional-headers"), "range") {
 		t.Fatal("expected a short-lived media signature usable with different ranges")
 	}
@@ -63,7 +66,7 @@ func TestIndividualSignedMedia(t *testing.T) {
 	s.get(t, "/s/token-0/file/1?v=old.mp4", 404)
 	path := "/s/token-0/file/1?v=clip.mp4"
 	q := signedMediaLocation(t, s, "GET", path, testWorkRoot+"originals/clip.mp4")
-	if q.Get("response-content-type") != "video/mp4" || !strings.HasPrefix(q.Get("response-content-disposition"), "inline") {
+	if !strings.HasPrefix(q.Get("response-content-disposition"), "inline") {
 		t.Fatal("video should play inline")
 	}
 	head := signedMediaLocation(t, s, "HEAD", path, testWorkRoot+"originals/clip.mp4")
@@ -132,13 +135,10 @@ func TestCollaborativeSignedMedia(t *testing.T) {
 		fmt.Sprintf("/admin/collaborative/assets/1/file?campaign=%d&", camp.ID),
 		"/c/" + camp.ShareToken + "/media/" + publicID + "?",
 	} {
-		q := signedMediaLocation(t, s, "GET", path+"size=preview", testWorkRoot+"previews/photo-small.jpg")
-		if q.Get("response-content-type") != "image/jpeg" {
-			t.Fatal("preview must use its own MIME type")
-		}
-		q = signedMediaLocation(t, s, "GET", path+"size=preview&download=1", testWorkRoot+"originals/photo.png")
+		signedMediaLocation(t, s, "GET", path+"size=preview", testWorkRoot+"previews/photo-small.jpg")
+		q := signedMediaLocation(t, s, "GET", path+"size=preview&download=1", testWorkRoot+"originals/photo.png")
 		disposition, params, err := mime.ParseMediaType(q.Get("response-content-disposition"))
-		if err != nil || disposition != "attachment" || params["filename"] != "照片.png" || q.Get("response-content-type") != "image/png" {
+		if err != nil || disposition != "attachment" || params["filename"] != "照片.png" {
 			t.Fatal("download must preserve the original name and type")
 		}
 	}

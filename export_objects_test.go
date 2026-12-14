@@ -78,7 +78,7 @@ func TestObjectExportDownloadAndCleanup(t *testing.T) {
 	}
 	q := signedMediaLocation(t, s, http.MethodGet, path, key)
 	mode, params, err := mime.ParseMediaType(q.Get("response-content-disposition"))
-	if err != nil || mode != "attachment" || !strings.HasPrefix(params["filename"], "旧研学营_作品_") || q.Get("response-content-type") != "application/zip" {
+	if err != nil || mode != "attachment" || !strings.HasPrefix(params["filename"], "旧研学营_作品_") || q.Has("response-content-type") {
 		t.Fatal("signed ZIP lost its attachment name or media type")
 	}
 	signedMediaLocation(t, s, http.MethodHead, path, key)

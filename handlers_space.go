@@ -102,7 +102,7 @@ func (a *App) media(w http.ResponseWriter, r *http.Request) {
 		contentType = "application/octet-stream"
 	}
 	if a.objects != nil {
-		a.redirectSignedObject(a.objects, w, r, prefix.key(target), work.OriginalName, contentType, download, workMediaTTL)
+		a.redirectSignedObject(a.objects, w, r, prefix.key(target), work.OriginalName, download, workMediaTTL)
 		return
 	}
 	file, err := a.files.Open(prefix.key(target))

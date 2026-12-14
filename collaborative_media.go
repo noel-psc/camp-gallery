@@ -568,7 +568,7 @@ func (a *App) serveCollaborativeFile(w http.ResponseWriter, r *http.Request, id 
 	}
 	download = download || ext == ".docx"
 	if a.objects != nil {
-		a.redirectSignedObject(a.objects, w, r, prefix.key(target), originalName, contentType, download, workMediaTTL)
+		a.redirectSignedObject(a.objects, w, r, prefix.key(target), originalName, download, workMediaTTL)
 		return
 	}
 	file, err := a.files.Open(prefix.key(target))

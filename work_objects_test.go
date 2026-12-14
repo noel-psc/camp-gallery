@@ -18,6 +18,24 @@ import (
 	"github.com/aliyun/alibabacloud-oss-go-sdk-v2/oss/credentials"
 )
 
+func TestWorkUploadMetadata(t *testing.T) {
+	want := map[string]string{"clip.mov": "video/quicktime", "photo.jpg": "image/jpeg", "original.png": "image/png", "movie.mp4": "video/mp4", "report.docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "pack.zip": "application/zip"}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		name := filepath.Base(r.URL.Path)
+		if typ := r.Header.Get("Content-Type"); typ != want[name] {
+			t.Errorf("%s uploaded with %q", name, typ)
+		}
+		io.Copy(io.Discard, r.Body)
+	}))
+	defer srv.Close()
+	client := oss.NewClient(oss.LoadDefaultConfig().WithRegion("cn-shanghai").WithUsePathStyle(true).WithEndpoint(srv.URL).WithCredentialsProvider(credentials.NewStaticCredentialsProvider("test", "test")))
+	o := workObjects{internal: client, bucket: "test-bucket"}
+	for name := range want {
+		if err := o.upload(t.Context(), name, strings.NewReader("body"), 4); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
 func testWorkObjects(t *testing.T) *workObjects {
 	t.Helper()
 	return testBucketACL(t, "private")
@@ -465,7 +483,7 @@ func TestWorkObjectModes(t *testing.T) {
 	clearObjectEnv(t)
 	for _, tc := range []struct {
 		name, work, role, asset, assetRole string
-		invalid                           bool
+		invalid                            bool
 	}{
 		{"local", "", "", "", "", false},
 		{"works", "camp-work", "teacher", "", "", false},
