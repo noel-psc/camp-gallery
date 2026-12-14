@@ -3,6 +3,7 @@ package app
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"fmt"
 	"net/url"
 	"os"
@@ -17,13 +18,17 @@ import (
 
 func TestCLIManageTwoSessions(t *testing.T) {
 	s := newTestSite(t)
-	t.Setenv("CAMP_URL", s.server.URL)
-	t.Setenv("CAMP_USERNAME", "admin")
-	t.Setenv("CAMP_PASSWORD", s.app.cfg.AdminPassword)
+	user, credential := "admin", s.app.cfg.AdminPassword
 	run := func(wantErr bool, input string, args ...string) string {
 		t.Helper()
 		var buf bytes.Buffer
-		err := cli.Run(t.Context(), args, strings.NewReader(input), &buf)
+		args = append(args, "--site", s.server.URL+"/", "--user", user)
+		err := cli.Run(t.Context(), args, strings.NewReader(input), &buf, func(_ context.Context, site, account string) (string, error) {
+			if site != s.server.URL || account != user {
+				t.Fatal("wrong keyring entry", site, account)
+			}
+			return credential, nil
+		})
 		if (err != nil) != wantErr {
 			t.Fatalf("%v: %v, %s", args, err, buf.String())
 		}
@@ -98,8 +103,7 @@ func TestCLIManageTwoSessions(t *testing.T) {
 	secret := identity.Token()
 	s.post(t, "/admin/team", url.Values{"action": {"create"}, "username": {"river"}, "password": {secret}}, 303)
 	run(false, "", "teachers", "assign", "--session", first, "--teacher", "river", "--role", "assistant", "--apply")
-	t.Setenv("CAMP_USERNAME", "river")
-	t.Setenv("CAMP_PASSWORD", secret)
+	user, credential = "river", secret
 	list = run(false, "", "project", "list")
 	if strings.Contains(list, second+"\t") || !strings.Contains(list, first+"\t") {
 		t.Fatal("assistant sees wrong sessions", list)

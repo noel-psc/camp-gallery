@@ -14,7 +14,7 @@ import (
 	"sweet-camp/internal/roster"
 )
 
-const usage = `camp：不带参数启动网站。在线管理需设置 CAMP_URL、CAMP_USERNAME、CAMP_PASSWORD。
+const usage = `camp：不带参数启动网站。在线管理在子命令后加 --site 站点根地址 --user 账号，密码从系统密钥环读取。
   camp project list
   camp project create --title 名称 [--kind individual|collaborative] [--task 任务]
   camp session create --session 项目号:新期号 --school 学校 --date YYYY-MM-DD --deadline YYYY-MM-DDTHH:MM [--kind 方式] [--groups 组数] [--title 名称] [--task 任务]
@@ -27,6 +27,7 @@ const usage = `camp：不带参数启动网站。在线管理需设置 CAMP_URL�
 
 type options struct {
 	command, session, title, kind, task, school, date, deadline, class, teacher, role, output string
+	site, user                                                                                string
 	groups                                                                                    int
 	apply, taskSet                                                                            bool
 }
@@ -38,6 +39,8 @@ func (o *options) parse(args []string, out io.Writer) error {
 	o.command = strings.Join(args[:2], " ")
 	fs := flag.NewFlagSet(o.command, flag.ContinueOnError)
 	fs.SetOutput(out)
+	fs.StringVar(&o.site, "site", "", "站点根地址")
+	fs.StringVar(&o.user, "user", "", "教师或管理员账号")
 	if args[0] != "project" {
 		fs.StringVar(&o.session, "session", "", "项目号:期号")
 	}
@@ -94,7 +97,7 @@ func (o *options) parse(args []string, out io.Writer) error {
 }
 
 // Run is the online management entry point. It never opens a second SQLite writer.
-func Run(ctx context.Context, args []string, in io.Reader, out io.Writer) error {
+func Run(ctx context.Context, args []string, in io.Reader, out io.Writer, lookup func(context.Context, string, string) (string, error)) error {
 	if len(args) == 0 || args[0] == "--help" || args[0] == "help" || args[0] == "-h" {
 		_, err := fmt.Fprintln(out, usage)
 		return err
@@ -106,7 +109,7 @@ func Run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 		}
 		return err
 	}
-	c, err := login(ctx)
+	c, err := login(ctx, o.site, o.user, lookup)
 	if err != nil {
 		return err
 	}

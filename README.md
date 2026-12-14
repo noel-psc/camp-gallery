@@ -49,25 +49,23 @@ go build -o camp ./cmd/camp
 
 ## 在线管理命令
 
-日常改账号、粘贴名单和下载二维码直接用网页。批量准备活动时，`camp` 也能连接已运行的同版本网站，不用停服或另开数据库。`CAMP_URL` 填站点根地址（仅本机允许 HTTP），`CAMP_USERNAME`、`CAMP_PASSWORD` 使用独立的环境变量，不把密码写进命令、文件或仓库。
+日常改账号、粘贴名单和下载二维码直接用网页。批量操作可在此仓库使用 [camp 项目技能](.agents/skills/camp/SKILL.md)，无需安装全局命令。CLI 连接已运行的网站，不另开数据库。
+
+Linux 桌面使用 `secret-tool` 和系统密钥环。在自己的终端登记一次，提示时输入网页密码；改密后重复登记。站点填根地址，不加末尾斜杠，只有本机回环地址允许 HTTP。
 
 ```bash
-export CAMP_URL=http://127.0.0.1:8000 CAMP_USERNAME=admin
-read -rsp '登录密码：' CAMP_PASSWORD; echo; export CAMP_PASSWORD
-./camp project list
-./camp project create --title 一纸千年 --apply
-# 假设上一步返回 /admin/projects/3，3:1 是项目 3 第 1 期
-./camp session create --session 3:1 --school 示例小学 --date 2027-03-18 --deadline 2027-03-18T18:00 --apply
-./camp students import --session 3:1 --class 一班 < 名单.txt
-./camp students import --session 3:1 --class 一班 --apply < 名单.txt
-./camp teachers assign --session 3:1 --teacher river --role owner --apply
-./camp qr export --session 3:1 --out 学生二维码.zip
-./camp works export --session 3:1 --out 本期资料.zip
-./camp session archive --session 3:1
-unset CAMP_PASSWORD
+secret-tool store --label='研学平台 admin' application camp-gallery site https://camp.noel-psc.cn user admin
 ```
 
-所有写操作不带 `--apply` 时只显示计划；名单会在服务器上预览，存在冲突时即使加 `--apply` 也不覆盖，请回网页逐条核对。名单用 UTF-8 纯文本，格式与网页一致，也可以直接粘贴到标准输入后按 Ctrl+D。小组课可在开期时指定 `--kind collaborative --groups 8`，导入四列名单时不传 `--class`。`owner` 会替换本期负责人，`assistant` 添加助教。归档后可用 `session restore` 恢复。两个导出命令直接下载 ZIP，不覆盖已有文件；大型资料包建议走网页后台打包。用 `./camp --help` 查看命令。
+从仓库根目录运行：
+
+```bash
+go run ./cmd/camp --help
+go run ./cmd/camp project list --site https://camp.noel-psc.cn --user admin
+go run ./cmd/camp students import --site https://camp.noel-psc.cn --user admin --session 3:1 --class 一班 < 名单.txt
+```
+
+`3:1` 表示项目 3 第 1 期。写操作默认预览，确认后追加 `--apply`。名单使用 UTF-8 文本，格式与网页一致，也可以粘贴后按 Ctrl+D。存在冲突时回网页核对。导出 ZIP 不覆盖已有文件；大型资料包建议走网页后台打包。
 
 ## 教师分工
 

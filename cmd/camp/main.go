@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
 	"strings"
 	"syscall"
@@ -15,6 +16,14 @@ import (
 	"sweet-camp/internal/cli"
 	"sweet-camp/internal/config"
 )
+
+func keyring(ctx context.Context, site, user string) (string, error) {
+	value, err := exec.CommandContext(ctx, "secret-tool", "lookup", "application", "camp-gallery", "site", site, "user", user).Output()
+	if err != nil {
+		return "", fmt.Errorf("无法读取 %s 的 %s 密码，请按 README 的在线管理说明配置并解锁系统密钥环", site, user)
+	}
+	return strings.TrimSuffix(string(value), "\n"), nil
+}
 
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
@@ -30,7 +39,7 @@ func main() {
 		return
 	}
 	if len(os.Args) > 1 && os.Args[1] != "works-oss" {
-		if err := cli.Run(context.Background(), os.Args[1:], os.Stdin, os.Stdout); err != nil {
+		if err := cli.Run(context.Background(), os.Args[1:], os.Stdin, os.Stdout, keyring); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}

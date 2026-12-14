@@ -22,18 +22,24 @@ type client struct {
 	base, csrf string
 }
 
-func login(ctx context.Context) (*client, error) {
-	base := strings.TrimSuffix(os.Getenv("CAMP_URL"), "/")
+func login(ctx context.Context, site, user string, lookup func(context.Context, string, string) (string, error)) (*client, error) {
+	base := strings.TrimSuffix(site, "/")
 	u, err := url.Parse(base)
 	if err != nil || u.Hostname() == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || u.ForceQuery {
-		return nil, errors.New("请设置 CAMP_URL 为站点根地址，例如 https://camp.example.org")
+		return nil, errors.New("请用 --site 指定站点根地址，例如 https://camp.example.org")
 	}
 	if u.Scheme != "https" && !(u.Scheme == "http" && (u.Hostname() == "127.0.0.1" || u.Hostname() == "::1" || u.Hostname() == "localhost")) {
-		return nil, errors.New("除本机回环地址外，CAMP_URL 必须使用 HTTPS")
+		return nil, errors.New("除本机回环地址外，站点必须使用 HTTPS")
 	}
-	user, password := os.Getenv("CAMP_USERNAME"), os.Getenv("CAMP_PASSWORD")
-	if user == "" || password == "" {
-		return nil, errors.New("请设置 CAMP_USERNAME 和 CAMP_PASSWORD，使用与网页相同的账号")
+	if strings.TrimSpace(user) == "" {
+		return nil, errors.New("请用 --user 指定登录账号")
+	}
+	password, err := lookup(ctx, base, user)
+	if err != nil {
+		return nil, err
+	}
+	if password == "" {
+		return nil, errors.New("密钥环中的密码为空")
 	}
 	jar, err := cookiejar.New(nil)
 	if err != nil {
