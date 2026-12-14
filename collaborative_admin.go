@@ -221,6 +221,13 @@ func (a *App) collaborativeAdminDash(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	page.Stations = views
+	if camp.GroupsOnly {
+		err = a.db.QueryRowContext(r.Context(), `SELECT task FROM project_sessions WHERE kind='collaborative' AND activity_id=?`, camp.ID).Scan(&page.SessionTask)
+		if err != nil {
+			a.internal(w, r, err)
+			return
+		}
+	}
 	page.Progress, err = a.groupProgress(r.Context(), camp.ID)
 	if err != nil {
 		a.internal(w, r, err)
@@ -268,7 +275,7 @@ func (a *App) collaborativeAdminCampaigns(w http.ResponseWriter, r *http.Request
 				max_publish_images=?, max_publish_videos=?
 				WHERE id=?`,
 				title, truncate(r.FormValue("subtitle"), 120), strings.TrimSpace(r.FormValue("intro")),
-				truncate(r.FormValue("activity_date"), 80), deadline.Format(time.RFC3339), boolToInt(r.FormValue("map_enabled") == "1"),
+				truncate(r.FormValue("activity_date"), 80), deadline.Format(time.RFC3339), boolToInt(!camp.GroupsOnly && r.FormValue("map_enabled") == "1"),
 				strings.TrimSpace(r.FormValue("about_bg")), strings.TrimSpace(r.FormValue("about_school")),
 				strings.TrimSpace(r.FormValue("about_method")), strings.TrimSpace(r.FormValue("about_sources")),
 				strings.TrimSpace(r.FormValue("about_guide")),
@@ -331,7 +338,12 @@ func (a *App) collaborativeAdminCampaigns(w http.ResponseWriter, r *http.Request
 				return
 			}
 			defer tx.Rollback()
-			cfg := newCollaborativeCourse()
+			course, err := readCourse(r.PostForm, courseSettings{Groups: 9, Stations: 10})
+			if err != nil {
+				a.fail(w, r, 400, err.Error())
+				return
+			}
+			cfg := newCollaborativeCourse(course)
 			cfg.Title, cfg.Deadline = title, deadline.Format(time.RFC3339)
 			cfg.ActivityDate, cfg.IsDefault = truncate(r.FormValue("activity_date"), 80), r.FormValue("is_default") == "1"
 			newID, err := seedCollaborativeCampaignTx(tx, cfg)
@@ -365,6 +377,14 @@ func (a *App) collaborativeAdminCampaigns(w http.ResponseWriter, r *http.Request
 func (a *App) collaborativeAdminStations(w http.ResponseWriter, r *http.Request) {
 	camp, ok := a.collaborativeAdminCampaignFromQuery(w, r)
 	if !ok {
+		return
+	}
+	if camp.GroupsOnly {
+		if r.Method == http.MethodGet {
+			http.Redirect(w, r, fmt.Sprintf("/admin/collaborative/groups?campaign=%d", camp.ID), http.StatusSeeOther)
+		} else {
+			a.fail(w, r, 400, "本期各组共用同一项任务，请在小组设置中修改组名")
+		}
 		return
 	}
 	if r.Method == http.MethodPost && !a.collaborativeAdminRequireRoot(w, r) {
@@ -478,7 +498,29 @@ func (a *App) collaborativeAdminGroups(w http.ResponseWriter, r *http.Request) {
 			a.fail(w, r, 400, "小组名称不能为空")
 			return
 		}
-		if _, err := a.db.ExecContext(r.Context(), "UPDATE session_groups SET name=? WHERE id=? AND campaign_id=?", name, gid, camp.ID); err != nil {
+		tx, err := a.db.BeginTx(r.Context(), nil)
+		if err != nil {
+			a.internal(w, r, err)
+			return
+		}
+		defer tx.Rollback()
+		var stationID int64
+		err = tx.QueryRowContext(r.Context(), `UPDATE session_groups SET name=? WHERE id=? AND campaign_id=? RETURNING station_id`, name, gid, camp.ID).Scan(&stationID)
+		if errors.Is(err, sql.ErrNoRows) {
+			a.fail(w, r, 404, "小组不存在")
+			return
+		}
+		if err != nil {
+			a.internal(w, r, err)
+			return
+		}
+		if camp.GroupsOnly {
+			if _, err := tx.ExecContext(r.Context(), `UPDATE session_stations SET name=? WHERE id=? AND campaign_id=?`, name, stationID, camp.ID); err != nil {
+				a.internal(w, r, err)
+				return
+			}
+		}
+		if err := tx.Commit(); err != nil {
 			a.internal(w, r, err)
 			return
 		}
@@ -515,6 +557,23 @@ func (a *App) collaborativeAdminStudents(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if !camp.Archived && page.CanManage {
+		if raw := r.URL.Query().Get("from_period"); raw != "" && r.Method == http.MethodGet {
+			period, parseErr := parseID(raw)
+			if parseErr != nil {
+				a.fail(w, r, 400, "请选择有效的来源期次")
+				return
+			}
+			page.RosterText, err = a.draftRoster(r.Context(), camp.ID, period)
+			if errors.Is(err, sql.ErrNoRows) {
+				a.fail(w, r, 404, "未找到可复用的来源期次")
+				return
+			}
+			if err != nil {
+				a.internal(w, r, err)
+				return
+			}
+			page.Notice = fmt.Sprintf("已带入第%d期名单草稿，尚未导入。请补齐编号和本期组号，再预览确认。", period)
+		}
 		page.RosterSources, err = listActivities(r.Context(), a.db)
 		if err != nil {
 			a.internal(w, r, err)
@@ -752,6 +811,10 @@ func (a *App) collaborativeAdminUpload(w http.ResponseWriter, r *http.Request) {
 		case "group":
 			source = "teacher_group"
 		case "camp":
+			if camp.NoFinale {
+				a.fail(w, r, 400, "本期未设置全营成果")
+				return
+			}
 			source = "teacher_camp"
 		default:
 			a.fail(w, r, 400, "无效上传模式")
@@ -867,17 +930,23 @@ func (a *App) collaborativeAdminAddToDraft(w http.ResponseWriter, r *http.Reques
 	batch := len(rawIDs) > 1 || r.PostForm.Get("batch") == "1"
 	var targetStationID int64
 	var role string
+	if camp.NoFinale && validShowcaseRole(r.PostForm.Get("role")) != "gallery" {
+		a.fail(w, r, 400, "本期未设置全营成果")
+		return
+	}
 	if !batch {
-		if camp.Historical {
-			role = r.PostForm.Get("role")
-		}
+		role = r.PostForm.Get("role")
 		if noRaw := r.PostForm.Get("station_no"); noRaw != "" {
 			no, err := strconv.Atoi(noRaw)
-			if err != nil || no < 1 || no > camp.StationCount {
-				a.fail(w, r, 400, "目标站点无效")
+			if err != nil || no < 1 {
+				a.fail(w, r, 400, "目标草稿无效")
 				return
 			}
 			st, err := getCollaborativeStationByNo(r.Context(), a.db, camp.ID, no)
+			if errors.Is(err, sql.ErrNoRows) {
+				a.fail(w, r, 400, "目标草稿无效")
+				return
+			}
 			if err != nil {
 				a.internal(w, r, err)
 				return
@@ -886,15 +955,19 @@ func (a *App) collaborativeAdminAddToDraft(w http.ResponseWriter, r *http.Reques
 		} else if sidRaw := r.PostForm.Get("station_id"); sidRaw != "" {
 			sid, err := parseID(sidRaw)
 			if err != nil {
-				a.fail(w, r, 400, "目标站点无效")
+				a.fail(w, r, 400, "目标草稿无效")
 				return
 			}
 			targetStationID = sid
 		}
+		if validShowcaseRole(role) != "gallery" && (!camp.Historical || targetStationID != camp.FinaleID) {
+			a.fail(w, r, 400, "该展示板块仅用于长征路线的全营成果")
+			return
+		}
 	}
 	stationID, changed, err := a.addCollaborativeInboxDrafts(r.Context(), camp.ID, ids, targetStationID, role)
 	if errors.Is(err, sql.ErrNoRows) {
-		a.fail(w, r, 404, "素材或站点草稿不存在")
+		a.fail(w, r, 404, "素材或成果草稿不存在")
 		return
 	}
 	if errors.Is(err, errCollaborativeOptimisticLock) || errors.Is(err, errCollaborativeAssetMissing) {
@@ -912,7 +985,7 @@ func (a *App) collaborativeAdminAddToDraft(w http.ResponseWriter, r *http.Reques
 	if changed == 0 {
 		notice = "所选素材已在草稿中"
 	} else if batch {
-		notice = fmt.Sprintf("已将 %d 条素材加入各自站点的草稿", changed)
+		notice = fmt.Sprintf("已将 %d 条素材加入各自的草稿", changed)
 		if skipped := len(ids) - changed; skipped > 0 {
 			notice += fmt.Sprintf("，另有 %d 条已在草稿中", skipped)
 		}
@@ -1020,6 +1093,10 @@ func (a *App) buildCollaborativeDraftEntries(ctx context.Context, campaignID int
 		if err != nil {
 			return nil, err
 		}
+		if sh.Scope == "group" && ast.StudentID != 0 && (ast.GroupID != sh.GroupID || ast.StationID != sh.StationID) {
+			out = append(out, collaborativeDraftEntry{Missing: true, Asset: CollaborativeAsset{ID: it.AssetID, Title: "学生已调组，素材不再属于本组"}})
+			continue
+		}
 		out = append(out, collaborativeDraftEntry{Asset: ast, Role: validShowcaseRole(it.Role), Caption: it.Caption})
 	}
 	return out, nil
@@ -1050,7 +1127,7 @@ func (a *App) collaborativeAdminPublish(w http.ResponseWriter, r *http.Request) 
 	}
 	sh, err := getCollaborativeShowcaseByStation(r.Context(), a.db, camp.ID, stationID)
 	if errors.Is(err, sql.ErrNoRows) {
-		a.fail(w, r, 404, "站点草稿不存在")
+		a.fail(w, r, 404, "成果草稿不存在")
 		return
 	}
 	if err != nil {
@@ -1066,7 +1143,7 @@ func (a *App) collaborativeAdminPublish(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 		if raw := r.FormValue("showcase_id"); raw != "" && raw != strconv.FormatInt(sh.ID, 10) {
-			a.fail(w, r, 409, "站点已变更，请刷新页面后重新确认")
+			a.fail(w, r, 409, "编辑对象已变更，请刷新页面后重新确认")
 			return
 		}
 		if add != "" {
@@ -1093,7 +1170,7 @@ func (a *App) collaborativeAdminPublish(w http.ResponseWriter, r *http.Request) 
 				return
 			}
 			a.audit(r, "collaborative", camp.ID, "撤回展示", sh.ID)
-			http.Redirect(w, r, fmt.Sprintf("/admin/collaborative/publish?campaign=%d&station=%d&notice=%s", camp.ID, stationID, url.QueryEscape("已撤回公开发布，草稿、素材与站点内容完整保留")), 303)
+			http.Redirect(w, r, fmt.Sprintf("/admin/collaborative/publish?campaign=%d&station=%d&notice=%s", camp.ID, stationID, url.QueryEscape("已撤回公开发布，草稿和素材已保留")), 303)
 			return
 		default:
 			a.fail(w, r, 400, "无效操作")
@@ -1112,9 +1189,10 @@ func (a *App) collaborativeAdminPublish(w http.ResponseWriter, r *http.Request) 
 				a.fail(w, r, 400, "素材编号无效")
 				return
 			}
-			role := "gallery"
-			if camp.Historical && sh.IsFinale {
-				role = validShowcaseRole(r.FormValue("item_role_" + rawID))
+			role := validShowcaseRole(r.FormValue("item_role_" + rawID))
+			if role != "gallery" && (!camp.Historical || !sh.IsFinale) {
+				a.fail(w, r, 400, "该展示板块仅用于长征路线的全营成果")
+				return
 			}
 			items = append(items, CollaborativeDraftItem{
 				AssetID: aid,
@@ -1167,7 +1245,7 @@ func (a *App) collaborativeAdminPublish(w http.ResponseWriter, r *http.Request) 
 				return
 			}
 			a.audit(r, "collaborative", camp.ID, "发布成果", sh.ID)
-			http.Redirect(w, r, fmt.Sprintf("/admin/collaborative/publish?campaign=%d&station=%d&notice=%s", camp.ID, stationID, url.QueryEscape("成果已公开发布到路线页面")), 303)
+			http.Redirect(w, r, fmt.Sprintf("/admin/collaborative/publish?campaign=%d&station=%d&notice=%s", camp.ID, stationID, url.QueryEscape("成果已公开发布")), 303)
 			return
 		}
 		if err := saveCollaborativeShowcaseDraft(r.Context(), a.db, sh, expectedVer, items, a.now()); err != nil {
@@ -1232,7 +1310,7 @@ func (a *App) collaborativeAdminPublishPreview(w http.ResponseWriter, r *http.Re
 	}
 	sh, err := getCollaborativeShowcaseByStation(r.Context(), a.db, camp.ID, stationID)
 	if errors.Is(err, sql.ErrNoRows) {
-		a.fail(w, r, 404, "站点草稿不存在")
+		a.fail(w, r, 404, "成果草稿不存在")
 		return
 	}
 	if err != nil {

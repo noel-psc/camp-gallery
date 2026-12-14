@@ -6,9 +6,27 @@ import (
 	"testing"
 )
 
+func TestOrdinarySessionOmitsStoryPrompts(t *testing.T) {
+	s := newTestSite(t)
+	s.seed(t, 1)
+	if _, err := s.app.db.Exec(`UPDATE project_sessions SET task='古风连环画' WHERE kind='individual' AND activity_id=1`); err != nil {
+		t.Fatal(err)
+	}
+	page := s.get(t, "/s/token-0", 200)
+	if !strings.Contains(page, "古风连环画") || !strings.Contains(page, `id="upload-form"`) {
+		t.Fatal("missing session task or submission form")
+	}
+	if strings.Contains(page, `id="prompt-tools"`) || strings.Contains(page, "prompts.js") {
+		t.Fatal("ordinary session loaded story prompts")
+	}
+}
+
 func TestPromptToolsInStudentSubmissionPage(t *testing.T) {
 	s := newTestSite(t)
 	s.seed(t, 1)
+	if _, err := s.app.db.Exec(`UPDATE project_sessions SET story_prompts=1 WHERE kind='individual' AND activity_id=1`); err != nil {
+		t.Fatal(err)
+	}
 	check := func(path string) {
 		page := s.get(t, path, 200)
 		if strings.Count(page, `data-copy-prompt=`) != 5 {

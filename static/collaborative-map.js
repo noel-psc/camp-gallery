@@ -224,7 +224,8 @@
       mode = next;
       const report = byId('collaborative-present-report');
       const presenting = report && mode !== 'history';
-      byId('collaborative-present-history').hidden = !!presenting;
+      const lesson = byId('collaborative-present-history');
+      if (lesson) lesson.hidden = !!presenting;
       if (report) report.hidden = !presenting;
       shell.querySelectorAll('[data-mode]').forEach(button => {
         if (button.dataset.mode === mode) button.setAttribute('aria-current', 'true');
@@ -262,7 +263,8 @@
       }
       syncFullscreen();
       const workMode = shell.querySelector('button[data-mode="finale"], button[data-mode="report"]');
-      showMode(nextMode === 'history' || !workMode ? 'history' : workMode.dataset.mode);
+      const showLesson = nextMode === 'history' && byId('collaborative-present-history');
+      showMode(showLesson || !workMode ? 'history' : workMode.dataset.mode);
     }
 
     async function visit(link) {

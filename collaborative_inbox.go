@@ -15,6 +15,16 @@ type collaborativeInboxPager struct {
 	CurrentURL, PrevURL, NextURL string
 }
 
+// Upload locations stay immutable. Personal work follows the student's current
+// group, including teacher uploads on their behalf. A failed same-session join
+// must not silently fall back to the original group or its station.
+const collaborativeAssetLocationSQL = `
+	LEFT JOIN session_students s ON s.id=a.student_id AND s.campaign_id=a.campaign_id
+	LEFT JOIN session_groups g ON g.campaign_id=a.campaign_id
+		AND g.id=CASE WHEN a.student_id IS NULL THEN a.group_id ELSE s.group_id END
+	JOIN session_stations st ON st.campaign_id=a.campaign_id
+		AND st.id=CASE WHEN a.student_id IS NULL THEN a.station_id ELSE g.station_id END`
+
 // Count and list must agree on which assets are visible, including soft deletes.
 func (f CollaborativeAssetFilter) where() (string, []any) {
 	where := " WHERE a.campaign_id=? AND a.deleted_by_student=0"
@@ -24,11 +34,11 @@ func (f CollaborativeAssetFilter) where() (string, []any) {
 		args = append(args, f.StudentID)
 	}
 	if f.GroupID > 0 {
-		where += " AND a.group_id=?"
+		where += " AND g.id=?"
 		args = append(args, f.GroupID)
 	}
 	if f.StationID > 0 {
-		where += " AND a.station_id=?"
+		where += " AND st.id=?"
 		args = append(args, f.StationID)
 	}
 	if f.Kind != "" {
@@ -49,7 +59,7 @@ func (f CollaborativeAssetFilter) where() (string, []any) {
 func paginateCollaborativeInbox(ctx context.Context, db *sql.DB, f CollaborativeAssetFilter, rawPage string) (collaborativeInboxPager, error) {
 	var p collaborativeInboxPager
 	where, args := f.where()
-	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM group_assets a"+where, args...).Scan(&p.Total); err != nil {
+	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM group_assets a"+collaborativeAssetLocationSQL+where, args...).Scan(&p.Total); err != nil {
 		return p, err
 	}
 	p.Pages = max(1, (p.Total+collaborativeInboxPageSize-1)/collaborativeInboxPageSize)
@@ -89,6 +99,7 @@ func paginateCollaborativeInbox(ctx context.Context, db *sql.DB, f Collaborative
 type collaborativeInboxItem struct {
 	ID, StationID int64
 	Kind          string
+	Personal      bool
 }
 
 // Read only the fields needed for selection, preserving the teacher's form order.
@@ -97,8 +108,8 @@ func collaborativeInboxSelection(ctx context.Context, tx *sql.Tx, campaignID int
 	if err != nil {
 		return nil, err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT a.id, a.station_id, a.kind
-		FROM json_each(?) sel JOIN group_assets a ON a.id=sel.value
+	rows, err := tx.QueryContext(ctx, `SELECT a.id, st.id, a.kind, a.student_id IS NOT NULL
+		FROM json_each(?) sel JOIN group_assets a ON a.id=sel.value`+collaborativeAssetLocationSQL+`
 		WHERE a.campaign_id=? AND a.deleted_by_student=0 ORDER BY sel.key`, string(encoded), campaignID)
 	if err != nil {
 		return nil, err
@@ -107,7 +118,7 @@ func collaborativeInboxSelection(ctx context.Context, tx *sql.Tx, campaignID int
 	selected := make([]collaborativeInboxItem, 0, len(ids))
 	for rows.Next() {
 		var ast collaborativeInboxItem
-		if err := rows.Scan(&ast.ID, &ast.StationID, &ast.Kind); err != nil {
+		if err := rows.Scan(&ast.ID, &ast.StationID, &ast.Kind, &ast.Personal); err != nil {
 			return nil, err
 		}
 		selected = append(selected, ast)
@@ -159,6 +170,9 @@ func (a *App) addCollaborativeInboxDrafts(ctx context.Context, campaignID int64,
 		}
 		before := changed
 		for _, ast := range byStation[sid] {
+			if ast.Personal && sh.Scope == "group" && ast.StationID != sid {
+				return 0, 0, errCollaborativeAssetMissing
+			}
 			if i, exists := index[ast.ID]; exists {
 				// Only the explicit single-item role operation may change an existing entry.
 				if role != "" && items[i].Role != itemRole {
@@ -177,7 +191,7 @@ func (a *App) addCollaborativeInboxDrafts(ctx context.Context, campaignID int64,
 			continue
 		}
 		ensureCollaborativeDraftTitle(&sh)
-		if err := saveCollaborativeShowcaseDraft(ctx, tx, sh, sh.DraftVersion, items, now); err != nil {
+		if err := saveCollaborativeShowcaseDraftTx(ctx, tx, sh, sh.DraftVersion, items, now); err != nil {
 			return 0, 0, err
 		}
 	}

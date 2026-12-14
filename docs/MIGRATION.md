@@ -27,40 +27,27 @@ podman login "$ACR_REGISTRY"
 
 ## 2. 切换前完整备份
 
-首次打开低于第 13 版的已有数据库时，应用先在数据目录的 `backups/` 留存迁移前数据库，再按顺序升级。第 7 版引入教师分工，第 8 版加入后台任务、操作记录和图片预览，第 9 版记录远端导出包的位置和大小，第 10 版仅把旧默认活动名更正为「一纸千年」，自定义标题不变。原管理员密码和学生链接不变。保留单实例，切勿用两个应用进程同时挂载相同数据卷。回退时使用同一时间点的完整数据卷和旧镜像；仅恢复数据库会使后来上传的作品与记录不一致。
+首次打开低于第 14 版的已有数据库时，应用先在数据目录的 `backups/` 留存迁移前数据库，再按顺序升级。第 7 版引入教师分工，第 8 版加入后台任务、操作记录和图片预览，第 9 版记录远端导出包的位置和大小，第 10 版仅把旧默认活动名更正为「一纸千年」，自定义标题不变。原管理员密码和学生链接不变。保留单实例，切勿用两个应用进程同时挂载相同数据卷。回退时使用同一时间点的完整数据卷和旧镜像；仅恢复数据库会使后来上传的作品与记录不一致。
 
 第 11 版把每条历史个人活动、小组研学记录各自作为独立项目的第一期。标题相同也不会自动合并。学生链接、公开分享、教师权限和作品仍属于原期次。使用新版本的项目管理入口再次开期。历史数据没有学校、人数等信息时留空，不靠标题猜测。
 
 第 13 版移除未上线的网页编辑器。若曾运行第 12 版，旧编辑内容只保留在升级前的数据库备份中，不再渲染。活动、作品、教师权限和二维码不变。
 
+第 14 版保留项目编号、期号、活动编号和原教师分工。项目的征集方式改为新一期的默认值，不再约束其他期次。升级前原始个人活动（编号 1）保留古风提示；新开个人课需明确选择。已有协作路线、发布记录与全营成果不变。
+
 第 12 版将旧类型、教师权限、审计、队列、项目编号和发布记录一并迁移。既有活动保留原网页和地图。旧 `/honglian`、`/admin/hl`、`/hl-tiles/` 和旧静态资源地址通过 308 跳转；已发放的个人码和分享码地址不变。
 
 首次打开数据卷时，在 `uploads/` 内按 `projects/项目编号/sessions/期号/` 分开存放 `originals/` 和 `previews/`。文件系统须支持同卷硬链接。全部目标确认后才移除原位置的目录项。缺件或冲突会阻止启动，需从备份核对，不要手工跳过。回退须同时恢复升级前的完整数据卷及镜像。
 
-地图沿用原桶和域名；新配置使用 `COLLABORATIVE_OSS_TILES`、`COLLABORATIVE_ROUTE_TILES`。如切换资源位置，先核验 `MAP_OSS_BUCKET`、`MAP_OSS_DOMAIN`（不带协议）、`MAP_OSS_PREFIX` 下的 `tiles/`。地图读取角色可用 `MAP_OSS_ROLE` 指定，未填时优先沿用 `WORK_OSS_ROLE`。
+地图沿用原桶和域名；新配置使用 `COLLABORATIVE_OSS_TILES`、`COLLABORATIVE_ROUTE_TILES`。如切换资源位置，先核验 `MAP_OSS_BUCKET`、`MAP_OSS_DOMAIN`（不带协议）、`MAP_OSS_PREFIX` 下的 `tiles/`。地图读取角色可用 `MAP_OSS_ROLE` 指定，地图与资料共桶时，未指定的地图角色优先沿用 `ASSET_OSS_ROLE`，其次为 `WORK_OSS_ROLE`。应用角色只读地图；发布写入使用单独限定目录的身份。
 
-### 可选：手动验证通配符证书签发
+自定义域名证书由独立的 cert-manager 服务管理，应用只使用已验证的 HTTPS 域名。研学服务器不需要 DNS 改写、证书签发或部署权限。
 
-`cmd/certcheck` 仅连接 Let's Encrypt staging。运行 `CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o main ./cmd/certcheck`，将可执行文件 `main` 放在新 ZIP 根目录，上传至上海 FC Go 1.x 事件函数，处理程序 `main`，公网出站开启，超时 900 秒。使用独立函数角色，只授权在 `acme-camp.noel-psc.cn` 添加、删除验证记录。不要配置定时或 HTTP 触发器。
+### 可选：作品与教学资料迁移到私有 OSS
 
-确认 `_acme-challenge.camp.noel-psc.cn` 已委托至上述独立区，阅读 [测试环境条款](https://acme-staging-v02.api.letsencrypt.org/directory) 中的 `meta.termsOfService` 并同意后，手动传入 `{"agreeStagingTerms":true}`。成功返回 `staging-ok`。程序仅删除本次创建的 TXT，不改 CNAME；若调用被强制终止或清理报错，检查验证区有无残留。测试证书不受浏览器信任，密钥不持久化，不会更新 OSS。
+先备份全卷，参考 [异地备份与恢复](OSS-BACKUP.md)。按需在上海启用作品、教学资料其中一个或两个私有桶，开启阻止公共访问与服务端加密。对应角色需有已启用桶的 GetBucketAcl 和以下目录的 GetObject、PutObject、DeleteObject、AbortMultipartUpload、ListParts 权限：作品桶 `projects/*/sessions/*`、`staging/*`、`exports/*`，教学资源桶 `projects/*/shared/*`。地图瓦片单独授权只读。项目共用课件和地图文件位于教学资源桶  `projects/项目编号/shared/`。各期原件和预览分别位于 `projects/项目编号/sessions/期号/originals/` 和 `projects/项目编号/sessions/期号/previews/`。两个编号均至少六位，项目改名不改变路径。配置 CORS 仅允许正式站 HTTPS 来源的 PUT、GET、HEAD 和 Content-Type、Range 请求头。`staging/` 一天过期，`exports/` 两天过期兜底，清理未完成分片；不要给原件和预览设置过期时间。
 
-### 正式证书与续期
-
-使用上面的构建命令加 `-tags production`，单独打包。仅允许受信管理员调用，FC 最大实例数和单实例并发均设为 1，禁止多版本同时运行。保留 DNS 验证权限，增加 `yundun-cert:UploadUserCertificate` 及对 `noel-camp-assets/cert-renewal/camp.json` 的 GetObject、PutObject。状态文件保存证书编号、指纹和时间，不含密钥。证书及私钥交给阿里云数字证书管理服务（CAS）。不要删除状态文件或给它设置过期时间。
-
-首次确认正式条款后配置 `ACME_ACCEPT_TERMS=yes`、`CERT_MODE=bootstrap`，用 `{}` 手动调用。`manual-bind` 表示需在两个 OSS 域名分别绑定该证书。再次调用，只有 `verified` 表示两个域名通过公网 TLS 校验且指纹匹配。签发尝试间隔至少 36 小时；上传异常先查 CAS 列表，不要清空状态强制重签。
-
-首次验证通过后，设置每日定时触发和函数执行失败告警。剩余有效期降至三分之一时续签。选择一种方式：
-
-- `CERT_MODE=notify`：沿用首次签发权限，不创建付费部署任务。新证书上传后，任一域名未匹配就返回函数错误以触发告警。按告警里的编号手动绑定两个域名，再调用至 `verified`。未配置告警时不会主动通知你。
-- `CERT_MODE=auto`：确认部署费用及账号级 `yundun-cert:CreateDeploymentJob`、`yundun-cert:UpdateDeploymentJobStatus` 风险后才授权。配置 `CAS_RESOURCE_IDS`（CAS 两个 OSS 资源数字 ID，逗号分隔）、`CAS_CONTACT_ID`。创建任务后会请求进入待执行状态。`pending` 不代表部署成功，下一次调用核对两个域名。超过一小时仍不匹配会报错，48 小时后可重试，最多三次。失败时检查 CAS 任务及两个域名实际证书，必要时分别重新绑定原有效证书。停用自动部署时关闭定时器并恢复 bootstrap。
-
-### 可选：作品迁移到私有 OSS
-
-先备份全卷，参考 [异地备份与恢复](OSS-BACKUP.md)。在上海创建两个私有桶，开启阻止公共访问与服务端加密。统一实例角色需有两桶 GetBucketAcl 和以下目录的 GetObject、PutObject、DeleteObject、AbortMultipartUpload、ListParts 权限：作品桶 `projects/*/sessions/*`、`staging/*`、`exports/*`，教学资源桶 `projects/*/shared/*`。地图瓦片单独授权只读。项目共用课件和地图文件位于教学资源桶  `projects/项目编号/shared/`。各期原件和预览分别位于 `projects/项目编号/sessions/期号/originals/` 和 `projects/项目编号/sessions/期号/previews/`。两个编号均至少六位，项目改名不改变路径。配置 CORS 仅允许正式站 HTTPS 来源的 PUT、GET、HEAD 和 Content-Type、Range 请求头。`staging/` 一天过期，`exports/` 两天过期兜底，清理未完成分片；不要给原件和预览设置过期时间。
-
-以下命令使用含迁移工具的新版镜像和新版 Compose。先在停写的第 8 版或更新的数据卷执行；不要并行启动应用。配置 `WORK_OSS_BUCKET`、`ASSET_OSS_BUCKET`、`WORK_OSS_ROLE` 后再复制，任何报错都不要切换。`inventory` 仅读本地文件，`copy` 跳过内容相同的对象，遇到冲突停止；`verify` 按数据库引用逐件比对原件、两档预览及发布快照的长度与 SHA-256。命令只输出汇总，不上传学生名单或数据库。
+以下命令使用含迁移工具的新版镜像和新版 Compose。先在停写的第 8 版或更新的数据卷执行；不要并行启动应用。作品使用 `WORK_OSS_BUCKET` 和 `WORK_OSS_ROLE`，教学资料使用 `ASSET_OSS_BUCKET` 和 `ASSET_OSS_ROLE`（未填沿用 `WORK_OSS_ROLE`）。未启用的桶及其域名留空。`inventory`、`copy` 和 `verify` 后可指定 `works`、`materials` 或 `all`，省略范围时处理已配置的类别，无桶时仅支持本地盘点。先执行 `upgrade` 再复制，任何报错都不要切换。`inventory` 仅读本地文件，`copy` 跳过内容相同的对象，遇到冲突停止；`verify` 按数据库引用逐件比对原件、两档预览及发布快照的长度与 SHA-256。命令只输出汇总，不上传学生名单或数据库。
 
 ```bash
 docker compose run --rm --no-deps camp works-oss upgrade
@@ -69,7 +56,7 @@ docker compose run --rm --no-deps camp works-oss copy
 docker compose run --rm --no-deps camp works-oss verify
 ```
 
-核验一致后才用相同配置启动单实例。用隔离活动验证浏览器跨域上传、签名视频拖动、图片显示和导出，再开放入口。若默认域名限制浏览器预览，须先绑定独立域名并启用 HTTPS，将域名（不含协议和路径）分别填入 `WORK_OSS_DOMAIN` 和 `ASSET_OSS_DOMAIN`。不能通过开放公共读绕过。切回本地模式时清空两个桶名、域名和统一角色变量，保留当前数据卷和兼容的应用版本；远端 ZIP 需要重新生成。恢复更早的数据库前须单独保护切换后新收到的作品。
+核验一致后才用相同配置启动单实例。用隔离活动验证浏览器跨域上传、签名视频拖动、图片显示和导出，再开放入口。若默认域名限制浏览器预览，须先绑定独立域名并启用 HTTPS，将域名（不含协议和路径）分别填入 `WORK_OSS_DOMAIN` 和 `ASSET_OSS_DOMAIN`。不能通过开放公共读绕过。切回本地模式时清空对应桶名、域名及不再使用的角色变量，保留当前数据卷和兼容的应用版本；远端 ZIP 需要重新生成。恢复更早的数据库前须单独保护切换后新收到的作品。
 
 以下命令在服务器原部署目录执行。备份前先拉取用于打包的工具镜像，减少停机时间。请先结束正在进行的上传，选择活动低峰操作。
 

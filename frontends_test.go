@@ -42,7 +42,7 @@ func TestFrontendSelectionByProjectAndPeriod(t *testing.T) {
 	}
 	for n := 2; n <= 3; n++ {
 		title := fmt.Sprintf("春游%d", n)
-		s.post(t, path, url.Values{"action": {"session"}, "title": {title}, "number": {fmt.Sprint(n)}, "school": {"同一学校"}, "held_on": {"2027-03-01"}, "capacity": {"32"}, "deadline": {"2099-12-31T12:00"}, "roster_id": {"1"}}, 303)
+		s.post(t, path, url.Values{"action": {"session"}, "title": {title}, "number": {fmt.Sprint(n)}, "school": {"同一学校"}, "held_on": {"2027-03-01"}, "capacity": {"32"}, "deadline": {"2099-12-31T12:00"}, "roster_period": {"1"}}, 303)
 		var token string
 		if err := s.app.db.QueryRow(`SELECT token FROM students st JOIN project_sessions s ON st.activity_id=s.activity_id WHERE s.project_id=? AND s.session_no=?`, solo, n).Scan(&token); err != nil {
 			t.Fatal(err)

@@ -25,6 +25,10 @@ type CollaborativeCampaign struct {
 	IsDefault        bool
 	MapEnabled       bool
 	Historical       bool
+	GroupsOnly       bool
+	NoFinale         bool
+	FinaleID         int64
+	FinaleNo         int
 	GroupCount       int
 	StationCount     int
 	SessionNo        int
@@ -232,6 +236,7 @@ type CollaborativeShowcase struct {
 	GroupNo     int
 	GroupName   string
 	IsFinale    bool
+	GroupsOnly  bool
 }
 
 type CollaborativePublishVersion struct {

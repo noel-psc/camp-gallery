@@ -6,9 +6,9 @@
   </section>
   <article class="collaborative-panel collaborative-stack">
     <section>
-      <h2>{{.Campaign.GroupCount}} 个小组，{{.Campaign.StationCount}} 个站点</h2>
+      <h2>{{.Campaign.GroupCount}} 个小组{{if not .Campaign.GroupsOnly}}，{{.Campaign.StationCount}} 个站点{{end}}</h2>
       {{with .Campaign.AboutMethod}}<div class="collaborative-prose">{{.}}</div>{{end}}
-      <p>{{if .Campaign.Historical}}在<a href="{{.SharePath}}">长征路线</a>上按先后顺序读故事。{{else}}打开<a href="{{.SharePath}}">课程站点</a>，了解每一站的任务。{{end}}想找孩子的作品，可以按组查看<a href="{{.SharePath}}/works">小组作品</a>。最后一站展示<a href="{{.SharePath}}/station/{{.Campaign.StationCount}}">全营成果</a>。</p>
+      <p>{{if .Campaign.Historical}}在<a href="{{.SharePath}}">长征路线</a>上按先后顺序读故事。{{else if not .Campaign.GroupsOnly}}打开<a href="{{.SharePath}}">课程站点</a>，了解每一站的任务。{{end}}想找孩子的作品，可以按组查看<a href="{{.SharePath}}/works">小组作品</a>。{{with .Campaign.FinaleNo}}全班共同完成的作品收在<a href="{{$.DetailURL .}}">全营成果</a>里。{{end}}</p>
     </section>
     <section>
       <h2>交作品和看展，扫哪个码？</h2>

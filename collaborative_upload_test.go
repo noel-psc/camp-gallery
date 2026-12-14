@@ -78,6 +78,22 @@ func TestCollaborativeUploadNoteRetryAcrossEncodings(t *testing.T) {
 	}
 }
 
+func TestCollaborativeDocumentQuotaIndependentOfMediaLimits(t *testing.T) {
+	camp := CollaborativeCampaign{MaxSubmitImages: 1, MaxSubmitVideos: 1, MaxSubmitMB: 1}
+	var quota collaborativeBatchQuota
+	for i := range 100 {
+		if err := quota.add(camp, "doc", 1024); err != nil {
+			t.Fatalf("document %d: %v", i+1, err)
+		}
+	}
+	if err := quota.add(camp, "note", 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := quota.add(camp, "image", 1024); err == nil {
+		t.Fatal("mixed batch exceeded total file limit")
+	}
+}
+
 func TestCollaborativeUploadBatchQuotaAndFileRetry(t *testing.T) {
 	s := newTestSite(t)
 	camp := collaborativeDefaultCampaign(t, s.app)

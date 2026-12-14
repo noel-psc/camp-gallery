@@ -59,6 +59,7 @@ type Page struct {
 	Projects *projectPage
 
 	SessionTask                               string
+	StoryPrompts                              bool
 	Exports                                   *exportsPage
 	Operations                                *operationsPage
 	Staff                                     *staffIdentity

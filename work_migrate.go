@@ -155,14 +155,42 @@ func migrateLegacyStaging(root *os.Root, base string) error {
 	return nil
 }
 
-// Run with camp stopped. Only referenced objects belong in the private bucket;
-// staging areas, student tokens, display names and the database never go there.
-func migrateWorks(ctx context.Context, dir, mode string, o, materials *workObjects) error {
-	if mode != "inventory" && mode != "copy" && mode != "verify" {
-		return errors.New("works-oss inventory|copy|verify")
+const worksOSSUsage = "works-oss upgrade 或 works-oss inventory|copy|verify [works|materials|all]"
+
+// Run with camp stopped. Inventory also works before any bucket is configured.
+func migrateWorks(ctx context.Context, dir, mode string, o, materials *workObjects, scope ...string) error {
+	if (mode != "inventory" && mode != "copy" && mode != "verify") || len(scope) > 1 {
+		return errors.New(worksOSSUsage)
 	}
-	if mode != "inventory" && (o == nil || materials == nil) {
-		return errors.New("未配置作品桶和教学资源桶")
+	works, shared := o != nil, materials != nil
+	if len(scope) == 1 {
+		switch scope[0] {
+		case "works", "materials", "all":
+			works, shared = scope[0] != "materials", scope[0] != "works"
+		default:
+			return errors.New(worksOSSUsage)
+		}
+	} else if !works && !shared {
+		works, shared = true, true
+	}
+	if mode != "inventory" {
+		// Check every selected target before copying anything, never an unrelated bucket.
+		if works && o == nil {
+			return errors.New("未配置作品桶 WORK_OSS_BUCKET")
+		}
+		if shared && materials == nil {
+			return errors.New("未配置教学资源桶 ASSET_OSS_BUCKET")
+		}
+		if works {
+			if err := o.checkPrivate(); err != nil {
+				return err
+			}
+		}
+		if shared {
+			if err := materials.checkPrivate(); err != nil {
+				return err
+			}
+		}
 	}
 	path, err := filepath.Abs(filepath.Join(dir, "camp.sqlite3"))
 	if err != nil {
@@ -174,6 +202,18 @@ func migrateWorks(ctx context.Context, dir, mode string, o, materials *workObjec
 		return err
 	}
 	defer db.Close()
+	if works {
+		if err := migrateSessionWorks(ctx, db, dir, mode, o); err != nil {
+			return err
+		}
+	}
+	if shared {
+		return migrateSharedMaterials(ctx, db, dir, mode, materials)
+	}
+	return nil
+}
+
+func migrateSessionWorks(ctx context.Context, db *sql.DB, dir, mode string, o *workObjects) error {
 	plan, err := workMigrationPlan(ctx, db)
 	if err != nil {
 		return err
@@ -196,7 +236,7 @@ func migrateWorks(ctx context.Context, dir, mode string, o, materials *workObjec
 			if err != nil {
 				return fmt.Errorf("项目 %d 第 %d 期的引用文件无法打开", session.projectID, session.sessionNo)
 			}
-			size, added, err := syncWork(ctx, o, mode, key, f)
+			size, added, err := syncWork(ctx, o, mode, key, f, 0)
 			f.Close()
 			if err != nil {
 				return fmt.Errorf("项目 %d 第 %d 期的作品：%w", session.projectID, session.sessionNo, err)
@@ -209,7 +249,7 @@ func migrateWorks(ctx context.Context, dir, mode string, o, materials *workObjec
 		}
 	}
 	fmt.Printf("%s: objects=%d bytes=%d copied=%d\n", mode, count, total, copied)
-	return migrateSharedMaterials(ctx, db, dir, mode, materials)
+	return nil
 }
 
 type workMigrationSession struct {
@@ -226,7 +266,7 @@ func workMigrationPlan(ctx context.Context, db *sql.DB) (map[workMigrationSessio
  UNION ALL SELECT 'collaborative',campaign_id,filename,preview_filename FROM session_publish_items
  ) SELECT coalesce(p.id,0),coalesce(ps.session_no,0),r.kind='collaborative',r.filename,r.preview FROM refs r
  LEFT JOIN project_sessions ps ON ps.kind=r.kind AND ps.activity_id=r.activity_id
- LEFT JOIN projects p ON p.id=ps.project_id AND p.kind=ps.kind
+ LEFT JOIN projects p ON p.id=ps.project_id
  WHERE r.filename<>'' OR r.preview<>''`)
 	if err != nil {
 		return nil, fmt.Errorf("读取作品期次失败（旧库请先停服执行 works-oss upgrade）：%w", err)
@@ -260,17 +300,20 @@ func workMigrationPlan(ctx context.Context, db *sql.DB) (map[workMigrationSessio
 	return plan, rows.Err()
 }
 
-func syncWork(ctx context.Context, o *workObjects, mode, key string, f *os.File) (int64, bool, error) {
+func syncWork(ctx context.Context, o *workObjects, mode, key string, f *os.File, recordedSize int64) (int64, bool, error) {
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		return 0, false, errors.New("原件不可用")
+	}
+	if recordedSize != 0 && info.Size() != recordedSize {
+		return 0, false, errors.New("原件长度与记录不符")
+	}
 	if mode == "inventory" {
-		info, err := f.Stat()
-		if err != nil || !info.Mode().IsRegular() {
-			return 0, false, errors.New("原件不可用")
-		}
 		return info.Size(), false, nil
 	}
 	h := sha256.New()
 	size, err := io.Copy(h, f)
-	if err != nil {
+	if err != nil || size != info.Size() {
 		return 0, false, errors.New("原件读取失败")
 	}
 	want := h.Sum(nil)

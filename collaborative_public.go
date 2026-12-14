@@ -85,6 +85,32 @@ type collaborativePage struct {
 	CanManage        bool
 }
 
+// In a groups-only course each group owns the slot with its group number.
+// Keep that storage detail out of links; route courses retain their original URLs.
+func (p *collaborativePage) DetailURL(no int) string {
+	if !p.Campaign.GroupsOnly {
+		return p.SharePath + "/station/" + strconv.Itoa(no)
+	}
+	if no == p.Campaign.FinaleNo {
+		return p.SharePath + "/finale"
+	}
+	return p.SharePath + "/group/" + strconv.Itoa(no)
+}
+
+func (p *collaborativePage) PresentURL(no int) string {
+	path := p.SharePath + "/present"
+	switch {
+	case no == 0:
+		return path
+	case !p.Campaign.GroupsOnly:
+		return path + "?station=" + strconv.Itoa(no)
+	case no == p.Campaign.FinaleNo:
+		return path + "?finale=1"
+	default:
+		return path + "?group=" + strconv.Itoa(no)
+	}
+}
+
 type collaborativeDraftEntry struct {
 	Missing bool
 	Asset   CollaborativeAsset
@@ -181,6 +207,8 @@ func (a *App) registerCollaborative() error {
 	a.mux.HandleFunc("GET /collaborative", a.collaborativeEntry)
 	a.mux.HandleFunc("GET /c/{share}", a.collaborativeRoute)
 	a.mux.HandleFunc("GET /c/{share}/station/{no}", a.collaborativeStationDetail)
+	a.mux.HandleFunc("GET /c/{share}/group/{group}", a.collaborativeStationDetail)
+	a.mux.HandleFunc("GET /c/{share}/finale", a.collaborativeStationDetail)
 	a.mux.HandleFunc("GET /c/{share}/works", a.collaborativeWorks)
 	a.mux.HandleFunc("GET /c/{share}/about", a.collaborativeAbout)
 	a.mux.HandleFunc("GET /c/{share}/present", a.collaborativePresent)
@@ -209,7 +237,7 @@ func (a *App) collaborativeRender(w http.ResponseWriter, r *http.Request, name s
 	if page.Notice == "" {
 		page.Notice = truncate(r.URL.Query().Get("notice"), 200)
 	}
-	if code == http.StatusOK && a.renderFrontend(w, r, "collaborative", page.Campaign.ID, name, page) {
+	if code == http.StatusOK && a.renderFrontend(w, r, "collaborative", page.Campaign.ID, name, &page) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -220,7 +248,7 @@ func (a *App) collaborativeRender(w http.ResponseWriter, r *http.Request, name s
 	} else if strings.HasPrefix(name, "collaborative_admin") {
 		entry = "collaborative_admin_base.html"
 	}
-	if err := a.collaborativeViews[name].ExecuteTemplate(w, entry, page); err != nil {
+	if err := a.collaborativeViews[name].ExecuteTemplate(w, entry, &page); err != nil {
 		a.logger.Error("collaborative render failed", "page", name, "error", err)
 	}
 }
@@ -265,10 +293,11 @@ func (a *App) loadCollaborativeRouteBundle(ctx context.Context, camp Collaborati
 	for _, st := range stations {
 		grp := groupByStation[st.ID]
 		sh := showcaseByStation[st.ID]
-		sv := collaborativeStationView{
-			Station: st,
-			Group:   grp,
-			Badge:   st.DisplayBadge(grp),
+		sv := collaborativeStationView{Station: st, Group: grp}
+		if camp.GroupsOnly {
+			sv.Badge = st.Name
+		} else {
+			sv.Badge = st.DisplayBadge(grp)
 		}
 		if !withItems && camp.MapEnabled {
 			sv.PinX, sv.PinY = st.MapX, st.MapY
@@ -325,24 +354,23 @@ func (a *App) collaborativeRoute(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if camp.GroupsOnly {
+		a.collaborativeWorksPage(w, r, camp)
+		return
+	}
 	views, groups, poly, studentCount, err := a.loadCollaborativeRouteBundle(r.Context(), camp, false)
 	if err != nil {
 		a.internal(w, r, err)
 		return
 	}
-	activeNo := collaborativeSelectedStation(r, views)
+	activeNo := collaborativeSelectedStation(r, &camp, views)
 	sharePath := "/c/" + url.PathEscape(camp.ShareToken)
 	title := camp.Title + " · 课程站点"
 	if camp.Historical {
 		title = camp.Title + " · 长征路线"
 	}
 	if camp.Historical && camp.MapEnabled && a.tileSigner != nil {
-		const header = "Content-Security-Policy"
-		policy := w.Header().Get(header)
-		if a.objects == nil {
-			policy += "; connect-src 'self'"
-		}
-		w.Header().Set(header, policy+" "+a.tileSigner.origin)
+		allowConnection(w, a.tileSigner.origin)
 	}
 	a.collaborativeRender(w, r, "collaborative_route", collaborativePage{
 		Title:           title,
@@ -358,8 +386,25 @@ func (a *App) collaborativeRoute(w http.ResponseWriter, r *http.Request) {
 	}, 200)
 }
 
-func collaborativeSelectedStation(r *http.Request, views []collaborativeStationView) int {
-	if n, err := strconv.Atoi(r.URL.Query().Get("station")); err == nil {
+func collaborativeGroupSlot(camp *CollaborativeCampaign, raw string) int {
+	no, err := strconv.Atoi(raw)
+	if err != nil || !camp.GroupsOnly || no < 1 || no > camp.GroupCount {
+		return 0
+	}
+	return no
+}
+
+func collaborativeSelectedStation(r *http.Request, camp *CollaborativeCampaign, views []collaborativeStationView) int {
+	query := r.URL.Query()
+	if camp.GroupsOnly {
+		if query.Get("finale") == "1" {
+			return camp.FinaleNo
+		}
+		if group := query.Get("group"); group != "" {
+			return collaborativeGroupSlot(camp, group)
+		}
+	}
+	if n, err := strconv.Atoi(query.Get("station")); err == nil {
 		for i := range views {
 			if views[i].Station.StationNo == n {
 				return n
@@ -419,9 +464,20 @@ func (a *App) collaborativeStationDetail(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	sharePath := "/c/" + url.PathEscape(camp.ShareToken)
-	no, err := strconv.Atoi(r.PathValue("no"))
-	if err != nil || no < 1 || no > camp.StationCount {
-		a.collaborativeFail(w, r, sharePath, 404, "没有找到这个路线站点")
+	missing := "没有找到这个路线站点"
+	if camp.GroupsOnly {
+		missing = "没有找到这份成果"
+	}
+	var no int
+	if station := r.PathValue("no"); station != "" {
+		no, _ = strconv.Atoi(station)
+	} else if group := r.PathValue("group"); group != "" {
+		no = collaborativeGroupSlot(&camp, group)
+	} else if camp.GroupsOnly {
+		no = camp.FinaleNo
+	}
+	if no < 1 || no > camp.StationCount {
+		a.collaborativeFail(w, r, sharePath, 404, missing)
 		return
 	}
 	views, _, _, _, err := a.loadCollaborativeRouteBundle(r.Context(), camp, true)
@@ -431,16 +487,20 @@ func (a *App) collaborativeStationDetail(w http.ResponseWriter, r *http.Request)
 	}
 	current, prev, next, found := buildStationNeighbors(views, no)
 	if !found {
-		a.collaborativeFail(w, r, sharePath, 404, "没有找到这个路线站点")
+		a.collaborativeFail(w, r, sharePath, 404, missing)
 		return
 	}
 	var finaleSections []collaborativeFinaleSection
 	if camp.Historical && current.Station.IsFinale && current.Published {
 		finaleSections = buildFinaleSections(current.Version.Items)
 	}
+	title, active := current.Station.Name+" · "+camp.Title, "works"
+	if !camp.GroupsOnly {
+		title, active = fmt.Sprintf("第%d站 %s", no, title), "route"
+	}
 	a.collaborativeRender(w, r, "collaborative_station", collaborativePage{
-		Title:          fmt.Sprintf("第%d站 %s · %s", current.Station.StationNo, current.Station.Name, camp.Title),
-		ActiveNav:      "route",
+		Title:          title,
+		ActiveNav:      active,
 		Campaign:       camp,
 		SharePath:      sharePath,
 		Current:        current,
@@ -451,18 +511,24 @@ func (a *App) collaborativeStationDetail(w http.ResponseWriter, r *http.Request)
 }
 
 func (a *App) collaborativeWorks(w http.ResponseWriter, r *http.Request) {
-	camp, ok := a.collaborativeCampaignFromPath(w, r)
-	if !ok {
-		return
+	if camp, ok := a.collaborativeCampaignFromPath(w, r); ok {
+		a.collaborativeWorksPage(w, r, camp)
 	}
-	views, groups, _, _, err := a.loadCollaborativeRouteBundle(r.Context(), camp, true)
+}
+
+func (a *App) collaborativeWorksPage(w http.ResponseWriter, r *http.Request, camp CollaborativeCampaign) {
+	views, groups, _, students, err := a.loadCollaborativeRouteBundle(r.Context(), camp, true)
 	if err != nil {
 		a.internal(w, r, err)
 		return
 	}
-	groupFilter, _ := strconv.Atoi(r.URL.Query().Get("group"))
-	stationFilter, _ := strconv.Atoi(r.URL.Query().Get("station"))
-	kind := r.URL.Query().Get("kind")
+	query := r.URL.Query()
+	groupFilter, _ := strconv.Atoi(query.Get("group"))
+	var stationFilter int
+	if !camp.GroupsOnly {
+		stationFilter, _ = strconv.Atoi(query.Get("station"))
+	}
+	kind := query.Get("kind")
 	if kind != "image" && kind != "video" && kind != "doc" && kind != "note" {
 		kind = ""
 	}
@@ -473,6 +539,7 @@ func (a *App) collaborativeWorks(w http.ResponseWriter, r *http.Request) {
 		SharePath:     "/c/" + url.PathEscape(camp.ShareToken),
 		Stations:      views,
 		Groups:        groups,
+		StatsStudents: students,
 		KindFilter:    kind,
 		GroupFilter:   groupFilter,
 		StationFilter: stationFilter,
@@ -504,10 +571,15 @@ func (a *App) collaborativePresent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(views) == 0 {
-		a.collaborativeFail(w, r, sharePath, 404, "暂无可展示站点")
+		a.collaborativeFail(w, r, sharePath, 404, "暂无可展示内容")
 		return
 	}
-	current, prev, next, _ := buildStationNeighbors(views, collaborativeSelectedStation(r, views))
+	no := collaborativeSelectedStation(r, &camp, views)
+	current, prev, next, found := buildStationNeighbors(views, no)
+	if !found {
+		a.collaborativeFail(w, r, sharePath, 404, "没有找到这份成果")
+		return
+	}
 	var firstGroupStationNo int
 	for i := range views {
 		if views[i].Group != nil {

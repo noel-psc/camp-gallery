@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"os"
 	"regexp"
 	"strings"
 	"time"
@@ -38,9 +39,17 @@ func (s *tileSigner) enableRoute() error {
 	return nil
 }
 
+func tileRole() string {
+	role := env("WORK_OSS_ROLE", "CampMapsRole")
+	if routetiles.Bucket() == os.Getenv("ASSET_OSS_BUCKET") {
+		role = env("ASSET_OSS_ROLE", role)
+	}
+	return env("MAP_OSS_ROLE", role)
+}
+
 func newTileSigner() *tileSigner {
 	return tilesWithProvider(credentials.NewEcsRoleCredentialsProvider(func(o *credentials.EcsRoleCredentialsProviderOptions) {
-		o.RamRole = env("MAP_OSS_ROLE", env("WORK_OSS_ROLE", "CampMapsRole"))
+		o.RamRole = tileRole()
 	}))
 }
 

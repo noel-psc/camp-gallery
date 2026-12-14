@@ -2,18 +2,18 @@
 <section class="collaborative-panel collaborative-mb">
   <div class="collaborative-toolbar">
     <div>
-      <h1>第{{.Showcase.StationNo}}站 · {{.Showcase.StationName}}</h1>
+      <h1>{{if not .Campaign.GroupsOnly}}第{{.Showcase.StationNo}}站 · {{end}}{{.Showcase.StationName}}</h1>
       <p class="collaborative-meta">
-        {{if .Showcase.IsFinale}}归属：全营共同终点{{else}}归属：{{.Showcase.GroupName}}{{end}} ·
+        {{if not .Campaign.GroupsOnly}}归属：{{if .Showcase.IsFinale}}全营共同终点{{else}}{{.Showcase.GroupName}}{{end}} · {{end}}
         {{if .Current.Published}}<span class="collaborative-badge collaborative-badge-green">当前公开：第{{.Current.Version.VersionNo}}版</span>{{else}}<span class="collaborative-badge collaborative-badge-muted">尚未公开发布</span>{{end}}
       </p>
     </div>
     <form method="get" action="/admin/collaborative/publish" class="collaborative-flex-row">
       <input type="hidden" name="campaign" value="{{.Campaign.ID}}">
-      <select name="station" aria-label="切换编辑站点">
+      <select name="station" aria-label="切换编辑对象">
         {{range .Stations}}
           {{if not (or .Group .Station.IsFinale)}}{{continue}}{{end}}
-          <option value="{{.Station.ID}}" {{if eq .Station.ID $.Showcase.StationID}}selected{{end}}>{{.Station.HistoryOrder}}. {{.Station.Name}}（第{{.Station.StationNo}}站）{{if .Published}} · 已发布{{end}}</option>
+          <option value="{{.Station.ID}}" {{if eq .Station.ID $.Showcase.StationID}}selected{{end}}>{{if $.Campaign.GroupsOnly}}{{.Station.Name}}{{else}}{{.Station.HistoryOrder}}. {{.Station.Name}}（第{{.Station.StationNo}}站）{{end}}{{if .Published}} · 已发布{{end}}</option>
         {{end}}
       </select>
       <button type="submit" class="collaborative-btn collaborative-btn-soft collaborative-btn-sm">切换</button>
@@ -39,9 +39,9 @@
       {{range .DraftEntries}}{{if .Missing}}{{$missing = addInt $missing 1}}{{end}}{{end}}
       {{if $missing}}
       <div class="collaborative-flash collaborative-flash-warn" role="alert">
-        <strong>草稿中有 {{$missing}} 条素材已被移除。</strong>
+        <strong>草稿中有 {{$missing}} 条素材已被移除或不再属于本组。</strong>
         <p>下方只列出仍可用的素材。请核对顺序、说明和封面，确认后重新保存草稿，再继续添加素材或发布。</p>
-        {{range .DraftEntries}}{{if .Missing}}<div>缺失素材 #{{.Asset.ID}}{{if .Caption}}：{{.Caption}}{{end}}</div>{{end}}{{end}}
+        {{range .DraftEntries}}{{if .Missing}}<div>缺失素材 #{{.Asset.ID}}：{{.Asset.Title}}{{if .Caption}}（{{.Caption}}）{{end}}</div>{{end}}{{end}}
         <label><input type="checkbox" required> 我已核对，确认保存时移除缺失素材</label>
       </div>
       {{end}}
@@ -98,14 +98,14 @@
       <input type="hidden" name="csrf" value="{{.CSRF}}">
       <input type="hidden" name="showcase_id" value="{{.Showcase.ID}}">
       <input type="hidden" name="published_version_id" value="{{.Showcase.PublishedVersionID}}">
-      <button type="submit" class="collaborative-text-btn" name="action" value="withdraw" data-confirm="撤回后，公开页将显示“{{if .Showcase.IsFinale}}全营{{else}}本组{{end}}成果正在整理”。草稿、素材和站点内容都会保留。确定撤回吗？">撤回公开展示</button>
+      <button type="submit" class="collaborative-text-btn" name="action" value="withdraw" data-confirm="撤回后，公开页将显示“{{if .Showcase.IsFinale}}全营{{else}}本组{{end}}成果正在整理”。草稿和素材都会保留。确定撤回吗？">撤回公开展示</button>
     </form>
     {{end}}
   </section>
 
   <section class="collaborative-panel">
-    <h2>本站候选素材</h2>
-    <p class="collaborative-meta">这里汇集了本组学生提交、教师代传及小组/全营上传素材；也可以去 <a href="/admin/collaborative/inbox?campaign={{.Campaign.ID}}">素材收集箱</a> 跨站选用。</p>
+    <h2>{{if .Showcase.IsFinale}}全营{{else}}本组{{end}}候选素材</h2>
+    <p class="collaborative-meta">{{if .Showcase.IsFinale}}可从<a href="/admin/collaborative/inbox?campaign={{.Campaign.ID}}">素材收集箱</a>选入小组作品。{{else}}这里列出本组学生和老师上传的素材。{{end}}</p>
     <div class="collaborative-stack">
       {{range .Assets}}
       <div class="collaborative-preview-item">
@@ -120,7 +120,7 @@
         <button type="submit" form="collaborative-draft-form" formnovalidate class="collaborative-btn collaborative-btn-soft collaborative-btn-sm" name="add_asset_id" value="{{.ID}}" {{if $missing}}disabled{{end}}>加入草稿并保存</button>
       </div>
       {{else}}
-      <div class="collaborative-empty-box">本站暂无候选素材。</div>
+      <div class="collaborative-empty-box">暂无候选素材。</div>
       {{end}}
     </div>
   </section>

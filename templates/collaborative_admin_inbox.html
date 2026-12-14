@@ -13,14 +13,16 @@
   <h1>素材收集箱（{{.Inbox.Total}} 条）</h1>
   <form class="collaborative-form-row" method="get" action="/admin/collaborative/inbox">
     <input type="hidden" name="campaign" value="{{.Campaign.ID}}">
-    <select name="station" aria-label="按站点筛选">
-      <option value="">全部站点</option>
-      {{range .Stations}}{{if or .Group .Station.IsFinale}}<option value="{{.Station.ID}}" {{if eq $.StationIDFilter .Station.ID}}selected{{end}}>第{{.Station.StationNo}}站 {{.Station.Name}}</option>{{end}}{{end}}
+    <select name="station" aria-label="{{if .Campaign.GroupsOnly}}按成果归属筛选{{else}}按站点筛选{{end}}">
+      <option value="">{{if .Campaign.GroupsOnly}}全部成果{{else}}全部站点{{end}}</option>
+      {{range .Stations}}{{if or .Group .Station.IsFinale}}<option value="{{.Station.ID}}" {{if eq $.StationIDFilter .Station.ID}}selected{{end}}>{{if not $.Campaign.GroupsOnly}}第{{.Station.StationNo}}站 {{end}}{{.Station.Name}}</option>{{end}}{{end}}
     </select>
+    {{if or (not .Campaign.GroupsOnly) .GroupIDFilter}}
     <select name="group" aria-label="按小组筛选">
       <option value="">全部小组</option>
       {{range .Groups}}<option value="{{.ID}}" {{if eq $.GroupIDFilter .ID}}selected{{end}}>{{.Name}}</option>{{end}}
     </select>
+    {{end}}
     <select name="student" aria-label="按学生筛选">
       <option value="">全部学生</option>
       {{range .Students}}<option value="{{.ID}}" {{if eq $.StudentIDFilter .ID}}selected{{end}}>{{.GroupName}} · {{.Name}} ({{.StudentCode}})</option>{{end}}
@@ -37,7 +39,7 @@
       <option value="student" {{if eq .SourceFilter "student"}}selected{{end}}>学生上传</option>
       <option value="teacher_for_student" {{if eq .SourceFilter "teacher_for_student"}}selected{{end}}>教师代传</option>
       <option value="teacher_group" {{if eq .SourceFilter "teacher_group"}}selected{{end}}>小组上传</option>
-      <option value="teacher_camp" {{if eq .SourceFilter "teacher_camp"}}selected{{end}}>全营上传</option>
+      {{if not .Campaign.NoFinale}}<option value="teacher_camp" {{if eq .SourceFilter "teacher_camp"}}selected{{end}}>全营上传</option>{{end}}
     </select>
     <button type="submit" class="collaborative-btn collaborative-btn-soft collaborative-btn-sm">筛选</button>
   </form>
@@ -51,7 +53,7 @@
     <input type="hidden" name="return_to" value="{{.Inbox.CurrentURL}}">
     <label hidden><input id="collaborative-inbox-all" type="checkbox"> 全选本页</label>
     <span class="collaborative-meta" id="collaborative-inbox-count" role="status"></span>
-    <button type="submit" class="collaborative-btn collaborative-btn-sm">选入各自站点草稿</button>
+    <button type="submit" class="collaborative-btn collaborative-btn-sm">选入各自草稿</button>
   </form>
   {{template "inboxPager" .Inbox}}
 </div>
@@ -59,7 +61,7 @@
 <section class="collaborative-media-grid">
   {{range .Assets}}
   <article class="collaborative-media-item">
-    <label><input type="checkbox" name="asset_id" form="collaborative-inbox-batch" value="{{.ID}}"> <strong>{{if .Title}}{{.Title}}{{else}}第{{.StationNo}}站 · {{.KindLabel}} #{{.ID}}{{end}}</strong></label>
+    <label><input type="checkbox" name="asset_id" form="collaborative-inbox-batch" value="{{.ID}}"> <strong>{{if .Title}}{{.Title}}{{else}}{{if not $.Campaign.GroupsOnly}}第{{.StationNo}}站 · {{end}}{{.KindLabel}} #{{.ID}}{{end}}</strong></label>
     {{if eq .Kind "image"}}
       <a href="/admin/collaborative/assets/{{.ID}}/file?campaign={{$.Campaign.ID}}" target="_blank" rel="noopener">
         <img src="/admin/collaborative/assets/{{.ID}}/file?campaign={{$.Campaign.ID}}&size=preview" alt="{{.Title}}" loading="lazy">
@@ -75,7 +77,7 @@
 
     <div>
       <div class="collaborative-meta">
-        {{.SourceLabel}} · {{.KindLabel}} · 第{{.StationNo}}站 {{.StationName}}
+        {{.SourceLabel}} · {{.KindLabel}}{{if not $.Campaign.GroupsOnly}} · 第{{.StationNo}}站 {{.StationName}}{{end}}
         {{if .StudentName}}<br>学生：{{.ClassName}} {{.StudentCode}} {{.StudentName}}（{{.GroupName}}）{{else if .GroupName}}<br>小组：{{.GroupName}}{{else}}<br>全营素材{{end}}
       </div>
       {{if .IsPublished}}<span class="collaborative-badge collaborative-badge-green">已在公开版本中展示</span>{{end}}
@@ -87,13 +89,13 @@
         <input type="hidden" name="asset_id" value="{{.ID}}">
         <input type="hidden" name="station_id" value="{{.StationID}}">
         <input type="hidden" name="return_to" value="{{$.Inbox.CurrentURL}}">
-        <button type="submit" class="collaborative-btn collaborative-btn-sm">选入本站草稿</button>
+        <button type="submit" class="collaborative-btn collaborative-btn-sm">选入{{if eq .Scope "camp"}}全营{{else}}本组{{end}}草稿</button>
       </form>
-      {{if or (and $.Campaign.Historical (eq .Kind "image")) (and (not $.Campaign.Historical) (ne .StationNo $.Campaign.StationCount))}}
+      {{if and (not $.Campaign.NoFinale) (or (and $.Campaign.Historical (eq .Kind "image")) (and (not $.Campaign.Historical) (ne .StationID $.Campaign.FinaleID)))}}
       <form method="post" action="/admin/collaborative/inbox/add-to-draft?campaign={{$.Campaign.ID}}">
         <input type="hidden" name="csrf" value="{{$.CSRF}}">
         <input type="hidden" name="asset_id" value="{{.ID}}">
-        <input type="hidden" name="station_no" value="{{$.Campaign.StationCount}}">
+        <input type="hidden" name="station_id" value="{{$.Campaign.FinaleID}}">
         {{if $.Campaign.Historical}}<input type="hidden" name="role" value="greeting_card">{{end}}
         <input type="hidden" name="return_to" value="{{$.Inbox.CurrentURL}}">
         <button type="submit" class="collaborative-text-btn">{{if $.Campaign.Historical}}选为永坪贺卡{{else}}选入全营草稿{{end}}</button>
@@ -112,7 +114,7 @@
 </section>
 {{if .Assets}}
 <div class="collaborative-toolbar collaborative-mt">
-  <button type="submit" form="collaborative-inbox-batch" class="collaborative-btn collaborative-btn-sm">选入各自站点草稿</button>
+  <button type="submit" form="collaborative-inbox-batch" class="collaborative-btn collaborative-btn-sm">选入各自草稿</button>
   {{template "inboxPager" .Inbox}}
 </div>
 {{end}}

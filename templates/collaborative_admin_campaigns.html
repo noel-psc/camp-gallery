@@ -13,7 +13,7 @@
       <div><label for="c-sub">副标题</label><input id="c-sub" type="text" name="subtitle" value="{{.Campaign.Subtitle}}" maxlength="120"></div>
       <div><label for="c-date">活动日期说明</label><input id="c-date" type="text" name="activity_date" value="{{.Campaign.ActivityDate}}" maxlength="80"></div>
       <div><label for="c-deadline">学生上传截止时间（北京时间）</label><input id="c-deadline" type="datetime-local" step="1" name="deadline" value="{{.Campaign.DeadlineInput}}" required></div>
-      <label><input type="checkbox" name="map_enabled" value="1" {{if .Campaign.MapEnabled}}checked{{end}}> 在公开页显示课程地图</label>
+      {{if not .Campaign.GroupsOnly}}<label><input type="checkbox" name="map_enabled" value="1" {{if .Campaign.MapEnabled}}checked{{end}}> 在公开页显示课程地图</label>{{end}}
       <div><label for="c-intro">首页课程简介</label><textarea id="c-intro" name="intro" rows="3">{{.Campaign.Intro}}</textarea></div>
       <div><label for="c-bg">关于课程 · 课程背景</label><textarea id="c-bg" name="about_bg" rows="3">{{.Campaign.AboutBG}}</textarea></div>
       <div><label for="c-school">关于课程 · 校本课程联系</label><textarea id="c-school" name="about_school" rows="3">{{.Campaign.AboutSchool}}</textarea></div>
@@ -63,9 +63,9 @@
 
   {{if not .Staff}}<section class="collaborative-panel">
     <h2>本期课程</h2>
-    <p>{{if .Campaign.Historical}}沪皖红联 · 少年长征记 · {{end}}{{.Campaign.GroupCount}} 个小组，{{.Campaign.StationCount}} 个站点。</p>
-    <p><a class="collaborative-link" href="/admin/collaborative/stations?campaign={{.Campaign.ID}}">编辑站点与任务</a> · <a class="collaborative-link" href="/admin/collaborative/groups?campaign={{.Campaign.ID}}">修改小组名称</a></p>
-    <p class="collaborative-meta">需要调整小组或站点数量？请在开设新一期时设置。已有名单和作品会保留在原期次。</p>
+    <p>{{if .Campaign.Historical}}沪皖红联 · 少年长征记 · {{end}}{{.Campaign.GroupCount}} 个小组{{if .Campaign.GroupsOnly}}共用本期任务{{else}}，{{.Campaign.StationCount}} 个站点{{end}}{{if not .Campaign.NoFinale}}，另设全营成果{{end}}。</p>
+    <p>{{if not .Campaign.GroupsOnly}}<a class="collaborative-link" href="/admin/collaborative/stations?campaign={{.Campaign.ID}}">编辑站点与任务</a> · {{end}}<a class="collaborative-link" href="/admin/collaborative/groups?campaign={{.Campaign.ID}}">修改小组名称</a></p>
+    <p class="collaborative-meta">可在开设新一期时调整课程安排。已有名单和作品会保留在原期次。</p>
     <a class="collaborative-btn collaborative-btn-soft collaborative-btn-sm" href="/admin/projects">新建项目或开设新一期</a>
   </section>{{end}}
 </div>

@@ -88,6 +88,9 @@ func (a *App) projectMaterials(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, r, err)
 		return
 	}
+	if a.materials != nil {
+		allowConnection(w, a.materials.origin)
+	}
 	path := fmt.Sprintf("/admin/projects/%d/materials", project)
 	if raw := r.PathValue("material"); raw != "" {
 		id, err := parseID(raw)
@@ -401,22 +404,27 @@ func validMaterialContent(file *os.File, path string, size int64) bool {
 }
 
 func migrateSharedMaterials(ctx context.Context, db *sql.DB, dir, mode string, o *workObjects) error {
-	rows, err := db.QueryContext(ctx, `SELECT project_id,filename FROM project_materials ORDER BY id`)
+	rows, err := db.QueryContext(ctx, `SELECT coalesce(p.id,0),m.filename,m.size_bytes
+ FROM project_materials m LEFT JOIN projects p ON p.id=m.project_id ORDER BY m.id`)
 	if err != nil {
-		return err
+		return fmt.Errorf("读取共享资料失败（旧库请先停服执行 works-oss upgrade）：%w", err)
 	}
 	defer rows.Close()
-	var keys []string
+	type materialFile struct {
+		key  string
+		size int64
+	}
+	var files []materialFile
 	for rows.Next() {
-		var project int64
+		var project, size int64
 		var name string
-		if err := rows.Scan(&project, &name); err != nil {
+		if err := rows.Scan(&project, &name, &size); err != nil {
 			return err
 		}
-		if project < 1 || !materialFilename.MatchString(name) {
-			return errors.New("共享资料路径无效")
+		if project < 1 || !materialFilename.MatchString(name) || size <= 0 {
+			return errors.New("共享资料记录无效")
 		}
-		keys = append(keys, sharedMaterialKey(project, name))
+		files = append(files, materialFile{sharedMaterialKey(project, name), size})
 	}
 	if err := rows.Err(); err != nil {
 		return err
@@ -431,12 +439,15 @@ func migrateSharedMaterials(ctx context.Context, db *sql.DB, dir, mode string, o
 	defer root.Close()
 	var total int64
 	var copied int
-	for i, key := range keys {
-		file, err := root.Open(key)
+	for i, ref := range files {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		file, err := root.Open(ref.key)
 		if err != nil {
 			return fmt.Errorf("第 %d 份共享资料无法打开", i+1)
 		}
-		size, added, err := syncWork(ctx, o, mode, key, file)
+		size, added, err := syncWork(ctx, o, mode, ref.key, file, ref.size)
 		file.Close()
 		if err != nil {
 			return fmt.Errorf("第 %d 份共享资料：%w", i+1, err)
@@ -446,6 +457,6 @@ func migrateSharedMaterials(ctx context.Context, db *sql.DB, dir, mode string, o
 			copied++
 		}
 	}
-	fmt.Printf("%s: shared=%d bytes=%d copied=%d\n", mode, len(keys), total, copied)
+	fmt.Printf("%s: shared=%d bytes=%d copied=%d\n", mode, len(files), total, copied)
 	return nil
 }

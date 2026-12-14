@@ -20,11 +20,21 @@ import (
 
 func testWorkObjects(t *testing.T) *workObjects {
 	t.Helper()
+	return testBucketACL(t, "private")
+}
+
+func testBucketACL(t *testing.T, grant string) *workObjects {
+	t.Helper()
 	var mu sync.Mutex
 	data := map[string][]byte{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		defer mu.Unlock()
+		if r.Method == "GET" && r.URL.Query().Has("acl") {
+			w.Header().Set("Content-Type", "application/xml")
+			io.WriteString(w, "<AccessControlPolicy><AccessControlList><Grant>"+grant+"</Grant></AccessControlList></AccessControlPolicy>")
+			return
+		}
 		key := r.URL.Path
 		switch r.Method {
 		case "PUT":
@@ -116,7 +126,7 @@ func TestWorkActivityNamespaces(t *testing.T) {
 	assignTestWorkSession(t, s.app, "individual", 1)
 	if _, err := s.app.db.Exec(`INSERT INTO activities(id,title,deadline,created_at) VALUES(45,'下一期','2099-11-19T23:59:59+08:00','');
  UPDATE project_sessions SET project_id=81,session_no=8 WHERE kind='individual' AND activity_id=45;
- INSERT INTO projects(id,kind,title) VALUES(83,'collaborative','红联');
+ INSERT INTO projects(id,kind,title) VALUES(83,'individual','红联');
  UPDATE project_sessions SET project_id=83,session_no=7 WHERE kind='collaborative' AND activity_id=1;
  INSERT INTO students(id,activity_id,class_name,name,token) VALUES(2,45,'一班','学生','next');
  INSERT INTO works(id,student_id,filename,original_name,preview_filename,title,created_at) VALUES
@@ -218,7 +228,7 @@ func TestWorkMigration(t *testing.T) {
 	migrateTestVolume(t, s.app)
 	o := testWorkObjects(t)
 	ctx := t.Context()
-	run := func(mode string) error { return migrateWorks(ctx, dir, mode, o, testWorkObjects(t)) }
+	run := func(mode string) error { return migrateWorks(ctx, dir, mode, o, nil) }
 	if err := run("inventory"); err != nil {
 		t.Fatal(err)
 	}
@@ -442,7 +452,93 @@ func TestLocalWorkRecoveryRetriesMissingSession(t *testing.T) {
 	}
 }
 
+func clearObjectEnv(t *testing.T) {
+	t.Helper()
+	for _, prefix := range []string{"WORK", "ASSET", "MAP"} {
+		for _, field := range []string{"BUCKET", "ROLE", "DOMAIN"} {
+			t.Setenv(prefix+"_OSS_"+field, "")
+		}
+	}
+}
+
+func TestWorkObjectModes(t *testing.T) {
+	clearObjectEnv(t)
+	for _, tc := range []struct {
+		name, work, role, asset, assetRole string
+		invalid                           bool
+	}{
+		{"local", "", "", "", "", false},
+		{"works", "camp-work", "teacher", "", "", false},
+		{"materials", "", "", "camp-asset", "teacher", false},
+		{"materials shared role", "", "teacher", "camp-asset", "", false},
+		{"separate roles", "camp-work", "student", "camp-asset", "teacher", false},
+		{"no work role", "camp-work", "", "camp-asset", "teacher", true},
+		{"no material role", "", "", "camp-asset", "", true},
+		{"orphan work role", "", "student", "", "", true},
+		{"orphan material role", "camp-work", "student", "", "teacher", true},
+		{"bad material bucket", "camp-work", "student", "bad/path", "teacher", true},
+		{"bad work bucket", "-work", "student", "", "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("WORK_OSS_BUCKET", tc.work)
+			t.Setenv("WORK_OSS_ROLE", tc.role)
+			t.Setenv("ASSET_OSS_BUCKET", tc.asset)
+			t.Setenv("ASSET_OSS_ROLE", tc.assetRole)
+			works, materials, err := configuredObjects()
+			if (err != nil) != tc.invalid {
+				t.Fatalf("unexpected configuration result: %v", err)
+			}
+			if !tc.invalid && ((works != nil) != (tc.work != "") || (materials != nil) != (tc.asset != "")) {
+				t.Fatal("enabled the wrong storage backend")
+			}
+		})
+	}
+	for _, prefix := range []string{"WORK", "ASSET"} {
+		t.Run(prefix+" domain", func(t *testing.T) {
+			t.Setenv(prefix+"_OSS_DOMAIN", "assets.example.org")
+			if _, _, err := configuredObjects(); err == nil {
+				t.Fatal("domain without bucket was ignored")
+			}
+			t.Setenv(prefix+"_OSS_BUCKET", "camp-files")
+			t.Setenv(prefix+"_OSS_ROLE", "teacher")
+			t.Setenv(prefix+"_OSS_DOMAIN", "https://assets.example.org/files")
+			if _, _, err := configuredObjects(); err == nil {
+				t.Fatal("invalid domain was ignored")
+			}
+		})
+	}
+}
+
+func TestWorkObjectMapIsolation(t *testing.T) {
+	clearObjectEnv(t)
+	t.Setenv("ASSET_OSS_BUCKET", "course-files")
+	t.Setenv("ASSET_OSS_DOMAIN", "course.example.org")
+	t.Setenv("ASSET_OSS_ROLE", "teaching")
+	t.Setenv("MAP_OSS_BUCKET", "course-files")
+	t.Setenv("MAP_OSS_DOMAIN", "course.example.org")
+	t.Setenv("WORK_OSS_BUCKET", "student-work")
+	t.Setenv("WORK_OSS_ROLE", "students")
+	if _, _, err := configuredObjects(); err != nil || tileRole() != "teaching" {
+		t.Fatalf("tiles cannot use the shared course bucket: %v", err)
+	}
+	t.Setenv("MAP_OSS_ROLE", "tiles")
+	if tileRole() != "tiles" {
+		t.Fatal("explicit tile role overridden")
+	}
+	t.Setenv("MAP_OSS_DOMAIN", "tiles.example.org")
+	t.Setenv("WORK_OSS_DOMAIN", "tiles.example.org")
+	if _, _, err := configuredObjects(); err == nil {
+		t.Fatal("shared tile and work origins accepted")
+	}
+	t.Setenv("WORK_OSS_DOMAIN", "")
+	t.Setenv("MAP_OSS_BUCKET", "student-work")
+	if _, _, err := configuredObjects(); err == nil {
+		t.Fatal("shared tile and work buckets accepted")
+	}
+}
+
 func TestWorkObjectPolicy(t *testing.T) {
+	clearObjectEnv(t)
 	t.Setenv("WORK_OSS_BUCKET", "noel-camp-maps")
 	t.Setenv("WORK_OSS_ROLE", "role")
 	t.Setenv("ASSET_OSS_BUCKET", "test-assets")

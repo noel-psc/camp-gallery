@@ -68,7 +68,7 @@
       if (sel.dataset.explicitGroup) return;
       if (locked) {
         if (sel.value === '' || sel.dataset.fromLock === '1') {
-          const match = Array.from(sel.options).find((o) => o.dataset.groupNo === locked || o.value === locked);
+          const match = Array.from(sel.options).find((o) => o.dataset.groupNo === locked);
           if (match) {
             sel.value = match.value;
             sel.dataset.fromLock = '1';

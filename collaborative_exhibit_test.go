@@ -85,6 +85,170 @@ func TestCollaborativeCustomCoursePages(t *testing.T) {
 	}
 }
 
+func seedExhibitCourse(t *testing.T, s *testSite, settings courseSettings) CollaborativeCampaign {
+	t.Helper()
+	tx, err := s.app.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	id, err := seedProjectSession(t.Context(), tx, "collaborative", "植物观察", "2027-04-01", "2099-04-30T12:00:00+08:00", 0, 0, s.app.now(), settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(`UPDATE project_sessions SET task='观察两片不同的叶子' WHERE kind='collaborative' AND activity_id=?`, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	camp, err := getCollaborativeCampaignByID(t.Context(), s.app.db, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return camp
+}
+
+func TestCollaborativeGroupsOnlyExhibit(t *testing.T) {
+	for _, noFinale := range []bool{true, false} {
+		t.Run(fmt.Sprintf("noFinale=%t", noFinale), func(t *testing.T) {
+			s := newTestSite(t)
+			s.login(t)
+			camp := seedExhibitCourse(t, s, courseSettings{Groups: 2, GroupsOnly: true, NoFinale: noFinale})
+			share := "/c/" + camp.ShareToken
+			check := func(path string, want ...string) string {
+				t.Helper()
+				page := s.get(t, path, 200)
+				for _, word := range []string{"站点", "路线", "第1站", "第2站", "地图", "本站", "切站", "终点", "上一站", "下一站", "/station/", "?station=", `name="station"`, `data-mode="history"`, "请向老师确认今天要交什么"} {
+					if strings.Contains(page, word) {
+						t.Errorf("%s: unexpected %q in group course", path, word)
+					}
+				}
+				if noFinale && (strings.Contains(page, "全营") || strings.Contains(page, "/finale") || strings.Contains(page, `data-mode="finale"`)) {
+					t.Errorf("%s: offered a finale", path)
+				}
+				if strings.HasPrefix(path, share) && strings.Contains(page, "观察两片不同的叶子") {
+					t.Errorf("%s: leaked student task", path)
+				}
+				for _, word := range want {
+					if !strings.Contains(page, word) {
+						t.Errorf("%s: missing %q", path, word)
+					}
+				}
+				return page
+			}
+			check(share, "植物观察", share+"/group/1", share+"/group/2")
+			check(share+"/about", "2 个小组")
+			check(share+"/book", "查看小组作品")
+			check(share+"/present?group=2", "本组成果正在整理", share+"/group/2")
+			s.get(t, share+"/group/3", 404)
+			s.get(t, share+"/present?group=3", 404)
+			if noFinale {
+				s.get(t, share+"/finale", 404)
+				s.get(t, share+"/present?finale=1", 404)
+			} else {
+				check(share+"/finale", "全营成果正在整理", share+"/present?finale=1")
+				check(share+"/present?finale=1", "全营成果正在整理", share+"/present?group=1")
+			}
+			students := collaborativeSeedRoster(t, s, camp.ID, 2)
+			for _, student := range students {
+				space := "/m/" + student.Token
+				check(space, "观察两片不同的叶子", student.GroupName)
+				note := student.GroupName + "的观察记录"
+				s.post(t, space+"/upload", url.Values{"request_id": {randomID()}, "title": {"叶脉"}, "body": {note}}, 303)
+				assets, err := listCollaborativeAssets(t.Context(), s.app.db, CollaborativeAssetFilter{CampaignID: camp.ID, StudentID: student.ID})
+				if err != nil || len(assets) != 1 || assets[0].GroupID != student.GroupID {
+					t.Fatalf("%s: wrong upload target: %v, %v", student.GroupName, assets, err)
+				}
+				s.post(t, fmt.Sprintf("/admin/collaborative/publish?campaign=%d&station=%d", camp.ID, assets[0].StationID), url.Values{
+					"action": {"publish"}, "draft_title": {student.GroupName + "的发现"}, "draft_version": {"1"}, "item_asset_id": {fmt.Sprint(assets[0].ID)},
+				}, 303)
+				check(space, note, "已入选公开成果")
+			}
+			check(share, "第1组的发现", "第2组的发现", share+"/group/2#works")
+			check(share+"/book", "第1组的观察记录", "第2组的观察记录", share+"/group/2#works")
+			for _, path := range []string{"/works?group=2&station=1", "/group/2", "/station/2", "/present?group=2", "/present?station=2"} {
+				page := check(share+path, "第2组的发现", "第2组的观察记录")
+				if strings.Contains(page, "第1组的观察记录") {
+					t.Errorf("%s: mixed group publications", path)
+				}
+			}
+			if !noFinale {
+				s.post(t, fmt.Sprintf("/admin/collaborative/publish?campaign=%d&station=%d", camp.ID, camp.FinaleID), url.Values{
+					"action": {"publish"}, "draft_title": {"共同标本册"}, "draft_version": {"1"}, "draft_summary": {"全班采集"},
+				}, 303)
+				check(share, "全营成果：共同标本册", share+"/finale")
+				check(share+"/book", "共同标本册", share+"/finale#works")
+				check(share+"/present?finale=1", "共同标本册", share+"/finale")
+			}
+			data := s.get(t, fmt.Sprintf("/admin/collaborative/export?campaign=%d", camp.ID), 200)
+			files := exportContents(t, strings.NewReader(data), int64(len(data)))
+			for _, name := range []string{"学生名单.csv", "素材与成果关联清单.csv", "发布条目清单.csv"} {
+				if !strings.Contains(files[name], "小组号") || strings.Contains(files[name], "站") {
+					t.Errorf("%s: expected group metadata, got %s", name, files[name])
+				}
+			}
+			if !strings.Contains(files["已发布成果/第2组/成果说明.txt"], "第2组的发现") || !strings.Contains(files["素材与成果关联清单.csv"], "第2组/v1/") {
+				t.Error("missing group snapshot or reference")
+			}
+			if _, found := files["已发布成果/全营成果/成果说明.txt"]; found == noFinale {
+				t.Error("incorrect finale in export")
+			}
+		})
+	}
+}
+
+func TestCollaborativeGroupsOnlyChunkTransfer(t *testing.T) {
+	s := newTestSite(t)
+	camp := seedExhibitCourse(t, s, courseSettings{Groups: 2, GroupsOnly: true, NoFinale: true})
+	student := collaborativeSeedRoster(t, s, camp.ID, 1)[0]
+	c := chunkClient{testSite: s, path: "/m/" + student.Token + "/upload", id: randomID()}
+	manifest := chunkList(tinyPNG, chunkFile{"叶片.png", int64(len(tinyPNG))})
+	c.status(t, manifest, 0)
+	c.post(t, "part", 0, tinyPNG, 200)
+	roster := fmt.Sprintf("%s,%s,%s,2", student.ClassName, student.StudentCode, student.Name)
+	if _, updated, _, err := commitCollaborativeRoster(t.Context(), s.app.db, camp.ID, roster, true); err != nil || updated != 1 {
+		t.Fatal(updated, err)
+	}
+	c.post(t, "finish", 0, []byte(`{}`), 409)
+	c.status(t, manifest, 0)
+	c.post(t, "part", 0, tinyPNG, 200)
+	c.post(t, "finish", 0, []byte(`{}`), 200)
+	assets, err := listCollaborativeAssets(t.Context(), s.app.db, CollaborativeAssetFilter{CampaignID: camp.ID, StudentID: student.ID})
+	if err != nil || len(assets) != 1 || assets[0].GroupNo != 2 || assets[0].StationNo != 2 {
+		t.Fatalf("resumed student upload did not follow group transfer: %v, %v", assets, err)
+	}
+}
+
+func TestCollaborativeRouteWithoutFinale(t *testing.T) {
+	s := newTestSite(t)
+	for _, settings := range []courseSettings{
+		{Groups: 2, Stations: 2, Map: true, NoFinale: true},
+		{Historical: true, Map: true, NoFinale: true},
+	} {
+		camp := seedExhibitCourse(t, s, settings)
+		share := "/c/" + camp.ShareToken
+		last := fmt.Sprint(camp.StationCount)
+		for _, path := range []string{"", "/works", "/book", "/about", "/station/" + last, "/present?station=" + last} {
+			page := s.get(t, share+path, 200)
+			if strings.Contains(page, "全营") || strings.Contains(page, `data-mode="finale"`) || strings.Contains(page, "永坪终点") {
+				t.Errorf("%s: unexpected finale", path)
+			}
+			if path == "" && !strings.Contains(page, share+"/station/"+last) {
+				t.Error("missing last lesson")
+			}
+			if strings.HasPrefix(path, "/station/") || strings.HasPrefix(path, "/present") {
+				if settings.Historical && (!strings.Contains(page, "教学站") || !strings.Contains(page, "永坪") || strings.Contains(page, "成果正在整理")) {
+					t.Errorf("%s: historical lesson misclassified", path)
+				}
+				if !settings.Historical && !strings.Contains(page, "本组成果正在整理") {
+					t.Errorf("%s: last group missing", path)
+				}
+			}
+		}
+	}
+}
+
 func TestCollaborativeExhibitProgressAndFilters(t *testing.T) {
 	s := newTestSite(t)
 	s.login(t)

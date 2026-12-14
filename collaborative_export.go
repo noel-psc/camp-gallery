@@ -78,6 +78,24 @@ func writeZipBytes(archive *zip.Writer, name string, data []byte) error {
 	return err
 }
 
+func collaborativeGroupFolder(groupsOnly bool, no int, group, station string) string {
+	prefix := fmt.Sprintf("第%d组", no)
+	if groupsOnly {
+		if group == prefix {
+			return prefix
+		}
+		return prefix + "-" + exportComponent(group)
+	}
+	return prefix + "-" + exportComponent(station)
+}
+
+func (v *collaborativeStationView) groupExportName() string {
+	if v.Station.IsFinale {
+		return "全营成果"
+	}
+	return collaborativeGroupFolder(true, v.Group.GroupNo, v.Group.Name, "")
+}
+
 func (a *App) collaborativeAdminQRZip(w http.ResponseWriter, r *http.Request) {
 	select {
 	case a.qrExportSlots <- struct{}{}:
@@ -120,7 +138,7 @@ func (a *App) collaborativeAdminQRZip(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			continue
 		}
-		dir := fmt.Sprintf("第%d组-%s", st.GroupNo, exportComponent(st.StationName))
+		dir := collaborativeGroupFolder(camp.GroupsOnly, st.GroupNo, st.GroupName, st.StationName)
 		base := fmt.Sprintf("%s/%s-%s-%s", dir, exportComponent(st.ClassName), exportComponent(st.StudentCode), exportComponent(st.Name))
 		entry := base + ".png"
 		for n := 1; used[entry]; n++ {
@@ -174,12 +192,22 @@ func (a *App) writeCollaborativeExport(ctx context.Context, dst io.Writer, camp 
 	if err != nil {
 		return err
 	}
-	students, err := listCollaborativeStudents(ctx, a.db, camp.ID)
+	// A roster edit during export must not put a student's QR code and work
+	// in different groups. Release the snapshot before any ZIP writes.
+	tx, err := a.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
-	assetsList, err := listCollaborativeAssets(ctx, a.db, CollaborativeAssetFilter{CampaignID: camp.ID})
+	defer tx.Rollback()
+	students, err := listCollaborativeStudents(ctx, tx, camp.ID)
 	if err != nil {
+		return err
+	}
+	assetsList, err := listCollaborativeAssets(ctx, tx, CollaborativeAssetFilter{CampaignID: camp.ID})
+	if err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
 		return err
 	}
 	views, _, _, _, err := a.loadCollaborativeRouteBundle(ctx, camp, true)
@@ -196,6 +224,12 @@ func (a *App) writeCollaborativeExport(ctx context.Context, dst io.Writer, camp 
 		if !sv.Published {
 			continue
 		}
+		var label string
+		if camp.GroupsOnly {
+			label = sv.groupExportName()
+		} else {
+			label = fmt.Sprintf("第%d站(%s)", sv.Station.StationNo, sv.Station.Name)
+		}
 		for _, it := range sv.Version.Items {
 			id := it.SourceAssetID
 			if id <= 0 {
@@ -207,7 +241,7 @@ func (a *App) writeCollaborativeExport(ctx context.Context, dst io.Writer, camp 
 				publishedByAsset[id] = links
 				sourceIDs = append(sourceIDs, id)
 			}
-			ref := fmt.Sprintf("第%d站(%s)/v%d/%s", sv.Station.StationNo, sv.Station.Name, sv.Version.VersionNo, it.PublicID)
+			ref := fmt.Sprintf("%s/v%d/%s", label, sv.Version.VersionNo, it.PublicID)
 			links.refs = append(links.refs, ref)
 		}
 	}
@@ -219,14 +253,20 @@ func (a *App) writeCollaborativeExport(ctx context.Context, dst io.Writer, camp 
 	var rosterBuf bytes.Buffer
 	rosterBuf.WriteString("\xef\xbb\xbf")
 	rw := csv.NewWriter(&rosterBuf)
-	_ = rw.Write([]string{"班级", "学号或编号", "姓名", "小组号", "小组名称", "对应站号", "对应站点", "已提交素材数", "个人访问路径"})
+	columns := []string{"班级", "学号或编号", "姓名", "小组号", "小组名称", "对应站号", "对应站点", "已提交素材数", "个人访问路径"}
+	if camp.GroupsOnly {
+		columns = append(columns[:5], columns[7:]...)
+	}
+	_ = rw.Write(columns)
+	row := make([]string, len(columns))
 	for _, st := range students {
-		_ = rw.Write([]string{
-			csvCell(st.ClassName), csvCell(st.StudentCode), csvCell(st.Name),
-			fmt.Sprintf("%d", st.GroupNo), csvCell(st.GroupName),
-			fmt.Sprintf("%d", st.StationNo), csvCell(st.StationName),
-			fmt.Sprintf("%d", st.AssetCount), "/m/" + st.Token,
-		})
+		row[0], row[1], row[2] = csvCell(st.ClassName), csvCell(st.StudentCode), csvCell(st.Name)
+		row[3], row[4] = fmt.Sprint(st.GroupNo), csvCell(st.GroupName)
+		if !camp.GroupsOnly {
+			row[5], row[6] = fmt.Sprint(st.StationNo), csvCell(st.StationName)
+		}
+		row[len(row)-2], row[len(row)-1] = fmt.Sprint(st.AssetCount), "/m/"+st.Token
+		_ = rw.Write(row)
 	}
 	if err := writeCollaborativeExportCSV(archive, "学生名单.csv", rw, &rosterBuf); err != nil {
 		return err
@@ -250,7 +290,8 @@ func (a *App) writeCollaborativeExport(ctx context.Context, dst io.Writer, camp 
 		if err != nil {
 			return err
 		}
-		base := fmt.Sprintf("二维码/第%d组-%s/%s-%s-%s", st.GroupNo, exportComponent(st.StationName), exportComponent(st.ClassName), exportComponent(st.StudentCode), exportComponent(st.Name))
+		dir := collaborativeGroupFolder(camp.GroupsOnly, st.GroupNo, st.GroupName, st.StationName)
+		base := fmt.Sprintf("二维码/%s/%s-%s-%s", dir, exportComponent(st.ClassName), exportComponent(st.StudentCode), exportComponent(st.Name))
 		p := base + ".png"
 		for n := 1; usedQR[p]; n++ {
 			p = fmt.Sprintf("%s_%d.png", base, n)
@@ -265,18 +306,34 @@ func (a *App) writeCollaborativeExport(ctx context.Context, dst io.Writer, camp 
 	var manifestBuf bytes.Buffer
 	manifestBuf.WriteString("\xef\xbb\xbf")
 	mw := csv.NewWriter(&manifestBuf)
-	_ = mw.Write([]string{"素材ID", "归属范围", "上传来源", "类型", "标题", "班级", "学号或编号", "姓名", "小组", "站点", "原始文件名", "导出路径", "导出状态", "已发布引用"})
+	locationColumn := "站点"
+	if camp.GroupsOnly {
+		locationColumn = "小组号"
+	}
+	_ = mw.Write([]string{"素材ID", "归属范围", "上传来源", "类型", "标题", "班级", "学号或编号", "姓名", "小组", locationColumn, "原始文件名", "导出路径", "导出状态", "已发布引用"})
 	for _, ast := range assetsList {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		folder := fmt.Sprintf("原始素材/第%d组-%s", ast.GroupNo, exportComponent(ast.StationName))
+		var folder, location string
+		if !camp.GroupsOnly {
+			location = fmt.Sprintf("第%d站 %s", ast.StationNo, ast.StationName)
+		} else if ast.GroupNo > 0 {
+			location = fmt.Sprint(ast.GroupNo)
+		}
 		if ast.Scope == "camp" {
-			folder = "原始素材/全营共同终点-" + exportComponent(ast.StationName)
-		} else if ast.StudentID > 0 {
-			folder += "/" + exportComponent(ast.StudentCode+"_"+ast.NameFallback())
+			if camp.GroupsOnly {
+				folder = "原始素材/全营成果"
+			} else {
+				folder = "原始素材/全营共同终点-" + exportComponent(ast.StationName)
+			}
 		} else {
-			folder += "/小组直传"
+			folder = "原始素材/" + collaborativeGroupFolder(camp.GroupsOnly, ast.GroupNo, ast.GroupName, ast.StationName)
+			if ast.StudentID > 0 {
+				folder += "/" + exportComponent(ast.StudentCode+"_"+ast.NameFallback())
+			} else {
+				folder += "/小组直传"
+			}
 		}
 		name := exportComponent(ast.OriginalName)
 		if ast.Kind == "note" {
@@ -295,7 +352,7 @@ func (a *App) writeCollaborativeExport(ctx context.Context, dst io.Writer, camp 
 		_ = mw.Write([]string{
 			fmt.Sprint(ast.ID), csvCell(ast.Scope), csvCell(ast.SourceLabel()), csvCell(ast.KindLabel()),
 			csvCell(ast.Title), csvCell(ast.ClassName), csvCell(ast.StudentCode), csvCell(ast.StudentName),
-			csvCell(ast.GroupName), fmt.Sprintf("第%d站 %s", ast.StationNo, ast.StationName),
+			csvCell(ast.GroupName), location,
 			csvCell(ast.OriginalName), csvCell(zipPath), status, csvCell(refs),
 		})
 	}
@@ -315,7 +372,11 @@ func (a *App) writeCollaborativeExport(ctx context.Context, dst io.Writer, camp 
 	var itemsBuf bytes.Buffer
 	itemsBuf.WriteString("\xef\xbb\xbf")
 	iw := csv.NewWriter(&itemsBuf)
-	_ = iw.Write([]string{"站号", "站点", "版本", "公开ID", "顺序", "排序值", "类型", "标题", "说明", "角色", "是否封面", "来源素材ID", "来源状态", "原始文件名", "导出路径", "导出状态"})
+	numberColumn, nameColumn := "站号", "站点"
+	if camp.GroupsOnly {
+		numberColumn, nameColumn = "小组号", "成果归属"
+	}
+	_ = iw.Write([]string{numberColumn, nameColumn, "版本", "公开ID", "顺序", "排序值", "类型", "标题", "说明", "角色", "是否封面", "来源素材ID", "来源状态", "原始文件名", "导出路径", "导出状态"})
 	for _, sv := range views {
 		if !sv.Published {
 			continue
@@ -323,7 +384,16 @@ func (a *App) writeCollaborativeExport(ctx context.Context, dst io.Writer, camp 
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		dir := fmt.Sprintf("已发布成果/史%02d_第%02d站_%s", sv.Station.HistoryOrder, sv.Station.StationNo, exportComponent(sv.Station.Name))
+		var dir, number string
+		if camp.GroupsOnly {
+			dir = "已发布成果/" + sv.groupExportName()
+			if sv.Group != nil {
+				number = fmt.Sprint(sv.Group.GroupNo)
+			}
+		} else {
+			dir = fmt.Sprintf("已发布成果/史%02d_第%02d站_%s", sv.Station.HistoryOrder, sv.Station.StationNo, exportComponent(sv.Station.Name))
+			number = fmt.Sprint(sv.Station.StationNo)
+		}
 		summaryText := fmt.Sprintf("标题：%s\n版本：v%d\n发布时间：%s\n\n简短介绍：\n%s\n\n过程/收尾记录：\n%s\n\n感想记录：\n%s\n",
 			sv.Version.Title, sv.Version.VersionNo, sv.Version.PublishedAt, sv.Version.Summary, sv.Version.ProcessNote, sv.Version.ReflectionNote)
 		if err := writeZipBytes(archive, dir+"/成果说明.txt", []byte(summaryText)); err != nil {
@@ -355,7 +425,7 @@ func (a *App) writeCollaborativeExport(ctx context.Context, dst io.Writer, camp 
 				}
 			}
 			_ = iw.Write([]string{
-				fmt.Sprint(sv.Station.StationNo), csvCell(sv.Station.Name), fmt.Sprintf("v%d", sv.Version.VersionNo), csvCell(it.PublicID),
+				number, csvCell(sv.Station.Name), fmt.Sprintf("v%d", sv.Version.VersionNo), csvCell(it.PublicID),
 				fmt.Sprint(idx + 1), fmt.Sprint(it.SortOrder), csvCell(it.Kind), csvCell(it.Title), csvCell(it.Caption),
 				csvCell(it.Role), cover, source, sourceStatus, csvCell(it.OriginalName), csvCell(path), status,
 			})

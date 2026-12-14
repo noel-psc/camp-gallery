@@ -50,12 +50,13 @@ func (a *App) space(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	editing := canEdit && (len(works) == 0 || r.URL.Query().Get("edit") == "1")
-	task, err := a.sessionTask(r.Context(), "individual", activity.ID)
+	page := Page{Student: child, Activity: activity, Works: works, Editable: canEdit, Editing: editing, RequestID: randomID()}
+	err = a.db.QueryRowContext(r.Context(), `SELECT task, story_prompts=1 FROM project_sessions WHERE kind='individual' AND activity_id=?`, activity.ID).Scan(&page.SessionTask, &page.StoryPrompts)
 	if err != nil {
 		a.internal(w, r, err)
 		return
 	}
-	a.render(w, r, "space", Page{SessionTask: task, Student: child, Activity: activity, Works: works, Editable: canEdit, Editing: editing, RequestID: randomID()}, 200)
+	a.render(w, r, "space", page, 200)
 }
 func (a *App) media(w http.ResponseWriter, r *http.Request) {
 	child, _, ok := a.studentActivity(w, r)

@@ -25,8 +25,8 @@ func TestProjectRepeatSameSchool(t *testing.T) {
 	s.post(t, path, form, 409)
 	s.post(t, path, url.Values{"action": {"project"}, "title": {"一纸千年"}, "task": {"设计书签"}}, 303)
 	form.Set("number", "3")
-	form.Set("roster_id", "1")
-	form.Set("config_id", "2")
+	form.Set("roster_period", "1")
+	form.Set("config_period", "2")
 	form.Set("held_on", "2028-03-01")
 	s.post(t, path, form, 303)
 	var token string
@@ -44,12 +44,12 @@ func TestProjectRepeatSameSchool(t *testing.T) {
 	}
 	s.post(t, "/admin/activities", url.Values{"title": {"一纸千年"}, "deadline": {"2099-12-31T12:00"}}, 303)
 	form.Set("number", "4")
-	form.Set("roster_id", "4")
+	form.Set("roster_period", "4")
 	s.post(t, path, form, 404)
-	form.Set("config_id", "4")
-	form.Del("roster_id")
+	form.Set("config_period", "4")
+	form.Del("roster_period")
 	s.post(t, path, form, 404)
-	form.Del("config_id")
+	form.Del("config_period")
 	form.Set("held_on", "2027-02-29")
 	s.post(t, path, form, 400)
 	for _, method := range []string{"GET", "POST"} {

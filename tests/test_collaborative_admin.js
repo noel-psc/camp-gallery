@@ -26,6 +26,19 @@ function load(nodes, query = () => [], archived = false) {
   return window;
 }
 
+test('teacher upload locks to the group number, not a matching database ID', () => {
+  const lock = { ...events(), dataset: { campaign: '2' }, value: '' };
+  const target = {
+    ...events(), dataset: {}, value: '',
+    options: [{ value: '10', dataset: { groupNo: '1' } }, { value: '19', dataset: { groupNo: '10' } }],
+  };
+  const window = load({ 'collaborative-group-lock': lock }, (selector) => selector.includes('group-select') ? [target] : []);
+  const stored = new Map();
+  window.localStorage = { getItem: (key) => stored.get(key), setItem: (key, value) => stored.set(key, value) };
+  lock.value = '10';
+  lock.fire('change');
+  assert.equal(target.value, '19');
+});
 test('inbox selects only the current page, including partial selection and clear', () => {
   const boxes = [events(), events()];
   const buttons = [{ type: 'submit' }, { type: 'submit' }];

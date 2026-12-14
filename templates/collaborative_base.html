@@ -25,9 +25,9 @@
         <a class="collaborative-nav-aux" href="{{.SharePath}}">全班公开成果页</a>
       {{else if and .SharePath .Campaign.ID}}
         <div class="collaborative-public-links">
-          <a href="{{.SharePath}}" {{if and (eq .ActiveNav "route") (not .Current.Station.IsFinale)}}aria-current="page"{{end}}>{{if .Campaign.Historical}}长征路线{{else}}课程站点{{end}}</a>
-          <a href="{{.SharePath}}/works" {{if eq .ActiveNav "works"}}aria-current="page"{{end}}>小组作品</a>
-          <a href="{{.SharePath}}/station/{{.Campaign.StationCount}}" {{if .Current.Station.IsFinale}}aria-current="page"{{end}}>全营成果</a>
+          {{if not .Campaign.GroupsOnly}}<a href="{{.SharePath}}" {{if and (eq .ActiveNav "route") (not .Current.Station.IsFinale)}}aria-current="page"{{end}}>{{if .Campaign.Historical}}长征路线{{else}}课程站点{{end}}</a>{{end}}
+          <a href="{{.SharePath}}/works" {{if and (eq .ActiveNav "works") (not .Current.Station.IsFinale)}}aria-current="page"{{end}}>小组作品</a>
+          {{with .Campaign.FinaleNo}}<a href="{{$.DetailURL .}}" {{if $.Current.Station.IsFinale}}aria-current="page"{{end}}>全营成果</a>{{end}}
           <a href="{{.SharePath}}/about" {{if eq .ActiveNav "about"}}aria-current="page"{{end}}>关于课程</a>
         </div>
         <div class="collaborative-public-tools">{{template "collaborative_tools" .}}</div>
@@ -66,6 +66,6 @@
 
 {{define "collaborative_tools"}}
   <a class="collaborative-nav-aux" href="{{.SharePath}}/book">班级纪念册</a>
-  <a class="collaborative-nav-aux" href="{{.SharePath}}/present{{if .Current.Station.StationNo}}?station={{.Current.Station.StationNo}}{{end}}">课堂投屏</a>
+  <a class="collaborative-nav-aux" href="{{.PresentURL .Current.Station.StationNo}}">课堂投屏</a>
   <a class="collaborative-nav-aux" href="/admin/login?next=%2Fadmin%2Fcollaborative">老师管理</a>
 {{end}}

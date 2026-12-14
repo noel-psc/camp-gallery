@@ -56,7 +56,7 @@
         <div><label for="s-name">姓名</label><input id="s-name" type="text" name="name" required maxlength="80"></div>
         <div><label for="s-grp">小组 (1-{{.Campaign.GroupCount}})</label>
           <select id="s-grp" name="group_no" required>
-            {{range .Groups}}<option value="{{.GroupNo}}">{{.Name}} · {{.StationName}}</option>{{end}}
+            {{range .Groups}}<option value="{{.GroupNo}}">{{.Name}}{{if not $.Campaign.GroupsOnly}} · {{.StationName}}{{end}}</option>{{end}}
           </select>
         </div>
       </div>
@@ -114,14 +114,14 @@
   </div>
   <div class="collaborative-table-wrap">
     <table class="collaborative-table">
-      <thead><tr><th>姓名与编号</th><th>班级</th><th>小组与站点</th><th>素材数</th><th>操作</th></tr></thead>
+      <thead><tr><th>姓名与编号</th><th>班级</th><th>小组{{if not .Campaign.GroupsOnly}}与站点{{end}}</th><th>素材数</th><th>操作</th></tr></thead>
       <tbody>
         {{range .Students}}
         {{$st := .}}
         <tr>
           <td><strong>{{.Name}}</strong> <span class="collaborative-meta">{{.StudentCode}}</span></td>
           <td>{{.ClassName}}</td>
-          <td>{{.GroupName}} · 第{{.StationNo}}站 {{.StationName}}</td>
+          <td>{{.GroupName}}{{if not $.Campaign.GroupsOnly}} · 第{{.StationNo}}站 {{.StationName}}{{end}}</td>
           <td>{{.AssetCount}}</td>
           <td>
             <div class="collaborative-flex-row">

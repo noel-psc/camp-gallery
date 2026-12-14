@@ -44,6 +44,7 @@ def check_upload(browser, base, password):
         if width < height:
             expect(student.locator('.collaborative-space-actions')).to_be_in_viewport()
     student.set_viewport_size({'width': 390, 'height': 844})
+    expect(student.get_by_text('每次最多 100 个文件', exact=False)).to_have_count(1)
 
     sent = []
 

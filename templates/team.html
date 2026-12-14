@@ -57,6 +57,7 @@
     <div class="wb-period">
       <div class="wb-type {{if eq .Kind "collaborative"}}wb-group{{end}}">{{if eq .Kind "collaborative"}}小组研学{{else}}个人创作{{end}} #{{.ID}}{{if .Archived}}（已归档）{{end}}</div>
       <h2>{{.Title}}</h2>
+      <p>{{if ne .Title .Project}}{{.Project}} · {{end}}第{{.Number}}期 {{.School}} {{.HeldOn}}</p>
       <a href="{{if eq .Kind "collaborative"}}/admin/collaborative/students?campaign={{else}}/admin?activity={{end}}{{.ID}}">查看本期名单</a>
     </div>
     <section>

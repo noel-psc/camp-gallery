@@ -123,7 +123,7 @@ func (s *chunkStore) owner(w http.ResponseWriter, r *http.Request) (string, http
 		}
 		return fmt.Sprintf("individual:%d:%d:%s", activity.ID, student.ID, student.Token), s.upload
 	case strings.HasPrefix(r.URL.Path, "/m/"):
-		student, camp, group, station, ok := s.collaborativeStudentContext(w, r)
+		student, camp, group, ok := s.collaborativeStudentContext(w, r)
 		if !ok {
 			return "", nil
 		}
@@ -131,7 +131,7 @@ func (s *chunkStore) owner(w http.ResponseWriter, r *http.Request) (string, http
 			s.fail(w, r, 403, "上传时间已结束，作品可继续查看，如需补录请联系老师")
 			return "", nil
 		}
-		return fmt.Sprintf("collaborative:%d:%d:%d:%d:%s", camp.ID, student.ID, group.ID, station.ID, student.Token), s.collaborativeStudentUpload
+		return fmt.Sprintf("collaborative:%d:%d:%d:%d:%s", camp.ID, student.ID, group.ID, group.StationID, student.Token), s.collaborativeStudentUpload
 	default:
 		q := r.URL.Query()
 		mode := q.Get("mode")

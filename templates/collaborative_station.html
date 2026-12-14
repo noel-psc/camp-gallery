@@ -2,13 +2,18 @@
 {{$st := .Current.Station}}
 <section class="collaborative-panel collaborative-mb">
   <div class="collaborative-section-head">
-    <a class="collaborative-link" href="{{.SharePath}}?station={{$st.StationNo}}">{{if .Campaign.MapEnabled}}返回路线图{{else}}返回站点列表{{end}}</a>
+    {{if .Campaign.GroupsOnly}}
+      <a class="collaborative-link" href="{{.SharePath}}/works">返回小组作品</a>
+    {{else}}
+      <a class="collaborative-link" href="{{.SharePath}}?station={{$st.StationNo}}">{{if .Campaign.MapEnabled}}返回路线图{{else}}返回站点列表{{end}}</a>
+    {{end}}
     <div class="collaborative-row-gap">
-      {{if .PrevStation}}<a class="collaborative-btn collaborative-btn-soft collaborative-btn-sm" href="{{.SharePath}}/station/{{.PrevStation.StationNo}}">← 上一站：{{.PrevStation.Name}}</a>{{end}}
-      {{if .NextStation}}<a class="collaborative-btn collaborative-btn-soft collaborative-btn-sm" href="{{.SharePath}}/station/{{.NextStation.StationNo}}">下一站：{{.NextStation.Name}} →</a>{{end}}
+      {{with .PrevStation}}<a class="collaborative-btn collaborative-btn-soft collaborative-btn-sm" href="{{$.DetailURL .StationNo}}">← {{if not $.Campaign.GroupsOnly}}上一站：{{end}}{{.Name}}</a>{{end}}
+      {{with .NextStation}}<a class="collaborative-btn collaborative-btn-soft collaborative-btn-sm" href="{{$.DetailURL .StationNo}}">{{if not $.Campaign.GroupsOnly}}下一站：{{end}}{{.Name}} →</a>{{end}}
     </div>
   </div>
 
+  {{if not .Campaign.GroupsOnly}}
   <h1>{{$st.Name}}</h1>
   <div class="collaborative-meta-strip">
     <strong>路线第{{$st.HistoryOrder}}站</strong>
@@ -28,12 +33,13 @@
     </div>
     {{with $st.TaskSummary}}<section class="collaborative-task-box"><h2>课堂任务</h2><div class="collaborative-prose">{{.}}</div></section>{{end}}
   </div>
+  {{end}}
 </section>
 
 {{if or .Current.Group $st.IsFinale}}
 <section class="collaborative-panel" id="works">
   <div class="collaborative-section-head">
-    <h2>{{if $st.IsFinale}}全营成果{{else}}{{.Current.Group.Name}} 成果展示{{end}}</h2>
+    {{if .Campaign.GroupsOnly}}<h1>{{$st.Name}}</h1>{{else}}<h2>{{if $st.IsFinale}}全营成果{{else}}{{.Current.Group.Name}} 成果展示{{end}}</h2>{{end}}
     {{if .Current.Published}}<span class="collaborative-badge collaborative-badge-green">第{{.Current.Version.VersionNo}}版 · {{dateLabel .Current.Version.PublishedAt}}</span>{{end}}
   </div>
 
@@ -44,7 +50,7 @@
     </div>
   {{else}}
     {{$ver := .Current.Version}}
-    <h3>{{$ver.Title}}</h3>
+    {{if .Campaign.GroupsOnly}}<h2>{{$ver.Title}}</h2>{{else}}<h3>{{$ver.Title}}</h3>{{end}}
     {{if $ver.Summary}}<p class="collaborative-prose">{{$ver.Summary}}</p>{{end}}
     {{if .FinaleSections}}
       {{range $roleGroup := .FinaleSections}}

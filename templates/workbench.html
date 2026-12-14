@@ -45,7 +45,7 @@
           {{if .Collaborative}}
           <div class="wb-publishing">
             <span data-live-groups>已发布 {{.GroupPublished}} / {{.GroupCount}} 组</span>
-            <span data-live-camp>全营成果{{if .CampPublished}}已发布{{else}}未发布{{end}}</span>
+            {{if .HasFinale}}<span data-live-camp>全营成果{{if .CampPublished}}已发布{{else}}未发布{{end}}</span>{{end}}
           </div>
           {{end}}
         </div>
@@ -80,7 +80,7 @@
       {{end}}
     {{end}}
   {{end}}
-  <p class="wb-note">截止时间为北京时间。小组研学作品数含小组和全营素材，已交人数只计个人作品。</p>
+  <p class="wb-note">截止时间为北京时间。作品数含集体素材，已交人数只计个人作品。</p>
 </div>
 {{end}}
 {{end}}

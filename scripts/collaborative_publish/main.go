@@ -13,6 +13,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -62,6 +63,9 @@ func inventory(root *os.Root, ids []string) (map[string]fileInfo, int64, error) 
 
 func publish(ctx context.Context, client *oss.Client, name string, data []byte, f fileInfo, write bool) error {
 	bucket, key := routetiles.Bucket(), routetiles.Key(name)
+	if !strings.Contains(name, "/") {
+		key = routetiles.Prefix() + "tiles/stations-v2/" + name
+	}
 	if write {
 		if !f.matches(data) {
 			return errors.New("changed since validation")
@@ -93,6 +97,24 @@ func publish(ctx context.Context, client *oss.Client, name string, data []byte, 
 	return nil
 }
 
+// Station details are shipped with the site, not part of the terrain manifest.
+func stationInventory(dir string) (map[string]fileInfo, int64, error) {
+	files := make(map[string]fileInfo, 20)
+	var total int64
+	for n := 1; n <= 10; n++ {
+		for _, ext := range []string{"bin", "webp"} {
+			name := fmt.Sprintf("%d.%s", n, ext)
+			b, err := os.ReadFile(filepath.Join(dir, name))
+			if err != nil || len(b) == 0 {
+				return nil, 0, fmt.Errorf("missing station detail: %s", name)
+			}
+			total += int64(len(b))
+			files[name] = fileInfo{int64(len(b)), fmt.Sprintf("%x", sha256.Sum256(b))}
+		}
+	}
+	return files, total, nil
+}
+
 func run() error {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -101,6 +123,7 @@ func run() error {
 	folder := flag.String("dir", filepath.Join(home, ".cache/camp-gallery/route-geo"), "local release directory")
 	mode := flag.String("mode", "local", "local, upload (create only and read back), or verify (read only)")
 	level := flag.Int("level", 0, "one level (1..3) or all (0)")
+	stations := flag.Bool("stations", false, "also publish bundled station details")
 	flag.Parse()
 	if (*mode != "local" && *mode != "upload" && *mode != "verify") || *level < 0 || *level > 3 || flag.NArg() != 0 {
 		return errors.New("invalid mode, level or arguments")
@@ -122,9 +145,26 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	const details = "static/vendor/detail"
+	if *stations {
+		if *level != 0 {
+			return errors.New("-stations requires the complete route")
+		}
+		stationFiles, size, err := stationInventory(details)
+		if err != nil {
+			return err
+		}
+		for name, f := range stationFiles {
+			files[name] = f
+		}
+		total += size
+	}
 	fmt.Printf("local: %d verified files, %d bytes\n", len(files), total)
 	if *mode == "local" {
 		return nil
+	}
+	if (os.Getenv("MAP_OSS_BUCKET") == "") != (os.Getenv("MAP_OSS_DOMAIN") == "") {
+		return errors.New("specify both MAP_OSS_BUCKET and MAP_OSS_DOMAIN for a new destination")
 	}
 	client := oss.NewClient(oss.LoadDefaultConfig().WithRegion("cn-shanghai").WithEndpoint(routetiles.Origin()).
 		WithUseCName(true).WithCredentialsProvider(credentials.NewEnvironmentVariableCredentialsProvider()))
@@ -143,7 +183,11 @@ func run() error {
 				var data []byte
 				var err error
 				if *mode == "upload" {
-					data, err = root.ReadFile(prefix + name)
+					if strings.Contains(name, "/") {
+						data, err = root.ReadFile(prefix + name)
+					} else {
+						data, err = os.ReadFile(filepath.Join(details, name))
+					}
 				}
 				if err == nil {
 					tileCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
@@ -159,17 +203,15 @@ func run() error {
 	}
 	count := 0
 send:
-	for _, id := range ids {
-		if *level != 0 && int(id[0]-'0') != *level {
+	for name := range files {
+		if *level != 0 && int(name[0]-'0') != *level {
 			continue
 		}
-		for _, ext := range []string{".bin", ".webp"} {
-			select {
-			case jobs <- id + ext:
-				count++
-			case <-ctx.Done():
-				break send
-			}
+		select {
+		case jobs <- name:
+			count++
+		case <-ctx.Done():
+			break send
 		}
 	}
 	close(jobs)

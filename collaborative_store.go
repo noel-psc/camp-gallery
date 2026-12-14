@@ -244,6 +244,7 @@ func migrateCollaborative(tx *sql.Tx, c Config) error {
 	is_default INTEGER NOT NULL DEFAULT 0,
 	map_enabled INTEGER NOT NULL DEFAULT 0,
 	historical INTEGER NOT NULL DEFAULT 0,
+	groups_only INTEGER NOT NULL DEFAULT 0,
 	about_bg TEXT NOT NULL DEFAULT '',
 	about_school TEXT NOT NULL DEFAULT '',
 	about_method TEXT NOT NULL DEFAULT '',
@@ -391,16 +392,20 @@ CREATE TABLE IF NOT EXISTS session_publish_items (
 func newCollaborativeCourse(options ...courseSettings) CollaborativeCampaign {
 	settings := courseSettings{Groups: 9, Stations: 10}
 	if len(options) != 0 {
-		settings = options[0]
+		settings = options[0].normalized()
 	}
 	if !settings.Historical {
-		return CollaborativeCampaign{GroupCount: settings.Groups, StationCount: settings.Stations, MapEnabled: settings.Map}
+		return CollaborativeCampaign{
+			GroupCount: settings.Groups, StationCount: settings.Stations, MapEnabled: settings.Map,
+			GroupsOnly: settings.GroupsOnly, NoFinale: settings.NoFinale,
+		}
 	}
-	return CollaborativeCampaign{
+	cfg := CollaborativeCampaign{
 		Historical:   true,
 		MapEnabled:   settings.Map,
-		GroupCount:   len(defaultCollaborativeStations) - 1,
-		StationCount: len(defaultCollaborativeStations),
+		NoFinale:     settings.NoFinale,
+		GroupCount:   settings.Groups,
+		StationCount: settings.Stations,
 		Subtitle:     "十站红色足迹 · 九组科创共创",
 		Intro:        "沿着何家冲到永坪的十个历史节点，9个学习小组用照片、视频、制作记录和故事感想，把课内探究与课后回看留存在同一张长征路线图上。",
 		AboutBG:      "“沪皖红联 · 少年长征记”以红二十五军等红色长征足迹为主线，结合四年级学生认知特点，用 10 个代表性节点串联起历史故事与线下科创挑战。",
@@ -409,6 +414,10 @@ func newCollaborativeCourse(options ...courseSettings) CollaborativeCampaign {
 		AboutSources: "各站历史时间、地点和背景故事均由项目组审核后在后台维护，并保留可点击资料来源链接；路线连线仅作课程路线示意，不作为精确行军轨迹。",
 		AboutGuide:   "学生与家长扫描个人码即可查看小组与站点、上传作品或回看下载（开放期结束后自动转为只读）；教师可通过“老师管理”登录后台完成名单导入、代传、草稿编辑、发布与投屏。",
 	}
+	if cfg.NoFinale {
+		cfg.AboutMethod = "前 9 站各由一个小组完成任务，永坪为教学站。学生扫描个人二维码上传素材，老师整理后按组发布成果。"
+	}
+	return cfg
 }
 
 // Place new stations on a serpentine grid within the editable map bounds.
@@ -424,20 +433,18 @@ func neutralStation(no, total int) collaborativeStationSeed {
 	}
 	st := collaborativeStationSeed{
 		StationNo: no, HistoryOrder: no, Name: fmt.Sprintf("任务 %d", no),
-		MapX: 100 + 800*col/(cols-1), MapY: 310, IsFinale: no == total,
+		MapX: 100 + 800*col/(cols-1), MapY: 310,
 	}
 	if rows > 1 {
 		st.MapY = 80 + 460*row/(rows-1)
-	}
-	if st.IsFinale {
-		st.Name = "汇报交流"
 	}
 	return st
 }
 
 func seedCollaborativeCampaignTx(tx *sql.Tx, cfg CollaborativeCampaign) (int64, error) {
-	if cfg.GroupCount < 1 || cfg.GroupCount > collaborativeMaxGroups || cfg.StationCount <= cfg.GroupCount || cfg.StationCount > collaborativeMaxStations {
-		return 0, fmt.Errorf("小组数须为 1–%d，站点数须多于小组数且不超过 %d", collaborativeMaxGroups, collaborativeMaxStations)
+	settings := courseSettings{Groups: cfg.GroupCount, Stations: cfg.StationCount, NoFinale: cfg.NoFinale}
+	if err := settings.validate(); err != nil {
+		return 0, err
 	}
 	nowStr := time.Now().In(shanghai).Format(time.RFC3339)
 	if cfg.ShareToken == "" {
@@ -476,12 +483,12 @@ func seedCollaborativeCampaignTx(tx *sql.Tx, cfg CollaborativeCampaign) (int64, 
 		}
 	}
 	res, err := tx.Exec(`INSERT INTO collaborative_sessions (
-		slug,share_token,title,subtitle,intro,activity_date,deadline,archived,is_default,map_enabled,historical,
+		slug,share_token,title,subtitle,intro,activity_date,deadline,archived,is_default,map_enabled,historical,groups_only,
 		about_bg,about_school,about_method,about_sources,about_guide,
 		max_image_mb,max_video_mb,max_text_chars,max_submit_images,max_submit_videos,max_submit_mb,max_publish_images,max_publish_videos,created_at
-	) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+	) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		cfg.Slug, cfg.ShareToken, cfg.Title, cfg.Subtitle, cfg.Intro, cfg.ActivityDate, cfg.Deadline, boolToInt(cfg.Archived), boolToInt(cfg.IsDefault),
-		boolToInt(cfg.MapEnabled), boolToInt(cfg.Historical),
+		boolToInt(cfg.MapEnabled), boolToInt(cfg.Historical), boolToInt(cfg.GroupsOnly),
 		cfg.AboutBG, cfg.AboutSchool, cfg.AboutMethod, cfg.AboutSources, cfg.AboutGuide,
 		cfg.MaxImageMB, cfg.MaxVideoMB, cfg.MaxTextChars, cfg.MaxSubmitImages, cfg.MaxSubmitVideos, cfg.MaxSubmitMB, cfg.MaxPublishImages, cfg.MaxPublishVideos, nowStr)
 	if err != nil {
@@ -510,10 +517,22 @@ func seedCollaborativeCampaignTx(tx *sql.Tx, cfg CollaborativeCampaign) (int64, 
 func seedCollaborativeRoute(tx *sql.Tx, campaignID int64, cfg CollaborativeCampaign) error {
 	for no := 1; no <= cfg.StationCount; no++ {
 		var st collaborativeStationSeed
-		if cfg.Historical {
+		switch {
+		case cfg.GroupsOnly:
+			st = collaborativeStationSeed{StationNo: no, HistoryOrder: no, Name: fmt.Sprintf("第%d组", no)}
+			if no > cfg.GroupCount {
+				st.IsFinale, st.Name = true, "全营成果"
+			}
+		case cfg.Historical:
 			st = defaultCollaborativeStations[no-1]
-		} else {
+			if cfg.NoFinale && st.IsFinale {
+				st.IsFinale, st.TaskSummary = false, ""
+			}
+		default:
 			st = neutralStation(no, cfg.StationCount)
+			if !cfg.NoFinale && no == cfg.StationCount {
+				st.IsFinale, st.Name = true, "汇报交流"
+			}
 		}
 		sres, err := tx.Exec(`INSERT INTO session_stations (campaign_id,station_no,history_order,name,hist_time,location,map_x,map_y,story,source_label,source_url,task_summary,is_finale)
 			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
@@ -546,19 +565,22 @@ func scanCollaborativeCampaign(scanner interface{ Scan(...any) error }) (Collabo
 	var archived, isDefault int
 	err := scanner.Scan(
 		&c.ID, &c.Slug, &c.ShareToken, &c.Title, &c.Subtitle, &c.Intro, &c.ActivityDate, &c.Deadline, &archived, &isDefault,
-		&c.MapEnabled, &c.Historical, &c.GroupCount, &c.StationCount,
+		&c.MapEnabled, &c.Historical, &c.GroupsOnly, &c.GroupCount, &c.StationCount, &c.FinaleID, &c.FinaleNo,
 		&c.AboutBG, &c.AboutSchool, &c.AboutMethod, &c.AboutSources, &c.AboutGuide,
 		&c.MaxImageMB, &c.MaxVideoMB, &c.MaxTextChars, &c.MaxSubmitImages, &c.MaxSubmitVideos, &c.MaxSubmitMB, &c.MaxPublishImages, &c.MaxPublishVideos, &c.CreatedAt,
 	)
 	c.Archived = archived != 0
 	c.IsDefault = isDefault != 0
+	c.NoFinale = c.FinaleID == 0
 	return c, err
 }
 
 const collaborativeCampaignColumns = `id,slug,share_token,title,subtitle,intro,activity_date,deadline,archived,is_default,
-map_enabled,historical,
+map_enabled,historical,groups_only,
 (SELECT count(*) FROM session_groups WHERE campaign_id=collaborative_sessions.id),
 (SELECT count(*) FROM session_stations WHERE campaign_id=collaborative_sessions.id),
+COALESCE((SELECT id FROM session_stations WHERE campaign_id=collaborative_sessions.id AND is_finale=1),0),
+COALESCE((SELECT station_no FROM session_stations WHERE campaign_id=collaborative_sessions.id AND is_finale=1),0),
 about_bg,about_school,about_method,about_sources,about_guide,
 max_image_mb,max_video_mb,max_text_chars,max_submit_images,max_submit_videos,max_submit_mb,max_publish_images,max_publish_videos,created_at`
 
@@ -600,7 +622,8 @@ func listCollaborativeCampaigns(ctx context.Context, db *sql.DB, campaignID int6
 func loadCollaborativeProgress(ctx context.Context, db *sql.DB, c *CollaborativeCampaign) error {
 	return db.QueryRowContext(ctx, `SELECT
 		(SELECT count(*) FROM session_students WHERE campaign_id=?),
-		(SELECT count(DISTINCT student_id) FROM group_assets WHERE campaign_id=? AND student_id IS NOT NULL AND deleted_by_student=0),
+		(SELECT count(DISTINCT s.id) FROM group_assets a`+collaborativeAssetLocationSQL+`
+			WHERE a.campaign_id=? AND a.student_id IS NOT NULL AND a.deleted_by_student=0),
 		(SELECT count(*) FROM session_showcases WHERE campaign_id=? AND scope='group' AND published_version_id IS NOT NULL),
 		(SELECT count(*) FROM group_assets WHERE campaign_id=? AND scope='camp' AND deleted_by_student=0)`,
 		c.ID, c.ID, c.ID, c.ID).Scan(&c.StudentCount, &c.SubmittedCount, &c.GroupPublished, &c.CampAssetCount)
@@ -641,9 +664,9 @@ func listCollaborativeGroups(ctx context.Context, db *sql.DB, campaignID int64) 
 		st.station_no,st.name,st.history_order,
 		COALESCE(sh.published_version_id,0) > 0,
 		COALESCE(sh.draft_title,''),
-		(SELECT count(*) FROM session_students s WHERE s.group_id=g.id)
+		(SELECT count(*) FROM session_students s WHERE s.group_id=g.id AND s.campaign_id=g.campaign_id)
 		FROM session_groups g
-		JOIN session_stations st ON st.id=g.station_id
+		JOIN session_stations st ON st.id=g.station_id AND st.campaign_id=g.campaign_id
 		LEFT JOIN session_showcases sh ON sh.campaign_id=g.campaign_id AND sh.station_id=g.station_id
 		WHERE g.campaign_id=? ORDER BY g.group_no ASC`, campaignID)
 	if err != nil {
@@ -666,7 +689,8 @@ func listCollaborativeGroups(ctx context.Context, db *sql.DB, campaignID int64) 
 func getCollaborativeGroupByNo(ctx context.Context, db *sql.DB, campaignID int64, groupNo int) (CollaborativeGroup, error) {
 	var g CollaborativeGroup
 	err := db.QueryRowContext(ctx, `SELECT g.id,g.campaign_id,g.group_no,g.name,g.station_id,st.station_no,st.name,st.history_order
-		FROM session_groups g JOIN session_stations st ON st.id=g.station_id WHERE g.campaign_id=? AND g.group_no=?`, campaignID, groupNo).Scan(
+		FROM session_groups g JOIN session_stations st ON st.id=g.station_id AND st.campaign_id=g.campaign_id
+		WHERE g.campaign_id=? AND g.group_no=?`, campaignID, groupNo).Scan(
 		&g.ID, &g.CampaignID, &g.GroupNo, &g.Name, &g.StationID, &g.StationNo, &g.StationName, &g.HistoryOrder)
 	return g, err
 }
@@ -676,8 +700,8 @@ func getCollaborativeStudentByToken(ctx context.Context, db *sql.DB, token strin
 	err := db.QueryRowContext(ctx, `SELECT s.id,s.campaign_id,s.class_name,s.student_code,s.name,s.group_id,s.token,s.token_reset_at,s.created_at,
 		g.group_no,g.name,st.station_no,st.name
 		FROM session_students s
-		JOIN session_groups g ON g.id=s.group_id
-		JOIN session_stations st ON st.id=g.station_id
+		JOIN session_groups g ON g.id=s.group_id AND g.campaign_id=s.campaign_id
+		JOIN session_stations st ON st.id=g.station_id AND st.campaign_id=g.campaign_id
 		WHERE s.token=?`, token).Scan(
 		&s.ID, &s.CampaignID, &s.ClassName, &s.StudentCode, &s.Name, &s.GroupID, &s.Token, &s.TokenResetAt, &s.CreatedAt,
 		&s.GroupNo, &s.GroupName, &s.StationNo, &s.StationName)
@@ -689,21 +713,26 @@ func getCollaborativeStudentByID(ctx context.Context, db *sql.DB, campaignID, st
 	err := db.QueryRowContext(ctx, `SELECT s.id,s.campaign_id,s.class_name,s.student_code,s.name,s.group_id,s.token,s.token_reset_at,s.created_at,
 		g.group_no,g.name,st.station_no,st.name
 		FROM session_students s
-		JOIN session_groups g ON g.id=s.group_id
-		JOIN session_stations st ON st.id=g.station_id
+		JOIN session_groups g ON g.id=s.group_id AND g.campaign_id=s.campaign_id
+		JOIN session_stations st ON st.id=g.station_id AND st.campaign_id=g.campaign_id
 		WHERE s.campaign_id=? AND s.id=?`, campaignID, studentID).Scan(
 		&s.ID, &s.CampaignID, &s.ClassName, &s.StudentCode, &s.Name, &s.GroupID, &s.Token, &s.TokenResetAt, &s.CreatedAt,
 		&s.GroupNo, &s.GroupName, &s.StationNo, &s.StationName)
 	return s, err
 }
 
-func listCollaborativeStudents(ctx context.Context, db *sql.DB, campaignID int64) ([]CollaborativeStudent, error) {
+type collaborativeReader interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}
+
+func listCollaborativeStudents(ctx context.Context, db collaborativeReader, campaignID int64) ([]CollaborativeStudent, error) {
 	rows, err := db.QueryContext(ctx, `SELECT s.id,s.campaign_id,s.class_name,s.student_code,s.name,s.group_id,s.token,s.token_reset_at,s.created_at,
 		g.group_no,g.name,st.station_no,st.name,
-		(SELECT count(*) FROM group_assets a WHERE a.student_id=s.id AND a.deleted_by_student=0)
+		(SELECT count(*) FROM group_assets a WHERE a.student_id=s.id AND a.campaign_id=s.campaign_id AND a.deleted_by_student=0)
 		FROM session_students s
-		JOIN session_groups g ON g.id=s.group_id
-		JOIN session_stations st ON st.id=g.station_id
+		JOIN session_groups g ON g.id=s.group_id AND g.campaign_id=s.campaign_id
+		JOIN session_stations st ON st.id=g.station_id AND st.campaign_id=g.campaign_id
 		WHERE s.campaign_id=?
 		ORDER BY g.group_no ASC, s.class_name ASC, s.student_code ASC, s.id ASC`, campaignID)
 	if err != nil {
@@ -1076,18 +1105,17 @@ type CollaborativeAssetFilter struct {
 	Offset     int
 }
 
-func listCollaborativeAssets(ctx context.Context, db *sql.DB, f CollaborativeAssetFilter) ([]CollaborativeAsset, error) {
-	query := `SELECT a.id,a.campaign_id,a.scope,a.student_id,a.group_id,a.station_id,a.source,a.kind,a.title,a.body,
-		a.filename,a.preview_filename,a.original_name,a.mime_type,a.size_bytes,a.batch_id,a.request_id,a.content_hash,a.deleted_by_student,a.created_at,
-		COALESCE(s.name,''), COALESCE(s.class_name,''), COALESCE(s.student_code,''),
-		COALESCE(g.group_no,0), COALESCE(g.name,''), st.station_no, st.name,
-		EXISTS (SELECT 1 FROM session_publish_items pi JOIN session_showcases sh ON sh.published_version_id=pi.version_id WHERE pi.source_asset_id=a.id)
-		FROM group_assets a
-		LEFT JOIN session_students s ON s.id=a.student_id
-		LEFT JOIN session_groups g ON g.id=a.group_id
-		JOIN session_stations st ON st.id=a.station_id`
+const collaborativeAssetSQL = `SELECT a.id,a.campaign_id,a.scope,a.student_id,g.id,st.id,a.source,a.kind,a.title,a.body,
+	a.filename,a.preview_filename,a.original_name,a.mime_type,a.size_bytes,a.batch_id,a.request_id,a.content_hash,a.deleted_by_student,a.created_at,
+	COALESCE(s.name,''), COALESCE(s.class_name,''), COALESCE(s.student_code,''),
+	COALESCE(g.group_no,0), COALESCE(g.name,''), st.station_no, st.name,
+	EXISTS (SELECT 1 FROM session_publish_items pi JOIN session_showcases sh ON sh.published_version_id=pi.version_id
+		WHERE pi.source_asset_id=a.id AND pi.campaign_id=a.campaign_id AND sh.campaign_id=a.campaign_id)
+	FROM group_assets a` + collaborativeAssetLocationSQL
+
+func listCollaborativeAssets(ctx context.Context, db collaborativeReader, f CollaborativeAssetFilter) ([]CollaborativeAsset, error) {
 	where, args := f.where()
-	query += where + " ORDER BY a.id DESC"
+	query := collaborativeAssetSQL + where + " ORDER BY a.id DESC"
 	if f.Limit > 0 {
 		query += " LIMIT ? OFFSET ?"
 		args = append(args, f.Limit, f.Offset)
@@ -1099,37 +1127,25 @@ func listCollaborativeAssets(ctx context.Context, db *sql.DB, f CollaborativeAss
 	defer rows.Close()
 	var list []CollaborativeAsset
 	for rows.Next() {
-		var a CollaborativeAsset
-		var sid, gid sql.NullInt64
-		var deleted, pub int
-		if err := rows.Scan(&a.ID, &a.CampaignID, &a.Scope, &sid, &gid, &a.StationID, &a.Source, &a.Kind, &a.Title, &a.Body,
-			&a.Filename, &a.PreviewFilename, &a.OriginalName, &a.MimeType, &a.SizeBytes, &a.BatchID, &a.RequestID, &a.ContentHash, &deleted, &a.CreatedAt,
-			&a.StudentName, &a.ClassName, &a.StudentCode, &a.GroupNo, &a.GroupName, &a.StationNo, &a.StationName, &pub); err != nil {
+		a, err := scanCollaborativeAsset(rows)
+		if err != nil {
 			return nil, err
 		}
-		a.StudentID = sid.Int64
-		a.GroupID = gid.Int64
-		a.DeletedByStudent = deleted != 0
-		a.IsPublished = pub != 0
 		list = append(list, a)
 	}
 	return list, rows.Err()
 }
 
 func getCollaborativeAsset(ctx context.Context, db *sql.DB, campaignID, assetID int64) (CollaborativeAsset, error) {
+	return scanCollaborativeAsset(db.QueryRowContext(ctx, collaborativeAssetSQL+`
+		WHERE a.campaign_id=? AND a.id=? AND a.deleted_by_student=0`, campaignID, assetID))
+}
+
+func scanCollaborativeAsset(row interface{ Scan(...any) error }) (CollaborativeAsset, error) {
 	var a CollaborativeAsset
 	var sid, gid sql.NullInt64
 	var deleted, pub int
-	err := db.QueryRowContext(ctx, `SELECT a.id,a.campaign_id,a.scope,a.student_id,a.group_id,a.station_id,a.source,a.kind,a.title,a.body,
-		a.filename,a.preview_filename,a.original_name,a.mime_type,a.size_bytes,a.batch_id,a.request_id,a.content_hash,a.deleted_by_student,a.created_at,
-		COALESCE(s.name,''), COALESCE(s.class_name,''), COALESCE(s.student_code,''),
-		COALESCE(g.group_no,0), COALESCE(g.name,''), st.station_no, st.name,
-		EXISTS (SELECT 1 FROM session_publish_items pi JOIN session_showcases sh ON sh.published_version_id=pi.version_id WHERE pi.source_asset_id=a.id)
-		FROM group_assets a
-		LEFT JOIN session_students s ON s.id=a.student_id
-		LEFT JOIN session_groups g ON g.id=a.group_id
-		JOIN session_stations st ON st.id=a.station_id
-		WHERE a.campaign_id=? AND a.id=? AND a.deleted_by_student=0`, campaignID, assetID).Scan(
+	err := row.Scan(
 		&a.ID, &a.CampaignID, &a.Scope, &sid, &gid, &a.StationID, &a.Source, &a.Kind, &a.Title, &a.Body,
 		&a.Filename, &a.PreviewFilename, &a.OriginalName, &a.MimeType, &a.SizeBytes, &a.BatchID, &a.RequestID, &a.ContentHash, &deleted, &a.CreatedAt,
 		&a.StudentName, &a.ClassName, &a.StudentCode, &a.GroupNo, &a.GroupName, &a.StationNo, &a.StationName, &pub)
@@ -1185,25 +1201,21 @@ func deleteCollaborativeStudentAsset(ctx context.Context, db *sql.DB, student Co
 	return false, removedFiles, nil
 }
 
-type collaborativeDraftStore interface {
-	QueryRowContext(context.Context, string, ...any) *sql.Row
-	ExecContext(context.Context, string, ...any) (sql.Result, error)
-}
-
-func getCollaborativeShowcaseByStation(ctx context.Context, db collaborativeDraftStore, campaignID, stationID int64) (CollaborativeShowcase, error) {
+func getCollaborativeShowcaseByStation(ctx context.Context, db collaborativeReader, campaignID, stationID int64) (CollaborativeShowcase, error) {
 	var sh CollaborativeShowcase
 	var gid, pubID sql.NullInt64
 	var finale int
 	err := db.QueryRowContext(ctx, `SELECT sh.id,sh.campaign_id,sh.scope,sh.group_id,sh.station_id,
 		sh.draft_title,sh.draft_summary,sh.draft_process,sh.draft_reflection,sh.draft_cover_asset_id,sh.draft_items_json,sh.draft_version,sh.published_version_id,sh.updated_at,
-		st.station_no,st.name,COALESCE(g.group_no,0),COALESCE(g.name,''),st.is_finale
+		st.station_no,st.name,COALESCE(g.group_no,0),COALESCE(g.name,''),st.is_finale,c.groups_only
 		FROM session_showcases sh
-		JOIN session_stations st ON st.id=sh.station_id
-		LEFT JOIN session_groups g ON g.id=sh.group_id
+		JOIN collaborative_sessions c ON c.id=sh.campaign_id
+		JOIN session_stations st ON st.id=sh.station_id AND st.campaign_id=sh.campaign_id
+		LEFT JOIN session_groups g ON g.id=sh.group_id AND g.campaign_id=sh.campaign_id
 		WHERE sh.campaign_id=? AND sh.station_id=?`, campaignID, stationID).Scan(
 		&sh.ID, &sh.CampaignID, &sh.Scope, &gid, &sh.StationID,
 		&sh.DraftTitle, &sh.DraftSummary, &sh.DraftProcess, &sh.DraftReflection, &sh.DraftCoverAssetID, &sh.DraftItemsJSON, &sh.DraftVersion, &pubID, &sh.UpdatedAt,
-		&sh.StationNo, &sh.StationName, &sh.GroupNo, &sh.GroupName, &finale)
+		&sh.StationNo, &sh.StationName, &sh.GroupNo, &sh.GroupName, &finale, &sh.GroupsOnly)
 	sh.GroupID = gid.Int64
 	sh.PublishedVersionID = pubID.Int64
 	sh.IsFinale = finale != 0
@@ -1213,10 +1225,11 @@ func getCollaborativeShowcaseByStation(ctx context.Context, db collaborativeDraf
 func listCollaborativeShowcases(ctx context.Context, db *sql.DB, campaignID int64) ([]CollaborativeShowcase, error) {
 	rows, err := db.QueryContext(ctx, `SELECT sh.id,sh.campaign_id,sh.scope,sh.group_id,sh.station_id,
 		sh.draft_title,sh.draft_summary,sh.draft_process,sh.draft_reflection,sh.draft_cover_asset_id,sh.draft_items_json,sh.draft_version,sh.published_version_id,sh.updated_at,
-		st.station_no,st.name,COALESCE(g.group_no,0),COALESCE(g.name,''),st.is_finale
+		st.station_no,st.name,COALESCE(g.group_no,0),COALESCE(g.name,''),st.is_finale,c.groups_only
 		FROM session_showcases sh
-		JOIN session_stations st ON st.id=sh.station_id
-		LEFT JOIN session_groups g ON g.id=sh.group_id
+		JOIN collaborative_sessions c ON c.id=sh.campaign_id
+		JOIN session_stations st ON st.id=sh.station_id AND st.campaign_id=sh.campaign_id
+		LEFT JOIN session_groups g ON g.id=sh.group_id AND g.campaign_id=sh.campaign_id
 		WHERE sh.campaign_id=?
 		ORDER BY st.history_order ASC, st.station_no ASC`, campaignID)
 	if err != nil {
@@ -1230,7 +1243,7 @@ func listCollaborativeShowcases(ctx context.Context, db *sql.DB, campaignID int6
 		var finale int
 		if err := rows.Scan(&sh.ID, &sh.CampaignID, &sh.Scope, &gid, &sh.StationID,
 			&sh.DraftTitle, &sh.DraftSummary, &sh.DraftProcess, &sh.DraftReflection, &sh.DraftCoverAssetID, &sh.DraftItemsJSON, &sh.DraftVersion, &pubID, &sh.UpdatedAt,
-			&sh.StationNo, &sh.StationName, &sh.GroupNo, &sh.GroupName, &finale); err != nil {
+			&sh.StationNo, &sh.StationName, &sh.GroupNo, &sh.GroupName, &finale, &sh.GroupsOnly); err != nil {
 			return nil, err
 		}
 		sh.GroupID = gid.Int64
@@ -1248,22 +1261,44 @@ func decodeCollaborativeDraftItems(raw string) []CollaborativeDraftItem {
 }
 
 var errCollaborativeOptimisticLock = errors.New("草稿已被其他老师更新，请刷新页面后重新确认")
-var errCollaborativeAssetMissing = errors.New("所选素材已不存在或已被学生删除，请重新整理草稿")
+var errCollaborativeAssetMissing = errors.New("所选素材已移除或不再属于本组，请刷新后核对草稿")
 
-func saveCollaborativeShowcaseDraft(ctx context.Context, db collaborativeDraftStore, showcase CollaborativeShowcase, expectedVersion int64, items []CollaborativeDraftItem, now time.Time) error {
-	// Verify every referenced asset belongs to this campaign and is active.
+// A group can only use its current students' work. A camp showcase can
+// intentionally collect personal work from any group in the same session.
+const collaborativeDraftAssetSQL = collaborativeAssetLocationSQL + `
+	JOIN session_showcases sh ON sh.id=? AND sh.campaign_id=a.campaign_id
+	WHERE a.campaign_id=? AND a.deleted_by_student=0
+		AND (a.student_id IS NULL OR sh.scope='camp' OR (sh.group_id=g.id AND sh.station_id=st.id))`
+
+func collaborativePublishAsset(ctx context.Context, tx *sql.Tx, showcaseID, campaignID, assetID int64) (CollaborativeAsset, error) {
+	var a CollaborativeAsset
+	err := tx.QueryRowContext(ctx, `SELECT a.id,a.kind,a.title,a.body,a.filename,a.preview_filename,a.original_name,a.mime_type
+		FROM group_assets a`+collaborativeDraftAssetSQL+` AND a.id=?`, showcaseID, campaignID, assetID).Scan(
+		&a.ID, &a.Kind, &a.Title, &a.Body, &a.Filename, &a.PreviewFilename, &a.OriginalName, &a.MimeType)
+	if errors.Is(err, sql.ErrNoRows) {
+		return a, errCollaborativeAssetMissing
+	}
+	return a, err
+}
+
+func saveCollaborativeShowcaseDraft(ctx context.Context, db *sql.DB, showcase CollaborativeShowcase, expectedVersion int64, items []CollaborativeDraftItem, now time.Time) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := saveCollaborativeShowcaseDraftTx(ctx, tx, showcase, expectedVersion, items, now); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func saveCollaborativeShowcaseDraftTx(ctx context.Context, tx *sql.Tx, showcase CollaborativeShowcase, expectedVersion int64, items []CollaborativeDraftItem, now time.Time) error {
 	seen := map[int64]bool{}
 	cleaned := make([]CollaborativeDraftItem, 0, len(items))
 	for _, it := range items {
 		if it.AssetID <= 0 || seen[it.AssetID] {
 			continue
-		}
-		var exists int
-		if err := db.QueryRowContext(ctx, "SELECT count(*) FROM group_assets WHERE id=? AND campaign_id=? AND deleted_by_student=0", it.AssetID, showcase.CampaignID).Scan(&exists); err != nil {
-			return err
-		}
-		if exists == 0 {
-			return errCollaborativeAssetMissing
 		}
 		seen[it.AssetID] = true
 		cleaned = append(cleaned, CollaborativeDraftItem{
@@ -1279,11 +1314,23 @@ func saveCollaborativeShowcaseDraft(ctx context.Context, db collaborativeDraftSt
 	if err != nil {
 		return err
 	}
-	res, err := db.ExecContext(ctx, `UPDATE session_showcases SET
+	itemsJSON := string(encoded)
+	if len(cleaned) > 0 {
+		var valid int
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM json_each(?) item
+			JOIN group_assets a ON a.id=json_extract(item.value,'$.asset_id')`+collaborativeDraftAssetSQL,
+			itemsJSON, showcase.ID, showcase.CampaignID).Scan(&valid); err != nil {
+			return err
+		}
+		if valid != len(cleaned) {
+			return errCollaborativeAssetMissing
+		}
+	}
+	res, err := tx.ExecContext(ctx, `UPDATE session_showcases SET
 		draft_title=?, draft_summary=?, draft_process=?, draft_reflection=?, draft_cover_asset_id=?, draft_items_json=?, draft_version=draft_version+1, updated_at=?
 		WHERE id=? AND campaign_id=? AND draft_version=? AND campaign_id IN (SELECT id FROM collaborative_sessions WHERE archived=0)`,
 		truncate(showcase.DraftTitle, 120), showcase.DraftSummary, showcase.DraftProcess, showcase.DraftReflection,
-		showcase.DraftCoverAssetID, string(encoded), now.In(shanghai).Format(time.RFC3339),
+		showcase.DraftCoverAssetID, itemsJSON, now.In(shanghai).Format(time.RFC3339),
 		showcase.ID, showcase.CampaignID, expectedVersion)
 	if err != nil {
 		return err
@@ -1325,14 +1372,7 @@ func publishCollaborativeShowcase(ctx context.Context, db *sql.DB, camp Collabor
 	resolved := make([]resolvedItem, 0, len(draftItems))
 	var imgCount, vidCount int
 	for _, it := range draftItems {
-		var a CollaborativeAsset
-		var deleted int
-		err := tx.QueryRowContext(ctx, `SELECT id,kind,title,body,filename,preview_filename,original_name,mime_type,deleted_by_student
-			FROM group_assets WHERE id=? AND campaign_id=?`, it.AssetID, camp.ID).Scan(
-			&a.ID, &a.Kind, &a.Title, &a.Body, &a.Filename, &a.PreviewFilename, &a.OriginalName, &a.MimeType, &deleted)
-		if errors.Is(err, sql.ErrNoRows) || deleted != 0 {
-			return 0, errCollaborativeAssetMissing
-		}
+		a, err := collaborativePublishAsset(ctx, tx, showcaseID, camp.ID, it.AssetID)
 		if err != nil {
 			return 0, err
 		}
@@ -1431,14 +1471,7 @@ func saveAndPublishCollaborativeShowcase(ctx context.Context, db *sql.DB, camp C
 		if it.AssetID <= 0 || seen[it.AssetID] {
 			continue
 		}
-		var a CollaborativeAsset
-		var deleted int
-		err := tx.QueryRowContext(ctx, `SELECT id,kind,title,body,filename,preview_filename,original_name,mime_type,deleted_by_student
-			FROM group_assets WHERE id=? AND campaign_id=?`, it.AssetID, camp.ID).Scan(
-			&a.ID, &a.Kind, &a.Title, &a.Body, &a.Filename, &a.PreviewFilename, &a.OriginalName, &a.MimeType, &deleted)
-		if errors.Is(err, sql.ErrNoRows) || deleted != 0 {
-			return 0, errCollaborativeAssetMissing
-		}
+		a, err := collaborativePublishAsset(ctx, tx, showcase.ID, camp.ID, it.AssetID)
 		if err != nil {
 			return 0, err
 		}

@@ -14,7 +14,7 @@
     <div class="collaborative-flex-row">
       <a class="collaborative-filter-chip" href="#teacher-student">个人代传</a>
       <a class="collaborative-filter-chip" href="#teacher-group">小组上传</a>
-      <a class="collaborative-filter-chip" href="#teacher-camp">全营上传</a>
+      {{if not .Campaign.NoFinale}}<a class="collaborative-filter-chip" href="#teacher-camp">全营上传</a>{{end}}
     </div>
   </div>
 </section>
@@ -22,7 +22,7 @@
 <div class="collaborative-stack">
   <section class="collaborative-panel" id="teacher-student">
     <h2>1. 个人代传</h2>
-    <p class="collaborative-meta">选择学生后自动关联其小组与对应站点，并标记为“教师代传”。</p>
+    <p class="collaborative-meta">选择学生后自动关联其小组{{if not .Campaign.GroupsOnly}}与对应站点{{end}}，并标记为“教师代传”。</p>
     <form class="collaborative-form" method="post" action="/admin/collaborative/upload?campaign={{.Campaign.ID}}&mode=student" enctype="multipart/form-data"
           data-collaborative-upload-form
           data-formats="{{$limits.Formats}}"
@@ -94,7 +94,7 @@
         <select id="collaborative-target-group" name="group_id" data-collaborative-group-select required>
           <option value="">请选择目标小组（必选）</option>
           {{range .Groups}}
-            <option value="{{.ID}}" data-group-no="{{.GroupNo}}">{{.Name}} · 第{{.StationNo}}站 {{.StationName}}</option>
+            <option value="{{.ID}}" data-group-no="{{.GroupNo}}">{{.Name}}{{if not $.Campaign.GroupsOnly}} · 第{{.StationNo}}站 {{.StationName}}{{end}}</option>
           {{end}}
         </select>
       </div>
@@ -119,8 +119,9 @@
     </form>
   </section>
 
+  {{if not .Campaign.NoFinale}}
   <section class="collaborative-panel" id="teacher-camp">
-    <h2>3. 全营上传（第 {{.Campaign.StationCount}} 站）</h2>
+    <h2>3. 全营上传{{if not .Campaign.GroupsOnly}}（第 {{.Campaign.FinaleNo}} 站）{{end}}</h2>
     <p class="collaborative-meta">用于集体合影、活动记录等本期共有的素材，不计入小组提交。</p>
     <form class="collaborative-form" method="post" action="/admin/collaborative/upload?campaign={{.Campaign.ID}}&mode=camp" enctype="multipart/form-data"
           data-collaborative-upload-form
@@ -156,6 +157,7 @@
       </div>
     </form>
   </section>
+  {{end}}
 </div>
 <script src="{{asset "chunks.js"}}" defer></script>
 <script src="{{asset "collaborative-upload.js"}}" defer></script>

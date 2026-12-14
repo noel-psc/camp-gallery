@@ -142,6 +142,49 @@ def check_gallery(page, share, doc):
     fits(page)
 
 
+def check_group_projector(page, base):
+    page.goto(base + '/admin/projects?kind=collaborative')
+    form = page.locator('#project-form')
+    form.locator('[name=title]').fill('植物观察')
+    form.locator('[name=course]').select_option('groups')
+    form.locator('[name=groups]').fill('2')
+    form.locator('[name=no_finale]').check()
+    form.locator('button').click()
+    form = page.locator('#session-form')
+    form.locator('[name=school]').fill('示例小学')
+    form.locator('[name=held_on]').fill('2027-04-01')
+    form.locator('[name=capacity]').fill('24')
+    form.locator('[name=deadline]').fill('2099-04-01T12:00')
+    form.locator('button').click()
+    page.get_by_text('本期工作台', exact=True).click()
+    page.locator('article:target').get_by_text('本期概览', exact=True).click()
+    share = base + page.get_by_text('公开页', exact=True).get_attribute('href')
+    page.get_by_text('编辑与发布', exact=True).last.click()
+    page.fill('#d-title', '第二组的标本')
+    page.fill('#d-sum', '两片叶子')
+    page.fill('#d-proc', '观察叶脉')
+    page.click('[value=publish]')
+    expect(page.locator('[value=withdraw]')).to_be_visible()
+    page.set_viewport_size({'width': 360, 'height': 740})
+    page.goto(share)
+    expect(page.locator('.collaborative-public-links a')).to_have_text(['小组作品', '关于课程'])
+    fits(page)
+    page.get_by_text('查看完整成果').click()
+    page.locator('.collaborative-public-menu summary').click()
+    page.locator('.collaborative-public-menu').get_by_text('课堂投屏').click()
+    expect(page.locator('[data-slide]:visible')).to_have_text('两片叶子')
+    expect(page.locator('[data-mode]')).to_have_text(['小组汇报'])
+    fits(page)
+    page.keyboard.press('PageDown')
+    expect(page.locator('[data-slide]:visible')).to_contain_text('观察叶脉')
+    page.keyboard.press('ArrowUp')
+    expect(page.locator('main')).to_contain_text('本组成果正在整理')
+    page.keyboard.press('ArrowDown')
+    expect(page.locator('[data-slide]:visible')).to_have_text('两片叶子')
+    page.get_by_text('退出投屏', exact=True).click()
+    expect(page.locator('#works')).to_contain_text('第二组的标本')
+
+
 def check_projector(page, share):
     page.set_viewport_size({'width': 1024, 'height': 768})
     media = []
@@ -221,6 +264,7 @@ def check(base, password):
             expect(page.locator('.collaborative-work-card')).to_have_count(1)
         expect(page.locator('main')).to_contain_text('全营成果正在整理')
         check_map(page, share)
+        check_group_projector(page, base)
         assert not errors, errors
         browser.close()
 

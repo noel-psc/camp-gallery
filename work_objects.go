@@ -14,6 +14,8 @@ import (
 	"strings"
 	"time"
 
+	"sweet-camp/internal/routetiles"
+
 	"github.com/aliyun/alibabacloud-oss-go-sdk-v2/oss"
 	"github.com/aliyun/alibabacloud-oss-go-sdk-v2/oss/credentials"
 )
@@ -23,35 +25,57 @@ type workObjects struct {
 	internal, public *oss.Client
 }
 
-var errObject = errors.New("作品对象存储操作失败")
+var errObject = errors.New("对象存储操作失败")
+var bucketName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$`)
 
 func validMediaHost(host string) bool {
 	return len(host) <= 253 && regexp.MustCompile(`^([a-z0-9][a-z0-9-]{0,62}\.)+[a-z]{2,63}$`).MatchString(host)
 }
+
 func configuredObjects() (*workObjects, *workObjects, error) {
 	bucket, role := os.Getenv("WORK_OSS_BUCKET"), os.Getenv("WORK_OSS_ROLE")
-	assets := os.Getenv("ASSET_OSS_BUCKET")
-	if bucket == "" && assets == "" && role == "" {
-		return nil, nil, nil
+	assets, assetRole := os.Getenv("ASSET_OSS_BUCKET"), os.Getenv("ASSET_OSS_ROLE")
+	if bucket == "" && assets == "" && role != "" {
+		return nil, nil, errors.New("配置 WORK_OSS_ROLE 时需指定作品桶或教学资源桶")
 	}
-	valid := regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$`)
-	if role == "" || bucket == assets || bucket == "noel-camp-maps" || bucket == os.Getenv("MAP_OSS_BUCKET") || !valid.MatchString(bucket) || !valid.MatchString(assets) {
-		return nil, nil, errors.New("请配置独立的作品桶 WORK_OSS_BUCKET、教学资源桶 ASSET_OSS_BUCKET 和 WORK_OSS_ROLE")
+	if assets == "" && assetRole != "" {
+		return nil, nil, errors.New("配置 ASSET_OSS_ROLE 时需指定 ASSET_OSS_BUCKET")
 	}
-	works, err := newObjectBucket(bucket, role, os.Getenv("WORK_OSS_DOMAIN"))
+	if assetRole == "" {
+		assetRole = role
+	}
+	works, err := newObjectBucket("WORK", bucket, role, os.Getenv("WORK_OSS_DOMAIN"))
 	if err != nil {
 		return nil, nil, err
 	}
-	materials, err := newObjectBucket(assets, role, os.Getenv("ASSET_OSS_DOMAIN"))
+	materials, err := newObjectBucket("ASSET", assets, assetRole, os.Getenv("ASSET_OSS_DOMAIN"))
 	if err != nil {
 		return nil, nil, err
 	}
-	if strings.EqualFold(works.origin, materials.origin) {
-		return nil, nil, errors.New("作品与教学资源不能使用同一域名")
+	if works != nil {
+		if bucket == assets || bucket == "noel-camp-maps" || bucket == routetiles.Bucket() {
+			return nil, nil, errors.New("作品桶不能与教学资源桶或地图桶共用")
+		}
+		if strings.EqualFold(works.origin, routetiles.Origin()) || (materials != nil && strings.EqualFold(works.origin, materials.origin)) {
+			return nil, nil, errors.New("作品域名不能与教学资源或地图共用")
+		}
+	}
+	if materials != nil && assets != routetiles.Bucket() && strings.EqualFold(materials.origin, routetiles.Origin()) {
+		return nil, nil, errors.New("教学资源与地图分桶时不能使用同一域名")
 	}
 	return works, materials, nil
 }
-func newObjectBucket(bucket, role, host string) (*workObjects, error) {
+
+func newObjectBucket(prefix, bucket, role, host string) (*workObjects, error) {
+	if bucket == "" && host == "" {
+		return nil, nil
+	}
+	if !bucketName.MatchString(bucket) {
+		return nil, fmt.Errorf("请配置有效的 %s_OSS_BUCKET", prefix)
+	}
+	if role == "" || strings.TrimSpace(role) != role {
+		return nil, fmt.Errorf("请配置有效的 %s_OSS_ROLE", prefix)
+	}
 	provider := credentials.NewEcsRoleCredentialsProvider(func(o *credentials.EcsRoleCredentialsProviderOptions) { o.RamRole = role })
 	config := func() *oss.Config {
 		return oss.LoadDefaultConfig().WithRegion("cn-shanghai").WithCredentialsProvider(provider)
@@ -60,7 +84,7 @@ func newObjectBucket(bucket, role, host string) (*workObjects, error) {
 	public := config().WithAdditionalHeaders([]string{"content-length"})
 	if host != "" {
 		if !validMediaHost(host) {
-			return nil, errors.New("OSS 域名必须为已绑定的域名")
+			return nil, fmt.Errorf("%s_OSS_DOMAIN 必须为已绑定的域名", prefix)
 		}
 		origin = "https://" + host
 		public.WithEndpoint(origin).WithUseCName(true)

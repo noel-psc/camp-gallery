@@ -20,9 +20,14 @@
 .course-settings legend { font-weight:700; padding:0; color:var(--green); }
 .course-numbers { display:grid; grid-template-columns:1fr 1fr; gap:0 12px; }
 .course-numbers p { grid-column:1/-1; margin:0; }
-.course-settings input[type=checkbox] { width:auto; vertical-align:middle; margin-right:6px; }
+.project-book input[type=checkbox] { width:auto; vertical-align:middle; margin-right:6px; }
+.project-book [hidden],.project-book form:has([name=kind] option[value=collaborative]:checked) .story-choice,
+.course-settings:has(option[value=groups]:checked) .route-only { display:none; }
+.period-line > div { flex:1; min-width:0; }
+.period-line details { margin:10px 0; font-size:14px; }
+.period-line form { padding:6px 0; }
 .project-book form:has([name=kind] option[value=individual]:checked) .course-settings,
-.project-book form:has([name=config_id] option:checked:not([value=""])) .course-settings,
+.project-book form:has([name=config_period] option:checked:not([value=""])) .course-settings,
 .course-settings:has(option[value=history]:checked) .course-numbers { display:none; }
 .project-book form :is(input,textarea,select) { margin-top:5px; max-width:100%; }
 @media(max-width:780px){

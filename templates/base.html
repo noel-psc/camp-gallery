@@ -5,7 +5,7 @@
   <meta name="color-scheme" content="light"><title>{{.Title}}</title>
   <link rel="stylesheet" href="{{asset "style.css"}}"><script src="{{asset "app.js"}}" defer></script>
   {{if .IsAdmin}}<link rel="stylesheet" href="{{asset "workbench.css"}}">{{end}}
-  {{if .Projects}}<link rel="stylesheet" href="{{asset "projects.css"}}">{{end}}
+  {{if .Projects}}<link rel="stylesheet" href="{{asset "projects.css"}}"><script src="{{asset "projects.js"}}" defer></script>{{end}}
   {{if .Team}}<link rel="stylesheet" href="{{asset "team.css"}}">{{end}}
   {{if .Exports}}<link rel="stylesheet" href="{{asset "exports.css"}}">{{end}}
   {{if .Operations}}<link rel="stylesheet" href="{{asset "operations.css"}}">{{end}}

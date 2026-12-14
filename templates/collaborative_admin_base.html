@@ -37,7 +37,7 @@
       <a href="/admin/collaborative?campaign={{.Campaign.ID}}" {{if eq .ActiveNav "dash"}}aria-current="page"{{end}}>本期概览</a>
       {{if not .Staff}}
       <a href="/admin/collaborative/campaigns?campaign={{.Campaign.ID}}" {{if eq .ActiveNav "campaigns"}}aria-current="page"{{end}}>活动与限额</a>
-      <a href="/admin/collaborative/stations?campaign={{.Campaign.ID}}" {{if eq .ActiveNav "stations"}}aria-current="page"{{end}}>站点与任务</a>
+      {{if not .Campaign.GroupsOnly}}<a href="/admin/collaborative/stations?campaign={{.Campaign.ID}}" {{if eq .ActiveNav "stations"}}aria-current="page"{{end}}>站点与任务</a>{{end}}
       <a href="/admin/collaborative/groups?campaign={{.Campaign.ID}}" {{if eq .ActiveNav "groups"}}aria-current="page"{{end}}>小组设置</a>
       {{end}}
       <a href="/admin/collaborative/students?campaign={{.Campaign.ID}}" {{if eq .ActiveNav "students"}}aria-current="page"{{end}}>名单与二维码</a>
@@ -60,7 +60,7 @@
         <select id="collaborative-group-lock" data-campaign="{{.Campaign.ID}}">
           <option value="">不锁定（每次手动选）</option>
           {{range .Groups}}
-            <option value="{{.GroupNo}}">{{.Name}}（第{{.StationNo}}站 {{.StationName}}）</option>
+            <option value="{{.GroupNo}}">{{.Name}}{{if not $.Campaign.GroupsOnly}}（第{{.StationNo}}站 {{.StationName}}）{{end}}</option>
           {{end}}
         </select>
         <span class="collaborative-badge {{if .Campaign.Editable .Now}}collaborative-badge-green{{else}}collaborative-badge-muted{{end}}">{{.Campaign.StatusLabel .Now}}</span>

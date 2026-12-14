@@ -263,16 +263,22 @@ func (a *App) Close() error {
 	}
 	return a.db.Close()
 }
+
+// connect-src is the last directive. Route-specific origins are not media or upload targets elsewhere.
+func allowConnection(w http.ResponseWriter, origin string) {
+	const header = "Content-Security-Policy"
+	w.Header().Set(header, w.Header().Get(header)+" "+origin)
+}
+
 func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Referrer-Policy", "same-origin")
 	w.Header().Set("X-Frame-Options", "DENY")
-	w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+	policy := "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; connect-src 'self'"
 	if a.objects != nil {
-		const header = "Content-Security-Policy"
-		policy := strings.ReplaceAll(w.Header().Get(header), " blob:", " blob: "+a.objects.origin)
-		w.Header().Set(header, policy+"; connect-src 'self' "+a.objects.origin)
+		policy = strings.ReplaceAll(policy, " blob:", " blob: "+a.objects.origin) + " " + a.objects.origin
 	}
+	w.Header().Set("Content-Security-Policy", policy)
 	if strings.HasPrefix(r.URL.Path, "/static/") {
 		if r.URL.Query().Get("v") != "" {
 			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")

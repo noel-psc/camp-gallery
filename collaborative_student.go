@@ -14,37 +14,32 @@ func setCollaborativePrivateHeaders(w http.ResponseWriter) {
 	w.Header().Set("X-Robots-Tag", "noindex, nofollow")
 }
 
-func (a *App) collaborativeStudentContext(w http.ResponseWriter, r *http.Request) (CollaborativeStudent, CollaborativeCampaign, CollaborativeGroup, CollaborativeStation, bool) {
+func (a *App) collaborativeStudentContext(w http.ResponseWriter, r *http.Request) (CollaborativeStudent, CollaborativeCampaign, CollaborativeGroup, bool) {
 	setCollaborativePrivateHeaders(w)
 	student, err := getCollaborativeStudentByToken(r.Context(), a.db, r.PathValue("token"))
 	if errors.Is(err, sql.ErrNoRows) {
 		a.collaborativeFail(w, r, "", 404, "没有找到这个个人作品空间，请核对最新二维码或联系老师")
-		return CollaborativeStudent{}, CollaborativeCampaign{}, CollaborativeGroup{}, CollaborativeStation{}, false
+		return CollaborativeStudent{}, CollaborativeCampaign{}, CollaborativeGroup{}, false
 	}
 	if err != nil {
 		a.internal(w, r, err)
-		return CollaborativeStudent{}, CollaborativeCampaign{}, CollaborativeGroup{}, CollaborativeStation{}, false
+		return CollaborativeStudent{}, CollaborativeCampaign{}, CollaborativeGroup{}, false
 	}
 	camp, err := getCollaborativeCampaignByID(r.Context(), a.db, student.CampaignID)
 	if err != nil {
 		a.internal(w, r, err)
-		return CollaborativeStudent{}, CollaborativeCampaign{}, CollaborativeGroup{}, CollaborativeStation{}, false
+		return CollaborativeStudent{}, CollaborativeCampaign{}, CollaborativeGroup{}, false
 	}
 	grp, err := getCollaborativeGroupByNo(r.Context(), a.db, camp.ID, student.GroupNo)
 	if err != nil {
 		a.internal(w, r, err)
-		return CollaborativeStudent{}, CollaborativeCampaign{}, CollaborativeGroup{}, CollaborativeStation{}, false
+		return CollaborativeStudent{}, CollaborativeCampaign{}, CollaborativeGroup{}, false
 	}
-	st, err := getCollaborativeStationByNo(r.Context(), a.db, camp.ID, grp.StationNo)
-	if err != nil {
-		a.internal(w, r, err)
-		return CollaborativeStudent{}, CollaborativeCampaign{}, CollaborativeGroup{}, CollaborativeStation{}, false
-	}
-	return student, camp, grp, st, true
+	return student, camp, grp, true
 }
 
 func (a *App) collaborativeStudentSpace(w http.ResponseWriter, r *http.Request) {
-	student, camp, grp, st, ok := a.collaborativeStudentContext(w, r)
+	student, camp, grp, ok := a.collaborativeStudentContext(w, r)
 	if !ok {
 		return
 	}
@@ -56,9 +51,18 @@ func (a *App) collaborativeStudentSpace(w http.ResponseWriter, r *http.Request) 
 		a.internal(w, r, err)
 		return
 	}
+	var st CollaborativeStation
+	if !camp.GroupsOnly {
+		st, err = getCollaborativeStationByNo(r.Context(), a.db, camp.ID, grp.StationNo)
+		if err != nil {
+			a.internal(w, r, err)
+			return
+		}
+	}
 	// Native form POSTs need a non-null Origin. Never send the personal URL path.
 	w.Header().Set("Referrer-Policy", "strict-origin")
-	task, err := a.sessionTask(r.Context(), "collaborative", camp.ID)
+	var task string
+	err = a.db.QueryRowContext(r.Context(), `SELECT task FROM project_sessions WHERE kind='collaborative' AND activity_id=?`, camp.ID).Scan(&task)
 	if err != nil {
 		a.internal(w, r, err)
 		return
@@ -79,7 +83,7 @@ func (a *App) collaborativeStudentSpace(w http.ResponseWriter, r *http.Request) 
 }
 
 func (a *App) collaborativeStudentUpload(w http.ResponseWriter, r *http.Request) {
-	student, camp, grp, st, ok := a.collaborativeStudentContext(w, r)
+	student, camp, grp, ok := a.collaborativeStudentContext(w, r)
 	if !ok {
 		return
 	}
@@ -93,7 +97,7 @@ func (a *App) collaborativeStudentUpload(w http.ResponseWriter, r *http.Request)
 		StudentID:    student.ID,
 		StudentToken: student.Token,
 		GroupID:      grp.ID,
-		StationID:    st.ID,
+		StationID:    grp.StationID,
 		Source:       "student",
 		IsTeacher:    false,
 		RedirectURL:  "/m/" + url.PathEscape(student.Token) + "?notice=" + url.QueryEscape("老师已收到你的作品。"),
@@ -101,7 +105,7 @@ func (a *App) collaborativeStudentUpload(w http.ResponseWriter, r *http.Request)
 }
 
 func (a *App) collaborativeStudentEditAsset(w http.ResponseWriter, r *http.Request) {
-	student, camp, _, _, ok := a.collaborativeStudentContext(w, r)
+	student, camp, _, ok := a.collaborativeStudentContext(w, r)
 	if !ok {
 		return
 	}
@@ -209,7 +213,7 @@ func (a *App) collaborativeStudentEditAsset(w http.ResponseWriter, r *http.Reque
 }
 
 func (a *App) collaborativeStudentMedia(w http.ResponseWriter, r *http.Request) {
-	student, camp, _, _, ok := a.collaborativeStudentContext(w, r)
+	student, camp, _, ok := a.collaborativeStudentContext(w, r)
 	if !ok {
 		return
 	}

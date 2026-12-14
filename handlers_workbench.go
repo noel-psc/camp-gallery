@@ -11,10 +11,10 @@ type workbenchEntry struct {
 	ProjectID, SessionNo         int64
 	ProjectTitle, School, HeldOn string
 	Activity
-	Collaborative, IsDefault, CampPublished bool
-	GroupPublished, GroupCount, Missing     int
-	SharePath                               string
-	CanManage                               bool
+	Collaborative, IsDefault, CampPublished, HasFinale bool
+	GroupPublished, GroupCount, Missing                int
+	SharePath                                          string
+	CanManage                                          bool
 }
 
 type workbenchSection struct {
@@ -94,7 +94,8 @@ func (a *App) listWorkbench(ctx context.Context, now time.Time) (*workbenchPage,
 		coalesce(a.submitted,0),coalesce(a.works,0),
 		(SELECT count(*) FROM session_groups WHERE campaign_id=c.id),
 		(SELECT count(*) FROM session_showcases WHERE campaign_id=c.id AND scope='group' AND published_version_id IS NOT NULL),
-		EXISTS (SELECT 1 FROM session_showcases WHERE campaign_id=c.id AND scope='camp' AND published_version_id IS NOT NULL)
+		EXISTS (SELECT 1 FROM session_showcases WHERE campaign_id=c.id AND scope='camp' AND published_version_id IS NOT NULL),
+		EXISTS (SELECT 1 FROM session_showcases WHERE campaign_id=c.id AND scope='camp')
 		FROM collaborative_sessions c LEFT JOIN (
 			SELECT campaign_id,count(DISTINCT CASE WHEN scope='student' THEN student_id END) AS submitted,count(*) AS works
 			FROM group_assets WHERE deleted_by_student=0 GROUP BY campaign_id
@@ -107,7 +108,7 @@ func (a *App) listWorkbench(ctx context.Context, now time.Time) (*workbenchPage,
 		entry := workbenchEntry{Collaborative: true}
 		var share string
 		if err := rows.Scan(&entry.ID, &entry.Title, &entry.Deadline, &entry.Archived, &entry.IsDefault, &share,
-			&entry.Students, &entry.Submitted, &entry.Works, &entry.GroupCount, &entry.GroupPublished, &entry.CampPublished); err != nil {
+			&entry.Students, &entry.Submitted, &entry.Works, &entry.GroupCount, &entry.GroupPublished, &entry.CampPublished, &entry.HasFinale); err != nil {
 			return nil, err
 		}
 		entry.SharePath = "/c/" + url.PathEscape(share)

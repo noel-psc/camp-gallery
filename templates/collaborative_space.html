@@ -6,14 +6,16 @@
     <h1>{{.Student.Name}} 的个人空间</h1>
     {{if .SessionTask}}<p><strong>本期任务：</strong>{{.SessionTask}}</p>{{end}}
     <p>{{.Student.ClassName}}　编号 {{.Student.StudentCode}}　<strong>{{.Group.Name}}</strong></p>
+    {{if not .Campaign.GroupsOnly}}
     <div class="collaborative-space-station">
       <span>第{{.Station.StationNo}}站</span>
       <h2>{{.Station.Name}}</h2>
     </div>
     {{if .Station.TaskSummary}}
       <p><strong>{{if .Editable}}今天的任务{{else}}本站任务{{end}}：</strong>{{.Station.TaskSummary}}</p>
-    {{else if .Editable}}
+    {{else if and .Editable (not .SessionTask)}}
       <p>请向老师确认今天要交什么。</p>
+    {{end}}
     {{end}}
     <p class="collaborative-space-deadline">{{if not .Editable}}<strong>{{.Campaign.StatusLabel .Now}} · 只读回看</strong><br>{{end}}提交截止：{{.Campaign.DeadlineLabel}}</p>
     <p class="collaborative-meta">个人码只给本人和家长使用。分享时请用<a href="{{.SharePath}}">全班公开成果页</a>，不要转发本页。</p>

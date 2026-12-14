@@ -48,6 +48,7 @@ def check_operations(browser, base, password):
     page.goto(base + '/admin?activity=1')
     space = page.locator('tbody a[href^="/s/"]').first.get_attribute('href')
     page.goto(base + space)
+    expect(page.locator('#prompt-tools, script[src*="prompts.js"]')).to_have_count(0)
     page.set_viewport_size({'width': 360, 'height': 740})
     media = page.locator('#file-drop')
     document = page.locator('.file-drop:has(#work-documents)')

@@ -130,15 +130,152 @@ func TestProjectMaterialsMigrationRejectsOldSchema(t *testing.T) {
 		t.Fatal("inventory must not silently skip missing shared material metadata")
 	}
 }
+
+func TestProjectMaterialsMigrationScopes(t *testing.T) {
+	s := newTestSite(t)
+	s.login(t)
+	s.seed(t, 1)
+	project, path := materialsPath(t, s, "individual")
+	sendMaterial(t, s, path, s.csrf, "teaching", "讲义.png", tinyPNG, 303)
+	var name string
+	if err := s.app.db.QueryRow(`SELECT filename FROM project_materials WHERE id=1`).Scan(&name); err != nil {
+		t.Fatal(err)
+	}
+	key := sharedMaterialKey(project, name)
+	ctx, dir := t.Context(), s.app.cfg.DataDir
+	private, public := testWorkObjects(t), testBucketACL(t, "public-read")
+	for _, scope := range []string{"unknown", "works", "all"} {
+		if err := migrateWorks(ctx, dir, "copy", nil, private, scope); err == nil {
+			t.Errorf("accepted invalid or unconfigured target %q", scope)
+		}
+	}
+	if err := migrateWorks(ctx, dir, "copy", nil, public); err == nil {
+		t.Fatal("accepted a public materials bucket")
+	}
+	// An unavailable work must not block a materials-only migration.
+	if _, err := s.app.db.Exec(`INSERT INTO works(student_id,filename,original_name,title,created_at) VALUES(1,'photo.png','作品.png','','')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrateWorks(ctx, dir, "inventory", nil, nil, "materials"); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrateWorks(ctx, dir, "inventory", nil, nil); err == nil {
+		t.Fatal("unscoped local inventory skipped unavailable works")
+	}
+	if err := migrateWorks(ctx, dir, "copy", public, private, "materials"); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrateWorks(ctx, dir, "verify", nil, private); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := public.get(ctx, key); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("migration wrote to an unselected or public bucket")
+	}
+	// Equal-size corruption must not be silently replaced, even on a repeated copy.
+	bad := bytes.Repeat([]byte{'x'}, len(tinyPNG))
+	if err := private.put(ctx, key, bytes.NewReader(bad), int64(len(bad))); err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []string{"copy", "verify"} {
+		if err := migrateWorks(ctx, dir, mode, nil, private); err == nil {
+			t.Fatalf("%s accepted altered material", mode)
+		}
+	}
+	if got := s.get(t, path+"/1", 200); got != string(tinyPNG) {
+		t.Fatal("local material was removed or altered")
+	}
+	if err := s.app.files.WriteFile(key, tinyPNG[:1], 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrateWorks(ctx, dir, "inventory", nil, private); err == nil {
+		t.Fatal("inventory did not detect truncated local material")
+	}
+	// Conversely, a corrupt material and a non-private materials bucket must not block works.
+	prefix := testWorkPrefix(t, s.app, "individual", 1)
+	if err := s.app.files.MkdirAll(string(prefix)+"originals", 0700); err != nil {
+		t.Fatal(err)
+	}
+	workKey := prefix.key(workFile{name: "photo.png"})
+	if err := s.app.files.WriteFile(workKey, tinyPNG, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrateWorks(ctx, dir, "copy", private, public, "all"); err == nil {
+		t.Fatal("copy proceeded despite a non-private target")
+	}
+	if _, err := private.get(ctx, workKey); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("copied before checking both target buckets")
+	}
+	for _, mode := range []string{"inventory", "copy", "verify"} {
+		if err := migrateWorks(ctx, dir, mode, private, public, "works"); err != nil {
+			t.Fatalf("%s did not isolate the selected works: %v", mode, err)
+		}
+	}
+	if err := migrateWorks(ctx, dir, "verify", private, nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestProjectMaterialsOnlyOSS(t *testing.T) {
+	s := newTestSite(t)
+	s.login(t)
+	s.seed(t, 1)
+	project, path := materialsPath(t, s, "individual")
+	o := testWorkObjects(t)
+	s.app.materials = o
+	sendMaterial(t, s, path, s.csrf, "teaching", "讲义.png", tinyPNG, 303)
+	var name string
+	if err := s.app.db.QueryRow(`SELECT filename FROM project_materials WHERE id=1`).Scan(&name); err != nil {
+		t.Fatal(err)
+	}
+	key := sharedMaterialKey(project, name)
+	if err := migrateWorks(t.Context(), s.app.cfg.DataDir, "verify", nil, o); err != nil {
+		t.Fatal(err)
+	}
+	if q := signedMediaLocation(t, s, "GET", path+"/1", key); !strings.HasPrefix(q.Get("response-content-disposition"), "attachment") {
+		t.Fatal("materials must be attachments")
+	}
+	signedMediaLocation(t, s, "HEAD", path+"/1", key)
+	for _, page := range []string{path, "/s/token-0"} {
+		resp, err := s.client.Get(s.server.URL + page)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		policy := resp.Header.Get("Content-Security-Policy")
+		if err != nil || resp.StatusCode != 200 || bytes.Contains(body, []byte(`data-oss-upload="1"`)) {
+			t.Fatalf("unexpected upload mode on %s", page)
+		}
+		if (page == path && !strings.Contains(policy, "connect-src 'self' "+o.origin)) || (page != path && strings.Contains(policy, o.origin)) {
+			t.Fatalf("material origin not scoped to shared files: %s", policy)
+		}
+	}
+	s.upload(t, "token-0", randomID(), "作品", "作品.png", tinyPNG, 200)
+	if got := s.get(t, "/s/token-0/file/1", 200); got != string(tinyPNG) {
+		t.Fatal("work no longer served locally")
+	}
+	s.post(t, path+"/1/remove", nil, 303)
+	if _, err := o.get(t.Context(), key); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("withdrawn material still stored remotely")
+	}
+	if _, err := s.app.files.Stat(key); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("withdrawn material still stored locally")
+	}
+}
+
 func TestProjectMaterialsOSSAndMigration(t *testing.T) {
 	s := newTestSite(t)
 	s.login(t)
 	project, path := materialsPath(t, s, "collaborative")
+	media := testWorkObjects(t)
+	s.app.objects = media
 	sendMaterial(t, s, path, s.csrf, "map", "本地地图.png", tinyPNG, 303)
+	if got := s.get(t, path+"/1", 200); got != string(tinyPNG) {
+		t.Fatal("work bucket changed local material delivery")
+	}
 	ctx := t.Context()
 	o := testWorkObjects(t)
 	o.bucket = "test-assets"
-	media := testWorkObjects(t)
 	migrate := func(mode string) error {
 		return migrateWorks(ctx, s.app.cfg.DataDir, mode, media, o)
 	}
@@ -153,7 +290,6 @@ func TestProjectMaterialsOSSAndMigration(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	s.app.objects = media
 	s.app.materials = o
 	sendMaterial(t, s, path, s.csrf, "teaching", "课件.png", tinyPNG, 303)
 	for _, id := range []int{1, 2} {

@@ -52,6 +52,40 @@ func TestLocalReleaseRejectsChangedFile(t *testing.T) {
 	}
 }
 
+func TestStationMigrationIsolatedPrefix(t *testing.T) {
+	t.Setenv("MAP_OSS_BUCKET", "camp-assets")
+	t.Setenv("MAP_OSS_PREFIX", "courses/history")
+	dir := t.TempDir()
+	for n := 1; n <= 10; n++ {
+		for _, ext := range []string{"bin", "webp"} {
+			if err := os.WriteFile(fmt.Sprintf("%s/%d.%s", dir, n, ext), []byte(ext), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	files, _, err := stationInventory(dir)
+	if err != nil || len(files) != 20 {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" || r.URL.Path != "/camp-assets/courses/history/tiles/stations-v2/10.webp" {
+			t.Errorf("unexpected operation %s %s", r.Method, r.URL.Path)
+		}
+		fmt.Fprint(w, "webp")
+	}))
+	defer server.Close()
+	client := oss.NewClient(oss.LoadDefaultConfig().WithRegion("cn-shanghai").WithEndpoint(server.URL).
+		WithUseCName(true).WithCredentialsProvider(credentials.NewStaticCredentialsProvider("test", "test")))
+	if err := publish(t.Context(), client, "10.webp", nil, files["10.webp"], false); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(dir + "/2.bin"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := stationInventory(dir); err == nil {
+		t.Fatal("incomplete details accepted")
+	}
+}
 func TestRemoteOnlyCreatesAndCompares(t *testing.T) {
 	data := []byte("new")
 	var stored []byte

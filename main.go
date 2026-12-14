@@ -33,8 +33,8 @@ func main() {
 		os.Exit(1)
 	}
 	if len(os.Args) > 1 && os.Args[1] == "works-oss" {
-		if len(os.Args) != 3 {
-			logger.Error("works-oss upgrade|inventory|copy|verify")
+		if len(os.Args) < 3 || len(os.Args) > 4 || (os.Args[2] == "upgrade" && len(os.Args) != 3) {
+			logger.Error(worksOSSUsage)
 			os.Exit(2)
 		}
 		if os.Args[2] == "upgrade" {
@@ -47,17 +47,11 @@ func main() {
 			return
 		}
 		o, materials, err := configuredObjects()
-		if err == nil && os.Args[2] != "inventory" {
-			err = o.checkPrivate()
-			if err == nil {
-				err = materials.checkPrivate()
-			}
-		}
 		if err == nil {
-			err = migrateWorks(context.Background(), cfg.DataDir, os.Args[2], o, materials)
+			err = migrateWorks(context.Background(), cfg.DataDir, os.Args[2], o, materials, os.Args[3:]...)
 		}
 		if err != nil {
-			logger.Error("作品迁移未完成", "error", err)
+			logger.Error("文件迁移未完成", "error", err)
 			os.Exit(1)
 		}
 		return

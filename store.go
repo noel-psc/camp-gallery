@@ -210,6 +210,17 @@ PRAGMA user_version=10;`); err != nil {
 			return fail(err)
 		}
 	}
+	if migrated < 14 {
+		if err := migrateSessionChoices(tx, legacy > 0); err != nil {
+			return fail(err)
+		}
+		if err := migrateFlexibleCourses(tx); err != nil {
+			return fail(err)
+		}
+		if _, err := tx.Exec(`PRAGMA user_version=14`); err != nil {
+			return fail(err)
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return fail(err)
 	}

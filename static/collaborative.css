@@ -416,6 +416,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
 .collaborative-exhibit-filter .collaborative-link { display: inline-block; padding: 8px 0; }
 @container (min-width: 700px) {
   .collaborative-exhibit-filter .collaborative-form { grid-template-columns: repeat(3, 1fr) auto; }
+  .collaborative-exhibit-filter .collaborative-group-filter { grid-template-columns: repeat(2, 1fr) auto; }
   .collaborative-exhibit-filter .collaborative-btn { min-width: 100px; }
 }
 .collaborative-exhibit-progress { margin-top: 30px; }
@@ -635,7 +636,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
   .collaborative-public .collaborative-header-inner { padding-block: 8px; }
   .collaborative-public .collaborative-main { padding-top: 18px; padding-bottom: 32px; }
   .collaborative-public-links {
-    position: fixed; z-index: 30; inset: auto 0 0; display: grid; grid-template-columns: repeat(4, 1fr);
+    position: fixed; z-index: 30; inset: auto 0 0; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr;
     gap: 0; padding-bottom: env(safe-area-inset-bottom); border-top: 1px solid var(--collaborative-border); background: var(--collaborative-card);
   }
   .collaborative-public-links a {

@@ -138,7 +138,7 @@
         <span class="collaborative-legend-item"><i class="collaborative-dot is-active" aria-hidden="true"></i>当前选中</span>
         <span class="collaborative-legend-item"><i class="collaborative-dot is-published" aria-hidden="true"></i>已发布成果</span>
         <span class="collaborative-legend-item"><i class="collaborative-dot" aria-hidden="true"></i>整理中</span>
-        <span class="collaborative-legend-item"><i class="collaborative-dot is-finale" aria-hidden="true"></i>永坪终点</span>
+        {{if .Campaign.FinaleNo}}<span class="collaborative-legend-item"><i class="collaborative-dot is-finale" aria-hidden="true"></i>永坪终点</span>{{end}}
       </div>
     </div>
     <details class="collaborative-route-history collaborative-meta">

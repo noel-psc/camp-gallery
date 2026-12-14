@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -89,27 +90,7 @@ func TestCollaborativeExportPublicationLinks(t *testing.T) {
 		}
 		files[entry.Name] = string(content)
 	}
-	manifest := func(name string) []map[string]string {
-		t.Helper()
-		text, ok := strings.CutPrefix(files[name], "\ufeff")
-		if !ok {
-			t.Fatalf("missing CSV or BOM: %s", name)
-		}
-		records, err := csv.NewReader(strings.NewReader(text)).ReadAll()
-		if err != nil || len(records) == 0 {
-			t.Fatalf("invalid %s: %v", name, err)
-		}
-		var rows []map[string]string
-		for _, record := range records[1:] {
-			row := map[string]string{}
-			for i, key := range records[0] {
-				row[key] = record[i]
-			}
-			rows = append(rows, row)
-		}
-		return rows
-	}
-	assets := manifest("素材与成果关联清单.csv")
+	assets := collaborativeExportManifest(t, files, "素材与成果关联清单.csv")
 	if rawCount != 1 || len(assets) != 2 || files[assets[0]["导出路径"]] != "编辑后的标题\n\n原稿正文" {
 		t.Fatalf("wrong raw export: %d files, %v", rawCount, assets)
 	}
@@ -121,7 +102,7 @@ func TestCollaborativeExportPublicationLinks(t *testing.T) {
 		assets[1]["导出路径"] != "" || !strings.Contains(assets[1]["导出状态"], "已移除") {
 		t.Fatalf("wrong removed link: %v", assets[1])
 	}
-	items := manifest("发布条目清单.csv")
+	items := collaborativeExportManifest(t, files, "发布条目清单.csv")
 	if len(items) != 4 {
 		t.Fatalf("published items: %v", items)
 	}
@@ -142,6 +123,94 @@ func TestCollaborativeExportPublicationLinks(t *testing.T) {
 		if row["导出状态"] != "已导出" || !strings.HasPrefix(path, "已发布成果/") || files[path] != "=快照\n\n公开正文" {
 			t.Fatalf("incorrect public snapshot: %v", row)
 		}
+	}
+}
+
+func collaborativeExportManifest(t *testing.T, files map[string]string, name string) []map[string]string {
+	t.Helper()
+	text, ok := strings.CutPrefix(files[name], "\ufeff")
+	if !ok {
+		t.Fatalf("missing CSV or BOM: %s", name)
+	}
+	records, err := csv.NewReader(strings.NewReader(text)).ReadAll()
+	if err != nil || len(records) == 0 {
+		t.Fatalf("invalid %s: %v", name, err)
+	}
+	var rows []map[string]string
+	for _, record := range records[1:] {
+		row := map[string]string{}
+		for i, key := range records[0] {
+			row[key] = record[i]
+		}
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+func TestCollaborativeExportAfterRosterTransfer(t *testing.T) {
+	s := newTestSite(t)
+	s.login(t)
+	camp := collaborativeDefaultCampaign(t, s.app)
+	students := collaborativeSeedRoster(t, s, camp.ID, 2)
+	first, second := students[0], students[1]
+	s.post(t, "/m/"+first.Token+"/upload", url.Values{"title": {"个人记录"}, "body": {"个人正文"}, "request_id": {randomID()}}, 303)
+	assets, err := listCollaborativeAssets(t.Context(), s.app.db, CollaborativeAssetFilter{CampaignID: camp.ID, StudentID: first.ID})
+	if err != nil || len(assets) != 1 {
+		t.Fatal(assets, err)
+	}
+	s.post(t, fmt.Sprintf("/admin/collaborative/publish?campaign=%d&station=%d", camp.ID, assets[0].StationID), url.Values{
+		"action": {"publish"}, "draft_title": {"原组成果"}, "draft_version": {"1"}, "item_asset_id": {fmt.Sprint(assets[0].ID)},
+	}, 303)
+	for _, mode := range []string{"group", "camp"} {
+		s.post(t, fmt.Sprintf("/admin/collaborative/upload?campaign=%d&mode=%s", camp.ID, mode), url.Values{
+			"group_id": {fmt.Sprint(first.GroupID)}, "request_id": {randomID()}, "title": {mode}, "body": {"共同记录"},
+		}, 303)
+	}
+	roster := fmt.Sprintf("%s,%s,%s,%d", first.ClassName, first.StudentCode, first.Name, second.GroupNo)
+	if _, updated, _, err := commitCollaborativeRoster(t.Context(), s.app.db, camp.ID, roster, true); err != nil || updated != 1 {
+		t.Fatal(updated, err)
+	}
+	var data bytes.Buffer
+	if err := s.app.writeCollaborativeExport(t.Context(), &data, camp); err != nil {
+		t.Fatal(err)
+	}
+	zr, err := zip.NewReader(bytes.NewReader(data.Bytes()), int64(data.Len()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{}
+	for _, entry := range zr.File {
+		if !strings.HasSuffix(entry.Name, ".csv") && !strings.HasPrefix(entry.Name, "原始素材/") {
+			continue
+		}
+		file, err := entry.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := io.ReadAll(file)
+		file.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[entry.Name] = string(body)
+	}
+	rows := collaborativeExportManifest(t, files, "素材与成果关联清单.csv")
+	byScope := make(map[string]map[string]string)
+	for _, row := range rows {
+		byScope[row["归属范围"]] = row
+		if _, ok := files[row["导出路径"]]; !ok {
+			t.Fatalf("manifest points to a missing original: %v", row)
+		}
+	}
+	personal, shared, all := byScope["student"], byScope["group"], byScope["camp"]
+	if len(rows) != 3 || personal["小组"] != second.GroupName || personal["站点"] != fmt.Sprintf("第%d站 %s", second.StationNo, second.StationName) ||
+		!strings.HasPrefix(personal["导出路径"], fmt.Sprintf("原始素材/第%d组-%s/%s_%s/", second.GroupNo, second.StationName, first.StudentCode, first.Name)) ||
+		!strings.HasPrefix(personal["已发布引用"], fmt.Sprintf("第%d站(%s)/v1/", first.StationNo, first.StationName)) {
+		t.Fatalf("personal work must follow the current group but link to the original publication: %v", personal)
+	}
+	if shared["小组"] != first.GroupName || !strings.HasPrefix(shared["导出路径"], fmt.Sprintf("原始素材/第%d组-%s/小组直传/", first.GroupNo, first.StationName)) ||
+		all["小组"] != "" || !strings.HasPrefix(all["导出路径"], "原始素材/全营共同终点-") {
+		t.Fatalf("group and camp uploads moved with the student: %v", byScope)
 	}
 }
 

@@ -318,6 +318,17 @@ test('retrying a file leaves a newly written reflection pending', async () => {
   assert.deepEqual(ui.redirects, ['/done']);
 });
 
+test('the batch file cap is independent of image and video caps', () => {
+  const ui = setupUpload({ limits: { maxFiles: '5', maxSubmitImages: '1', maxSubmitVideos: '1' } });
+  ui.fileInput.files = Array.from({ length: 5 }, (_, i) => ({ name: `${i}.docx`, size: 1024 }));
+  ui.fileInput.listeners.change();
+  assert.equal(ui.feedbackEl.hidden, true);
+  ui.fileInput.files = [{ name: 'photo.jpg', size: 1024 }];
+  ui.fileInput.listeners.change();
+  assert.match(ui.detailEl.textContent, /5 个文件/);
+  assert.equal(ui.calls.length, 0);
+});
+
 test('server limits are shown immediately and clear when corrected', () => {
   const ui = setupUpload({ limits: { maxTextChars: '2', maxSubmitImages: '1', maxDocMb: '1' } });
   ui.fileInput.files = [{ name: 'large.docx', size: 1048577 }];

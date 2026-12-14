@@ -16,11 +16,11 @@ type teamTeacher struct {
 }
 
 type teamPeriod struct {
-	Kind, Title string
-	ID          int64
-	Archived    bool
-	Owner       teamTeacher
-	Assistants  []teamTeacher
+	Kind, Title, Project, School, HeldOn string
+	ID, Number                           int64
+	Archived                             bool
+	Owner                                teamTeacher
+	Assistants                           []teamTeacher
 }
 
 type teamPage struct {
@@ -65,8 +65,10 @@ func (a *App) loadTeam(ctx context.Context) (*teamPage, error) {
 		}
 	}
 	rows, err := a.db.QueryContext(ctx, `SELECT p.kind,p.id,p.title,p.archived,
-		coalesce(r.role,''),coalesce(t.username,''),coalesce(t.enabled,0)
+		pr.title,s.session_no,s.school,s.held_on,coalesce(r.role,''),coalesce(t.username,''),coalesce(t.enabled,0)
 		FROM (`+teamPeriods+`) p
+		JOIN project_sessions s ON s.kind=p.kind AND s.activity_id=p.id
+		JOIN projects pr ON pr.id=s.project_id
 		LEFT JOIN teacher_roles r ON r.kind=p.kind AND r.activity_id=p.id
 		LEFT JOIN teachers t ON t.id=r.teacher_id
 		ORDER BY p.archived,p.kind DESC,p.id DESC,t.username`, teamManager(ctx))
@@ -79,7 +81,7 @@ func (a *App) loadTeam(ctx context.Context) (*teamPage, error) {
 		var p teamPeriod
 		var role string
 		var t teamTeacher
-		if err := rows.Scan(&p.Kind, &p.ID, &p.Title, &p.Archived, &role, &t.Username, &t.Enabled); err != nil {
+		if err := rows.Scan(&p.Kind, &p.ID, &p.Title, &p.Archived, &p.Project, &p.Number, &p.School, &p.HeldOn, &role, &t.Username, &t.Enabled); err != nil {
 			return nil, err
 		}
 		if period == nil || p.ID != period.ID || p.Kind != period.Kind {

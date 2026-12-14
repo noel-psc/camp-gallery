@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -64,6 +65,61 @@ func copyCollaborativeSessionRoute(tx *sql.Tx, source, target int64) error {
 		JOIN session_stations dst ON dst.campaign_id=? AND dst.station_no=src.station_no
 		WHERE g.campaign_id=? ORDER BY g.group_no`, target, source)
 	return err
+}
+
+func copyGroupStudents(ctx context.Context, tx *sql.Tx, source, target int64) error {
+	rows, err := tx.QueryContext(ctx, `SELECT class_name,name,student_code FROM session_students WHERE campaign_id=? ORDER BY id`, source)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var class, name, number string
+		if err := rows.Scan(&class, &name, &number); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO students(activity_id,class_name,name,student_number,token) VALUES(?,?,?,?,?)`, target, class, name, number, randomID()); err != nil {
+			return err
+		}
+	}
+	return rows.Err()
+}
+
+// A draft is a read-only preview, not a new enrollment. Recheck both scopes on
+// every visit, even when the link came from the session creation redirect.
+func (a *App) draftRoster(ctx context.Context, campaign, period int64) (string, error) {
+	var kind string
+	var source int64
+	err := a.db.QueryRowContext(ctx, `SELECT src.kind,src.activity_id FROM project_sessions dst
+ JOIN project_sessions src ON src.project_id=dst.project_id AND src.session_no<dst.session_no
+ WHERE dst.kind='collaborative' AND dst.activity_id=? AND src.session_no=?`, campaign, period).Scan(&kind, &source)
+	if err != nil {
+		return "", err
+	}
+	if !staffCanManage(ctx, kind, source) || !staffCanManage(ctx, "collaborative", campaign) {
+		return "", sql.ErrNoRows
+	}
+	query := `SELECT class_name,student_number,name FROM students WHERE activity_id=? ORDER BY id`
+	if kind == "collaborative" {
+		query = `SELECT class_name,student_code,name FROM session_students WHERE campaign_id=? ORDER BY id`
+	}
+	rows, err := a.db.QueryContext(ctx, query, source)
+	if err != nil {
+		return "", err
+	}
+	defer rows.Close()
+	var text strings.Builder
+	for rows.Next() {
+		var class, number, name string
+		if err := rows.Scan(&class, &number, &name); err != nil {
+			return "", err
+		}
+		if text.Len() > 0 {
+			text.WriteByte('\n')
+		}
+		fmt.Fprintf(&text, "%s\t%s\t%s\t", strings.Join(strings.Fields(class), " "), number, strings.Join(strings.Fields(name), " "))
+	}
+	return text.String(), rows.Err()
 }
 
 func copySessionRoster(ctx context.Context, tx *sql.Tx, kind string, source, target int64, created string) error {

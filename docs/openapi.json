@@ -1,6 +1,6 @@
 {
   "openapi": "3.1.0",
-  "info": {"title": "研学项目与教师工作台", "version": "1.3.0", "description": "站内表单契约。异步提交使用 Accept: application/json；普通表单成功后 303 跳转。"},
+  "info": {"title": "研学项目与教师工作台", "version": "1.4.0", "description": "站内表单契约。异步提交使用 Accept: application/json；普通表单成功后 303 跳转。"},
   "paths": {
     "/admin/projects": {
       "get":{"summary":"列出获授权项目","responses":{"200":{"description":"研学项目"}}},
@@ -9,7 +9,7 @@
     "/admin/projects/{project}": {
       "parameters":[{"name":"project","in":"path","required":true,"schema":{"type":"integer","minimum":1}}],
       "get":{"summary":"查看项目与授权期次","responses":{"200":{"description":"项目详情"}}},
-      "post":{"summary":"总管理员修改项目或开期","description":"表单包含 csrf。action=project 保存 title、description、task；自定课程另传 course=custom、groups、stations、map=1（可选），历史课程用 course=history。action=session 指定 number、school、held_on、capacity、deadline，可选 title、同项目的 config_id 和 roster_id（各自为来源活动 ID）。","responses":{"303":{"description":"返回项目"},"409":{"description":"期号已变化，请刷新"}}}
+      "post":{"summary":"管理项目默认值、开期或修改本期任务","description":"表单含 csrf。总管理员 action=project 保存 title、description、task 和默认 kind。action=session 传 number、school、held_on、capacity、deadline；可选 title、kind、同一项目同类型的 config_period 和任意往期 roster_period（均为期号）、copy_groups=1。小组课 course 为 groups、custom 或 history，按需传 groups、stations、map=1、no_finale=1。个人课 story_prompts=1 启用古风提示。task 不传则继承，空串清空。action=task 按 number 设置本期 task 和 story_prompts，仅总管理员或本期负责人可修改未归档期次。","responses":{"303":{"description":"返回项目或待核对的名单"},"409":{"description":"期号冲突或已归档"}}}
     },
     "/admin/projects/{project}/materials": {
       "parameters":[{"name":"project","in":"path","required":true,"schema":{"type":"integer","minimum":1}}],
@@ -43,7 +43,7 @@
       "post": {"$ref":"#/components/pathItems/Chunks/post"}
     },
     "/admin/live": {"get": {
-      "summary":"订阅教师工作台统计，指定 campaign 时返回对应红联十站统计",
+      "summary":"订阅教师工作台统计，指定 campaign 时返回本期小组及可选全营统计",
       "parameters":[{"name":"campaign","in":"query","schema":{"type":"integer","minimum":1}}],
       "responses":{"200":{"description":"progress 为当前授权统计，ping 为心跳，access 表示权限变化。断线后重新建立连接。","content":{"text/event-stream":{"schema":{"type":"string"}}}},"403":{"description":"无本期权限"}}
     }},

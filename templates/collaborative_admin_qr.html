@@ -37,7 +37,7 @@
       <span class="collaborative-badge">个人专属码 · 勿发大群</span>
       <h2>{{.Name}}</h2>
       <p>{{.ClassName}} · 编号 {{.StudentCode}}</p>
-      <p><strong>{{.GroupName}} · 第{{.StationNo}}站 {{.StationName}}</strong></p>
+      <p><strong>{{.GroupName}}{{if not $.Campaign.GroupsOnly}} · 第{{.StationNo}}站 {{.StationName}}{{end}}</strong></p>
       <img src="/admin/collaborative/qr/{{.Token}}?campaign={{$.Campaign.ID}}" alt="{{.Name}} 个人二维码">
       <small>{{$.Campaign.Title}}</small>
     </article>
