@@ -170,7 +170,7 @@ func NewApp(c config.Config, logger *slog.Logger) (*App, error) {
 		"mediaURL": func(token string, work individual.Work) string {
 			return fmt.Sprintf("/s/%s/file/%d?v=%s", url.PathEscape(token), work.ID, url.QueryEscape(work.Filename))
 		},
-		"qrURL":       func(token string) string { return "/admin/qr/" + url.PathEscape(token) },
+
 		"activityURL": func(path string, id int64) string { return fmt.Sprintf("%s?activity=%d", path, id) },
 		"statusLabel": func(activity individual.Activity) string {
 			if activity.Archived {
@@ -199,12 +199,6 @@ func NewApp(c config.Config, logger *slog.Logger) (*App, error) {
 		}
 		a.views[name] = t
 	}
-	cards, err := template.New("cards.html").Funcs(funcs).ParseFS(web.Files, "templates/cards.html")
-	if err != nil {
-		a.Close()
-		return nil, err
-	}
-	a.views["cards"] = cards
 	static, err := fs.Sub(web.Files, "static")
 	if err != nil {
 		a.Close()
@@ -239,7 +233,7 @@ func NewApp(c config.Config, logger *slog.Logger) (*App, error) {
 	a.mux.HandleFunc("POST /admin/activities/{id}", a.adminOnly(a.updateActivity))
 	a.mux.HandleFunc("GET /admin/students/{token}", a.adminOnly(a.manageStudent))
 	a.mux.HandleFunc("POST /admin/students/{token}", a.adminOnly(a.manageStudent))
-	a.mux.HandleFunc("GET /admin/cards", a.adminOnly(a.cards))
+	a.mux.HandleFunc("GET /admin/qr-zip", a.adminOnly(a.individualQRZip))
 	a.mux.HandleFunc("GET /admin/qr/{token}", a.adminOnly(a.qr))
 	a.mux.HandleFunc("GET /admin/export", a.adminOnly(a.exportWorks))
 	if err := a.registerCollaborative(); err != nil {
@@ -353,11 +347,7 @@ func (a *App) render(w http.ResponseWriter, r *http.Request, name string, page P
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(code)
-	entry := "base.html"
-	if name == "cards" {
-		entry = "cards.html"
-	}
-	if err := a.views[name].ExecuteTemplate(w, entry, page); err != nil {
+	if err := a.views[name].ExecuteTemplate(w, "base.html", page); err != nil {
 		a.logger.Error("render failed", "page", name, "error", err)
 	}
 }

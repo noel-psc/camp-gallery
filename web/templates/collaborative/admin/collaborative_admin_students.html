@@ -52,7 +52,7 @@
       <form method="post" action="/admin/collaborative/students?campaign={{.Campaign.ID}}" enctype="multipart/form-data">
         <input type="hidden" name="csrf" value="{{.CSRF}}">
         <label for="collaborative-roster-text">班级、学号或编号、姓名、小组号（1–{{.Campaign.GroupCount}}）</label>
-        <p>可粘贴表格中的四列，每行一人，最多 300 人。请保留编号开头的零。</p>
+        <p>从 Excel 复制「班级、学号、姓名、小组号」四列粘贴到这里，可带表头，最多 300 人。请确认学号开头的零还在。</p>
         <textarea id="collaborative-roster-text" name="roster_text" rows="4" placeholder="四年级1班,001,张小明,1&#10;四年级1班,002,李小红,{{if gt .Campaign.GroupCount 1}}2{{else}}1{{end}}">{{.RosterText}}</textarea>
         <label for="collaborative-roster-file">或选用 UTF-8 CSV 文件（代替上方文本）</label>
         <input id="collaborative-roster-file" type="file" name="roster_file" accept=".csv,.txt">
@@ -104,8 +104,9 @@
     <div class="roster-row">
       <strong>共 {{len .Students}} 人</strong>
       {{if and .CanManage .StatsStudents}}
-      <button formaction="/admin/collaborative/qr" formtarget="_blank">打印二维码</button>
+      <button formaction="/admin/collaborative/qr-zip">下载学生二维码 ZIP</button>
       <button name="format" value="csv">导出筛选名单</button>
+      <small>按筛选条件打包，每人一张 PNG，文件名为学号和姓名，如 001小禾.png。</small>
       {{end}}
     </div>
   </form>
@@ -123,7 +124,7 @@
           <a href="/m/{{.Token}}" target="_blank" rel="noopener">查看</a>
           <a class="roster-upload" href="/admin/collaborative/upload?campaign={{$.Campaign.ID}}&amp;student={{.ID}}#teacher-student">{{if $.Campaign.Archived}}补录{{else}}代传{{end}}</a>
           {{if $.CanManage}}
-          <a href="/admin/collaborative/qr?campaign={{$.Campaign.ID}}&amp;student={{.ID}}" target="_blank" rel="noopener">补打二维码</a>
+          <a href="/admin/collaborative/qr-zip?campaign={{$.Campaign.ID}}&amp;student={{.ID}}">下载二维码</a>
           {{if not $.Campaign.Archived}}
           <details>
             <summary>修改信息</summary>
@@ -135,7 +136,7 @@
                 {{range $.Groups}}<option value="{{.GroupNo}}" {{if eq .GroupNo $st.GroupNo}}selected{{end}}>{{.Name}}</option>{{end}}
               </select>
               <button class="roster-primary" name="action" value="update_student">保存</button>
-              <button class="roster-error" name="action" value="reset_token" data-confirm="重置后原二维码立即失效，原作品保留，需要补打新标签。确定重置吗？">重置访问码</button>
+              <button class="roster-error" name="action" value="reset_token" data-confirm="重置后原二维码立即失效，原作品保留，需重新下载并发送新二维码。确定重置吗？">重置访问码</button>
             </form>
           </details>
           {{end}}
@@ -147,8 +148,7 @@
   {{else if .StatsStudents}}<p>没有符合条件的学生。请核对姓名、编号或清除筛选。</p>
   {{else}}<p>本期还没有学生。{{if not .CanManage}}请联系本期负责人导入名单。{{end}}</p>{{end}}
   {{if .CanManage}}<div class="roster-row roster-footer">
-    <a href="/admin/collaborative/qr-zip?campaign={{.Campaign.ID}}">下载本期全部二维码 PNG</a>
-    <a href="/admin/collaborative/qr?campaign={{.Campaign.ID}}&amp;only_share=1" target="_blank" rel="noopener">打印全班公开分享码</a>
+    <a href="/admin/collaborative/qr/share?campaign={{.Campaign.ID}}" download="全班公开分享码.png">下载全班公开分享码</a>
   </div>{{end}}
   {{end}}
 </div>

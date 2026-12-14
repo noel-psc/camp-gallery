@@ -29,7 +29,7 @@ type Page struct {
 	Classes                                   []string
 	ClassFilter, Search, FormClass, FormNames string
 	Submission                                string
-	Editing, Editable, Labels, IsAdmin        bool
+	Editing, Editable, IsAdmin                bool
 	RequestID, FreeSpace, Next                string
 	MaxUploadMB                               int64
 	UploadTimeoutMS                           int64

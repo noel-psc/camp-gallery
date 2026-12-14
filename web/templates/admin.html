@@ -40,7 +40,7 @@
         <label for="class-name">班级</label>
         <input id="class-name" name="class_name" required maxlength="80" value="{{.FormClass}}" placeholder="例如：四年级一班">
         <label for="roster">学号、姓名</label>
-        <p id="roster-hint">可粘贴表格中的两列，每行一人，最多 200 人。请保留学号开头的零。同班同学号再次导入时会保留原二维码和作品。</p>
+        <p id="roster-hint">从 Excel 复制「学号、姓名」两列粘贴到这里，可带表头，最多 200 人。请确认学号开头的零还在。</p>
         <textarea id="roster" name="names" required rows="4" aria-describedby="roster-hint" placeholder="001 小明&#10;002 小红">{{.FormNames}}</textarea>
         <button class="roster-primary" name="action" value="preview">预览名单</button>
       </form>
@@ -67,9 +67,9 @@
     <div class="roster-row">
       <strong>共 {{len .Students}} 人</strong>
       {{if and .CanManage .Activity.Students}}
-      <button formaction="/admin/cards" formtarget="_blank" name="layout" value="labels">打印二维码</button>
-      <button formaction="/admin/cards" formtarget="_blank">打印贺卡</button>
+      <button formaction="/admin/qr-zip">下载学生二维码 ZIP</button>
       <button name="format" value="csv">导出筛选名单</button>
+      <small>按筛选条件打包，每人一张 PNG，文件名为学号和姓名，如 001小禾.png。</small>
       {{end}}
     </div>
   </form>
@@ -85,7 +85,7 @@
           <a href="{{spaceURL .}}" target="_blank" rel="noopener">查看</a>
           {{if isOpen $.Activity}}<a class="roster-upload" href="{{spaceURL .}}?edit=1" target="_blank" rel="noopener">代传</a>{{end}}
           {{if $.CanManage}}
-          <a href="/admin/cards?activity={{$.Activity.ID}}&amp;layout=labels&amp;student={{.ID}}" target="_blank" rel="noopener">补打二维码</a>
+          <a href="/admin/qr-zip?activity={{$.Activity.ID}}&amp;student={{.ID}}">下载二维码</a>
           <a href="/admin/students/{{.Token}}">修改信息</a>
           {{end}}
         </div></td>

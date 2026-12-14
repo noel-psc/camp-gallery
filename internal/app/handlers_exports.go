@@ -115,6 +115,10 @@ func (a *App) requestExport(w http.ResponseWriter, r *http.Request) {
 		a.worker.Wake()
 		a.audit(r, scope, id, "申请导出资料", jobID)
 	}
+	if r.PostForm.Get("from") == "desk" {
+		http.Redirect(w, r, fmt.Sprintf("/admin/sessions/%s/%d#desk-export", scope, id), http.StatusSeeOther)
+		return
+	}
 	http.Redirect(w, r, fmt.Sprintf("/admin/exports#export-%d", jobID), http.StatusSeeOther)
 }
 
@@ -146,6 +150,42 @@ const exportQuery = `SELECT j.id,j.scope,j.activity_id,COALESCE(a.title,c.title)
  LEFT JOIN export_objects o ON o.job_id=j.id AND o.size_bytes IS NOT NULL
  WHERE j.kind='export' AND j.teacher_id=? AND (a.id IS NOT NULL OR c.id IS NOT NULL)`
 
+func (e exportEntry) Pending() bool { return e.State == "queued" || e.State == "running" }
+
+func (a *App) prepareExport(e *exportEntry, now time.Time) error {
+	const layout = "01月02日 15:04"
+	e.Created = time.Unix(e.created, 0).In(session.Shanghai).Format(layout)
+	if e.State != "done" {
+		return nil
+	}
+	expires := time.Unix(e.updated, 0).Add(exportLifetime)
+	if !expires.After(now) {
+		e.State = "expired"
+		return nil
+	}
+	if e.object == "" {
+		info, err := os.Stat(a.exportPath(e.ID))
+		if os.IsNotExist(err) {
+			e.State = "missing"
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		e.size = info.Size()
+	} else if a.objects == nil {
+		e.State = "missing"
+		return nil
+	}
+	e.Expires = expires.In(session.Shanghai).Format(layout)
+	if e.size < 1<<20 {
+		e.Size = fmt.Sprintf("%.1f KB", float64(e.size)/1024)
+	} else {
+		e.Size = humanBytes(e.size)
+	}
+	return nil
+}
+
 func (a *App) listExports(ctx context.Context) (*exportsPage, error) {
 	now := a.now()
 	rows, err := a.db.QueryContext(ctx, exportQuery+` AND (j.state IN ('queued','running') OR j.updated_at>?) ORDER BY j.id DESC`,
@@ -163,19 +203,7 @@ func (a *App) listExports(ctx context.Context) (*exportsPage, error) {
 		if !access.CanManage(ctx, e.Scope, e.ActivityID) {
 			continue
 		}
-		const layout = "01月02日 15:04"
-		e.Created = time.Unix(e.created, 0).In(session.Shanghai).Format(layout)
-		switch e.State {
-		case "queued", "running":
-			page.Pending = true
-		case "done":
-			expires := time.Unix(e.updated, 0).Add(exportLifetime)
-			if !expires.After(now) {
-				e.State = "expired"
-			} else {
-				e.Expires = expires.In(session.Shanghai).Format(layout)
-			}
-		}
+		page.Pending = page.Pending || e.Pending()
 		page.Entries = append(page.Entries, e)
 	}
 	if err := rows.Err(); err != nil {
@@ -183,28 +211,8 @@ func (a *App) listExports(ctx context.Context) (*exportsPage, error) {
 	}
 	// File metadata is not needed while holding the database connection.
 	for i := range page.Entries {
-		e := &page.Entries[i]
-		if e.State != "done" {
-			continue
-		}
-		if e.object == "" {
-			info, err := os.Stat(a.exportPath(e.ID))
-			if os.IsNotExist(err) {
-				e.State = "missing"
-				continue
-			}
-			if err != nil {
-				return nil, err
-			}
-			e.size = info.Size()
-		} else if a.objects == nil {
-			e.State = "missing"
-			continue
-		}
-		if e.size < 1<<20 {
-			e.Size = fmt.Sprintf("%.1f KB", float64(e.size)/1024)
-		} else {
-			e.Size = humanBytes(e.size)
+		if err := a.prepareExport(&page.Entries[i], now); err != nil {
+			return nil, err
 		}
 	}
 	return page, nil

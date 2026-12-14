@@ -29,7 +29,7 @@ func TestIndividualStaffAccess(t *testing.T) {
 	if !strings.Contains(page, `/s/token-0?edit=1`) {
 		t.Error("assistant cannot upload for an assigned student")
 	}
-	for _, hidden := range []string{"另一期活动", "导入名单", "修改信息", "导出", "/admin/cards", "/admin/activities", "/admin/team"} {
+	for _, hidden := range []string{"另一期活动", "导入名单", "修改信息", "导出", "/admin/qr-zip", "/admin/activities", "/admin/team"} {
 		if strings.Contains(page, hidden) {
 			t.Errorf("assistant roster exposes %s", hidden)
 		}
@@ -39,7 +39,7 @@ func TestIndividualStaffAccess(t *testing.T) {
 	for path, handler := range map[string]http.HandlerFunc{
 		"/admin?activity=1&format=csv": app.admin,
 		"/admin/export?activity=1":     app.exportWorks,
-		"/admin/cards?activity=1":      app.cards,
+		"/admin/qr-zip?activity=1":     app.individualQRZip,
 		"/admin/qr/token-0":            app.qr,
 		"/admin/students/token-0":      app.manageStudent,
 	} {

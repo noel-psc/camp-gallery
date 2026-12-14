@@ -246,7 +246,6 @@ func TestPagesAndSecurity(t *testing.T) {
 	if response.StatusCode != 403 {
 		t.Fatal("cross-origin mutation was accepted")
 	}
-	s.get(t, "/admin/cards", 200)
-	s.get(t, "/admin/cards?layout=labels", 200)
+	s.get(t, "/admin/qr-zip?activity=1", 200)
 	s.get(t, "/admin/qr/token-0", 200)
 }

@@ -594,14 +594,6 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
 .collaborative-table th { color: var(--collaborative-muted); font-weight: 600; font-size: 13px; }
 .collaborative-two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; }
 
-/* Printable A4 QR cards */
-.collaborative-qr-labels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
-.collaborative-qr-card {
-  background: #FFFFFF; border: 1px solid var(--collaborative-border); border-radius: var(--collaborative-radius-sm); padding: 14px;
-  text-align: center; break-inside: avoid;
-}
-.collaborative-qr-card img { width: 156px; height: 156px; display: block; margin: 8px auto; }
-
 @media (max-width: 900px) {
   .collaborative-header { position: static; }
   .collaborative-header-inner, .collaborative-main, .collaborative-footer { padding-left: 16px; padding-right: 16px; }
@@ -626,7 +618,6 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
   #collaborative-course:not(.collaborative-schematic) .collaborative-map-node-name { font-size: 25px; }
   #collaborative-course-zoom { position: static; margin-top: 8px; }
   .collaborative-mobile-stations { display: block; margin-top: 0; }
-  .collaborative-qr-labels { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media screen and (max-width: 960px), screen and (max-height: 500px) and (pointer: coarse) {
@@ -660,12 +651,9 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
   .collaborative-exhibit-filter .collaborative-form { grid-template-columns: minmax(0, 1fr); }
 }
 
-@page { size: A4; margin: 10mm; }
 @media print {
   .collaborative-no-print { display: none !important; }
   body.collaborative-body { background: #FFFFFF; }
   .collaborative-main { padding: 0; max-width: none; }
   .collaborative-panel { border: 0; padding: 0; }
-  .collaborative-qr-labels { grid-template-columns: repeat(3, 1fr); gap: 10px; }
-  .collaborative-qr-card { border-color: #999999; }
 }

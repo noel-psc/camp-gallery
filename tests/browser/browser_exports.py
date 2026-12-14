@@ -34,9 +34,8 @@ def check_exports(browser, base, password):
         page.goto(base + '/admin/workbench')
         page.click(f'#{period} a:has-text("进入本期")')
         page.click(f'#{period} button:has-text("导出资料")')
-        expect(page.locator('h1')).to_have_text('下载中心')
-        row = page.locator('.exports li').filter(has_text=label)
-        link = row.locator('a:has-text("下载 ZIP")')
+        assert page.url.endswith('#desk-export')
+        link = page.locator('#desk-export a:has-text("下载 ZIP")')
         expect(link).to_be_visible(timeout=15000)
         with page.expect_download() as download:
             link.click()
@@ -44,6 +43,9 @@ def check_exports(browser, base, password):
             assert archive.testzip() is None
             assert text in archive.read(manifest).decode('utf-8-sig')
             assert ('学生名单.csv' in archive.namelist()) == (period == 'campaign-1')
+        page.click('#desk-export a:has-text("下载中心")')
+        row = page.locator('.exports li').filter(has_text=label)
+        expect(row.get_by_text('下载 ZIP')).to_be_visible()
 
     for width in [360, 1280]:
         page.set_viewport_size({'width': width, 'height': 820})

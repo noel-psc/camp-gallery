@@ -392,13 +392,7 @@
     }
   });
 
-  // Confirm prompts and print buttons.
   document.addEventListener('click', (event) => {
-    const printBtn = event.target.closest('[data-collaborative-print]');
-    if (printBtn) {
-      window.print();
-      return;
-    }
     const btn = event.target.closest('[data-confirm]');
     if (btn && !window.confirm(btn.dataset.confirm)) {
       event.preventDefault();

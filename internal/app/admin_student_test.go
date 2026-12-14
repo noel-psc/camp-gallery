@@ -33,9 +33,7 @@ func TestAdminStudentChangesPreserveSpaceAndDeleteOnlySelectedStudent(t *testing
 		t.Fatalf("wrong updated student: %+v, %v", child, err)
 	}
 	s.get(t, "/s/token-0/file/1", 200)
-	if page := s.get(t, "/admin/cards", 200); !strings.Contains(page, "新姓名") {
-		t.Fatal("cards did not use updated name")
-	}
+	checkStudentQRs(t, s, "/admin/qr-zip?activity=1&student=1", map[string]string{"NEW-001新姓名.png": "/admin/qr/token-0"})
 	s.post(t, "/admin/students/token-0", url.Values{"action": {"delete"}}, 400)
 	s.get(t, "/s/token-0", 200)
 	s.post(t, "/admin/students/token-0", url.Values{"action": {"delete"}, "confirm_delete": {"yes"}}, 303)

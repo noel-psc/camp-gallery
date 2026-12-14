@@ -195,7 +195,7 @@ func (a *App) collaborativeAdminStudents(w http.ResponseWriter, r *http.Request)
 				return
 			} else {
 				a.audit(r, "collaborative", camp.ID, "重置学生访问码", sid)
-				http.Redirect(w, r, fmt.Sprintf("/admin/collaborative/students?campaign=%d&notice=%s", camp.ID, url.QueryEscape("旧二维码已失效，原作品已保留。请为这名学生补打二维码。")), 303)
+				http.Redirect(w, r, fmt.Sprintf("/admin/collaborative/students?campaign=%d&notice=%s", camp.ID, url.QueryEscape("旧二维码已失效，原作品已保留。请重新下载并发送这名学生的二维码。")), 303)
 				return
 			}
 		default:
@@ -203,6 +203,16 @@ func (a *App) collaborativeAdminStudents(w http.ResponseWriter, r *http.Request)
 		}
 	}
 
+	if r.Method == http.MethodPost && wantsJSON(r) {
+		if page.Error != "" {
+			a.fail(w, r, http.StatusBadRequest, page.Error)
+			return
+		}
+		if page.Preview != nil {
+			writeJSON(w, http.StatusOK, page.Preview)
+			return
+		}
+	}
 	if page.Preview == nil {
 		students, err := collaborative.ListStudents(r.Context(), a.db, camp.ID)
 		if err != nil {
@@ -252,41 +262,4 @@ func (page *collaborativePage) filterRoster(q url.Values, students []collaborati
 		}
 	}
 	slices.Sort(page.Classes)
-}
-
-func (a *App) collaborativeAdminQR(w http.ResponseWriter, r *http.Request) {
-	camp, ok := a.collaborativeAdminCampaignFromQuery(w, r)
-	if !ok {
-		return
-	}
-	if !a.collaborativeAdminRequireManage(w, r, camp.ID) {
-		return
-	}
-	page, err := a.collaborativeAdminBasePage(r.Context(), camp, "students", "/admin/collaborative/qr", "打印二维码标签 · "+camp.Title)
-	if err != nil {
-		a.internal(w, r, err)
-		return
-	}
-	q := r.URL.Query()
-	page.OnlyShare = q.Get("only_share") == "1"
-	if raw := q.Get("student"); raw != "" {
-		page.StudentIDFilter, err = parseID(raw)
-		if err != nil {
-			a.fail(w, r, 400, "无效学生编号")
-			return
-		}
-	}
-	if !page.OnlyShare {
-		students, err := collaborative.ListStudents(r.Context(), a.db, camp.ID)
-		if err != nil {
-			a.internal(w, r, err)
-			return
-		}
-		page.filterRoster(q, students)
-		if page.StudentIDFilter != 0 && len(page.Students) == 0 {
-			a.fail(w, r, 404, "本期名单中没有这名学生")
-			return
-		}
-	}
-	a.collaborativeRender(w, r, "collaborative_admin_qr", page, 200)
 }

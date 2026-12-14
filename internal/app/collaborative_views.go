@@ -77,7 +77,6 @@ type collaborativePage struct {
 	Classes          []string
 	Submission       string
 	Progress         map[int64]submission.Progress
-	OnlyShare        bool
 	Inbox            collaborativeInboxPager
 	StationIDFilter  int64
 	GroupIDFilter    int64

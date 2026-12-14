@@ -5,17 +5,17 @@
   border-bottom: 1px solid #dfe5d9;
   font: 15px/1.5 -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
 }
-.teacher-bar, #teacher-menu, #teacher-menu form { display: flex; align-items: center; }
-.teacher-bar { max-width: 1184px; margin: auto; padding: 0 32px; gap: 48px; min-height: 64px; }
-.teacher-header a, .teacher-header button { color: inherit; font: inherit; text-decoration: none; white-space: nowrap; }
-.teacher-header button { border: 0; background: none; padding: 10px 0; }
-.teacher-header .teacher-home { color: var(--accent); font-size: 18px; font-weight: 750; }
-#teacher-menu { gap: 26px; flex: 1; min-width: 0; }
-#teacher-menu a { padding: 21px 0 18px; border-bottom: 3px solid transparent; }
-#teacher-menu a[aria-current] { color: var(--accent); font-weight: 700; border-color: currentColor; }
-#teacher-menu form { gap: 16px; margin: 0 0 0 auto; font-size: 14px; min-width: 0; color: #536357; }
-#teacher-menu span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.teacher-header :is(a, button):hover, .teacher-back:hover { text-decoration: underline; text-underline-offset: 4px; }
+.teacher-bar, #teacher-menu form { display: flex; align-items: center; }
+.teacher-bar { max-width: 1184px; margin: auto; padding: 0 32px; gap: 32px; min-height: 56px; }
+.teacher-header :is(a, button, summary) { color: inherit; font: inherit; text-decoration: none; white-space: nowrap; padding: 11px 0; cursor: pointer; }
+.teacher-header button { border: 0; background: none; }
+.teacher-header a[aria-current], .teacher-more:has(a[aria-current]) summary { color: var(--accent); font-weight: 700; }
+.teacher-more { margin-left: auto; position: relative; }
+#teacher-menu { position: absolute; z-index: 20; top: 100%; right: 0; width: min(260px, 85vw); box-sizing: border-box; padding: 4px 18px; background: #fffefa; border: 1px solid #dfe5d9; }
+#teacher-menu a { display: block; }
+#teacher-menu form { gap: 16px; margin: 0; border-top: 1px solid #dfe5d9; justify-content: space-between; font-size: 14px; color: #536357; }
+#teacher-menu span { overflow-wrap: anywhere; }
+.teacher-header :is(a, button, summary):hover, .teacher-back:hover { text-decoration: underline; text-underline-offset: 4px; }
 .teacher-back { display: inline-block; color: #2d604d; font-size: 14px; font-weight: 600; text-decoration: none; margin-bottom: 14px; }
 .teacher-back::before { content: '‹'; margin-right: 7px; }
 body.teacher-site { --collaborative-crimson: #2d604d; --collaborative-crimson-deep: #244f40; --collaborative-cream: #f7f6f0; --collaborative-border: #dfe5d9; }
@@ -29,13 +29,6 @@ body.teacher-site { --collaborative-crimson: #2d604d; --collaborative-crimson-de
 .teacher-login { max-width: 420px; margin: 6vh auto; }
 .teacher-login h1 { font-size: 26px; }
 @media (max-width: 860px) {
-  .teacher-bar { padding: 0 18px; justify-content: space-between; flex-wrap: wrap; gap: 0; min-height: 54px; }
-  .teacher-home { padding-block: 13px; }
-  #teacher-menu-toggle { color: var(--accent); min-width: 52px; min-height: 44px; }
-  #teacher-menu-toggle:not([hidden])[aria-expanded=false] + #teacher-menu { display: none; }
-  #teacher-menu { flex: 0 0 100%; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 18px; padding-bottom: 10px; }
-  #teacher-menu a { padding: 11px 0; border: 0; }
-  #teacher-menu a[aria-current] { text-decoration: underline; text-underline-offset: 5px; }
-  #teacher-menu form { grid-column: 1 / -1; border-top: 1px solid #dfe5d9; margin: 4px 0 0; justify-content: space-between; }
+  .teacher-bar { padding: 0 18px; gap: 20px; min-height: 48px; }
 }
 @media print { .teacher-header, .teacher-back { display: none; } }

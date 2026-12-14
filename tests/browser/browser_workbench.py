@@ -19,10 +19,14 @@ def check_workbench(page, base, password):
 
     menu = page.locator('#teacher-menu')
     expect(menu).to_be_hidden()
+    expect(page.locator('.teacher-header a[href="/admin/workbench"]')).to_be_visible()
+    expect(page.locator('.teacher-header a[href="/admin/team"]')).to_be_visible()
     expect(page.locator('.teacher-header')).not_to_contain_text('个人作品名单')
     assert page.locator('.teacher-header').bounding_box()['height'] < 70
     page.click('#teacher-menu-toggle')
     expect(menu.get_by_text('研学项目')).to_be_visible()
+    expect(menu.get_by_text('下载中心')).to_be_visible()
+    expect(menu.get_by_text('任务与记录')).to_be_visible()
     if output := os.getenv('SMOKE_SCREENSHOTS'):
         page.screenshot(path=Path(output) / 'teacher-menu.png')
     page.keyboard.press('Escape')

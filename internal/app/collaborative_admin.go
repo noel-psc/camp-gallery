@@ -25,7 +25,6 @@ func (a *App) registerCollaborativeAdmin(funcs template.FuncMap) error {
 		"collaborative_admin_stations",
 		"collaborative_admin_groups",
 		"collaborative_admin_students",
-		"collaborative_admin_qr",
 		"collaborative_admin_upload",
 		"collaborative_admin_inbox",
 		"collaborative_admin_publish",
@@ -76,7 +75,6 @@ func (a *App) registerCollaborativeAdmin(funcs template.FuncMap) error {
 	a.mux.HandleFunc("GET /admin/collaborative/students", a.adminOnly(a.collaborativeAdminStudents))
 	post("students", a.collaborativeAdminStudents, "preview")
 	a.mux.HandleFunc("GET /admin/collaborative/students/template.csv", a.adminOnly(a.collaborativeAdminStudentTemplate))
-	a.mux.HandleFunc("GET /admin/collaborative/qr", a.adminOnly(a.collaborativeAdminQR))
 	a.mux.HandleFunc("GET /admin/collaborative/qr/share", a.adminOnly(a.collaborativeAdminQRShare))
 	a.mux.HandleFunc("GET /admin/collaborative/qr/{token}", a.adminOnly(a.collaborativeAdminQRStudent))
 	a.mux.HandleFunc("GET /admin/collaborative/qr-zip", a.adminOnly(a.collaborativeAdminQRZip))

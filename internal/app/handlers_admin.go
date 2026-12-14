@@ -86,7 +86,7 @@ func matchesRoster(terms []string, class, number, name string) bool {
 	return true
 }
 
-// The list, CSV and print views must select exactly the same students.
+// The list, CSV and QR downloads must select exactly the same students.
 func (page *Page) filterRoster(q url.Values, students []individual.Student, singleID int64) {
 	page.ClassFilter = q.Get("class")
 	page.Search = textutil.Truncate(q.Get("q"), 80)
@@ -139,6 +139,10 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request) {
 				a.internal(w, r, err)
 				return
 			}
+			if wantsJSON(r) {
+				writeJSON(w, http.StatusOK, preview)
+				return
+			}
 			page.Preview = &preview
 			a.render(w, r, "admin", page, 200)
 			return
@@ -152,6 +156,10 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request) {
 			return
 		case action != "edit":
 			page.Error = "无效操作"
+		}
+		if page.Error != "" && wantsJSON(r) {
+			a.fail(w, r, http.StatusBadRequest, page.Error)
+			return
 		}
 	}
 	students, err := individual.ListStudents(r.Context(), a.db, page.Activity.ID)
@@ -262,42 +270,6 @@ func (a *App) updateActivity(w http.ResponseWriter, r *http.Request) {
 	}
 	http.Redirect(w, r, next+url.QueryEscape("活动设置已保存，旧二维码可继续访问"), 303)
 }
-func (a *App) cards(w http.ResponseWriter, r *http.Request) {
-	page, ok := a.selectedPage(w, r)
-	if !ok {
-		return
-	}
-	if !page.CanManage {
-		a.fail(w, r, 403, "仅负责人可打印二维码")
-		return
-	}
-	q := r.URL.Query()
-	var singleID int64
-	if raw := q.Get("student"); raw != "" {
-		id, err := parseID(raw)
-		if err != nil {
-			a.fail(w, r, 400, "无效学生编号")
-			return
-		}
-		singleID = id
-	}
-	students, err := individual.ListStudents(r.Context(), a.db, page.Activity.ID)
-	if err != nil {
-		a.internal(w, r, err)
-		return
-	}
-	page.filterRoster(q, students, singleID)
-	if singleID != 0 {
-		if len(page.Students) == 0 {
-			a.fail(w, r, 404, "本期名单中没有这名学生")
-			return
-		}
-		page.Student = page.Students[0]
-	}
-	page.Labels = q.Get("layout") == "labels"
-	page.Title = "专属二维码贺卡"
-	a.render(w, r, "cards", page, 200)
-}
 func (a *App) qr(w http.ResponseWriter, r *http.Request) {
 	child, err := individual.GetStudent(r.Context(), a.db, r.PathValue("token"))
 	if err != nil {
@@ -308,7 +280,7 @@ func (a *App) qr(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, 403, "无权获取该二维码")
 		return
 	}
-	png, err := qrcode.Encode(a.cfg.PublicBaseURL+"/s/"+url.PathEscape(child.Token), qrcode.Medium, 360)
+	png, err := qrcode.Encode(strings.TrimRight(a.cfg.PublicBaseURL, "/")+"/s/"+url.PathEscape(child.Token), qrcode.Medium, 360)
 	if err != nil {
 		a.internal(w, r, err)
 		return

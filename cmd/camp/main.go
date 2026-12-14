@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"sweet-camp/internal/app"
+	"sweet-camp/internal/cli"
 	"sweet-camp/internal/config"
 )
 
@@ -24,6 +25,13 @@ func main() {
 		}
 		response.Body.Close()
 		if response.StatusCode != 200 {
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] != "works-oss" {
+		if err := cli.Run(context.Background(), os.Args[1:], os.Stdin, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
 		return

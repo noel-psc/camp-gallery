@@ -1,6 +1,6 @@
 {
   "openapi": "3.1.0",
-  "info": {"title": "研学项目与教师工作台", "version": "1.5.0", "description": "站内表单契约。异步提交使用 Accept: application/json；普通表单成功后 303 跳转。"},
+  "info": {"title": "研学项目与教师工作台", "version": "1.6.0", "description": "普通表单成功后 303 跳转。Accept: application/json 时，未登录 GET /admin/login 返回 csrf，GET /admin/projects 及项目详情返回授权项目数组（含期次），两类名单 action=preview 返回 Rows、NewCount、Unchanged、ConflictCount、ErrorCount。命令行与网页共用登录、CSRF 和权限。"},
   "paths": {
     "/admin/login": {
       "get":{"summary":"教师与总管理员登录表单","responses":{"200":{"description":"登录表单"},"303":{"description":"已登录"}}},
@@ -17,6 +17,18 @@
     "/admin": {
       "get":{"summary":"个人创作名单","responses":{"200":{"description":"本期名单或筛选结果"}}},
       "post":{"summary":"按班级导入个人创作名单","description":"activity 查询参数指定活动。表单含 csrf、class_name、names，action=preview 只核对，edit 返回修改，commit 确认写入。未传 action 的旧表单仍直接导入。","responses":{"200":{"description":"预览或待修改的名单"},"303":{"description":"导入完成"},"403":{"description":"无名单管理权限"}}}
+    },
+    "/admin/qr-zip": {"get":{
+      "summary":"个人创作学生二维码 ZIP，按 activity 指定活动，可筛选 class、submission、q、student",
+      "responses":{"200":{"description":"根目录每人一张学号姓名.png"},"400":{"description":"名单为空、文件名冲突或筛选无效"},"403":{"description":"无导出权限"},"404":{"description":"未找到指定学生"},"429":{"description":"打包繁忙"}}
+    }},
+    "/admin/collaborative/qr-zip": {"get":{
+      "summary":"小组研学学生二维码 ZIP，按 campaign 指定活动，可筛选 class、group、submission、q、student",
+      "responses":{"200":{"description":"根目录每人一张学号姓名.png，不含全班分享码"},"400":{"description":"名单为空、文件名冲突或筛选无效"},"403":{"description":"无导出权限"},"404":{"description":"未找到指定学生"},"429":{"description":"打包繁忙"}}
+    }},
+    "/admin/collaborative/students": {
+      "get":{"summary":"小组研学名单","responses":{"200":{"description":"本期名单或筛选结果"}}},
+      "post":{"summary":"按 campaign 导入小组名单","description":"表单含 csrf、roster_text（班级、学号、姓名、小组号）。action=preview 核对，commit 写入，同号差异需 apply_conflicts=1。","responses":{"200":{"description":"预览"},"303":{"description":"导入成功"},"400":{"description":"名单有误"},"403":{"description":"无权限或本期已归档"}}}
     },
     "/admin/projects": {
       "get":{"summary":"列出获授权项目","responses":{"200":{"description":"研学项目"}}},
@@ -68,7 +80,7 @@
       "post":{"summary":"申请打包，activity 与 campaign 必须且只能提供一个",
         "parameters":[{"name":"activity","in":"query","schema":{"type":"integer"}},{"name":"campaign","in":"query","schema":{"type":"integer"}}],
         "requestBody":{"required":true,"content":{"application/x-www-form-urlencoded":{"schema":{"type":"object","required":["csrf"],"properties":{"csrf":{"type":"string"}}}}}},
-        "responses":{"303":{"description":"转到下载中心对应任务"},"403":{"description":"无导出权限"},"429":{"description":"申请过于频繁"}}}
+        "responses":{"303":{"description":"from=desk 回到本期页 #desk-export，可用本期页 ?view=export 刷新进度；其他情况转到下载中心对应任务"},"403":{"description":"无导出权限"},"429":{"description":"申请过于频繁"}}}
     },
     "/admin/exports/{id}": {"get": {
       "summary":"按申请人和当前期次权限下载已生成的 ZIP",

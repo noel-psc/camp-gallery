@@ -90,6 +90,7 @@ def check_live(browser, base, password):
     expect(kpis).to_have_text(['1 / 1', '0 / 9', '1'])
     expect(individual.locator('dd')).to_have_text(['2 人', '1 人', '1 人', '1 件'])
 
+    teacher.click('#teacher-menu-toggle')
     teacher.get_by_role('button', name='退出', exact=True).click()
     for page in (board, dashboard):
         expect(page.get_by_role('alert')).to_contain_text('登录状态或活动权限已变更')

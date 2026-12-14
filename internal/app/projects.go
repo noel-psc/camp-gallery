@@ -56,6 +56,10 @@ func (a *App) projects(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, r, err)
 		return
 	}
+	if wantsJSON(r) {
+		writeJSON(w, http.StatusOK, page.List)
+		return
+	}
 	query := r.URL.Query()
 	page.Collaborative = query.Get("kind") == "collaborative"
 	title := "研学项目"

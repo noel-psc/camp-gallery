@@ -1,7 +1,6 @@
 package app
 
 import (
-	"fmt"
 	"net/url"
 	"strings"
 	"testing"
@@ -109,36 +108,5 @@ func TestGroupRosterCorrectionsRequireNewPreview(t *testing.T) {
 	}
 	if strings.Contains(s.get(t, path, 200), "小禾") {
 		t.Fatal("previewing imported the valid rows of a rejected draft")
-	}
-}
-
-func TestRosterPrintingUsesListFilters(t *testing.T) {
-	s := newTestSite(t)
-	s.login(t)
-	s.seed(t, 2)
-	s.upload(t, "token-0", identity.Token(), "个人作品", "a.png", tinyPNG, 200)
-	const cards = "/admin/cards?activity=1&layout=labels"
-	body := s.get(t, cards+"&submission=missing&q="+url.QueryEscape("一班 学生"), 200)
-	if !strings.Contains(body, "token-1") || strings.Contains(body, "token-0") {
-		t.Fatal("printed labels did not match individual search and submission state")
-	}
-	body = s.get(t, cards+"&student=1", 200)
-	if !strings.Contains(body, "token-0") || strings.Contains(body, "token-1") {
-		t.Fatal("reprint included another student")
-	}
-	s.get(t, cards+"&student=bad", 400)
-	s.get(t, cards+"&student=999", 404)
-	camp := collaborativeDefaultCampaign(t, s.app)
-	students := collaborativeSeedRoster(t, s, camp.ID, 2)
-	collaborativeInboxAsset(t, s, camp, students[0], "第一组作品")
-	qr := fmt.Sprintf("/admin/collaborative/qr?campaign=%d", camp.ID)
-	s.get(t, qr+"&student=999", 404)
-	body = s.get(t, qr+"&submission=missing&q="+url.QueryEscape("四年级1班 红联"), 200)
-	if !strings.Contains(body, students[1].Token) || strings.Contains(body, students[0].Token) || strings.Contains(body, "/qr/share?") {
-		t.Fatal("print included students outside the filter or mixed in a public QR")
-	}
-	body = s.get(t, qr+"&only_share=1", 200)
-	if !strings.Contains(body, "/qr/share?") || strings.Contains(body, students[0].Token) || strings.Contains(body, students[1].Token) {
-		t.Fatal("public poster must not include personal codes")
 	}
 }

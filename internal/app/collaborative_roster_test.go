@@ -127,16 +127,13 @@ func TestCollaborativeScenario02RosterImportTokensAndQR(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var hasShare, hasStudent bool
+	if len(zr.File) != len(students) {
+		t.Fatalf("expected %d student codes, got %d", len(students), len(zr.File))
+	}
 	for _, f := range zr.File {
-		if f.Name == "全班公开只读分享码.png" {
-			hasShare = true
-		}
-		if strings.HasPrefix(f.Name, "第2组-独树镇/四年级1班-001-") {
-			hasStudent = true
+		if f.Name == "001红联学生01改名.png" {
+			return
 		}
 	}
-	if !hasShare || !hasStudent {
-		t.Fatalf("qr zip missing expected entries: share=%v student=%v", hasShare, hasStudent)
-	}
+	t.Fatal("missing updated student code")
 }

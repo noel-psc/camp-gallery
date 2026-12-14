@@ -21,9 +21,10 @@ func (e workbenchEntry) Kind() string {
 
 type sessionDesk struct {
 	workbenchEntry
-	SharePath, Task, ExportState string
-	Capacity, TeacherCount       int
-	GroupsOnly, DefaultDisplay   bool
+	SharePath, Task            string
+	Capacity, TeacherCount     int
+	GroupsOnly, DefaultDisplay bool
+	Export                     exportEntry
 }
 
 func (d sessionDesk) Unpublished() int { return d.GroupCount - d.GroupPublished }
@@ -38,6 +39,23 @@ func (a *App) sessionDesk(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	if access.Role(ctx, kind, id) == "" {
 		a.fail(w, r, 403, "你没有本期活动的权限")
+		return
+	}
+	if r.URL.Query().Get("view") == "export" {
+		if !access.CanManage(ctx, kind, id) {
+			a.fail(w, r, 403, "仅负责人可导出本期资料")
+			return
+		}
+		d := &sessionDesk{}
+		d.ID, d.Collaborative = id, kind == "collaborative"
+		if err := a.loadDeskExport(ctx, d); err != nil {
+			a.internal(w, r, err)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		if err := a.views["session"].ExecuteTemplate(w, "desk-export", Page{Session: d, CSRF: a.csrfToken(w, r)}); err != nil {
+			a.logger.Error("render failed", "page", "desk-export", "error", err)
+		}
 		return
 	}
 	d, err := a.loadSessionDesk(ctx, kind, id)
@@ -84,10 +102,18 @@ func (a *App) loadSessionDesk(ctx context.Context, kind string, id int64) (*sess
 	}
 	d.Missing = d.Students - d.Submitted
 	if d.CanManage {
-		err = a.db.QueryRowContext(ctx, `SELECT state FROM jobs WHERE kind='export' AND teacher_id=? AND scope=? AND activity_id=? ORDER BY id DESC LIMIT 1`, exportRequester(ctx), kind, id).Scan(&d.ExportState)
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return nil, err
-		}
+		err = a.loadDeskExport(ctx, d)
 	}
-	return d, nil
+	return d, err
+}
+
+func (a *App) loadDeskExport(ctx context.Context, d *sessionDesk) error {
+	err := d.Export.scan(a.db.QueryRowContext(ctx, exportQuery+` AND j.scope=? AND j.activity_id=? ORDER BY j.id DESC LIMIT 1`, exportRequester(ctx), d.Kind(), d.ID))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return a.prepareExport(&d.Export, a.now())
 }

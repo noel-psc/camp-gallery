@@ -64,6 +64,9 @@ func TestQueuedExportsDownloadAndExpiry(t *testing.T) {
 			t.Fatal("pending requests must be coalesced only within one period and scope")
 		}
 		s.get(t, fmt.Sprintf("/admin/exports/%d", individual), 409)
+		if page := s.get(t, "/admin/sessions/individual/1?view=export", 200); !strings.Contains(page, "刷新进度") || strings.Contains(page, "下载 ZIP") {
+			t.Fatal("desk did not expose progress for the pending archive")
+		}
 		pending := s.get(t, "/admin/exports", 200)
 		if !strings.Contains(pending, "等待打包") || strings.Contains(pending, "下载 ZIP") {
 			t.Fatal("unfinished archive is downloadable or absent from the queue")
@@ -79,6 +82,10 @@ func TestQueuedExportsDownloadAndExpiry(t *testing.T) {
 		}
 	}
 	path := fmt.Sprintf("/admin/exports/%d", individual)
+	const desk = "/admin/sessions/individual/1"
+	if page := s.get(t, desk, 200); !strings.Contains(page, `href="`+path+`"`) || strings.Contains(page, fmt.Sprintf(`href="/admin/exports/%d"`, group)) {
+		t.Fatal("desk must link only to this period's completed file")
+	}
 	data := s.get(t, path, 200)
 	archive, err := zip.NewReader(strings.NewReader(data), int64(len(data)))
 	if err != nil {
@@ -119,6 +126,9 @@ func TestQueuedExportsDownloadAndExpiry(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.get(t, path, 410)
+	if page := s.get(t, desk+"?view=export", 200); !strings.Contains(page, "已过期") || strings.Contains(page, "下载 ZIP") || !strings.Contains(page, "重新导出") {
+		t.Fatal("desk offered an expired file or no way to regenerate it")
+	}
 	s.app.cleanExports(t.Context())
 	if _, err := os.Stat(s.app.exportPath(individual)); !os.IsNotExist(err) {
 		t.Fatalf("expired ZIP not removed: %v", err)
@@ -150,6 +160,10 @@ func TestQueuedExportOwnerAndRequester(t *testing.T) {
 	teacher.get(t, adminURL, 404)
 	s.get(t, teacherURL, 404)
 	teacher.get(t, teacherURL, 200)
+	const status = "/admin/sessions/collaborative/1?view=export"
+	if page := teacher.get(t, status, 200); strings.Contains(page, `href="`+adminURL+`"`) || !strings.Contains(page, `href="`+teacherURL+`"`) {
+		t.Fatal("desk mixed two requesters' archives")
+	}
 	if page := teacher.get(t, "/admin/exports", 200); strings.Contains(page, `href="`+adminURL+`"`) || !strings.Contains(page, `href="`+teacherURL+`"`) {
 		t.Fatal("center mixed two requesters' archives")
 	}
@@ -158,6 +172,7 @@ func TestQueuedExportOwnerAndRequester(t *testing.T) {
 		t.Fatal(err)
 	}
 	teacher.get(t, teacherURL, 404)
+	teacher.get(t, status, 403)
 	if strings.Contains(teacher.get(t, "/admin/exports", 200), "小组研学 #") {
 		t.Fatal("handover did not remove previous owner's download")
 	}
@@ -181,6 +196,9 @@ func TestQueuedExportRateAndCSRF(t *testing.T) {
 		if _, err := s.app.db.Exec(`INSERT INTO jobs(kind,scope,activity_id,state) VALUES('export','individual',1,'failed')`); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if page := s.get(t, "/admin/sessions/individual/1", 200); !strings.Contains(page, "打包失败") || !strings.Contains(page, "重新导出") {
+		t.Fatal("failed export missing retry on desk")
 	}
 	s.post(t, "/admin/exports?campaign=1", nil, 429)
 }

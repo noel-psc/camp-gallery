@@ -242,6 +242,10 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, next, 303)
 			return
 		}
+		if wantsJSON(r) {
+			writeJSON(w, http.StatusOK, map[string]string{"csrf": a.csrfToken(w, r)})
+			return
+		}
 		a.render(w, r, "login", Page{Title: "教师登录", Next: next}, 200)
 		return
 	}

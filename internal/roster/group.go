@@ -39,14 +39,21 @@ func GroupNumber(raw string) (int, bool) {
 	return n, true
 }
 
-func splitCollaborativeRosterFields(line string) []string {
-	if strings.ContainsRune(line, '\t') {
-		return strings.Split(line, "\t")
+// Preserve empty spreadsheet cells: a missing number must never shift the name into its column.
+func splitRosterFields(line string) []string {
+	var parts []string
+	switch {
+	case strings.ContainsRune(line, '\t'):
+		parts = strings.Split(line, "\t")
+	case strings.ContainsAny(line, ",，"):
+		parts = strings.Split(strings.ReplaceAll(line, "，", ","), ",")
+	default:
+		parts = strings.Fields(line)
 	}
-	if strings.ContainsAny(line, ",，") {
-		return strings.Split(strings.ReplaceAll(line, "，", ","), ",")
+	for i := range parts {
+		parts[i] = strings.TrimSpace(strings.Trim(strings.TrimSpace(parts[i]), `"`))
 	}
-	return strings.Fields(line)
+	return parts
 }
 
 func ParseGroups(raw string, groupCount int) ([]Row, error) {
@@ -56,28 +63,18 @@ func ParseGroups(raw string, groupCount int) ([]Row, error) {
 	raw = strings.TrimPrefix(raw, "\xef\xbb\xbf")
 	var rows []Row
 	for i, line := range strings.Split(strings.ReplaceAll(raw, "\r\n", "\n"), "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
+		if strings.TrimSpace(line) == "" {
 			continue
 		}
-		parts := splitCollaborativeRosterFields(line)
-		for idx := range parts {
-			parts[idx] = strings.TrimSpace(strings.Trim(parts[idx], `"`))
-		}
-		// Skip header line only when it is genuinely a header (not a class name like "四年级1班").
-		if i == 0 && len(parts) >= 3 {
-			validGroup := false
-			if len(parts) >= 4 {
-				_, validGroup = GroupNumber(parts[3])
-			}
-			if !validGroup && (strings.TrimSpace(parts[0]) == "班级" || strings.Contains(parts[1], "学号") || strings.Contains(parts[1], "编号") || strings.Contains(parts[2], "姓名")) {
-				continue
-			}
+		parts := splitRosterFields(line)
+		if len(rows) == 0 && len(parts) == 4 && parts[0] == "班级" && parts[2] == "姓名" &&
+			(strings.Contains(parts[1], "学号") || strings.Contains(parts[1], "编号")) {
+			continue
 		}
 		row := Row{Line: i + 1}
-		if len(parts) < 4 {
+		if len(parts) != 4 {
 			row.Status = "error"
-			row.Detail = "缺项：请按“班级, 学号或编号, 姓名, 小组号”四列填写"
+			row.Detail = "请按“班级, 学号或编号, 姓名, 小组号”四列填写"
 			rows = append(rows, row)
 			continue
 		}

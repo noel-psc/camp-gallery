@@ -1,6 +1,7 @@
 """Isolated operations checks for both teacher rosters."""
 import os
 from pathlib import Path
+from zipfile import ZipFile
 
 from playwright.sync_api import expect
 
@@ -13,12 +14,13 @@ def check_operations(browser, base, password):
     page.click('form button')
     page.goto(base + '/admin?activity=1')
     page.fill('#class-name', '一班')
-    page.fill('#roster', '001 小禾\n002 小星')
+    pasted = '学号\t姓名\n001\t小禾\n002\t小星'
+    page.fill('#roster', pasted)
     page.get_by_role('button', name='预览名单').click()
     expect(page.locator('.roster-preview tr').filter(has_text='小星')).to_contain_text('002')
     page.get_by_role('button', name='返回修改').click()
     expect(page.locator('#class-name')).to_have_value('一班')
-    expect(page.locator('#roster')).to_have_value('001 小禾\n002 小星')
+    expect(page.locator('#roster')).to_have_value(pasted)
     page.get_by_role('button', name='预览名单').click()
     page.get_by_role('button', name='确认导入名单').click()
     page.goto(base + '/admin/collaborative/students?campaign=1')
@@ -26,7 +28,7 @@ def check_operations(browser, base, password):
     page.click('[value=prefill]')
     draft = page.input_value('#collaborative-roster-text')
     assert '001\t小禾' in draft
-    page.fill('#collaborative-roster-text', '\n'.join(line + '1' for line in draft.splitlines()))
+    page.fill('#collaborative-roster-text', '班级\t学号\t姓名\t小组号\n' + '\n'.join(line + '1' for line in draft.splitlines()))
     page.get_by_role('button', name='预览名单').click()
     expect(page.locator('.roster-preview')).to_contain_text('小星')
     page.get_by_role('button', name='确认导入名单').click()
@@ -49,13 +51,13 @@ def check_operations(browser, base, password):
                 page.click('[name=format][value=csv]')
             rows = download.value.path().read_text(encoding='utf-8-sig').splitlines()
             assert len(rows) == 2 and '002,小星' in rows[1] and rows[1].endswith('未提交')
-            if width == 390:
-                with page.expect_popup() as popup:
-                    filters.get_by_role('button', name='打印二维码').click()
-                labels = popup.value
-                expect(labels.locator('article')).to_have_count(1)
-                expect(labels.locator('article')).to_contain_text('小星')
-                labels.close()
+            if output := os.getenv('SMOKE_SCREENSHOTS'):
+                page.screenshot(path=Path(output) / f'roster-{width}.png', full_page=True)
+            with page.expect_download() as download:
+                filters.get_by_role('button', name='下载学生二维码 ZIP').click()
+            with ZipFile(download.value.path()) as archive:
+                assert archive.namelist() == ['002小星.png']
+                assert archive.read('002小星.png').startswith(b'\x89PNG\r\n\x1a\n')
             filters.get_by_text('清除筛选').click()
             expect(page.locator('tbody')).to_contain_text('小禾')
     page.set_viewport_size({'width': 360, 'height': 740})

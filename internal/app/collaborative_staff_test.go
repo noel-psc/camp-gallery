@@ -69,8 +69,8 @@ func TestCollaborativeAssistantRoutePermissions(t *testing.T) {
 			s.app.collaborativeAdminPublish(w, r)
 		case strings.HasPrefix(path, "/admin/collaborative/export"):
 			s.app.collaborativeAdminExport(w, r)
-		case strings.HasPrefix(path, "/admin/collaborative/qr"):
-			s.app.collaborativeAdminQR(w, r)
+		case strings.HasPrefix(path, "/admin/collaborative/qr-zip"):
+			s.app.collaborativeAdminQRZip(w, r)
 		case strings.HasPrefix(path, "/admin/collaborative/students"):
 			s.app.collaborativeAdminStudents(w, r)
 		case strings.HasPrefix(path, "/admin/collaborative/upload"):
@@ -88,7 +88,7 @@ func TestCollaborativeAssistantRoutePermissions(t *testing.T) {
 	if got := request(http.MethodGet, "/admin/collaborative/export"+query, "assistant").Code; got != http.StatusForbidden {
 		t.Fatalf("assistant export status = %d, want %d", got, http.StatusForbidden)
 	}
-	if got := request(http.MethodGet, "/admin/collaborative/qr"+query, "assistant").Code; got != http.StatusForbidden {
+	if got := request(http.MethodGet, "/admin/collaborative/qr-zip"+query, "assistant").Code; got != http.StatusForbidden {
 		t.Fatalf("assistant batch QR status = %d, want %d", got, http.StatusForbidden)
 	}
 	if got := request(http.MethodGet, "/admin/collaborative/students"+query+"&format=csv", "assistant").Code; got != http.StatusForbidden {
@@ -102,6 +102,7 @@ func TestCollaborativeAssistantRoutePermissions(t *testing.T) {
 func TestCollaborativeOwnerCanPublishAndExport(t *testing.T) {
 	s := newTestSite(t)
 	camp := collaborativeDefaultCampaign(t, s.app)
+	collaborativeSeedRoster(t, s, camp.ID, 1)
 	query := "?campaign=" + url.QueryEscape(fmt.Sprint(camp.ID))
 
 	request := func(path string) int {
@@ -113,8 +114,8 @@ func TestCollaborativeOwnerCanPublishAndExport(t *testing.T) {
 			s.app.collaborativeAdminPublish(w, r)
 		case strings.HasPrefix(path, "/admin/collaborative/export"):
 			s.app.collaborativeAdminExport(w, r)
-		case strings.HasPrefix(path, "/admin/collaborative/qr"):
-			s.app.collaborativeAdminQR(w, r)
+		case strings.HasPrefix(path, "/admin/collaborative/qr-zip"):
+			s.app.collaborativeAdminQRZip(w, r)
 		}
 		return w.Code
 	}
@@ -124,7 +125,7 @@ func TestCollaborativeOwnerCanPublishAndExport(t *testing.T) {
 	if got := request("/admin/collaborative/export" + query); got != http.StatusOK {
 		t.Fatalf("owner export status = %d, want %d", got, http.StatusOK)
 	}
-	if got := request("/admin/collaborative/qr" + query); got != http.StatusOK {
+	if got := request("/admin/collaborative/qr-zip" + query); got != http.StatusOK {
 		t.Fatalf("owner batch QR status = %d, want %d", got, http.StatusOK)
 	}
 }

@@ -8,7 +8,7 @@
     </div>
     <div class="collaborative-flex-row">
       <a class="collaborative-btn collaborative-btn-sm" href="{{.SharePath}}/present" target="_blank" rel="noopener">打开教室投屏</a>
-      {{if .CanManage}}<a class="collaborative-btn collaborative-btn-soft collaborative-btn-sm" href="/admin/collaborative/qr?campaign={{.Campaign.ID}}">打印二维码标签</a>
+      {{if .CanManage}}<a class="collaborative-btn collaborative-btn-soft collaborative-btn-sm" href="/admin/collaborative/qr-zip?campaign={{.Campaign.ID}}">下载学生二维码 ZIP</a>
       <form method="post" action="/admin/exports?campaign={{.Campaign.ID}}">
         <input type="hidden" name="csrf" value="{{.CSRF}}">
         <button class="collaborative-btn collaborative-btn-soft collaborative-btn-sm">导出全部资料</button>
@@ -32,7 +32,7 @@
       <p class="collaborative-meta"><code>{{.PublicShareURL}}</code> · 公开页展示课程内容和已发布成果，不显示学生名单或个人访问码</p>
       <div class="collaborative-flex-row">
         <button type="button" class="collaborative-btn collaborative-btn-soft collaborative-btn-sm" data-copy-text="{{.PublicShareURL}}" data-copy-status="collaborative-share-copy-status">复制链接</button>
-        {{if .CanManage}}<a class="collaborative-link" href="/admin/collaborative/qr?campaign={{.Campaign.ID}}&only_share=1">打印分享码海报</a>{{end}}
+        {{if .CanManage}}<a class="collaborative-link" href="/admin/collaborative/qr/share?campaign={{.Campaign.ID}}" download="全班公开分享码.png">下载全班公开分享码</a>{{end}}
         <span id="collaborative-share-copy-status" class="collaborative-badge collaborative-badge-green" hidden></span>
       </div>
     </div>

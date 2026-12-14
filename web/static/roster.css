@@ -87,12 +87,6 @@
 .roster-controls summary { padding-block: 10px; }
 .roster-controls form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
 .roster-controls :is(input, select) { grid-column: 1 / -1; }
-.cards-page .print-bar, .cards-page .card-brand, .collaborative-qr-card { overflow-wrap: anywhere; }
-.cards-page .card-brand { display: block; }
-.cards-page .print-bar p:not(.eyebrow), .cards-page .print-bar a { font-size: 14px; color: #536357; }
-@media screen {
-  .cards-page .print-bar { display: block; }
-}
 @media screen and (max-width: 800px) {
   .roster-imports { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .roster-import + .roster-import { border-top: 0; }
@@ -115,5 +109,4 @@
   .roster-heading h1, .roster h1 { font-size: 26px; }
   .roster button { padding-inline: 10px; }
   .roster-row > strong { width: 100%; }
-  .collaborative-qr-labels, .cards-page.labels-page .cards { grid-template-columns: minmax(0, 1fr); }
 }

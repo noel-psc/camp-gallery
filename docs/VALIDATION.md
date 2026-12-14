@@ -66,7 +66,7 @@ COLLABORATIVE_TEST_ROUTE_DIR="$HOME/.cache/camp-gallery/route-geo" uv run --with
 - 实际限速网络上传 2 MiB 图片，看到持续变化的字节和百分比，双击提交只产生一件作品，成功后回到查看状态。
 - 不支持格式、大小超限、断网提示可见，所选文件保留，按钮恢复可重试。
 - 实际生成并上传 H.264 MP4，浏览器能够加载并解码。
-- 标签和贺卡中同一学生使用相同二维码。分别生成 A4 打印 PDF，6 位学生均在一页内，已查看渲染图检查截断、二维码和边距。
+- `--operations` 粘贴带表头的 Excel 文本，检查两类名单筛选下载的 ZIP 只有匹配学生的 `学号姓名.png`。`TestCLIManageTwoSessions` 通过临时 HTTP 站点覆盖按项目期号开期、预览、导入、分工、下载、归档和恢复。
 - 无未捕获 JavaScript 异常、无 CSP 阻止记录。
 
 ## 2026-11-19 安全加固
