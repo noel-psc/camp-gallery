@@ -201,8 +201,11 @@ func TestCollaborativeCourseAdmin(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := func(route string) string { return fmt.Sprintf("/admin/collaborative%s?campaign=%d", route, id) }
-	for _, route := range []string{"", "/campaigns", "/groups", "/students", "/stations", "/upload", "/inbox", "/publish", "/qr"} {
+	for _, route := range []string{"", "/campaigns", "/groups", "/students", "/stations", "/upload", "/inbox", "/publish"} {
 		body := s.get(t, path(route), 200)
+		if route == "/students" && strings.Contains(body, "/admin/collaborative/qr-zip") {
+			t.Fatal("empty roster offered a QR download")
+		}
 		if !strings.Contains(body, "</html>") {
 			t.Fatalf("%s: incomplete page for a course with teaching stations", route)
 		}
