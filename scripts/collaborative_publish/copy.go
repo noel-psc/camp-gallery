@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
@@ -85,14 +86,21 @@ func (c copier) transfer(ctx context.Context, key string, f fileInfo, write bool
 	if !write {
 		return "ready", nil
 	}
-	_, err = c.client.CopyObject(ctx, &oss.CopyObjectRequest{SourceBucket: &c.source, SourceKey: &key, Bucket: &c.dest, Key: &key, IfMatch: &etag, ForbidOverwrite: oss.Ptr("true")})
+	_, err = c.client.CopyObject(ctx, &oss.CopyObjectRequest{
+		SourceBucket: &c.source, SourceKey: &key, Bucket: &c.dest, Key: &key,
+		IfMatch: &etag, ForbidOverwrite: oss.Ptr("true"), TaggingDirective: oss.Ptr("REPLACE"),
+	})
 	if err != nil {
 		var se *oss.ServiceError
 		if !errors.As(err, &se) {
 			return "", errors.New("copy not confirmed")
 		}
 		if se.Code != "FileAlreadyExists" {
-			return "", fmt.Errorf("copy %d %s", se.StatusCode, se.Code)
+			var denied struct {
+				Action string `xml:"AccessDeniedDetail>AuthAction"`
+			}
+			_ = xml.Unmarshal(se.Snapshot, &denied)
+			return "", fmt.Errorf("copy %d %s EC=%s action=%s", se.StatusCode, se.Code, se.EC, denied.Action)
 		}
 	}
 	_, err = c.check(ctx, c.dest, key, f)

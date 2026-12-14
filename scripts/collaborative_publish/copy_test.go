@@ -24,6 +24,9 @@ func TestConditionalMapCopy(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.Method == "PUT" {
 					puts++
+					if r.Header.Get("x-oss-tagging-directive") != "REPLACE" || r.Header.Get("x-oss-tagging") != "" {
+						t.Error("map release must not propagate tags")
+					}
 					if r.URL.Path != "/new-bucket/tiles/test" || strings.TrimPrefix(r.Header.Get("x-oss-copy-source"), "/") != "old-bucket/tiles/test" || r.Header.Get("x-oss-forbid-overwrite") != "true" || r.Header.Get("x-oss-copy-source-if-match") != "\"version\"" {
 						t.Error("unsafe copy")
 					}
