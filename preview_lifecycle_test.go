@@ -10,10 +10,11 @@ import (
 	"time"
 )
 
-func TestHeartPreviewLifecycle(t *testing.T) {
+func TestIndividualPreviewLifecycle(t *testing.T) {
 	s := newTestSite(t)
 	s.seed(t, 2)
 	s.login(t)
+	prefix := testWorkPrefix(t, s.app, "individual", 1)
 	original := buildExifRotatedJPEG(t, 1600, 800, 1)
 	for i := range 2 {
 		token := fmt.Sprintf("token-%d", i)
@@ -34,12 +35,12 @@ func TestHeartPreviewLifecycle(t *testing.T) {
 			}
 			time.Sleep(10 * time.Millisecond)
 		}
-		files := hlPreviewNames(w.PreviewFilename)
+		files := collaborativePreviewNames(w.PreviewFilename)
 		if len(files) != 2 {
 			t.Fatal("missing derivative name")
 		}
 		for _, name := range files {
-			if _, err := s.app.files.Stat(name); err != nil {
+			if _, err := s.app.files.Stat(prefix.key(workFile{name, true})); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -52,8 +53,8 @@ func TestHeartPreviewLifecycle(t *testing.T) {
 		} else {
 			s.post(t, "/admin/students/"+token, url.Values{"action": {"delete"}, "confirm_delete": {"yes"}}, 303)
 		}
-		for _, name := range append(files, w.Filename) {
-			if _, err := s.app.files.Stat(name); !os.IsNotExist(err) {
+		for _, file := range workFiles(w.Filename, w.PreviewFilename) {
+			if _, err := s.app.files.Stat(prefix.key(file)); !os.IsNotExist(err) {
 				t.Errorf("original or preview left after deletion: %v", err)
 			}
 		}
@@ -75,6 +76,9 @@ func TestPreviewUpgradeFromSeven(t *testing.T) {
 	if err = db.Close(); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.Remove(filepath.Join(cfg.DataDir, "uploads", localWorksMarker)); err != nil {
+		t.Fatal(err)
+	}
 	data := buildExifRotatedJPEG(t, 80, 40, 1)
 	path := filepath.Join(cfg.DataDir, "uploads", "sample.jpg")
 	if err = os.WriteFile(path, data, 0600); err != nil {
@@ -86,11 +90,12 @@ func TestPreviewUpgradeFromSeven(t *testing.T) {
 	}
 	defer db.Close()
 	var count int
-	err = db.QueryRow(`SELECT count(*) FROM jobs WHERE kind='preview' AND scope='heart' AND resource_id=1 AND state='queued'`).Scan(&count)
+	err = db.QueryRow(`SELECT count(*) FROM jobs WHERE kind='preview' AND scope='individual' AND resource_id=1 AND state='queued'`).Scan(&count)
 	if err != nil || count != 1 || backup == "" {
 		t.Fatalf("migration jobs %d backup %t: %v", count, backup != "", err)
 	}
-	if raw, err := os.ReadFile(path); err != nil || !bytes.Equal(raw, data) {
+	prefix := testWorkPrefix(t, &App{db: db}, "individual", 1)
+	if raw, err := os.ReadFile(filepath.Join(cfg.DataDir, "uploads", string(prefix), "originals", "sample.jpg")); err != nil || !bytes.Equal(raw, data) {
 		t.Fatal("migration changed original")
 	}
 }

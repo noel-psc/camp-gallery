@@ -82,17 +82,17 @@ func TestLiveTeacherScopeAndRevocation(t *testing.T) {
 	admin.get(t, "/admin/live", 303)
 	admin.login(t)
 	admin.seed(t, 1)
-	admin.post(t, "/admin/hl/campaigns?campaign=1", url.Values{"action": {"create"}, "title": {"另一期红联"}, "deadline": {"2099-12-01T12:00"}}, 303)
-	hlSeedRoster(t, admin, 1, 3)
-	hlSeedRoster(t, admin, 2, 2)
+	admin.post(t, "/admin/collaborative/campaigns?campaign=1", url.Values{"action": {"create"}, "title": {"另一期红联"}, "deadline": {"2099-12-01T12:00"}}, 303)
+	collaborativeSeedRoster(t, admin, 1, 3)
+	collaborativeSeedRoster(t, admin, 2, 2)
 	password := randomID()
 	admin.post(t, "/admin/team", url.Values{"action": {"create"}, "username": {"River"}, "password": {password}}, 303)
 	role := func(action, kind, id string) {
 		t.Helper()
 		admin.post(t, "/admin/team", url.Values{"action": {action}, "username": {"River"}, "kind": {kind}, "activity_id": {id}}, 303)
 	}
-	role("assistant", "heart", "1")
-	role("owner", "hl", "2")
+	role("assistant", "individual", "1")
+	role("owner", "collaborative", "2")
 	teacher := teamBrowser(t, admin)
 	teacher.post(t, "/admin/login", url.Values{"username": {"River"}, "password": {password}}, 303)
 	teacher.get(t, "/admin/live?campaign=1", 403)
@@ -109,7 +109,7 @@ func TestLiveTeacherScopeAndRevocation(t *testing.T) {
 	if len(periods) != 1 || periods["campaign-2"].Students != 2 || len(periods["campaign-2"].Stations) != 10 {
 		t.Fatal("dashboard is not confined to the selected campaign")
 	}
-	role("remove", "hl", "2")
+	role("remove", "collaborative", "2")
 	board.revoked(t)
 	dash.revoked(t)
 	teacher.get(t, "/admin/live?campaign=2", 403)
@@ -125,7 +125,7 @@ func TestLiveCountsAndGroupProgress(t *testing.T) {
 	s := newTestSite(t)
 	s.login(t)
 	s.seed(t, 2)
-	students := hlSeedRoster(t, s, 1, 2)
+	students := collaborativeSeedRoster(t, s, 1, 2)
 	board := openLive(t, s, "/admin/live")
 	dash := openLive(t, s, "/admin/live?campaign=1")
 	initial := board.progress(t)
@@ -157,9 +157,9 @@ func TestLiveCountsAndGroupProgress(t *testing.T) {
 	first := students[0]
 	s.post(t, "/m/"+first.Token+"/upload", url.Values{"body": {"个人记录"}, "request_id": {randomID()}}, 303)
 	check(1, 1)
-	s.post(t, "/admin/hl/upload?campaign=1&mode=group", url.Values{"body": {"集体创作"}, "group_id": {fmt.Sprint(first.GroupID)}, "request_id": {randomID()}}, 303)
+	s.post(t, "/admin/collaborative/upload?campaign=1&mode=group", url.Values{"body": {"集体创作"}, "group_id": {fmt.Sprint(first.GroupID)}, "request_id": {randomID()}}, 303)
 	check(2, 1)
-	s.post(t, "/admin/hl/upload?campaign=1&mode=camp", url.Values{"body": {"永坪合影"}, "request_id": {randomID()}}, 303)
+	s.post(t, "/admin/collaborative/upload?campaign=1&mode=camp", url.Values{"body": {"永坪合影"}, "request_id": {randomID()}}, 303)
 	p := check(3, 1)
 	station := func(p livePeriod, id int64) liveStation {
 		t.Helper()
@@ -178,7 +178,7 @@ func TestLiveCountsAndGroupProgress(t *testing.T) {
 	if st := station(p, firstStation); st.Assets != 2 || st.Submitted != 1 || st.Students != 1 {
 		t.Fatal("wrong group totals", st)
 	}
-	s.post(t, "/admin/hl/students?campaign=1", url.Values{
+	s.post(t, "/admin/collaborative/students?campaign=1", url.Values{
 		"action": {"update_student"}, "student_id": {fmt.Sprint(first.ID)}, "name": {first.Name}, "group_no": {"2"},
 	}, 303)
 	p = dash.progress(t)["campaign-1"]
@@ -188,14 +188,14 @@ func TestLiveCountsAndGroupProgress(t *testing.T) {
 	if st := station(p, inboxStationID(t, s, students[1])); st.Assets != 1 || st.Submitted != 1 || st.Students != 2 {
 		t.Fatal("new group did not inherit the student's contribution", st)
 	}
-	s.post(t, "/admin/hl/publish?campaign=1&station=10", url.Values{
+	s.post(t, "/admin/collaborative/publish?campaign=1&station=10", url.Values{
 		"action": {"publish"}, "draft_version": {"1"}, "draft_title": {"全营成果"}, "draft_summary": {"共同完成"},
 	}, 303)
 	if p = check(3, 1); !p.CampPublished || p.GroupPublished != 0 || station(p, 10).Version != 1 {
 		t.Fatal("finale publication should not count as a tenth group", p)
 	}
 	var noteID int64
-	if err := s.app.db.QueryRow("SELECT id FROM hl_assets WHERE student_id=? AND kind='note'", first.ID).Scan(&noteID); err != nil {
+	if err := s.app.db.QueryRow("SELECT id FROM group_assets WHERE student_id=? AND kind='note'", first.ID).Scan(&noteID); err != nil {
 		t.Fatal(err)
 	}
 	s.post(t, fmt.Sprintf("/m/%s/assets/%d", first.Token, noteID), url.Values{"action": {"delete"}, "asset_version": {"note"}}, 303)
@@ -210,7 +210,7 @@ func TestLiveExpiryRejectsNextUpdate(t *testing.T) {
 	var hours atomic.Int64
 	s.app.now = func() time.Time { return start.Add(time.Duration(hours.Load()) * time.Hour) }
 	s.login(t)
-	student := hlSeedRoster(t, s, 1, 1)[0]
+	student := collaborativeSeedRoster(t, s, 1, 1)[0]
 	board := openLive(t, s, "/admin/live")
 	board.progress(t)
 	hours.Store(13)

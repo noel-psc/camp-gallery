@@ -6,7 +6,7 @@ import numpy as np
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-from hl_surface import feather, harmonize, surface
+from collaborative_surface import feather, harmonize, surface
 
 
 class SurfaceTest(unittest.TestCase):

@@ -1,0 +1,7 @@
+{{define "content"}}
+<section class="collaborative-panel collaborative-center-box">
+  <h1>请稍等一下</h1>
+  <p class="collaborative-meta">{{if .Error}}{{.Error}}{{else}}页面暂时不可用，请核对链接或联系老师。{{end}}</p>
+  {{if .SharePath}}<a class="collaborative-btn collaborative-btn-soft" href="{{.SharePath}}">返回课程首页</a>{{end}}
+</section>
+{{end}}

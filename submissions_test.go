@@ -18,13 +18,13 @@ func TestSubmissionFilters(t *testing.T) {
 	if got := s.get(t, personal+"submitted&class=一班&q=000", 200); !strings.Contains(got, "000,学生0,,1,已提交") || strings.Contains(got, "学生1") {
 		t.Fatal(got)
 	}
-	camp := hlDefaultCampaign(t, s.app)
-	students := hlSeedRoster(t, s, camp.ID, 2)
+	camp := collaborativeDefaultCampaign(t, s.app)
+	students := collaborativeSeedRoster(t, s, camp.ID, 2)
 	first, second := students[0], students[1]
-	hlInboxAsset(t, s, camp, first, "作品一")
-	hlInboxAsset(t, s, camp, first, "作品二")
+	collaborativeInboxAsset(t, s, camp, first, "作品一")
+	collaborativeInboxAsset(t, s, camp, first, "作品二")
 	for _, mode := range []string{"group", "camp"} {
-		status, _, _ := hlUploadMultipart(t, s.client, s.server.URL+"/admin/hl/upload?campaign=1&mode="+mode, map[string]string{
+		status, _, _ := collaborativeUploadMultipart(t, s.client, s.server.URL+"/admin/collaborative/upload?campaign=1&mode="+mode, map[string]string{
 			"request_id": randomID(), "csrf": s.csrf, "group_id": fmt.Sprint(second.GroupID), "body": "集体记录",
 		}, "", "", nil)
 		if status != 200 {
@@ -39,18 +39,18 @@ func TestSubmissionFilters(t *testing.T) {
 		}
 	}
 	check(submissionProgress{1, 2}, submissionProgress{0, 1})
-	const roster = "/admin/hl/students?campaign=1&format=csv&submission=missing"
+	const roster = "/admin/collaborative/students?campaign=1&format=csv&submission=missing"
 	if got := s.get(t, roster+"&group=2&class=四年级1班&q=002", 200); !strings.Contains(got, "002,红联学生02") || strings.Contains(got, first.Name) || strings.Contains(got, second.Token) {
 		t.Fatal(got)
 	}
 	if got := s.get(t, roster+"&group=1", 200); strings.Count(got, "\n") != 1 {
 		t.Fatal(got)
 	}
-	if _, err := s.app.db.Exec("UPDATE hl_students SET group_id=? WHERE id=?", second.GroupID, first.ID); err != nil {
+	if _, err := s.app.db.Exec("UPDATE session_students SET group_id=? WHERE id=?", second.GroupID, first.ID); err != nil {
 		t.Fatal(err)
 	}
 	check(submissionProgress{}, submissionProgress{1, 3})
-	if _, err := s.app.db.Exec("UPDATE hl_assets SET deleted_by_student=1 WHERE student_id=?", first.ID); err != nil {
+	if _, err := s.app.db.Exec("UPDATE group_assets SET deleted_by_student=1 WHERE student_id=?", first.ID); err != nil {
 		t.Fatal(err)
 	}
 	check(submissionProgress{}, submissionProgress{0, 1})

@@ -9,17 +9,18 @@
 
 `--upload` 还需 `jsonschema`，用于按 [OpenAPI 3.1 表单契约](openapi.json) 检查实际上传回执、发布表单与过期草稿的冲突响应。红联按项保留请求标识，一纸千年按整批核对；两者普通表单成功都返回 303。使用 `Accept: application/json` 的上传请求成功返回 200，失败通过 `code`、`error`、`retryable` 和可选的 `field`、`retry_after` 指导处理。发布操作成功仍按表单跳转。
 
+`--workbench` 验证自定分组数、同校重复开期、两种网页的预览和独立发布，并检查手机与桌面宽度。Go 用例覆盖复制网页与课程来源相互独立、归档只读、旧编号与教师权限、旧卷文件冲突及重试。
+
 ## 沿线分级地图
 
 Push 和 PR 检查覆盖区域、父级匹配、缓存淘汰、私有读取和发布器的防覆盖行为。手动 `load` 另含 81 路本地签名并发，不连接 OSS。制作完真实图块和校验清单后，从项目根目录运行：
 
 ```bash
-HL_TEST_ROUTE_DIR="$HOME/.cache/camp-gallery/route-geo" node --test tests/test_pyramid.js
-HL_TEST_ROUTE_DIR="$HOME/.cache/camp-gallery/route-geo" uv run --with playwright==1.56.0 python tests/browser_smoke.py
+COLLABORATIVE_TEST_ROUTE_DIR="$HOME/.cache/camp-gallery/route-geo" node --test tests/test_pyramid.js
+COLLABORATIVE_TEST_ROUTE_DIR="$HOME/.cache/camp-gallery/route-geo" uv run --with playwright==1.56.0 python tests/browser_smoke.py
 ```
 
 首项验证九段中点的真实地形、同级接缝、跨区选档和延迟加载时的画面保留。第二项在临时站点读取本地成品，检查桌面和手机视口、连续平移多屏时是否闪回底图、首次放大传输量、缩小与刷新后高程复用，以及单块缺失时是否只在缺图处退档。读到的字节数不含网络协议开销，不代表校园网络延迟。云端发布后仍要核实地图页跳转后的响应、跨域下载和实际浏览器显示。
-
 ## 历史验证记录
 
 日期：2026 年 11 月 14 日。所有操作在开发机、本地临时数据目录及专用测试容器完成，未访问生产数据或部署服务器。

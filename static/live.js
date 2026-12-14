@@ -8,7 +8,7 @@
   const rows = document.querySelectorAll('.wb-row');
 
   /** @typedef {{id: number, camp?: boolean, students: number, submitted: number, assets: number, version: number}} Station */
-  /** @typedef {{students: number, submitted: number, works: number, groupPublished: number, campPublished: boolean, stations?: Station[]}} Period */
+  /** @typedef {{students: number, submitted: number, works: number, groupCount: number, groupPublished: number, campPublished: boolean, stations?: Station[]}} Period */
 
   /** @param {ParentNode} root @param {string} field @param {string} value */
   function text(root, field, value) {
@@ -20,7 +20,7 @@
   /** @param {Period} period */
   function dashboard(period) {
     text(document, 'submitted', `${period.submitted} / ${period.students}`);
-    text(document, 'groups', `${period.groupPublished} / 9`);
+    text(document, 'groups', `${period.groupPublished} / ${period.groupCount}`);
     text(document, 'summary', `已收 ${period.works} 件作品，${period.students - period.submitted} 人未交。`);
     for (const s of period.stations || []) {
       const row = document.querySelector(`[data-live-station="${s.id}"]`);
@@ -29,8 +29,8 @@
       else text(row, 'group', `${s.submitted} / ${s.students}`);
       text(row, 'assets', String(s.assets));
       const badge = text(row, 'version', s.version ? `已发布 第${s.version}版` : '未发布');
-      badge?.classList.toggle('hl-badge-green', s.version > 0);
-      badge?.classList.toggle('hl-badge-muted', s.version === 0);
+      badge?.classList.toggle('collaborative-badge-green', s.version > 0);
+      badge?.classList.toggle('collaborative-badge-muted', s.version === 0);
     }
   }
 
@@ -53,8 +53,8 @@
       text(row, 'submitted', `${p.submitted} 人`);
       text(row, 'missing', missing)?.setAttribute('aria-label', `查看未交名单，${missing}`);
       text(row, 'works', `${p.works} 件`);
-      text(row, 'groups', `已发布 ${p.groupPublished} / 9 组`);
-      text(row, 'camp', `永坪全营${p.campPublished ? '已发布' : '未发布'}`);
+      text(row, 'groups', `已发布 ${p.groupPublished} / ${p.groupCount} 组`);
+      text(row, 'camp', `全营成果${p.campPublished ? '已发布' : '未发布'}`);
     }
   }
 

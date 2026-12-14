@@ -15,7 +15,7 @@ type submissionProgress struct {
 // Follow the student's current group after reassignment. Shared work counts as
 // material for its group, never as a submission by each group member.
 const groupProgressSQL = `SELECT COALESCE(s.group_id,a.group_id) AS group_id,count(DISTINCT s.id) AS submitted,count(*) AS assets
-	FROM hl_assets a LEFT JOIN hl_students s ON s.id=a.student_id AND s.campaign_id=a.campaign_id
+	FROM group_assets a LEFT JOIN session_students s ON s.id=a.student_id AND s.campaign_id=a.campaign_id
 	WHERE a.campaign_id=? AND a.deleted_by_student=0 AND COALESCE(s.group_id,a.group_id) IS NOT NULL
 	GROUP BY COALESCE(s.group_id,a.group_id)`
 
@@ -25,7 +25,7 @@ func (a *App) groupProgress(ctx context.Context, campaign int64) (map[int64]subm
 		return nil, err
 	}
 	defer rows.Close()
-	counts := make(map[int64]submissionProgress, hlMaxGroups)
+	counts := make(map[int64]submissionProgress, collaborativeMaxGroups)
 	for rows.Next() {
 		var id int64
 		var p submissionProgress
@@ -42,7 +42,7 @@ func matchesSubmission(filter string, count int) bool {
 }
 
 // The caller supplies the same filtered rows rendered on the roster page.
-func writeSubmissions(w http.ResponseWriter, activity string, personal []Student, grouped []HLStudent) error {
+func writeSubmissions(w http.ResponseWriter, activity string, personal []Student, grouped []CollaborativeStudent) error {
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="submissions.csv"`)
 	w.Header().Set("Cache-Control", "no-store")

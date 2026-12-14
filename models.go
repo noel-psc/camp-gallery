@@ -57,6 +57,7 @@ func (w Work) IsVideo() bool {
 
 type Page struct {
 	Projects                                  *projectPage
+	WebPage                                   sessionPage
 	SessionTask                               string
 	Exports                                   *exportsPage
 	Operations                                *operationsPage

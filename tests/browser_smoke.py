@@ -21,12 +21,12 @@ BASE = 'http://' + ADDR
 
 
 def view(page):
-    expect(page.locator('#hl-map-stage')).to_have_attribute('data-moving', 'false', timeout=30000)
-    return page.evaluate('window.HLMap3D.getView()')
+    expect(page.locator('#collaborative-map-stage')).to_have_attribute('data-moving', 'false', timeout=30000)
+    return page.evaluate('window.CollaborativeMap3D.getView()')
 
 
 def drag_map(page, touch):
-    stage = page.locator('#hl-map-stage')
+    stage = page.locator('#collaborative-map-stage')
     stage.scroll_into_view_if_needed()
     box = stage.bounding_box()
     x, y = box['x'] + box['width'] * 0.35, box['y'] + box['height'] * 0.87
@@ -47,9 +47,9 @@ def drag_map(page, touch):
     assert abs(start['center'][0] - panned['center'][0]) > 0.01, (start, panned)
     assert abs(start['direction'][0] - panned['direction'][0]) < 0.001
     if touch:
-        page.click('#hl-touch-orbit')
+        page.click('#collaborative-touch-orbit')
         swipe()
-        page.click('#hl-touch-orbit')
+        page.click('#collaborative-touch-orbit')
         session.detach()
     else:
         page.mouse.down(button='right')
@@ -62,18 +62,18 @@ def drag_map(page, touch):
 
 def open_sandbox(page, share):
     page.goto(share)
-    expect(page.locator('[aria-controls="hl-sandbox"]')).to_have_attribute('aria-pressed', 'true')
-    expect(page.locator('#hl-sandbox')).to_be_visible()
-    expect(page.locator('#hl-course')).to_be_hidden()
+    expect(page.locator('[aria-controls="collaborative-sandbox"]')).to_have_attribute('aria-pressed', 'true')
+    expect(page.locator('#collaborative-sandbox')).to_be_visible()
+    expect(page.locator('#collaborative-course')).to_be_hidden()
 
 
 def check_lighting(page, share):
     from io import BytesIO
     from PIL import Image
 
-    stage = page.locator('#hl-map-stage')
-    button = page.locator('#hl-toggle-contours')
-    legend = page.locator('#hl-contour-note')
+    stage = page.locator('#collaborative-map-stage')
+    button = page.locator('#collaborative-toggle-contours')
+    legend = page.locator('#collaborative-contour-note')
     for width in [1360, 390]:
         page.set_viewport_size({'width': width, 'height': 860})
         open_sandbox(page, share)
@@ -81,19 +81,19 @@ def check_lighting(page, share):
         expect(button).to_have_attribute('aria-pressed', 'false')
         expect(legend).to_be_hidden()
         expect(stage).to_have_attribute('data-relief', '3')
-        expect(stage.locator('.hl-3d-label:visible')).to_have_count(10)
-        quality = page.locator('#hl-quality')
+        expect(stage.locator('.collaborative-3d-label:visible')).to_have_count(10)
+        quality = page.locator('#collaborative-quality')
         expect(quality).to_have_value('auto')
-        play = page.locator('#hl-play')
-        head = stage.locator('.hl-tour-head')
+        play = page.locator('#collaborative-play')
+        head = stage.locator('.collaborative-tour-head')
         expect(head).to_have_attribute('visibility', 'hidden')
         play.click()
-        expect(page.locator('#hl-leg')).to_have_text('何家冲 → 独树镇')
+        expect(page.locator('#collaborative-leg')).to_have_text('何家冲 → 独树镇')
         expect(head).to_have_attribute('visibility', 'visible')
         page.evaluate('''() => new Promise((resolve, reject) => {
             const end = performance.now() + 30000;
             function frame() {
-                if (window.HLMap3D.getView().distance < 2.4) resolve();
+                if (window.CollaborativeMap3D.getView().distance < 2.4) resolve();
                 else if (performance.now() > end) reject(Error('tour did not approach the route'));
                 else requestAnimationFrame(frame);
             }
@@ -108,21 +108,21 @@ def check_lighting(page, share):
         page.evaluate('''x => new Promise((resolve, reject) => {
             const end = performance.now() + 30000;
             function frame() {
-                if (Math.abs(window.HLMap3D.getView().center[0]-x) > .005) resolve();
+                if (Math.abs(window.CollaborativeMap3D.getView().center[0]-x) > .005) resolve();
                 else if (performance.now() > end) reject(Error('camera stopped following the route'));
                 else requestAnimationFrame(frame);
             }
             frame();
         })''', paused['center'][0])
-        page.click('#hl-stop')
+        page.click('#collaborative-stop')
         expect(head).to_have_attribute('visibility', 'hidden')
-        page.click('#hl-zoom-reset')
+        page.click('#collaborative-zoom-reset')
         view(page)
-        page.click('.hl-order-btn[data-station-no="3"]')
+        page.click('.collaborative-order-btn[data-station-no="3"]')
         # The renderer suspends when scrolling to the selector hides the map.
         stage.scroll_into_view_if_needed()
         view(page)
-        page.click('#hl-detail')
+        page.click('#collaborative-detail')
         view(page)
         if stage.get_attribute('data-route-index'):
             expect(stage).to_have_attribute('data-settled', 'true', timeout=45000)
@@ -131,9 +131,9 @@ def check_lighting(page, share):
             expect(stage).to_have_attribute('data-imagery', 'ready', timeout=30000)
         for angle in (0, 180):
             if angle:
-                page.evaluate('window.HLMap3D.rotateBy(180)')
+                page.evaluate('window.CollaborativeMap3D.rotateBy(180)')
             image = Image.open(BytesIO(stage.locator('canvas').screenshot())).convert('RGB')
-            arrows = stage.locator('.hl-route-arrows path:first-child').get_attribute('d')
+            arrows = stage.locator('.collaborative-route-arrows path:first-child').get_attribute('d')
             assert arrows and 'NaN' not in arrows, (width, angle, 'missing route direction')
             if angle:
                 assert arrows != initial_arrows, 'arrows did not follow camera'
@@ -159,11 +159,11 @@ def check_lighting(page, share):
             assert max(sum(hist[i:i+16]) for i in range(241)) < n*.85, (width, angle, 'flat terrain')
         button.click()
         expect(legend).to_be_visible()
-        page.click('#hl-mode-model')
+        page.click('#collaborative-mode-model')
         expect(stage).to_have_attribute('data-mode', 'model')
         expect(button).to_have_attribute('aria-pressed', 'true')
         button.click()
-        page.click('#hl-mode-cloud')
+        page.click('#collaborative-mode-cloud')
         expect(stage).to_have_attribute('data-mode', 'cloud')
         expect(legend).to_be_hidden()
         expect(button).to_have_attribute('aria-pressed', 'false')
@@ -173,7 +173,7 @@ def check_lighting(page, share):
                 quality.select_option(value)
                 expect(stage).to_have_attribute('data-settled', 'true', timeout=45000)
                 expect(stage).to_have_attribute('data-level', level)
-                expect(page.locator('#hl-detail-status')).to_contain_text(f'高程约 {metres} 米/格')
+                expect(page.locator('#collaborative-detail-status')).to_contain_text(f'高程约 {metres} 米/格')
         else:
             quality.select_option('0')
             expect(stage).to_have_attribute('data-detail', 'overview')
@@ -181,15 +181,15 @@ def check_lighting(page, share):
             expect(stage).to_have_attribute('data-imagery', 'ready', timeout=30000)
         assert abs(view(page)['distance'] - before['distance']) < .001
         quality.select_option('0')
-        page.locator('#hl-relief').press('ArrowLeft')
+        page.locator('#collaborative-relief').press('ArrowLeft')
         expect(stage).to_have_attribute('data-relief', '2')
-        page.click('#hl-zoom-reset')
+        page.click('#collaborative-zoom-reset')
         expect(stage).to_have_attribute('data-relief', '3')
         expect(quality).to_have_value('auto')
         view(page)
-        expect(stage.locator('.hl-3d-label:visible')).to_have_count(10)
-        page.click('[aria-controls="hl-course"]')
-        expect(page.locator('.hl-course-arrows path')).to_have_count(9)
+        expect(stage.locator('.collaborative-3d-label:visible')).to_have_count(10)
+        page.click('[aria-controls="collaborative-course"]')
+        expect(page.locator('.collaborative-course-arrows path')).to_have_count(9)
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     if stage.get_attribute('data-route-index'):
         page.set_viewport_size({'width': 1360, 'height': 900})
@@ -206,44 +206,44 @@ def check_course(page, share):
     for width, height in [(1360, 900), (390, 844)]:
         page.set_viewport_size({'width': width, 'height': height})
         open_sandbox(page, share)
-        expect(page.locator('#hl-map-stage')).to_have_attribute('data-mode', 'cloud', timeout=30000)
-        expect(page.locator('#hl-map-stage canvas')).to_be_visible()
-        page.click('[aria-controls="hl-course"]')
-        expect(page.locator('#hl-sandbox')).to_be_hidden()
-        expect(page.locator('.hl-map-node-name')).to_have_text([
+        expect(page.locator('#collaborative-map-stage')).to_have_attribute('data-mode', 'cloud', timeout=30000)
+        expect(page.locator('#collaborative-map-stage canvas')).to_be_visible()
+        page.click('[aria-controls="collaborative-course"]')
+        expect(page.locator('#collaborative-sandbox')).to_be_hidden()
+        expect(page.locator('.collaborative-map-node-name')).to_have_text([
             '何家冲', '独树镇', '庾家河', '两当', '静宁', '六盘山', '四坡村', '安口窑', '永宁山', '永坪'])
-        expect(page.locator('.hl-map-node.is-active')).to_contain_text('何家冲')
-        expect(page.locator('.hl-course-arrows path')).to_have_count(9)
+        expect(page.locator('.collaborative-map-node.is-active')).to_contain_text('何家冲')
+        expect(page.locator('.collaborative-course-arrows path')).to_have_count(9)
         expect(page.get_by_text('箭头指向下一站，连线不代表实际行军轨迹')).to_be_visible()
         if output := os.getenv('SMOKE_SCREENSHOTS'):
             page.screenshot(path=Path(output) / f'course-{width}.png')
-        page.locator('.hl-map-node-ring').nth(4).click()
-        expect(page.locator('.hl-order-btn.is-active')).to_contain_text('静宁')
+        page.locator('.collaborative-map-node-ring').nth(4).click()
+        expect(page.locator('.collaborative-order-btn.is-active')).to_contain_text('静宁')
         expect(page.locator('[data-station-panel="6"]')).to_be_visible()
-        page.locator('.hl-order-btn').nth(5).click()
-        expect(page.locator('.hl-map-node.is-active')).to_contain_text('六盘山')
+        page.locator('.collaborative-order-btn').nth(5).click()
+        expect(page.locator('.collaborative-map-node.is-active')).to_contain_text('六盘山')
         expect(page.locator('[data-station-panel="5"]')).to_be_visible()
-        page.click('#hl-course-zoom')
-        expect(page.locator('.hl-map-node.is-active')).to_be_in_viewport()
+        page.click('#collaborative-course-zoom')
+        expect(page.locator('.collaborative-map-node.is-active')).to_be_in_viewport()
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
-        page.click('#hl-course-zoom')
-        page.click('[aria-controls="hl-sandbox"]')
-        expect(page.locator('#hl-map-stage canvas')).to_be_visible()
-        expect(page.locator('.hl-order-btn.is-active')).to_contain_text('六盘山')
+        page.click('#collaborative-course-zoom')
+        page.click('[aria-controls="collaborative-sandbox"]')
+        expect(page.locator('#collaborative-map-stage canvas')).to_be_visible()
+        expect(page.locator('.collaborative-order-btn.is-active')).to_contain_text('六盘山')
 
 
 def check_adjacent_tiles(page, share):
     # Drag from Jingning to Liupanshan without changing the selected station.
     page.set_viewport_size({'width': 1360, 'height': 900})
     open_sandbox(page, share)
-    stage = page.locator('#hl-map-stage')
+    stage = page.locator('#collaborative-map-stage')
     expect(stage).to_have_attribute('data-mode', 'cloud', timeout=20000)
-    selected = page.locator('.hl-order-btn[data-station-no="6"]')
+    selected = page.locator('.collaborative-order-btn[data-station-no="6"]')
     selected.click()
     view(page)
-    page.click('#hl-view-top')
+    page.click('#collaborative-view-top')
     view(page)
-    page.click('#hl-detail')
+    page.click('#collaborative-detail')
     expect(stage).to_have_attribute('data-detail', '6', timeout=30000)
     start = view(page)
     stage.scroll_into_view_if_needed()
@@ -267,45 +267,45 @@ def check_map(page, share):
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.on('console', lambda message: errors.append(message.text) if 'Shader Error' in message.text else None)
-    stage = page.locator('#hl-map-stage')
+    stage = page.locator('#collaborative-map-stage')
     # Returning visitors can have the old, unversioned modules cached for a day.
-    page.route('**/hl-terrain.mjs', lambda route: route.fulfill(
+    page.route('**/collaborative-terrain.mjs', lambda route: route.fulfill(
         content_type='text/javascript', body='export const WORLD_W = 24;'))
-    page.route('**/hl-detail.mjs', lambda route: route.abort())
-    cloud = page.locator('#hl-mode-cloud')
-    model = page.locator('#hl-mode-model')
+    page.route('**/collaborative-detail.mjs', lambda route: route.abort())
+    cloud = page.locator('#collaborative-mode-cloud')
+    model = page.locator('#collaborative-mode-model')
     for width, height in [(1360, 900), (390, 844)]:
         page.set_viewport_size({'width': width, 'height': height})
         open_sandbox(page, share)
         expect(stage).to_have_attribute('data-mode', 'cloud', timeout=20000)
         expect(cloud).to_have_attribute('aria-pressed', 'true')
-        page.click('[aria-controls="hl-course"]')
+        page.click('[aria-controls="collaborative-course"]')
         expect(stage).to_be_hidden()
-        page.click('[aria-controls="hl-sandbox"]')
+        page.click('[aria-controls="collaborative-sandbox"]')
         expect(stage.locator('canvas')).to_have_count(1)
         model.click()
         expect(stage).to_have_attribute('data-mode', 'model')
         expect(model).to_have_attribute('aria-pressed', 'true')
         cloud.click()
         expect(stage).to_have_attribute('data-mode', 'cloud')
-        slider = page.locator('#hl-relief')
+        slider = page.locator('#collaborative-relief')
         expect(slider).to_have_value('3')
         slider.press('Home')
         expect(stage).to_have_attribute('data-relief', '1')
         before = drag_map(page, width == 390)
-        page.click('#hl-detail')
+        page.click('#collaborative-detail')
         expect(stage).to_have_attribute('data-detail', '1', timeout=30000)
         close = view(page)
         assert close['distance'] < before['distance'] / 10
         assert abs(close['direction'][0] - before['direction'][0]) < 0.001
-        expect(stage.locator('.hl-3d-label[data-station-no="1"]')).to_be_visible()
+        expect(stage.locator('.collaborative-3d-label[data-station-no="1"]')).to_be_visible()
         if width == 1360:
-            page.evaluate('window.HLMap3D.zoomBy(5)')
+            page.evaluate('window.CollaborativeMap3D.zoomBy(5)')
             expect(stage).to_have_attribute('data-detail', 'overview', timeout=15000)
             outside = view(page)
             assert abs(outside['distance'] - close['distance'] * 5) < 0.01
             assert abs(outside['center'][0] - close['center'][0]) < 0.01
-            page.evaluate('window.HLMap3D.zoomBy(0.2)')
+            page.evaluate('window.CollaborativeMap3D.zoomBy(0.2)')
             expect(stage).to_have_attribute('data-detail', '1', timeout=20000)
         expect(stage).to_have_attribute('data-imagery', 'ready', timeout=20000)
         if output := os.getenv('SMOKE_SCREENSHOTS'):
@@ -316,13 +316,13 @@ def check_map(page, share):
         expect(stage).to_have_attribute('data-mode', 'model')
         if output := os.getenv('SMOKE_SCREENSHOTS'):
             page.screenshot(path=Path(output) / f'detail-{width}.png')
-        page.click('#hl-detail')
+        page.click('#collaborative-detail')
         expect(stage).to_have_attribute('data-detail', 'overview', timeout=20000)
         after = view(page)
         for key in ('center', 'direction'):
             assert all(abs(a-b) < 0.001 for a, b in zip(before[key], after[key])), (before, after)
         assert abs(before['distance'] - after['distance']) < 0.001
-        page.click('#hl-zoom-reset')
+        page.click('#collaborative-zoom-reset')
         expect(stage).to_have_attribute('data-detail', 'overview')
         expect(slider).to_have_value('3')
         cloud.click()
@@ -332,13 +332,13 @@ def check_map(page, share):
     page.route('**/detail/1.bin*', lambda route: route.abort())
     open_sandbox(page, share)
     expect(stage).to_have_attribute('data-mode', 'cloud', timeout=20000)
-    page.click('#hl-detail')
+    page.click('#collaborative-detail')
     expect(stage).to_have_attribute('data-detail', 'failed', timeout=20000)
     assert view(page)['distance'] < 2
-    expect(stage.locator('.hl-3d-label[data-station-no="1"]')).to_be_visible()
+    expect(stage.locator('.collaborative-3d-label[data-station-no="1"]')).to_be_visible()
     assert not errors, errors
-    normal = '**/hl-normal.webp*'
-    satellite = '**/hl-satellite.webp*'
+    normal = '**/map-normal.webp*'
+    satellite = '**/map-satellite.webp*'
     page.route(normal, lambda route: route.abort())
     open_sandbox(page, share)
     expect(stage).to_have_attribute('data-normal', 'failed', timeout=20000)
@@ -349,21 +349,21 @@ def check_map(page, share):
     expect(stage).to_have_attribute('data-cloud', 'failed', timeout=20000)
     expect(stage).to_have_attribute('data-mode', 'model')
     page.unroute(satellite)
-    page.click('#hl-texture-retry')
+    page.click('#collaborative-texture-retry')
     expect(stage).to_have_attribute('data-mode', 'cloud', timeout=20000)
     page.set_viewport_size({'width': 1360, 'height': 900})
-    page.route('**/hl-detail.mjs?*', lambda route: route.abort())
+    page.route('**/collaborative-detail.mjs?*', lambda route: route.abort())
     open_sandbox(page, share)
-    expect(page.locator('#hl-map-status')).to_contain_text('三维沙盘加载失败')
-    page.click('[aria-controls="hl-course"]')
-    expect(page.locator('#hl-course')).to_be_visible()
-    page.click('.hl-order-btn[data-station-select="2"]')
+    expect(page.locator('#collaborative-map-status')).to_contain_text('三维沙盘加载失败')
+    page.click('[aria-controls="collaborative-course"]')
+    expect(page.locator('#collaborative-course')).to_be_visible()
+    page.click('.collaborative-order-btn[data-station-select="2"]')
     expect(page.locator('[data-station-panel="2"]')).to_be_visible()
 
 
 def focus_snow(page):
-    stage = page.locator('#hl-map-stage')
-    page.click('#hl-view-top')
+    stage = page.locator('#collaborative-map-stage')
+    page.click('#collaborative-view-top')
     view(page)
     stage.scroll_into_view_if_needed()
     box = stage.bounding_box()
@@ -379,14 +379,14 @@ def focus_snow(page):
         px = box['height']/(0.6306*v['distance'])
         u, z = v['center'][0]+8.845, v['center'][2]+4.32
         pan((u*.996-z*.083)*px,(z*.996+u*.083)*px)
-    page.evaluate('window.HLMap3D.zoomBy(1.8/window.HLMap3D.getView().distance)')
+    page.evaluate('window.CollaborativeMap3D.zoomBy(1.8/window.CollaborativeMap3D.getView().distance)')
     expect(stage).to_have_attribute('data-level', '1', timeout=60000)
     expect(stage).to_have_attribute('data-settled', 'true', timeout=60000)
     return pan, box['width']
 
 
 def check_snow_pan(page):
-    stage = page.locator('#hl-map-stage')
+    stage = page.locator('#collaborative-map-stage')
     pan, width = focus_snow(page)
     start = view(page)
     stage.evaluate('''el => {
@@ -409,7 +409,7 @@ def check_snow_pan(page):
 
 
 def check_low_angle(page, touch):
-    stage = page.locator('#hl-map-stage')
+    stage = page.locator('#collaborative-map-stage')
     stage.scroll_into_view_if_needed()
     box = stage.bounding_box()
     x, y = box['x'] + box['width']*.42, box['y'] + box['height']*.51
@@ -420,11 +420,11 @@ def check_low_angle(page, touch):
     full_width = canvas.evaluate('el=>el.width')
     def held_frame():
         expect(stage).to_have_attribute('data-orbit', 'true', timeout=15000)
-        assert abs(page.evaluate('window.HLMap3D.getView().direction[1]') - start['direction'][1]) > .1
+        assert abs(page.evaluate('window.CollaborativeMap3D.getView().direction[1]') - start['direction'][1]) > .1
         assert stage.get_attribute('data-level') == '3'
         return int(stage.get_attribute('data-triangles'))
     if touch:
-        page.click('#hl-touch-orbit')
+        page.click('#collaborative-touch-orbit')
         session = page.context.new_cdp_session(page)
         for kind, offset in [('touchStart', 0), ('touchMove', dy/2), ('touchMove', dy), ('touchEnd', dy)]:
             points = [] if kind == 'touchEnd' else [{'x': x, 'y': y+offset}]
@@ -432,7 +432,7 @@ def check_low_angle(page, touch):
                 held = held_frame()
             session.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': points})
         session.detach()
-        page.click('#hl-touch-orbit')
+        page.click('#collaborative-touch-orbit')
     else:
         page.mouse.move(x, y)
         page.mouse.down(button='right')
@@ -452,7 +452,7 @@ def check_low_angle(page, touch):
 def check_pyramid(page, share, root):
     """Exercise the real offline survey in Chrome, without a cloud account."""
     manifest = json.loads((root / 'manifest.json').read_text())
-    stage = page.locator('#hl-map-stage')
+    stage = page.locator('#collaborative-map-stage')
     errors, downloaded, rejected = [], [], []
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.on('console', lambda msg: errors.append(msg.text) if 'Shader Error' in msg.text else None)
@@ -468,11 +468,11 @@ def check_pyramid(page, share, root):
         route.fulfill(path=root / 'tiles/route-v1' / key,
                       content_type='image/webp' if key.endswith('.webp') else 'application/octet-stream')
 
-    page.route('**/hl-tiles/route-v1/**', serve)
+    page.route('**/collaborative-tiles/route-v1/**', serve)
     touch_page = page
     browser = page.context.browser
     desktop = browser.new_page(has_touch=False)
-    desktop.route('**/hl-tiles/route-v1/**', serve)
+    desktop.route('**/collaborative-tiles/route-v1/**', serve)
     desktop.on('pageerror', lambda error: errors.append(str(error)))
     desktop.on('console', lambda msg: errors.append(msg.text) if 'Shader Error' in msg.text else None)
     if '--lighting' in sys.argv:
@@ -480,7 +480,7 @@ def check_pyramid(page, share, root):
         assert not errors and not rejected, (errors, rejected)
         return
     for page, width, height in [(desktop, 1360, 900), (touch_page, 390, 844)]:
-        stage = page.locator('#hl-map-stage')
+        stage = page.locator('#collaborative-map-stage')
         downloaded.clear()
         page.set_viewport_size({'width': width, 'height': height})
         open_sandbox(page, share)
@@ -488,7 +488,7 @@ def check_pyramid(page, share, root):
         expect(stage).to_have_attribute('data-level', '0')
         assert not downloaded, 'full overview should not request any route tiles'
         before = view(page)
-        page.click('#hl-detail')
+        page.click('#collaborative-detail')
         expect(stage).to_have_attribute('data-level', '3', timeout=90000)
         # L3 at the focus can be drawn before its neighbours arrive.
         expect(stage).to_have_attribute('data-settled', 'true', timeout=45000)
@@ -507,10 +507,10 @@ def check_pyramid(page, share, root):
         if output := os.getenv('SMOKE_SCREENSHOTS'):
             page.screenshot(path=Path(output) / f'route-{width}.png')
         check_low_angle(page, width == 390)
-        page.click('#hl-mode-model')
+        page.click('#collaborative-mode-model')
         expect(stage).to_have_attribute('data-mode', 'model')
-        page.click('#hl-mode-cloud')
-        page.click('#hl-detail')
+        page.click('#collaborative-mode-cloud')
+        page.click('#collaborative-detail')
         after = view(page)
         assert abs(before['distance'] - after['distance']) < .001
         expect(stage).to_have_attribute('data-level', '0', timeout=15000)
@@ -528,9 +528,9 @@ def check_pyramid(page, share, root):
             open_sandbox(page, share)
             expect(stage).to_have_attribute('data-mode', 'cloud', timeout=30000)
         downloaded.clear()
-        page.click('#hl-mode-model')
+        page.click('#collaborative-mode-model')
         expect(stage).to_have_attribute('data-mode', 'model')
-        page.click('#hl-detail')
+        page.click('#collaborative-detail')
         expect(stage).to_have_attribute('data-level', '3', timeout=90000)
         expect(stage).to_have_attribute('data-settled', 'true', timeout=45000)
         assert not previous.intersection(downloaded), downloaded
@@ -562,21 +562,21 @@ def check_pyramid(page, share, root):
     # Use a fresh context: a warm disk cache would mask the missing L3 response.
     page = browser.new_page(has_touch=True, viewport={'width':390,'height':844})
     page.on('pageerror', lambda error: errors.append(str(error)))
-    page.route('**/hl-tiles/route-v1/**', serve)
-    stage = page.locator('#hl-map-stage')
+    page.route('**/collaborative-tiles/route-v1/**', serve)
+    stage = page.locator('#collaborative-map-stage')
     downloaded.clear()
     blocked.add('3/132/97.bin')
     open_sandbox(page, share)
     expect(stage).to_have_attribute('data-mode', 'cloud', timeout=30000)
-    with page.expect_response(lambda r: r.url.endswith('/hl-tiles/route-v1/3/132/97.bin'),
+    with page.expect_response(lambda r: r.url.endswith('/collaborative-tiles/route-v1/3/132/97.bin'),
                               timeout=60000) as failure:
-        page.click('#hl-detail')
+        page.click('#collaborative-detail')
     assert failure.value.status == 404
     expect(stage).to_have_attribute('data-level', '3', timeout=60000)
     expect(stage).to_have_attribute('data-settled', 'true', timeout=60000)
     expect(stage).to_have_attribute('data-levels', '2,3')
     assert '2/66/48.webp' in downloaded and '3/132/98.webp' in downloaded
-    page.click('#hl-mode-model')
+    page.click('#collaborative-mode-model')
     expect(stage).to_have_attribute('data-level', '3', timeout=30000)
     assert any(key.startswith('3/') and key.endswith('.bin') for key in rejected), rejected
     assert not errors, errors
@@ -607,7 +607,7 @@ def check(password):
             browser.close()
             return
         if '--upload' in sys.argv:
-            from browser_hl_upload import check_upload
+            from browser_collaborative_upload import check_upload
             check_upload(browser, BASE, password)
             browser.close()
             return
@@ -628,36 +628,36 @@ def check(password):
             browser.close()
             return
         if '--lighting' in sys.argv:
-            if root := os.getenv('HL_TEST_ROUTE_DIR'):
-                check_pyramid(page, BASE + '/honglian', Path(root))
+            if root := os.getenv('COLLABORATIVE_TEST_ROUTE_DIR'):
+                check_pyramid(page, BASE + '/collaborative', Path(root))
             else:
-                check_lighting(page, BASE + '/honglian')
+                check_lighting(page, BASE + '/collaborative')
             browser.close()
             return
-        page.goto(BASE + '/admin/login?next=/admin/hl')
+        page.goto(BASE + '/admin/login?next=/admin/collaborative')
         page.fill('#password', password)
         page.click('form button')
-        expect(page.locator('.hl-kpi-row')).to_be_visible()
-        page.goto(BASE + '/admin/hl/upload')
+        expect(page.locator('.collaborative-kpi-row')).to_be_visible()
+        page.goto(BASE + '/admin/collaborative/upload')
         page.fill('#teacher-camp textarea', '全营作品测试')
         page.click('#teacher-camp button[type=submit]')
-        expect(page.locator('.hl-media-item')).to_contain_text('全营作品测试')
-        page.goto(BASE + '/admin/hl/publish?campaign=1&station=10')
+        expect(page.locator('.collaborative-media-item')).to_contain_text('全营作品测试')
+        page.goto(BASE + '/admin/collaborative/publish?campaign=1&station=10')
         page.fill('#d-title', '永坪成果')
         page.fill('#d-sum', '保留未保存的介绍')
         page.click('[name=add_asset_id]')
         expect(page.locator('[data-draft-row]')).to_be_visible()
         expect(page.locator('#d-sum')).to_have_value('保留未保存的介绍')
         page.click('[value=save_and_preview]')
-        expect(page.locator('.hl-media-item')).to_contain_text('全营作品测试')
+        expect(page.locator('.collaborative-media-item')).to_contain_text('全营作品测试')
         page.click('text=返回继续编辑')
         page.click('[value=publish]')
         expect(page.locator('[value=withdraw]')).to_be_visible()
-        page.goto(BASE + '/honglian')
+        page.goto(BASE + '/collaborative')
         share = page.url
         assert share.startswith(BASE + '/c/')
         check_course(page, share)
-        if root := os.getenv('HL_TEST_ROUTE_DIR'):
+        if root := os.getenv('COLLABORATIVE_TEST_ROUTE_DIR'):
             check_pyramid(page, share, Path(root))
             browser.close()
             return
@@ -665,11 +665,11 @@ def check(password):
         for width, height in [(1360, 900), (390, 844)]:
             page.set_viewport_size({'width': width, 'height': height})
             page.goto(share + '/present?station=10')
-            expect(page.locator('.hl-present-title')).to_have_text('永坪')
+            expect(page.locator('.collaborative-present-title')).to_have_text('永坪')
             page.click('[data-mode=finale]')
-            page.click('#hl-slide-next')
-            expect(page.locator('.hl-media-item')).to_be_visible()
-            expect(page.locator('.hl-media-item')).to_contain_text('全营作品测试')
+            page.click('#collaborative-slide-next')
+            expect(page.locator('.collaborative-media-item')).to_be_visible()
+            expect(page.locator('.collaborative-media-item')).to_contain_text('全营作品测试')
             if output := os.getenv('SMOKE_SCREENSHOTS'):
                 page.screenshot(path=Path(output) / f'finale-{width}.png')
         browser.close()
@@ -682,8 +682,8 @@ with tempfile.TemporaryDirectory() as tmp:
     server = subprocess.Popen([binary], cwd=tmp, env={
         'ADMIN_PASSWORD': password, 'PUBLIC_BASE_URL': BASE,
         'LISTEN_ADDR': ADDR, 'DATA_DIR': str(Path(tmp) / 'data'),
-        'HL_OSS_TILES': '1' if os.getenv('HL_TEST_ROUTE_DIR') else '0',
-        'HL_ROUTE_TILES': '1' if os.getenv('HL_TEST_ROUTE_DIR') else '0',
+        'COLLABORATIVE_OSS_TILES': '1' if os.getenv('COLLABORATIVE_TEST_ROUTE_DIR') else '0',
+        'COLLABORATIVE_ROUTE_TILES': '1' if os.getenv('COLLABORATIVE_TEST_ROUTE_DIR') else '0',
     })
     try:
         for _ in range(100):

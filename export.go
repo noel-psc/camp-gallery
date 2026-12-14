@@ -11,7 +11,6 @@ import (
 	"mime"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 	"unicode"
@@ -52,14 +51,14 @@ func (a *App) exportWorks(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, 403, "仅负责人可导出作品")
 		return
 	}
-	a.streamExport(w, r, "heart", page.Activity.Title, func(dst io.Writer) error {
-		return a.writeHeartExport(r.Context(), dst, page.Activity)
+	a.streamExport(w, r, "individual", page.Activity.Title, func(dst io.Writer) error {
+		return a.writeIndividualExport(r.Context(), dst, page.Activity)
 	})
 }
 
 func exportFilename(scope, title string, created time.Time) string {
 	suffix := "_作品_"
-	if scope == "hl" {
+	if scope == "collaborative" {
 		suffix = "_全部成果_"
 	}
 	return exportComponent(title) + suffix + created.In(shanghai).Format("20060102_150405") + ".zip"
@@ -107,19 +106,16 @@ func (a *App) streamExport(w http.ResponseWriter, r *http.Request, scope, title 
 	}
 }
 
-func (a *App) openExportFile(ctx context.Context, prefix workPrefix, scope, filename string) (io.ReadCloser, os.FileInfo, error) {
-	if filename == "" || filepath.Base(filename) != filename || strings.HasPrefix(filename, ".") {
+func (a *App) openExportFile(ctx context.Context, prefix workPrefix, filename string) (io.ReadCloser, os.FileInfo, error) {
+	if !validPreviewName(filename) {
 		return nil, nil, os.ErrNotExist
 	}
+	key := prefix.key(workFile{name: filename})
 	if a.objects != nil {
-		body, err := a.objects.get(ctx, prefix.key(workFile{name: filename}))
+		body, err := a.objects.get(ctx, key)
 		return body, nil, err
 	}
-	root := a.files
-	if scope == "hl" {
-		root = a.hlFiles
-	}
-	file, err := root.Open(filename)
+	file, err := a.files.Open(key)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -136,8 +132,8 @@ func (a *App) openExportFile(ctx context.Context, prefix workPrefix, scope, file
 
 // Missing originals are recorded in the manifest. Once an entry has been
 // started, any read or write error must instead abort the entire archive.
-func (a *App) writeExportFile(ctx context.Context, archive *zip.Writer, prefix workPrefix, scope, path, filename string, buf []byte) (string, error) {
-	file, info, err := a.openExportFile(ctx, prefix, scope, filename)
+func (a *App) writeExportFile(ctx context.Context, archive *zip.Writer, prefix workPrefix, path, filename string, buf []byte) (string, error) {
+	file, info, err := a.openExportFile(ctx, prefix, filename)
 	if errors.Is(err, os.ErrNotExist) {
 		return "文件缺失", nil
 	}
@@ -170,7 +166,7 @@ type studentWorks struct {
 
 // Read a consistent roster (including students with no submissions) and
 // release the sole database connection before opening any originals.
-func (a *App) heartExportData(ctx context.Context, activityID int64) ([]studentWorks, error) {
+func (a *App) individualExportData(ctx context.Context, activityID int64) ([]studentWorks, error) {
 	rows, err := a.db.QueryContext(ctx, `SELECT s.id,s.class_name,s.student_number,s.name,
  COALESCE(w.id,0),COALESCE(w.filename,''),COALESCE(w.original_name,''),COALESCE(w.title,''),COALESCE(w.created_at,'')
  FROM students s LEFT JOIN works w ON w.student_id=s.id WHERE s.activity_id=?
@@ -197,12 +193,12 @@ func (a *App) heartExportData(ctx context.Context, activityID int64) ([]studentW
 	return data, rows.Err()
 }
 
-func (a *App) writeHeartExport(ctx context.Context, dst io.Writer, activity Activity) error {
-	prefix, err := a.workPrefix(ctx, "heart", activity.ID)
+func (a *App) writeIndividualExport(ctx context.Context, dst io.Writer, activity Activity) error {
+	prefix, err := a.workPrefix(ctx, "individual", activity.ID)
 	if err != nil {
 		return err
 	}
-	data, err := a.heartExportData(ctx, activity.ID)
+	data, err := a.individualExportData(ctx, activity.ID)
 	if err != nil {
 		return err
 	}
@@ -236,7 +232,7 @@ func (a *App) writeHeartExport(ctx context.Context, dst io.Writer, activity Acti
 		}
 		for _, work := range entry.Works {
 			path := fmt.Sprintf("%s/%d_%s", folder, work.ID, exportComponent(work.OriginalName))
-			status, err := a.writeExportFile(ctx, archive, prefix, "heart", path, work.Filename, buf)
+			status, err := a.writeExportFile(ctx, archive, prefix, path, work.Filename, buf)
 			if err != nil {
 				return err
 			}

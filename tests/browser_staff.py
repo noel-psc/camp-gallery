@@ -17,10 +17,10 @@ def check_staff(browser, base, password):
         return page
 
     def assign(page, action, username):
-        form = page.locator(f'#hl-1 form:has([name=action][value={action}])')
+        form = page.locator(f'#collaborative-1 form:has([name=action][value={action}])')
         form.locator('[name=username]').fill(username)
         form.locator('button').click()
-        expect(page.locator('#hl-1 .team-member strong').filter(has_text=username)).to_be_visible()
+        expect(page.locator('#collaborative-1 .team-member strong').filter(has_text=username)).to_be_visible()
 
     admin = login('', password)
     admin.goto(base + '/admin/team')
@@ -39,7 +39,7 @@ def check_staff(browser, base, password):
     for name, secret in accounts.items():
         assign(owner, 'assistant', name)
         page = login(name, secret)
-        page.goto(base + '/admin/hl/upload?campaign=1')
+        page.goto(base + '/admin/collaborative/upload?campaign=1')
         page.fill('#teacher-camp textarea', '小组课堂记录 ' + name)
         page.click('#teacher-camp button[type=submit]')
         expect(page.locator('body')).to_contain_text('小组课堂记录 ' + name)
@@ -50,7 +50,7 @@ def check_staff(browser, base, password):
         admin.set_viewport_size({'width': 1360, 'height': 900})
         admin.reload()
         admin.screenshot(path=Path(output) / 'team-desktop.png', full_page=True)
-    draft = base + '/admin/hl/publish?campaign=1&station=10'
+    draft = base + '/admin/collaborative/publish?campaign=1&station=10'
     for page in teachers:
         page.goto(draft)
         expect(page.locator('[value=publish]')).to_have_count(0)
@@ -71,7 +71,7 @@ def check_staff(browser, base, password):
     owner.click('[value=withdraw]')
     expect(owner.locator('[value=withdraw]')).to_have_count(0)
     owner.goto(base + '/admin/team')
-    member = owner.locator('#hl-1 .team-member').filter(has_text='east')
+    member = owner.locator('#collaborative-1 .team-member').filter(has_text='east')
     member.locator('button').click()
     expect(member).to_have_count(0)
     assert first.request.get(draft, max_redirects=0).status == 403

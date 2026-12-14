@@ -3,15 +3,18 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 )
 
-func seedProjectSession(ctx context.Context, tx *sql.Tx, kind, title, heldOn, deadline string, configID, rosterID int64, now time.Time) (int64, error) {
+var errCollaborativeRosterGroups = errors.New("往期名单中有本期未设置的小组，请增加小组数或另行导入名单")
+
+func seedProjectSession(ctx context.Context, tx *sql.Tx, kind, title, heldOn, deadline string, configID, rosterID int64, now time.Time, options ...courseSettings) (int64, error) {
 	created := now.In(shanghai).Format(time.RFC3339)
 	var id int64
 	switch kind {
-	case "heart":
+	case "individual":
 		res, err := tx.ExecContext(ctx, `INSERT INTO activities(title,deadline,created_at) VALUES(?,?,?)`, title, deadline, created)
 		if err != nil {
 			return 0, err
@@ -20,26 +23,23 @@ func seedProjectSession(ctx context.Context, tx *sql.Tx, kind, title, heldOn, de
 		if err != nil {
 			return 0, err
 		}
-	case "hl":
-		var cfg HLCampaign
+	case "collaborative":
+		var cfg CollaborativeCampaign
 		var err error
 		if configID != 0 {
-			cfg, err = scanHLCampaign(tx.QueryRowContext(ctx, "SELECT "+hlCampaignColumns+" FROM hl_campaigns WHERE id=?", configID))
+			cfg, err = scanCollaborativeCampaign(tx.QueryRowContext(ctx, "SELECT "+collaborativeCampaignColumns+" FROM collaborative_sessions WHERE id=?", configID))
 			if err != nil {
 				return 0, err
 			}
 			cfg.Slug, cfg.ShareToken = "", ""
 			cfg.Archived, cfg.IsDefault = false, false
+		} else {
+			cfg = newCollaborativeCourse(options...)
 		}
 		cfg.Title, cfg.ActivityDate, cfg.Deadline = title, heldOn, deadline
-		id, err = seedHLCampaignTx(tx, cfg)
+		id, err = seedCollaborativeCampaignTx(tx, cfg)
 		if err != nil {
 			return 0, err
-		}
-		if configID != 0 {
-			if err := copyHLSessionRoute(ctx, tx, configID, id); err != nil {
-				return 0, err
-			}
 		}
 	default:
 		return 0, fmt.Errorf("未知项目类型：%s", kind)
@@ -52,38 +52,27 @@ func seedProjectSession(ctx context.Context, tx *sql.Tx, kind, title, heldOn, de
 	return id, nil
 }
 
-func copyHLSessionRoute(ctx context.Context, tx *sql.Tx, source, target int64) error {
-	// 历史顺序可以互换，先腾出所有正序号，避免逐行更新时违反唯一约束。
-	if _, err := tx.ExecContext(ctx, `UPDATE hl_stations SET history_order=-history_order WHERE campaign_id=?`, target); err != nil {
+func copyCollaborativeSessionRoute(tx *sql.Tx, source, target int64) error {
+	const fields = `station_no,history_order,name,hist_time,location,map_x,map_y,story,source_label,source_url,task_summary,is_finale`
+	if _, err := tx.Exec(`INSERT INTO session_stations(campaign_id,`+fields+`)
+		SELECT ?,`+fields+` FROM session_stations WHERE campaign_id=? ORDER BY station_no`, target, source); err != nil {
 		return err
 	}
-	const fields = `history_order,name,hist_time,location,map_x,map_y,story,source_label,source_url,task_summary,is_finale`
-	if _, err := tx.ExecContext(ctx, `UPDATE hl_stations SET (`+fields+`)=(
-		SELECT `+fields+` FROM hl_stations src WHERE src.campaign_id=? AND src.station_no=hl_stations.station_no
-	) WHERE campaign_id=?`, source, target); err != nil {
-		return err
-	}
-	_, err := tx.ExecContext(ctx, `UPDATE hl_groups SET (name,station_id)=(
-		SELECT g.name,dst.id FROM hl_groups g JOIN hl_stations src ON src.id=g.station_id
-		JOIN hl_stations dst ON dst.station_no=src.station_no
-		WHERE g.campaign_id=? AND g.group_no=hl_groups.group_no AND dst.campaign_id=hl_groups.campaign_id
-	) WHERE campaign_id=?`, source, target)
-	if err != nil {
-		return err
-	}
-	_, err = tx.ExecContext(ctx, `UPDATE hl_showcases SET group_id=(
-		SELECT id FROM hl_groups WHERE campaign_id=hl_showcases.campaign_id AND station_id=hl_showcases.station_id
-	) WHERE campaign_id=? AND scope='group'`, target)
+	_, err := tx.Exec(`INSERT INTO session_groups(campaign_id,group_no,name,station_id)
+		SELECT dst.campaign_id,g.group_no,g.name,dst.id FROM session_groups g
+		JOIN session_stations src ON src.campaign_id=g.campaign_id AND src.id=g.station_id
+		JOIN session_stations dst ON dst.campaign_id=? AND dst.station_no=src.station_no
+		WHERE g.campaign_id=? ORDER BY g.group_no`, target, source)
 	return err
 }
 
 func copySessionRoster(ctx context.Context, tx *sql.Tx, kind string, source, target int64, created string) error {
 	query := `SELECT class_name,name,student_number,0 FROM students WHERE activity_id=? ORDER BY id`
 	args := []any{source}
-	if kind == "hl" {
-		query = `SELECT s.class_name,s.name,s.student_code,dst.id FROM hl_students s
-			JOIN hl_groups src ON src.id=s.group_id
-			JOIN hl_groups dst ON dst.campaign_id=? AND dst.group_no=src.group_no
+	if kind == "collaborative" {
+		query = `SELECT s.class_name,s.name,s.student_code,COALESCE(dst.id,0) FROM session_students s
+			JOIN session_groups src ON src.id=s.group_id AND src.campaign_id=s.campaign_id
+			LEFT JOIN session_groups dst ON dst.campaign_id=? AND dst.group_no=src.group_no
 			WHERE s.campaign_id=? ORDER BY s.id`
 		args = []any{target, source}
 	}
@@ -98,8 +87,11 @@ func copySessionRoster(ctx context.Context, tx *sql.Tx, kind string, source, tar
 		if err := rows.Scan(&className, &name, &code, &groupID); err != nil {
 			return err
 		}
-		if kind == "hl" {
-			_, err = tx.ExecContext(ctx, `INSERT INTO hl_students(campaign_id,class_name,name,student_code,group_id,token,created_at) VALUES(?,?,?,?,?,?,?)`,
+		if kind == "collaborative" {
+			if groupID == 0 {
+				return errCollaborativeRosterGroups
+			}
+			_, err = tx.ExecContext(ctx, `INSERT INTO session_students(campaign_id,class_name,name,student_code,group_id,token,created_at) VALUES(?,?,?,?,?,?,?)`,
 				target, className, name, code, groupID, randomID(), created)
 		} else {
 			_, err = tx.ExecContext(ctx, `INSERT INTO students(activity_id,class_name,name,student_number,token) VALUES(?,?,?,?,?)`,

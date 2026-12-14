@@ -14,28 +14,30 @@ import (
 
 // An activity or campaign remains the owner of all existing student URLs and
 // permissions. Titles are not identities, even when the school also matches.
-func migrateProjects(tx *sql.Tx) error {
-	_, err := tx.Exec(`CREATE TABLE IF NOT EXISTS projects(
- id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL CHECK(kind IN ('heart','hl')),
+const projectSchema = `CREATE TABLE IF NOT EXISTS projects(
+ id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL CHECK(kind IN ('individual','collaborative')),
  title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',task TEXT NOT NULL DEFAULT '', UNIQUE(id,kind));
  CREATE TABLE IF NOT EXISTS project_sessions(
  project_id INTEGER NOT NULL, session_no INTEGER NOT NULL CHECK(session_no>0),kind TEXT NOT NULL,activity_id INTEGER NOT NULL,
  school TEXT NOT NULL DEFAULT '',held_on TEXT NOT NULL DEFAULT '',capacity INTEGER NOT NULL DEFAULT 0 CHECK(capacity>=0),task TEXT NOT NULL DEFAULT '',
  PRIMARY KEY(kind,activity_id), UNIQUE(project_id,session_no), FOREIGN KEY(project_id,kind) REFERENCES projects(id,kind));
  CREATE TRIGGER IF NOT EXISTS new_individual_project AFTER INSERT ON activities BEGIN
- INSERT INTO projects(kind,title) VALUES('heart',NEW.title);
- INSERT INTO project_sessions(project_id,session_no,kind,activity_id) VALUES(last_insert_rowid(),1,'heart',NEW.id); END;
- CREATE TRIGGER IF NOT EXISTS project_session_date AFTER UPDATE OF activity_date ON hl_campaigns BEGIN
- UPDATE project_sessions SET held_on=NEW.activity_date WHERE kind='hl' AND activity_id=NEW.id; END;
- CREATE TRIGGER IF NOT EXISTS new_group_project AFTER INSERT ON hl_campaigns BEGIN
- INSERT INTO projects(kind,title,description) VALUES('hl',NEW.title,NEW.intro);
- INSERT INTO project_sessions(project_id,session_no,kind,activity_id,held_on) VALUES(last_insert_rowid(),1,'hl',NEW.id,NEW.activity_date); END;`)
+ INSERT INTO projects(kind,title) VALUES('individual',NEW.title);
+ INSERT INTO project_sessions(project_id,session_no,kind,activity_id) VALUES(last_insert_rowid(),1,'individual',NEW.id); END;
+ CREATE TRIGGER IF NOT EXISTS project_session_date AFTER UPDATE OF activity_date ON collaborative_sessions BEGIN
+ UPDATE project_sessions SET held_on=NEW.activity_date WHERE kind='collaborative' AND activity_id=NEW.id; END;
+ CREATE TRIGGER IF NOT EXISTS new_group_project AFTER INSERT ON collaborative_sessions BEGIN
+ INSERT INTO projects(kind,title,description) VALUES('collaborative',NEW.title,NEW.intro);
+ INSERT INTO project_sessions(project_id,session_no,kind,activity_id,held_on) VALUES(last_insert_rowid(),1,'collaborative',NEW.id,NEW.activity_date); END;`
+
+func migrateProjects(tx *sql.Tx) error {
+	_, err := tx.Exec(projectSchema)
 	if err != nil {
 		return err
 	}
 	rows, err := tx.Query(`SELECT kind,id,title,description,held_on FROM (
- SELECT 'heart' kind,id,title,'' description,'' held_on FROM activities UNION ALL
- SELECT 'hl',id,title,intro,activity_date FROM hl_campaigns) x WHERE NOT EXISTS(SELECT 1 FROM project_sessions s WHERE s.kind=x.kind AND s.activity_id=x.id) ORDER BY kind,id`)
+ SELECT 'individual' kind,id,title,'' description,'' held_on FROM activities UNION ALL
+ SELECT 'collaborative',id,title,intro,activity_date FROM collaborative_sessions) x WHERE NOT EXISTS(SELECT 1 FROM project_sessions s WHERE s.kind=x.kind AND s.activity_id=x.id) ORDER BY kind,id`)
 	if err != nil {
 		return err
 	}
@@ -73,6 +75,7 @@ func migrateProjects(tx *sql.Tx) error {
 }
 
 type campProject struct {
+	Course                         courseSettings
 	ID                             int64
 	Kind, Title, Description, Task string
 	Sessions                       []projectSession
@@ -83,16 +86,18 @@ type projectSession struct {
 	Archived                              bool
 }
 type projectPage struct {
-	List    []campProject
-	Current *campProject
+	Collaborative bool
+	List          []campProject
+	Current       *campProject
 }
 
 func (a *App) projectIndex(ctx context.Context, selected int64) (*projectPage, error) {
-	rows, err := a.db.QueryContext(ctx, `SELECT p.id,p.kind,p.title,p.description,p.task,s.activity_id,s.session_no,s.school,s.held_on,s.capacity,s.task,
+	rows, err := a.db.QueryContext(ctx, `SELECT p.id,p.kind,p.title,p.description,p.task,coalesce(d.groups_count,4),coalesce(d.stations_count,5),coalesce(d.map_enabled,0),coalesce(d.historical,0),s.activity_id,s.session_no,s.school,s.held_on,s.capacity,s.task,
  coalesce(i.title,h.title,''),coalesce(i.archived,h.archived,0),
- CASE s.kind WHEN 'heart' THEN (SELECT count(*) FROM students WHERE activity_id=i.id) ELSE (SELECT count(*) FROM hl_students WHERE campaign_id=h.id) END,
- CASE s.kind WHEN 'heart' THEN (SELECT count(*) FROM works w JOIN students st ON st.id=w.student_id WHERE st.activity_id=i.id) ELSE (SELECT count(*) FROM hl_assets WHERE campaign_id=h.id AND deleted_by_student=0) END
- FROM projects p LEFT JOIN project_sessions s ON s.project_id=p.id LEFT JOIN activities i ON s.kind='heart' AND i.id=s.activity_id LEFT JOIN hl_campaigns h ON s.kind='hl' AND h.id=s.activity_id
+ CASE s.kind WHEN 'individual' THEN (SELECT count(*) FROM students WHERE activity_id=i.id) ELSE (SELECT count(*) FROM session_students WHERE campaign_id=h.id) END,
+ CASE s.kind WHEN 'individual' THEN (SELECT count(*) FROM works w JOIN students st ON st.id=w.student_id WHERE st.activity_id=i.id) ELSE (SELECT count(*) FROM group_assets WHERE campaign_id=h.id AND deleted_by_student=0) END
+ FROM projects p LEFT JOIN project_sessions s ON s.project_id=p.id LEFT JOIN activities i ON s.kind='individual' AND i.id=s.activity_id LEFT JOIN collaborative_sessions h ON s.kind='collaborative' AND h.id=s.activity_id
+ LEFT JOIN course_defaults d ON p.id=d.project_id
  WHERE ?=0 OR p.id=? ORDER BY p.id DESC,s.session_no DESC`, selected, selected)
 	if err != nil {
 		return nil, err
@@ -104,7 +109,7 @@ func (a *App) projectIndex(ctx context.Context, selected int64) (*projectPage, e
 		var s projectSession
 		var id, no, capacity sql.NullInt64
 		var school, date, task sql.NullString
-		if err := rows.Scan(&p.ID, &p.Kind, &p.Title, &p.Description, &p.Task, &id, &no, &school, &date, &capacity, &task, &s.Title, &s.Archived, &s.Students, &s.Works); err != nil {
+		if err := rows.Scan(&p.ID, &p.Kind, &p.Title, &p.Description, &p.Task, &p.Course.Groups, &p.Course.Stations, &p.Course.Map, &p.Course.Historical, &id, &no, &school, &date, &capacity, &task, &s.Title, &s.Archived, &s.Students, &s.Works); err != nil {
 			return nil, err
 		}
 		if staffRole(ctx, p.Kind, id.Int64) == "" {
@@ -177,6 +182,7 @@ func (a *App) projects(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, r, err)
 		return
 	}
+	page.Collaborative = r.URL.Query().Get("kind") == "collaborative"
 	a.render(w, r, "projects", Page{Title: "研学项目 · SWEET少年", ActiveNav: "projects", Projects: page}, 200)
 }
 
@@ -203,7 +209,7 @@ func (a *App) saveProject(r *http.Request, id int64) (int64, error) {
 		}
 		if id == 0 {
 			kind = field("kind")
-			if kind != "heart" && kind != "hl" {
+			if kind != "individual" && kind != "collaborative" {
 				return invalid("请选择项目类型")
 			}
 			result, err := tx.ExecContext(ctx, `INSERT INTO projects(kind,title,description,task) VALUES(?,?,?,?)`, kind, title, desc, defaultTask)
@@ -216,6 +222,19 @@ func (a *App) saveProject(r *http.Request, id int64) (int64, error) {
 			}
 		} else if _, err := tx.ExecContext(ctx, `UPDATE projects SET title=?,description=?,task=? WHERE id=?`, title, desc, defaultTask, id); err != nil {
 			return 0, err
+		}
+		if kind == "collaborative" {
+			defaults, err := projectCourse(ctx, tx, id)
+			if err != nil {
+				return 0, err
+			}
+			course, err := readCourse(r.PostForm, defaults)
+			if err != nil {
+				return 0, err
+			}
+			if err := saveCourse(ctx, tx, id, course); err != nil {
+				return 0, err
+			}
 		}
 	case "session":
 		if id == 0 {
@@ -261,7 +280,21 @@ func (a *App) saveProject(r *http.Request, id int64) (int64, error) {
 		if utf8.RuneCountInString(title) > 80 {
 			return invalid("本期名称不能超过 80 字")
 		}
-		activity, err := seedProjectSession(ctx, tx, kind, title, date, deadline.Format(time.RFC3339), configID, rosterID, a.now())
+		var course courseSettings
+		if kind == "collaborative" && configID == 0 {
+			defaults, err := projectCourse(ctx, tx, id)
+			if err != nil {
+				return 0, err
+			}
+			course, err = readCourse(r.PostForm, defaults)
+			if err != nil {
+				return 0, err
+			}
+		}
+		activity, err := seedProjectSession(ctx, tx, kind, title, date, deadline.Format(time.RFC3339), configID, rosterID, a.now(), course)
+		if errors.Is(err, errCollaborativeRosterGroups) {
+			return invalid("往期名单中有小组超出本期范围，请增加小组数或单独导入名单")
+		}
 		if err != nil {
 			return 0, err
 		}
@@ -272,6 +305,9 @@ func (a *App) saveProject(r *http.Request, id int64) (int64, error) {
 			return 0, err
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE project_sessions SET project_id=?,session_no=?,school=?,held_on=?,capacity=?,task=? WHERE kind=? AND activity_id=?`, id, number, school, date, capacity, task, kind, activity); err != nil {
+			return 0, err
+		}
+		if err := copySessionPage(ctx, tx, id, kind, activity, field("page_source")); err != nil {
 			return 0, err
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM projects WHERE id=?`, temporary); err != nil {

@@ -9,6 +9,7 @@ import (
 	"io"
 	"mime"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -24,6 +25,9 @@ type workObjects struct {
 
 var errObject = errors.New("作品对象存储操作失败")
 
+func validMediaHost(host string) bool {
+	return len(host) <= 253 && regexp.MustCompile(`^([a-z0-9][a-z0-9-]{0,62}\.)+[a-z]{2,63}$`).MatchString(host)
+}
 func configuredObjects() (*workObjects, error) {
 	bucket, role := os.Getenv("WORK_OSS_BUCKET"), os.Getenv("WORK_OSS_ROLE")
 	if bucket == "" && role == "" {
@@ -39,7 +43,7 @@ func configuredObjects() (*workObjects, error) {
 	origin := "https://" + bucket + ".oss-cn-shanghai.aliyuncs.com"
 	public := config().WithAdditionalHeaders([]string{"content-length"})
 	if host := os.Getenv("WORK_OSS_DOMAIN"); host != "" {
-		if len(host) > 253 || !regexp.MustCompile(`^([a-z0-9][a-z0-9-]{0,62}\.)+[a-z]{2,63}$`).MatchString(host) {
+		if !validMediaHost(host) {
 			return nil, errors.New("WORK_OSS_DOMAIN 必须为已绑定的域名")
 		}
 		origin = "https://" + host
@@ -145,8 +149,11 @@ func (o *workObjects) signedPart(ctx context.Context, key string, size int64, sh
 	}
 	return o.sign(ctx, &oss.PutObjectRequest{Bucket: &o.bucket, Key: &key, ContentLength: &size, ContentType: oss.Ptr("application/octet-stream")}, 5*time.Minute)
 }
-func (o *workObjects) uploadFile(ctx context.Context, key, path string) error {
-	f, err := os.Open(path)
+func (a *App) mirrorWork(ctx context.Context, key string) error {
+	if a.objects == nil {
+		return nil
+	}
+	f, err := a.files.Open(key)
 	if err != nil {
 		return err
 	}
@@ -155,17 +162,19 @@ func (o *workObjects) uploadFile(ctx context.Context, key, path string) error {
 	if err != nil {
 		return err
 	}
-	return o.put(ctx, key, f, st.Size())
+	return a.objects.put(ctx, key, f, st.Size())
 }
-func (a *App) discardObject(key string) {
+func (a *App) discardObject(key string) bool {
 	if a.objects == nil {
-		return
+		return true
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if a.objects.remove(ctx, key) != nil {
 		a.logger.Warn("private object cleanup failed")
+		return false
 	}
+	return true
 }
 
 type workPrefix string
@@ -176,9 +185,6 @@ func sessionWorkPrefix(projectID, sessionNo int64) workPrefix {
 
 // Resolve once per batch, outside transactions and before any remote I/O.
 func (a *App) workPrefix(ctx context.Context, scope string, id int64) (workPrefix, error) {
-	if a.objects == nil {
-		return "", nil
-	}
 	var projectID, sessionNo int64
 	err := a.db.QueryRowContext(ctx, `SELECT project_id,session_no FROM project_sessions
  WHERE kind=? AND activity_id=?`, scope, id).Scan(&projectID, &sessionNo)
@@ -195,7 +201,7 @@ type workFile struct {
 }
 
 func workFiles(original, preview string) [3]workFile {
-	return [3]workFile{{original, false}, {preview, true}, {hlPreviewLargeName(preview), true}}
+	return [3]workFile{{original, false}, {preview, true}, {collaborativePreviewLargeName(preview), true}}
 }
 
 func (p workPrefix) key(file workFile) string {
@@ -205,39 +211,29 @@ func (p workPrefix) key(file workFile) string {
 	return string(p) + "originals/" + file.name
 }
 
-func (a *App) cleanupWorkPrefix(scope string, id int64) workPrefix {
-	if id <= 0 { // Old staging journals have no activity ID.
-		return ""
-	}
-	prefix, err := a.workPrefix(context.Background(), scope, id)
-	if err != nil {
-		a.logger.Warn("private object cleanup skipped", "error", err)
-	}
-	return prefix
-}
-
-func (a *App) discardWork(prefix workPrefix, file workFile) {
-	if prefix != "" {
-		a.discardObject(prefix.key(file))
-	}
-}
-
-func (a *App) mirrorPreviews(ctx context.Context, scope string, id int64, names ...string) error {
-	if a.objects == nil {
-		return nil
-	}
-	prefix, err := a.workPrefix(ctx, scope, id)
+// Publish without replacing an existing file. The request owns the staging
+// link until it exits; after a crash the journal distinguishes committed work.
+func (a *App) publishStagedWork(ctx context.Context, prefix workPrefix, name, path string) error {
+	src, err := filepath.Rel(a.files.Name(), path)
 	if err != nil {
 		return err
 	}
-	for _, name := range names {
-		path := a.heartPreviewPath(name)
-		if scope == "hl" {
-			path = a.hlPreviewPath(name)
-		}
-		if err := a.objects.uploadFile(ctx, prefix.key(workFile{name, true}), path); err != nil {
-			return err
-		}
+	key := prefix.key(workFile{name: name})
+	if err := a.files.Link(src, key); err != nil {
+		return err
+	}
+	if err := a.mirrorWork(ctx, key); err != nil {
+		a.discardWork(key)
+		return err
 	}
 	return nil
+}
+
+func (a *App) discardWork(key string) bool {
+	removed := a.discardObject(key)
+	if err := a.files.Remove(key); err != nil && !os.IsNotExist(err) {
+		a.logger.Warn("orphan work cleanup failed", "file", key, "error", err)
+		return false
+	}
+	return removed
 }

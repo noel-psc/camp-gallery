@@ -92,6 +92,7 @@ type livePeriod struct {
 	Students       int           `json:"students"`
 	Submitted      int           `json:"submitted"`
 	Works          int           `json:"works"`
+	GroupCount     int           `json:"groupCount"`
 	GroupPublished int           `json:"groupPublished"`
 	CampPublished  bool          `json:"campPublished"`
 	Stations       []liveStation `json:"stations,omitempty"`
@@ -107,20 +108,20 @@ type liveStation struct {
 }
 
 func (a *App) liveDashboard(ctx context.Context, campaign int64) (livePeriod, error) {
-	// Read all ten rows in one statement, including empty groups and the finale.
+	// Teaching-only stops have no showcase and do not count as groups.
 	rows, err := a.db.QueryContext(ctx, `SELECT sh.station_id,sh.scope='camp',
-		(SELECT count(*) FROM hl_students WHERE campaign_id=sh.campaign_id AND group_id=sh.group_id),
+		(SELECT count(*) FROM session_students WHERE campaign_id=sh.campaign_id AND group_id=sh.group_id),
 		coalesce(p.submitted,0), CASE WHEN sh.scope='camp' THEN
-			(SELECT count(*) FROM hl_assets WHERE campaign_id=sh.campaign_id AND scope='camp' AND deleted_by_student=0)
+			(SELECT count(*) FROM group_assets WHERE campaign_id=sh.campaign_id AND scope='camp' AND deleted_by_student=0)
 			ELSE coalesce(p.assets,0) END, coalesce(v.version_no,0)
-		FROM hl_showcases sh LEFT JOIN (`+groupProgressSQL+`) p ON p.group_id=sh.group_id
-		LEFT JOIN hl_publish_versions v ON v.id=sh.published_version_id AND v.withdrawn_at=''
+		FROM session_showcases sh LEFT JOIN (`+groupProgressSQL+`) p ON p.group_id=sh.group_id
+		LEFT JOIN session_publish_versions v ON v.id=sh.published_version_id AND v.withdrawn_at=''
 		WHERE sh.campaign_id=? ORDER BY sh.station_id`, campaign, campaign)
 	if err != nil {
 		return livePeriod{}, err
 	}
 	defer rows.Close()
-	p := livePeriod{Stations: make([]liveStation, 0, hlMaxStations)}
+	p := livePeriod{Stations: make([]liveStation, 0, collaborativeMaxStations)}
 	for rows.Next() {
 		var s liveStation
 		if err := rows.Scan(&s.ID, &s.Camp, &s.Students, &s.Submitted, &s.Assets, &s.Version); err != nil {
@@ -131,8 +132,11 @@ func (a *App) liveDashboard(ctx context.Context, campaign int64) (livePeriod, er
 		p.Works += s.Assets
 		if s.Camp {
 			p.CampPublished = s.Version > 0
-		} else if s.Version > 0 {
-			p.GroupPublished++
+		} else {
+			p.GroupCount++
+			if s.Version > 0 {
+				p.GroupPublished++
+			}
 		}
 		p.Stations = append(p.Stations, s)
 	}
@@ -161,12 +165,12 @@ func (a *App) liveSnapshot(ctx context.Context, campaign int64) ([]byte, error) 
 	for _, section := range board.Sections {
 		for _, e := range section.Entries {
 			prefix := "activity-"
-			if e.Honglian {
+			if e.Collaborative {
 				prefix = "campaign-"
 			}
 			periods[prefix+strconv.FormatInt(e.ID, 10)] = livePeriod{
 				Students: e.Students, Submitted: e.Submitted, Works: e.Works,
-				GroupPublished: e.GroupPublished, CampPublished: e.CampPublished,
+				GroupCount: e.GroupCount, GroupPublished: e.GroupPublished, CampPublished: e.CampPublished,
 			}
 		}
 	}
@@ -191,7 +195,7 @@ func (a *App) liveProgress(w http.ResponseWriter, r *http.Request) {
 			a.fail(w, r, 400, "无效的活动编号")
 			return
 		}
-		if !a.hlAdminRequireMember(w, r, campaign) {
+		if !a.collaborativeAdminRequireMember(w, r, campaign) {
 			return
 		}
 	}
@@ -234,7 +238,7 @@ func (a *App) liveProgress(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			if r.Context().Err() == nil {
 				if last == nil && err == sql.ErrNoRows {
-					a.fail(w, r, 404, "红联研学营活动不存在")
+					a.fail(w, r, 404, "找不到该研学期次")
 				} else if last == nil {
 					a.internal(w, r, err)
 				} else {

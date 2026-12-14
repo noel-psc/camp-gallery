@@ -1,0 +1,82 @@
+{{define "content"}}
+<section class="collaborative-panel collaborative-mb">
+  <div class="collaborative-section-head">
+    <div>
+      <h1>{{.Campaign.Title}}</h1>
+      <p class="collaborative-meta">截止时间：{{.Campaign.DeadlineLabel}}（北京时间） · 可用磁盘 {{.FreeSpace}}</p>
+    </div>
+    <div class="collaborative-flex-row">
+      <a class="collaborative-btn collaborative-btn-sm" href="{{.SharePath}}/present" target="_blank" rel="noopener">打开教室投屏</a>
+      {{if .CanManage}}<a class="collaborative-btn collaborative-btn-soft collaborative-btn-sm" href="/admin/collaborative/qr?campaign={{.Campaign.ID}}">打印二维码标签</a>
+      <form method="post" action="/admin/exports?campaign={{.Campaign.ID}}">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <button class="collaborative-btn collaborative-btn-soft collaborative-btn-sm">导出全部资料</button>
+      </form>
+      <a class="collaborative-link" href="/admin/exports">下载中心</a>{{end}}
+    </div>
+  </div>
+  <div class="collaborative-kpi-row" aria-live="polite">
+    <div class="collaborative-kpi-box"><strong data-live-submitted>{{.Campaign.SubmittedCount}} / {{.Campaign.StudentCount}}</strong><span>已提交作品学生</span></div>
+    <div class="collaborative-kpi-box"><strong data-live-groups>{{.Campaign.GroupPublished}} / {{.Campaign.GroupCount}}</strong><span>已发布小组</span></div>
+    <div class="collaborative-kpi-box"><strong data-live-camp>{{.Campaign.CampAssetCount}}</strong><span>全营素材</span></div>
+  </div>
+  <p class="collaborative-meta"><span id="live-status" role="status" data-live-campaign="{{.Campaign.ID}}">刷新页面可查看最新进度。</span> <span data-live-summary></span></p>
+  <script src="{{asset "live.js"}}" defer></script>
+</section>
+
+<section class="collaborative-panel collaborative-mb">
+  <div class="collaborative-toolbar">
+    <div>
+      <h2>全班公开分享码（可发家长群）</h2>
+      <p class="collaborative-meta"><code>{{.PublicShareURL}}</code> · 公开页展示课程内容和已发布成果，不显示学生名单或个人访问码</p>
+      <div class="collaborative-flex-row">
+        <button type="button" class="collaborative-btn collaborative-btn-soft collaborative-btn-sm" data-copy-text="{{.PublicShareURL}}" data-copy-status="collaborative-share-copy-status">复制链接</button>
+        {{if .CanManage}}<a class="collaborative-link" href="/admin/collaborative/qr?campaign={{.Campaign.ID}}&only_share=1">打印分享码海报</a>{{end}}
+        <span id="collaborative-share-copy-status" class="collaborative-badge collaborative-badge-green" hidden></span>
+      </div>
+    </div>
+    {{if .CanManage}}<img class="collaborative-qr-img-sm" src="/admin/collaborative/qr/share?campaign={{.Campaign.ID}}" alt="全班公开分享二维码">{{end}}
+  </div>
+</section>
+
+<section class="collaborative-panel">
+  <div class="collaborative-section-head">
+    <h2>各站成果进度</h2>
+    <a class="collaborative-link" href="/admin/collaborative/students?campaign={{.Campaign.ID}}&submission=missing#roster">查看未交名单</a>
+    <a class="collaborative-link" href="/admin/collaborative/upload?campaign={{.Campaign.ID}}">前往教师代传</a>
+  </div>
+  <div class="collaborative-table-wrap">
+    <table class="collaborative-table">
+      <thead>
+        <tr><th>课程顺序与站点</th><th>成果归属</th><th>已交 / 人数</th><th>素材</th><th>发布状态</th><th>操作</th></tr>
+      </thead>
+      <tbody>
+        {{range .Stations}}
+        <tr data-live-station="{{.Station.ID}}">
+          <td><strong>{{.Station.HistoryOrder}}. {{.Station.Name}}</strong> <span class="collaborative-meta">活动第{{.Station.StationNo}}站</span></td>
+          {{if or .Station.IsFinale .Group}}
+          <td>{{if .Station.IsFinale}}全营共同终点{{else}}{{.Group.Name}}{{end}}</td>
+            {{if .Station.IsFinale}}
+              <td>—</td><td data-live-assets>{{$.Campaign.CampAssetCount}}</td>
+            {{else}}
+              {{$p := index $.Progress .Group.ID}}
+              <td><a class="collaborative-link" data-live-group href="/admin/collaborative/students?campaign={{$.Campaign.ID}}&group={{.Group.GroupNo}}&submission=missing#roster" title="查看本组未交名单">{{$p.Submitted}} / {{.Group.StudentCount}}</a></td><td data-live-assets>{{$p.Assets}}</td>
+            {{end}}
+          <td>
+            <span data-live-version class="collaborative-badge {{if .Published}}collaborative-badge-green{{else}}collaborative-badge-muted{{end}}">{{if .Published}}已发布 第{{.Version.VersionNo}}版{{else}}未发布{{end}}</span>
+          </td>
+          <td class="collaborative-flex-row">
+            <a class="collaborative-link" href="/admin/collaborative/inbox?campaign={{$.Campaign.ID}}&station={{.Station.ID}}">收集箱</a>
+            <a class="collaborative-link" href="/admin/collaborative/publish?campaign={{$.Campaign.ID}}&station={{.Station.ID}}">编辑与发布</a>
+          </td>
+          {{else}}
+          <td colspan="4">教学站，不收取作品</td>
+          <td><a class="collaborative-link" href="{{$.SharePath}}/station/{{.Station.StationNo}}">查看课程</a></td>
+          {{end}}
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+</section>
+{{end}}

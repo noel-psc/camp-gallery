@@ -17,11 +17,11 @@ def check_exports(browser, base, password):
     page.fill('#roster', '001 小禾')
     page.click('form:has(#roster) button')
     expect(page.locator('tbody')).to_contain_text('小禾')
-    page.goto(base + '/admin/hl/upload?campaign=1')
+    page.goto(base + '/admin/collaborative/upload?campaign=1')
     page.fill('#teacher-camp [name=title]', '全营课堂笔记')
     page.fill('#teacher-camp textarea', '共同记录这次研学。')
     page.click('#teacher-camp button[type=submit]')
-    expect(page.locator('.hl-media-item')).to_contain_text('全营课堂笔记')
+    expect(page.locator('.collaborative-media-item')).to_contain_text('全营课堂笔记')
 
     for period, label, manifest, text in [
         ('activity-1', '个人创作 #1', '作品清单.csv', '小禾'),

@@ -46,13 +46,13 @@ func TestQueueRestartAndRollback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = enqueueJob(t.Context(), tx, backgroundJob{Kind: "preview", Scope: "heart", ActivityID: 1, ResourceID: 12}); err != nil {
+	if _, err = enqueueJob(t.Context(), tx, backgroundJob{Kind: "preview", Scope: "individual", ActivityID: 1, ResourceID: 12}); err != nil {
 		t.Fatal(err)
 	}
 	if err = tx.Rollback(); err != nil {
 		t.Fatal(err)
 	}
-	result, err := db.Exec(`INSERT INTO jobs(kind,scope,activity_id,resource_id,state,attempts) VALUES('preview','heart',1,13,'running',1)`)
+	result, err := db.Exec(`INSERT INTO jobs(kind,scope,activity_id,resource_id,state,attempts) VALUES('preview','individual',1,13,'running',1)`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +95,7 @@ func TestQueueFailureAndManualRetry(t *testing.T) {
 	// Control dispatch while inspecting each transition, including the retry delay.
 	s.app.worker.cancel()
 	s.app.worker.wg.Wait()
-	job := backgroundJob{Kind: "preview", Scope: "hl", ActivityID: 1, ResourceID: 41}
+	job := backgroundJob{Kind: "preview", Scope: "collaborative", ActivityID: 1, ResourceID: 41}
 	tx, err := s.app.db.Begin()
 	if err != nil {
 		t.Fatal(err)
@@ -147,7 +147,7 @@ func TestOperationsAuditScope(t *testing.T) {
 	s.seed(t, 1)
 	secret := randomID()
 	s.post(t, "/admin/team", url.Values{"action": {"create"}, "username": {"assistant"}, "password": {secret}}, 303)
-	s.post(t, "/admin/team", url.Values{"action": {"owner"}, "username": {"assistant"}, "kind": {"heart"}, "activity_id": {"1"}}, 303)
+	s.post(t, "/admin/team", url.Values{"action": {"owner"}, "username": {"assistant"}, "kind": {"individual"}, "activity_id": {"1"}}, 303)
 	teacher := teamBrowser(t, s)
 	teacher.post(t, "/admin/login", url.Values{"username": {"assistant"}, "password": {secret}}, 303)
 	teacher.get(t, "/admin/operations?tab=audit", 403)

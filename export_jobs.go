@@ -74,18 +74,18 @@ func (a *App) writeExportJob(ctx context.Context, dst io.Writer, j backgroundJob
 		}
 	}
 	switch j.Scope {
-	case "heart":
+	case "individual":
 		activity, err := getActivity(ctx, a.db, j.ActivityID)
 		if err != nil {
 			return err
 		}
-		return a.writeHeartExport(ctx, dst, activity)
-	case "hl":
-		camp, err := getHLCampaignByID(ctx, a.db, j.ActivityID)
+		return a.writeIndividualExport(ctx, dst, activity)
+	case "collaborative":
+		camp, err := getCollaborativeCampaignByID(ctx, a.db, j.ActivityID)
 		if err != nil {
 			return err
 		}
-		return a.writeHLExport(ctx, dst, camp)
+		return a.writeCollaborativeExport(ctx, dst, camp)
 	default:
 		return errors.New("未知导出活动类型")
 	}

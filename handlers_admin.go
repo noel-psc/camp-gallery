@@ -20,7 +20,7 @@ func (a *App) selectedPage(w http.ResponseWriter, r *http.Request) (Page, bool) 
 	if staffFrom(r.Context()) != nil {
 		visible := activities[:0]
 		for _, activity := range activities {
-			if staffRole(r.Context(), "heart", activity.ID) != "" {
+			if staffRole(r.Context(), "individual", activity.ID) != "" {
 				visible = append(visible, activity)
 			}
 		}
@@ -47,7 +47,7 @@ func (a *App) selectedPage(w http.ResponseWriter, r *http.Request) (Page, bool) 
 			a.fail(w, r, 400, err.Error())
 			return Page{}, false
 		}
-		if staffRole(r.Context(), "heart", id) == "" {
+		if staffRole(r.Context(), "individual", id) == "" {
 			a.fail(w, r, 403, "无权访问该活动")
 			return Page{}, false
 		}
@@ -64,7 +64,7 @@ func (a *App) selectedPage(w http.ResponseWriter, r *http.Request) (Page, bool) 
 			return Page{}, false
 		}
 	}
-	return Page{Title: "学生与作品 · SWEET少年", Activity: selected, Activities: activities, ActiveNav: "students", CanManage: staffCanManage(r.Context(), "heart", selected.ID)}, true
+	return Page{Title: "学生与作品 · SWEET少年", Activity: selected, Activities: activities, ActiveNav: "students", CanManage: staffCanManage(r.Context(), "individual", selected.ID)}, true
 }
 func (a *App) admin(w http.ResponseWriter, r *http.Request) {
 	page, ok := a.selectedPage(w, r)
@@ -92,7 +92,7 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			page.Error = err.Error()
 		} else {
-			a.audit(r, "heart", page.Activity.ID, "导入名单", 0)
+			a.audit(r, "individual", page.Activity.ID, "导入名单", 0)
 			http.Redirect(w, r, fmt.Sprintf("/admin?activity=%d&notice=%s", page.Activity.ID, url.QueryEscape("名单已导入，已有学生的二维码保持不变")), 303)
 			return
 		}
@@ -169,7 +169,7 @@ func (a *App) activities(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			id, _ := result.LastInsertId()
-			a.audit(r, "heart", id, "新建活动", 0)
+			a.audit(r, "individual", id, "新建活动", 0)
 			http.Redirect(w, r, fmt.Sprintf("/admin?activity=%d&notice=%s", id, url.QueryEscape("新活动已创建，现在可以导入学生名单")), 303)
 			return
 		}
@@ -218,7 +218,7 @@ func (a *App) updateActivity(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, r, err)
 		return
 	}
-	a.audit(r, "heart", id, "更新活动设置", 0)
+	a.audit(r, "individual", id, "更新活动设置", 0)
 	http.Redirect(w, r, "/admin/activities?notice="+url.QueryEscape("活动设置已保存，旧二维码可继续访问"), 303)
 }
 func (a *App) cards(w http.ResponseWriter, r *http.Request) {
@@ -246,7 +246,7 @@ func (a *App) qr(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, 404, "学生空间不存在")
 		return
 	}
-	if !staffCanManage(r.Context(), "heart", child.ActivityID) {
+	if !staffCanManage(r.Context(), "individual", child.ActivityID) {
 		a.fail(w, r, 403, "无权获取该二维码")
 		return
 	}

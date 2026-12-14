@@ -12,9 +12,9 @@ func TestMixedTeacherClassroom(t *testing.T) {
 		t.Skip("manual classroom load")
 	}
 	site := newTestSite(t)
-	camp := hlDefaultCampaign(t, site.app)
-	students := hlSeedRoster(t, site, camp.ID, 81)
-	groups, err := listHLGroups(t.Context(), site.app.db, camp.ID)
+	camp := collaborativeDefaultCampaign(t, site.app)
+	students := collaborativeSeedRoster(t, site, camp.ID, 81)
+	groups, err := listCollaborativeGroups(t.Context(), site.app.db, camp.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +38,7 @@ func TestMixedTeacherClassroom(t *testing.T) {
 		if i == 0 {
 			role = "owner"
 		}
-		if _, err = site.app.db.Exec("INSERT INTO teacher_roles VALUES(?,'hl',?,?)", id, camp.ID, role); err != nil {
+		if _, err = site.app.db.Exec("INSERT INTO teacher_roles VALUES(?,'collaborative',?,?)", id, camp.ID, role); err != nil {
 			t.Fatal(err)
 		}
 		teacher := teamBrowser(t, site)
@@ -60,7 +60,7 @@ func TestMixedTeacherClassroom(t *testing.T) {
 				fields["body"] = student.Name + "的感想"
 			}
 			<-start
-			status, _, _ := hlUploadMultipart(t, site.client, site.server.URL+"/m/"+student.Token+"/upload", fields, "files", name, data)
+			status, _, _ := collaborativeUploadMultipart(t, site.client, site.server.URL+"/m/"+student.Token+"/upload", fields, "files", name, data)
 			if status != 200 {
 				t.Errorf("submission %d: %d", i, status)
 			}
@@ -70,17 +70,17 @@ func TestMixedTeacherClassroom(t *testing.T) {
 		wg.Go(func() {
 			teacher := teachers[1+i%5]
 			<-start
-			status, _, _ := hlUploadMultipart(t, teacher.client, site.server.URL+fmt.Sprintf("/admin/hl/upload?campaign=%d&mode=group", camp.ID), map[string]string{"csrf": teacher.csrf, "request_id": randomID(), "body": g.Name, "group_id": fmt.Sprint(g.ID)}, "", "", nil)
+			status, _, _ := collaborativeUploadMultipart(t, teacher.client, site.server.URL+fmt.Sprintf("/admin/collaborative/upload?campaign=%d&mode=group", camp.ID), map[string]string{"csrf": teacher.csrf, "request_id": randomID(), "body": g.Name, "group_id": fmt.Sprint(g.ID)}, "", "", nil)
 			if status != 200 {
 				t.Errorf("group %d: %d", i, status)
 			}
 		})
 	}
 	close(start)
-	teachers[0].get(t, fmt.Sprintf("/admin/hl?campaign=%d", camp.ID), 200)
+	teachers[0].get(t, fmt.Sprintf("/admin/collaborative?campaign=%d", camp.ID), 200)
 	wg.Wait()
 	var people, teams, images, videos, notes, total int
-	err = site.app.db.QueryRow(`SELECT count(distinct student_id),count(distinct CASE WHEN student_id IS NULL THEN group_id END),sum(kind='image'),sum(kind='video'),sum(kind='note'),count(*) FROM hl_assets WHERE campaign_id=?`, camp.ID).Scan(&people, &teams, &images, &videos, &notes, &total)
+	err = site.app.db.QueryRow(`SELECT count(distinct student_id),count(distinct CASE WHEN student_id IS NULL THEN group_id END),sum(kind='image'),sum(kind='video'),sum(kind='note'),count(*) FROM group_assets WHERE campaign_id=?`, camp.ID).Scan(&people, &teams, &images, &videos, &notes, &total)
 	if err != nil || people != 81 || teams != 9 || images != 27 || videos != 27 || notes != 36 || total != 90 {
 		t.Fatalf("students=%d groups=%d images=%d videos=%d notes=%d total=%d: %v", people, teams, images, videos, notes, total, err)
 	}

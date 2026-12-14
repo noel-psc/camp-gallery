@@ -45,12 +45,12 @@ def interrupted_upload(page, picker, submit, failed, *, reselect):
     expect(page.locator(failed)).to_contain_text('网络连接中断')
     assert offsets == [0, PART], offsets
     if reselect:
-        if page.locator('[data-hl-upload-form]').count():
+        if page.locator('[data-collaborative-upload-form]').count():
             page.once('dialog', lambda dialog: dialog.accept())
         page.reload()
         page.set_input_files(picker, PHOTO)
     with page.expect_response(lambda r: '/chunks/finish' in r.url) as receipt:
-        page.click(submit if reselect else '[data-hl-retry-failed]')
+        page.click(submit if reselect else '[data-collaborative-retry-failed]')
     assert receipt.value.status == 200, receipt.value.text()
     assert offsets == [0, PART, PART], offsets
     page.unroute('**/chunks/part*', drop_second)
@@ -77,26 +77,26 @@ def check_chunks(browser, base, password):
     assert student.request.get(base + original.get_attribute('href')).body() == PHOTO['buffer']
     check_previews(student, base, original.locator('img'))
 
-    teacher.goto(base + '/admin/hl/campaigns?campaign=1')
+    teacher.goto(base + '/admin/collaborative/campaigns?campaign=1')
     teacher.fill('#c-deadline', '2099-01-01T12:00')
     teacher.get_by_role('button', name='保存设置').click()
-    teacher.goto(base + '/admin/hl/students?campaign=1')
+    teacher.goto(base + '/admin/collaborative/students?campaign=1')
     teacher.fill('#s-cls', '分片测试班')
     teacher.fill('#s-code', '001')
     teacher.fill('#s-name', '小禾')
     teacher.get_by_role('button', name='新增学生').click()
     student.goto(base + teacher.locator('a[href^="/m/"]').first.get_attribute('href'))
-    interrupted_upload(student, '#hl-work-files', '[data-hl-upload-form] button[type=submit]',
-                       '[data-hl-detail]', reselect=False)
-    expect(student.locator('.hl-media-item')).to_have_count(1)
-    check_previews(student, base, student.locator('.hl-media-item img'))
+    interrupted_upload(student, '#collaborative-work-files', '[data-collaborative-upload-form] button[type=submit]',
+                       '[data-collaborative-detail]', reselect=False)
+    expect(student.locator('.collaborative-media-item')).to_have_count(1)
+    check_previews(student, base, student.locator('.collaborative-media-item img'))
     with student.expect_download() as original:
         student.get_by_role('link', name='下载原文件').click()
     assert original.value.path().read_bytes() == PHOTO['buffer']
     student.close()
 
-    teacher.goto(base + '/admin/hl/upload?campaign=1')
+    teacher.goto(base + '/admin/collaborative/upload?campaign=1')
     interrupted_upload(teacher, '#teacher-camp input[type=file]', '#teacher-camp button[type=submit]',
-                       '#teacher-camp [data-hl-detail]', reselect=True)
-    teacher.wait_for_url('**/admin/hl/inbox?campaign=1*')
+                       '#teacher-camp [data-collaborative-detail]', reselect=True)
+    teacher.wait_for_url('**/admin/collaborative/inbox?campaign=1*')
     teacher.close()

@@ -1,0 +1,33 @@
+{{define "content"}}
+<section class="collaborative-panel collaborative-mb">
+  <h1>{{.Campaign.GroupCount}} 个学习小组</h1>
+  <p class="collaborative-meta">每组对应一个站点。第 {{.Campaign.StationCount}} 站展示全营成果，不单独分组。</p>
+</section>
+
+<section class="collaborative-panel">
+  <div class="collaborative-table-wrap">
+    <table class="collaborative-table">
+      <thead><tr><th>组号</th><th>小组名称</th><th>对应活动站点</th><th>学生人数</th><th>成果状态</th><th>修改名称</th></tr></thead>
+      <tbody>
+        {{range .Groups}}
+        <tr>
+          <td><strong>{{.GroupNo}}</strong></td>
+          <td>{{.Name}}</td>
+          <td>{{.StationName}}（活动第{{.StationNo}}站，课程顺序 {{.HistoryOrder}}）</td>
+          <td>{{.StudentCount}} 人</td>
+          <td>{{if .Published}}<span class="collaborative-badge collaborative-badge-green">已发布</span>{{else}}<span class="collaborative-badge collaborative-badge-muted">整理中</span>{{end}}</td>
+          <td>
+            <form class="collaborative-flex-row" method="post" action="/admin/collaborative/groups?campaign={{$.Campaign.ID}}">
+              <input type="hidden" name="csrf" value="{{$.CSRF}}">
+              <input type="hidden" name="group_id" value="{{.ID}}">
+              <input type="text" name="name" value="{{.Name}}" maxlength="40" required aria-label="第{{.GroupNo}}组名称">
+              {{if not $.Staff}}<button type="submit" class="collaborative-btn collaborative-btn-soft collaborative-btn-sm">保存</button>{{end}}
+            </form>
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+</section>
+{{end}}

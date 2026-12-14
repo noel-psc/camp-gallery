@@ -1,0 +1,119 @@
+{{define "inboxPager"}}
+{{if gt .Pages 1}}
+<nav class="collaborative-flex-row" aria-label="素材分页">
+  {{if .PrevURL}}<a class="collaborative-btn collaborative-btn-soft collaborative-btn-sm" rel="prev" href="{{.PrevURL}}">上一页</a>{{end}}
+  <span class="collaborative-meta">第 {{.Page}} / {{.Pages}} 页</span>
+  {{if .NextURL}}<a class="collaborative-btn collaborative-btn-soft collaborative-btn-sm" rel="next" href="{{.NextURL}}">下一页</a>{{end}}
+</nav>
+{{end}}
+{{end}}
+
+{{define "content"}}
+<section class="collaborative-panel collaborative-mb">
+  <h1>素材收集箱（{{.Inbox.Total}} 条）</h1>
+  <form class="collaborative-form-row" method="get" action="/admin/collaborative/inbox">
+    <input type="hidden" name="campaign" value="{{.Campaign.ID}}">
+    <select name="station" aria-label="按站点筛选">
+      <option value="">全部站点</option>
+      {{range .Stations}}{{if or .Group .Station.IsFinale}}<option value="{{.Station.ID}}" {{if eq $.StationIDFilter .Station.ID}}selected{{end}}>第{{.Station.StationNo}}站 {{.Station.Name}}</option>{{end}}{{end}}
+    </select>
+    <select name="group" aria-label="按小组筛选">
+      <option value="">全部小组</option>
+      {{range .Groups}}<option value="{{.ID}}" {{if eq $.GroupIDFilter .ID}}selected{{end}}>{{.Name}}</option>{{end}}
+    </select>
+    <select name="student" aria-label="按学生筛选">
+      <option value="">全部学生</option>
+      {{range .Students}}<option value="{{.ID}}" {{if eq $.StudentIDFilter .ID}}selected{{end}}>{{.GroupName}} · {{.Name}} ({{.StudentCode}})</option>{{end}}
+    </select>
+    <select name="kind" aria-label="按类型筛选">
+      <option value="">全部类型</option>
+      <option value="image" {{if eq .KindFilter "image"}}selected{{end}}>图片</option>
+      <option value="video" {{if eq .KindFilter "video"}}selected{{end}}>视频</option>
+      <option value="note" {{if eq .KindFilter "note"}}selected{{end}}>文字感想</option>
+      <option value="doc" {{if eq .KindFilter "doc"}}selected{{end}}>Word文档</option>
+    </select>
+    <select name="source" aria-label="按来源筛选">
+      <option value="">全部来源</option>
+      <option value="student" {{if eq .SourceFilter "student"}}selected{{end}}>学生上传</option>
+      <option value="teacher_for_student" {{if eq .SourceFilter "teacher_for_student"}}selected{{end}}>教师代传</option>
+      <option value="teacher_group" {{if eq .SourceFilter "teacher_group"}}selected{{end}}>小组上传</option>
+      <option value="teacher_camp" {{if eq .SourceFilter "teacher_camp"}}selected{{end}}>全营上传</option>
+    </select>
+    <button type="submit" class="collaborative-btn collaborative-btn-soft collaborative-btn-sm">筛选</button>
+  </form>
+</section>
+
+{{if .Assets}}
+<div class="collaborative-toolbar collaborative-mb">
+  <form class="collaborative-flex-row" id="collaborative-inbox-batch" method="post" action="/admin/collaborative/inbox/add-to-draft?campaign={{.Campaign.ID}}">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <input type="hidden" name="batch" value="1">
+    <input type="hidden" name="return_to" value="{{.Inbox.CurrentURL}}">
+    <label hidden><input id="collaborative-inbox-all" type="checkbox"> 全选本页</label>
+    <span class="collaborative-meta" id="collaborative-inbox-count" role="status"></span>
+    <button type="submit" class="collaborative-btn collaborative-btn-sm">选入各自站点草稿</button>
+  </form>
+  {{template "inboxPager" .Inbox}}
+</div>
+{{end}}
+<section class="collaborative-media-grid">
+  {{range .Assets}}
+  <article class="collaborative-media-item">
+    <label><input type="checkbox" name="asset_id" form="collaborative-inbox-batch" value="{{.ID}}"> <strong>{{if .Title}}{{.Title}}{{else}}第{{.StationNo}}站 · {{.KindLabel}} #{{.ID}}{{end}}</strong></label>
+    {{if eq .Kind "image"}}
+      <a href="/admin/collaborative/assets/{{.ID}}/file?campaign={{$.Campaign.ID}}" target="_blank" rel="noopener">
+        <img src="/admin/collaborative/assets/{{.ID}}/file?campaign={{$.Campaign.ID}}&size=preview" alt="{{.Title}}" loading="lazy">
+      </a>
+    {{else if eq .Kind "video"}}
+      <video controls preload="metadata" playsinline data-collaborative-video src="/admin/collaborative/assets/{{.ID}}/file?campaign={{$.Campaign.ID}}"></video>
+      <div class="collaborative-flash collaborative-flash-warn video-fallback-tip" hidden>编码不兼容，<a href="/admin/collaborative/assets/{{.ID}}/file?campaign={{$.Campaign.ID}}&download=1">下载原视频</a></div>
+    {{else if eq .Kind "doc"}}
+      <div class="collaborative-note-card"><p class="collaborative-meta">{{.OriginalName}}</p><a class="collaborative-link" href="/admin/collaborative/assets/{{.ID}}/file?campaign={{$.Campaign.ID}}&download=1">下载 DOCX</a></div>
+    {{else}}
+      <div class="collaborative-note-card">{{.Body}}</div>
+    {{end}}
+
+    <div>
+      <div class="collaborative-meta">
+        {{.SourceLabel}} · {{.KindLabel}} · 第{{.StationNo}}站 {{.StationName}}
+        {{if .StudentName}}<br>学生：{{.ClassName}} {{.StudentCode}} {{.StudentName}}（{{.GroupName}}）{{else if .GroupName}}<br>小组：{{.GroupName}}{{else}}<br>全营素材{{end}}
+      </div>
+      {{if .IsPublished}}<span class="collaborative-badge collaborative-badge-green">已在公开版本中展示</span>{{end}}
+    </div>
+
+    <div class="collaborative-flex-row">
+      <form method="post" action="/admin/collaborative/inbox/add-to-draft?campaign={{$.Campaign.ID}}">
+        <input type="hidden" name="csrf" value="{{$.CSRF}}">
+        <input type="hidden" name="asset_id" value="{{.ID}}">
+        <input type="hidden" name="station_id" value="{{.StationID}}">
+        <input type="hidden" name="return_to" value="{{$.Inbox.CurrentURL}}">
+        <button type="submit" class="collaborative-btn collaborative-btn-sm">选入本站草稿</button>
+      </form>
+      {{if or (and $.Campaign.Historical (eq .Kind "image")) (and (not $.Campaign.Historical) (ne .StationNo $.Campaign.StationCount))}}
+      <form method="post" action="/admin/collaborative/inbox/add-to-draft?campaign={{$.Campaign.ID}}">
+        <input type="hidden" name="csrf" value="{{$.CSRF}}">
+        <input type="hidden" name="asset_id" value="{{.ID}}">
+        <input type="hidden" name="station_no" value="{{$.Campaign.StationCount}}">
+        {{if $.Campaign.Historical}}<input type="hidden" name="role" value="greeting_card">{{end}}
+        <input type="hidden" name="return_to" value="{{$.Inbox.CurrentURL}}">
+        <button type="submit" class="collaborative-text-btn">{{if $.Campaign.Historical}}选为永坪贺卡{{else}}选入全营草稿{{end}}</button>
+      </form>
+      {{end}}
+      <form method="post" action="/admin/collaborative/assets/{{.ID}}?campaign={{$.Campaign.ID}}">
+        <input type="hidden" name="csrf" value="{{$.CSRF}}">
+        <input type="hidden" name="return_to" value="{{$.Inbox.CurrentURL}}">
+        <button type="submit" class="collaborative-text-btn" name="action" value="delete" data-confirm="确定从素材箱删除吗？（已发布的公开快照不会失效）">删除</button>
+      </form>
+    </div>
+  </article>
+  {{else}}
+  <div class="collaborative-empty-box">当前筛选条件下暂无素材。</div>
+  {{end}}
+</section>
+{{if .Assets}}
+<div class="collaborative-toolbar collaborative-mt">
+  <button type="submit" form="collaborative-inbox-batch" class="collaborative-btn collaborative-btn-sm">选入各自站点草稿</button>
+  {{template "inboxPager" .Inbox}}
+</div>
+{{end}}
+{{end}}

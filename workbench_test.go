@@ -9,7 +9,7 @@ import (
 
 func TestWorkbenchLogin(t *testing.T) {
 	s := newTestSite(t)
-	for _, path := range []string{"/admin", "/admin?activity=1&submission=missing", "/admin/activities?activity=1", "/admin/hl?campaign=1", "/admin/workbench?status=archived"} {
+	for _, path := range []string{"/admin", "/admin?activity=1&submission=missing", "/admin/activities?activity=1", "/admin/collaborative?campaign=1", "/admin/workbench?status=archived"} {
 		resp, err := s.client.Get(s.server.URL + path)
 		if err != nil {
 			t.Fatal(err)
@@ -23,7 +23,7 @@ func TestWorkbenchLogin(t *testing.T) {
 	if !strings.Contains(login, `name="next" value="/admin/workbench"`) {
 		t.Error("login form should land on the workbench")
 	}
-	for _, next := range []string{"", "/admin", "/admin?activity=1&submission=missing", "/admin/hl/students?campaign=1"} {
+	for _, next := range []string{"", "/admin", "/admin?activity=1&submission=missing", "/admin/collaborative/students?campaign=1"} {
 		form := url.Values{"csrf": {s.csrf}, "password": {s.app.cfg.AdminPassword}}
 		want := "/admin/workbench"
 		if next != "" {
@@ -47,9 +47,9 @@ func TestWorkbenchPersonalAndGroupCounts(t *testing.T) {
 	s.seed(t, 2)
 	s.upload(t, "token-0", randomID(), "初稿", "one.png", tinyPNG, 200)
 	s.upload(t, "token-0", randomID(), "完稿", "two.png", tinyPNG, 200)
-	camp := hlDefaultCampaign(t, s.app)
-	students := hlSeedRoster(t, s, camp.ID, 3)
-	_, err := s.app.db.Exec(`INSERT INTO hl_assets(campaign_id,scope,student_id,station_id,source,kind,deleted_by_student,created_at) VALUES
+	camp := collaborativeDefaultCampaign(t, s.app)
+	students := collaborativeSeedRoster(t, s, camp.ID, 3)
+	_, err := s.app.db.Exec(`INSERT INTO group_assets(campaign_id,scope,student_id,station_id,source,kind,deleted_by_student,created_at) VALUES
 		(1,'student',?,1,'student','note',0,''), (1,'student',?,1,'student','note',0,''),
 		(1,'student',?,2,'teacher_for_student','note',0,''), (1,'student',?,3,'student','note',1,''),
 		(1,'group',NULL,1,'teacher_group','note',0,''), (1,'camp',NULL,10,'teacher_camp','note',0,'')`,
@@ -58,7 +58,7 @@ func TestWorkbenchPersonalAndGroupCounts(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, station := range []string{"1", "10"} {
-		s.post(t, "/admin/hl/publish?campaign=1&station="+station, url.Values{
+		s.post(t, "/admin/collaborative/publish?campaign=1&station="+station, url.Values{
 			"action": {"publish"}, "draft_title": {"本期作品"}, "draft_version": {"1"}, "draft_summary": {"成果简介"},
 		}, 303)
 	}
@@ -70,7 +70,7 @@ func TestWorkbenchPersonalAndGroupCounts(t *testing.T) {
 		t.Fatal("both periods should remain open at the exact deadline")
 	}
 	for _, e := range board.Sections[0].Entries {
-		if e.Honglian {
+		if e.Collaborative {
 			if e.Students != 3 || e.Submitted != 2 || e.Missing != 1 || e.Works != 5 || e.GroupPublished != 1 || !e.CampPublished {
 				t.Error("group participation, materials or publications counted incorrectly")
 			}
@@ -84,7 +84,7 @@ func TestWorkbenchPersonalAndGroupCounts(t *testing.T) {
 	}
 	for _, link := range []string{
 		"/admin?activity=1", "/admin?activity=1&amp;submission=missing", "/admin/cards?activity=1&amp;layout=labels", "/admin/activities?activity=1#activity-1",
-		"/admin/hl?campaign=1", "/admin/hl/students?campaign=1", "/admin/hl/students?campaign=1&amp;submission=missing", "/admin/hl/qr?campaign=1", "/admin/hl/campaigns?campaign=1",
+		"/admin/collaborative?campaign=1", "/admin/collaborative/students?campaign=1", "/admin/collaborative/students?campaign=1&amp;submission=missing", "/admin/collaborative/qr?campaign=1", "/admin/collaborative/campaigns?campaign=1",
 	} {
 		if !strings.Contains(page, `href="`+link+`"`) {
 			t.Errorf("missing scoped action %s", link)
@@ -100,15 +100,15 @@ func TestWorkbenchPersonalAndGroupCounts(t *testing.T) {
 func TestWorkbenchSameNameAndNumber(t *testing.T) {
 	s := newTestSite(t)
 	s.login(t)
-	original := hlDefaultCampaign(t, s.app)
+	original := collaborativeDefaultCampaign(t, s.app)
 	s.post(t, "/admin/activities", url.Values{"title": {"同名活动"}, "deadline": {"2000-01-01T12:00"}}, 303)
-	group := "/admin/hl/campaigns?campaign=2"
-	s.post(t, "/admin/hl/campaigns?campaign=1", url.Values{"action": {"create"}, "title": {"同名活动"}, "deadline": {"2000-01-01T12:00"}}, 303)
-	check := func(status string, personal, honglian bool) {
+	group := "/admin/collaborative/campaigns?campaign=2"
+	s.post(t, "/admin/collaborative/campaigns?campaign=1", url.Values{"action": {"create"}, "title": {"同名活动"}, "deadline": {"2000-01-01T12:00"}}, 303)
+	check := func(status string, personal, collaborative bool) {
 		t.Helper()
 		page := s.get(t, "/admin/workbench?status="+status, 200)
-		if strings.Contains(page, `href="/admin?activity=2"`) != personal || strings.Contains(page, `href="/admin/hl?campaign=2"`) != honglian {
-			t.Errorf("wrong periods in %s filter, expected personal=%t group=%t", status, personal, honglian)
+		if strings.Contains(page, `href="/admin?activity=2"`) != personal || strings.Contains(page, `href="/admin/collaborative?campaign=2"`) != collaborative {
+			t.Errorf("wrong periods in %s filter, expected personal=%t group=%t", status, personal, collaborative)
 		}
 	}
 	check("closed", true, true)
@@ -119,7 +119,7 @@ func TestWorkbenchSameNameAndNumber(t *testing.T) {
 	check("active", false, true)
 	check("closed", false, false)
 	s.post(t, group, url.Values{"action": {"set_default"}}, 303)
-	current := hlDefaultCampaign(t, s.app)
+	current := collaborativeDefaultCampaign(t, s.app)
 	page := s.get(t, "/admin/workbench", 200)
 	if current.ID != 2 || strings.Count(page, "同名活动") != 2 || !strings.Contains(page, "/c/"+original.ShareToken) || !strings.Contains(page, "/c/"+current.ShareToken) {
 		t.Error("changing default must keep both share links and same-named periods")

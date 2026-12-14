@@ -1,0 +1,47 @@
+{{define "content"}}
+<section class="collaborative-panel collaborative-mb collaborative-no-print">
+  <div class="collaborative-toolbar">
+    <div>
+      <h1>二维码打印标签（A4 排版）</h1>
+      <p class="collaborative-meta">个人码仅交本人、家长和必要教师；班级大群请使用全班公开分享码。</p>
+    </div>
+    <div class="collaborative-flex-row">
+      <form method="get" action="/admin/collaborative/qr" class="collaborative-flex-row">
+        <input type="hidden" name="campaign" value="{{.Campaign.ID}}">
+        <select name="group" aria-label="按小组筛选">
+          <option value="">全部小组</option>
+          {{range .Groups}}<option value="{{.GroupNo}}" {{if eq $.GroupFilter .GroupNo}}selected{{end}}>{{.Name}}</option>{{end}}
+        </select>
+        <input type="text" name="class" value="{{.ClassFilter}}" placeholder="按班级筛选">
+        <button type="submit" class="collaborative-btn collaborative-btn-soft collaborative-btn-sm">筛选</button>
+      </form>
+      <a class="collaborative-btn collaborative-btn-soft collaborative-btn-sm" href="/admin/collaborative/qr-zip?campaign={{.Campaign.ID}}">打包下载 PNG</a>
+      <button type="button" class="collaborative-btn collaborative-btn-sm" data-collaborative-print>打印当前页</button>
+    </div>
+  </div>
+</section>
+
+<div class="collaborative-qr-labels">
+  {{if not .StudentIDFilter}}
+  <article class="collaborative-qr-card">
+    <span class="collaborative-badge collaborative-badge-green">全班公开分享码 · 可发家长群</span>
+    <h2>{{.Campaign.Title}}</h2>
+    <p class="collaborative-meta">查看课程和已发布成果，不含名单与个人码</p>
+    <img src="/admin/collaborative/qr/share?campaign={{.Campaign.ID}}" alt="全班公开分享二维码">
+  </article>
+  {{end}}
+
+  {{if not .OnlyShare}}
+    {{range .Students}}
+    <article class="collaborative-qr-card">
+      <span class="collaborative-badge">个人专属码 · 勿发大群</span>
+      <h2>{{.Name}}</h2>
+      <p>{{.ClassName}} · 编号 {{.StudentCode}}</p>
+      <p><strong>{{.GroupName}} · 第{{.StationNo}}站 {{.StationName}}</strong></p>
+      <img src="/admin/collaborative/qr/{{.Token}}?campaign={{$.Campaign.ID}}" alt="{{.Name}} 个人二维码">
+      <small>{{$.Campaign.Title}}</small>
+    </article>
+    {{end}}
+  {{end}}
+</div>
+{{end}}

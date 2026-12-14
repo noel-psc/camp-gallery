@@ -5,11 +5,11 @@ const { test } = require('node:test');
 
 const asset = name => readFileSync(join(__dirname, '../static/vendor', name));
 const binary = name => Uint8Array.from(asset(name)).buffer;
-const terrain = import('../static/hl-terrain.mjs');
-const map = import('../static/hl-map-three.mjs');
+const terrain = import('../static/collaborative-terrain.mjs');
+const map = import('../static/collaborative-map-three.mjs');
 
 test('tile fetch falls back on unavailable or corrupt remote data but not cancellation', async () => {
-  const { stationAsset } = await import('../static/hl-detail.mjs');
+  const { stationAsset } = await import('../static/collaborative-detail.mjs');
   const decode = async res => JSON.parse(await res.text());
   const local = 'data:application/json,1';
   const read = (url, signal = new AbortController().signal) => stationAsset(url, local, signal, decode);
@@ -21,10 +21,10 @@ test('tile fetch falls back on unavailable or corrupt remote data but not cancel
 });
 
 test('station patches match the overview at every edge and restore all triangles when zooming out', async () => {
-  const { makeDetail, patchBounds, coverPatch, reliefScale } = await import('../static/hl-detail.mjs');
+  const { makeDetail, patchBounds, coverPatch, reliefScale } = await import('../static/collaborative-detail.mjs');
   const THREE = await import('../static/vendor/three.module.min.mjs');
   const { parseDemBinary, WORLD_W, WORLD_D } = await terrain;
-  const { cols, rows } = parseDemBinary(binary('hl-dem.bin'));
+  const { cols, rows } = parseDemBinary(binary('map-dem.bin'));
   const geometry = new THREE.PlaneGeometry(WORLD_W, WORLD_D, cols - 1, rows - 1);
   const { position } = geometry.attributes;
   geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(position.count * 3), 3));
@@ -76,11 +76,11 @@ test('station patches match the overview at every edge and restore all triangles
 
 test('committed terrain matches offline generation and fallback at GPU precision', async () => {
   const { parseDemBinary, encodeTerrain, decodeTerrain, resolveTerrain } = await terrain;
-  const dem = parseDemBinary(binary('hl-dem.bin'));
-  const { features } = JSON.parse(asset('hl-region.geo.json'));
-  const buf = binary('hl-terrain.bin');
+  const dem = parseDemBinary(binary('map-dem.bin'));
+  const { features } = JSON.parse(asset('map-region.geo.json'));
+  const buf = binary('map-terrain.bin');
   assert.ok(Buffer.from(encodeTerrain(dem, features)).equals(Buffer.from(buf)),
-    'Regenerate with node scripts/generate-hl-terrain.mjs');
+    'Regenerate with node scripts/generate-collaborative-terrain.mjs');
   const cached = decodeTerrain(buf, dem, features);
   const fallback = resolveTerrain(null, dem, features);
   for (const key of ['heightGrid', 'colorArray', 'minorCoords', 'midCoords', 'majorCoords']) {

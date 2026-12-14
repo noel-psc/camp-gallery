@@ -48,11 +48,11 @@ func signedMediaLocation(t *testing.T, s *testSite, method, path, key string) ur
 	return q
 }
 
-func TestHeartSignedMedia(t *testing.T) {
+func TestIndividualSignedMedia(t *testing.T) {
 	s := newTestSite(t)
 	s.app.objects = testWorkObjects(t)
 	s.seed(t, 2)
-	assignTestWorkSession(t, s.app, "heart", 1)
+	assignTestWorkSession(t, s.app, "individual", 1)
 	_, err := s.app.db.Exec(`INSERT INTO works(student_id,filename,original_name,preview_filename,title,created_at) VALUES
 		(1,'clip.mp4','录像.mp4','','录像',''), (1,'page.docx','报告.docx','','报告',''),
 		(1,'photo.png','照片.png','photo-small.jpg','照片','')`)
@@ -101,17 +101,17 @@ func TestMediaSigningUnavailable(t *testing.T) {
 	}
 }
 
-func TestHLSignedMedia(t *testing.T) {
+func TestCollaborativeSignedMedia(t *testing.T) {
 	s := newTestSite(t)
 	s.app.objects = testWorkObjects(t)
-	camp := hlDefaultCampaign(t, s.app)
-	assignTestWorkSession(t, s.app, "hl", camp.ID)
-	students := hlSeedRoster(t, s, camp.ID, 2)
-	station, err := getHLStationByNo(t.Context(), s.app.db, camp.ID, 1)
+	camp := collaborativeDefaultCampaign(t, s.app)
+	assignTestWorkSession(t, s.app, "collaborative", camp.ID)
+	students := collaborativeSeedRoster(t, s, camp.ID, 2)
+	station, err := getCollaborativeStationByNo(t.Context(), s.app.db, camp.ID, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = s.app.db.Exec(`INSERT INTO hl_assets(id,campaign_id,scope,student_id,station_id,source,kind,filename,preview_filename,original_name,mime_type,created_at)
+	_, err = s.app.db.Exec(`INSERT INTO group_assets(id,campaign_id,scope,student_id,station_id,source,kind,filename,preview_filename,original_name,mime_type,created_at)
 		VALUES(1,?,'student',?,?,'student','image','photo.png','photo-small.jpg','照片.png','image/png','')`, camp.ID, students[0].ID, station.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -119,17 +119,17 @@ func TestHLSignedMedia(t *testing.T) {
 	s.get(t, "/m/"+students[1].Token+"/media/1", 404)
 	s.get(t, "/m/"+students[0].Token+"/media/1?v=old.png", 404)
 	s.login(t)
-	s.post(t, fmt.Sprintf("/admin/hl/publish?campaign=%d&station=%d", camp.ID, station.ID), url.Values{
+	s.post(t, fmt.Sprintf("/admin/collaborative/publish?campaign=%d&station=%d", camp.ID, station.ID), url.Values{
 		"action": {"publish"}, "draft_title": {"精选"}, "draft_version": {"1"}, "item_asset_id": {"1"},
 	}, 303)
 	var publicID string
-	if err := s.app.db.QueryRow(`SELECT public_id FROM hl_publish_items WHERE source_asset_id=1`).Scan(&publicID); err != nil {
+	if err := s.app.db.QueryRow(`SELECT public_id FROM session_publish_items WHERE source_asset_id=1`).Scan(&publicID); err != nil {
 		t.Fatal(err)
 	}
 	s.get(t, "/c/wrong/media/"+publicID, 404)
 	for _, path := range []string{
 		"/m/" + students[0].Token + "/media/1?",
-		fmt.Sprintf("/admin/hl/assets/1/file?campaign=%d&", camp.ID),
+		fmt.Sprintf("/admin/collaborative/assets/1/file?campaign=%d&", camp.ID),
 		"/c/" + camp.ShareToken + "/media/" + publicID + "?",
 	} {
 		q := signedMediaLocation(t, s, "GET", path+"size=preview", testWorkRoot+"previews/photo-small.jpg")

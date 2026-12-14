@@ -14,7 +14,7 @@
     {{range .Entries}}
     <li id="export-{{.ID}}">
       <div>
-        <strong class="{{if eq .Scope "hl"}}wb-group{{end}}">{{if eq .Scope "hl"}}小组研学{{else}}个人创作{{end}} #{{.ActivityID}}</strong>
+        <strong class="{{if eq .Scope "collaborative"}}wb-group{{end}}">{{if eq .Scope "collaborative"}}小组研学{{else}}个人创作{{end}} #{{.ActivityID}}</strong>
         <h2>{{.Title}}</h2>
         <span>{{.Created}} 申请</span>
       </div>
@@ -25,7 +25,7 @@
       {{else if eq .State "running"}}<strong>正在打包</strong>
       {{else}}
         <strong class="export-unavailable">{{if eq .State "failed"}}打包失败{{else if eq .State "expired"}}文件已过期{{else}}文件已清理{{end}}</strong>
-        <form method="post" action="{{if eq .Scope "hl"}}/admin/exports?campaign={{.ActivityID}}{{else}}/admin/exports?activity={{.ActivityID}}{{end}}">
+        <form method="post" action="{{if eq .Scope "collaborative"}}/admin/exports?campaign={{.ActivityID}}{{else}}/admin/exports?activity={{.ActivityID}}{{end}}">
           <input type="hidden" name="csrf" value="{{$.CSRF}}">
           <button class="button button-small button-soft">重新导出</button>
         </form>

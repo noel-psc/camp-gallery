@@ -42,17 +42,17 @@ def fixtures(page):
 
 def publish(page, base, station, files):
     if files:
-        page.goto(base + '/admin/hl/upload?campaign=1')
+        page.goto(base + '/admin/collaborative/upload?campaign=1')
         form = page.locator('#teacher-group form')
         csrf = form.locator('[name=csrf]').input_value()
         group = form.locator(f'[data-group-no="{station}"]').get_attribute('value')
         for name, mime, data in files:
-            response = page.request.post(base + '/admin/hl/upload?campaign=1&mode=group', multipart={
+            response = page.request.post(base + '/admin/collaborative/upload?campaign=1&mode=group', multipart={
                 'csrf': csrf, 'request_id': secrets.token_hex(16), 'group_id': group, 'auto_draft': '1',
                 'files': {'name': name, 'mimeType': mime, 'buffer': data},
             }, max_redirects=0)
             assert response.status == 303, (name, response.status)
-    page.goto(base + f'/admin/hl/publish?campaign=1&station={station}')
+    page.goto(base + f'/admin/collaborative/publish?campaign=1&station={station}')
     expect(page.locator('[data-draft-row]')).to_have_count(len(files))
     page.fill('#d-title', '沿途见闻' * 24 if station == 6 else f'研学手记{station}')
     page.fill('#d-proc', '小组的制作记录。' * 120 if station == 6 else '研学活动记录。')
@@ -74,12 +74,12 @@ def check_navigation(page, share):
         page.set_viewport_size({'width': width, 'height': height})
         page.goto(share + '/works')
         fits(page)
-        expect(page.locator('.hl-exhibit-progress a')).to_have_count(9)
-        nav = page.locator('.hl-public-links')
+        expect(page.locator('.collaborative-exhibit-progress a')).to_have_count(9)
+        nav = page.locator('.collaborative-public-links')
         expect(nav.locator('a')).to_have_text(['长征路线', '小组作品', '全营成果', '关于课程'])
         assert nav.evaluate('(e) => e.getBoundingClientRect().bottom === innerHeight && e.clientHeight < 65')
-        page.locator('.hl-public-menu summary').click()
-        expect(page.locator('.hl-public-menu').get_by_text('课堂投屏')).to_be_visible()
+        page.locator('.collaborative-public-menu summary').click()
+        expect(page.locator('.collaborative-public-menu').get_by_text('课堂投屏')).to_be_visible()
         page.keyboard.press('Escape')
         nav.get_by_text('全营成果').click()
         expect(page.locator('#works')).to_contain_text('全营成果正在整理')
@@ -94,39 +94,39 @@ def check_navigation(page, share):
 def check_map(page, share):
     page.set_viewport_size({'width': 844, 'height': 390})
     page.goto(share + '?station=10')
-    expect(page.locator('#hl-map-stage')).to_have_attribute('data-mode', 'cloud', timeout=30000)
-    page.locator('[aria-controls="hl-course"]').click(timeout=15000)
+    expect(page.locator('#collaborative-map-stage')).to_have_attribute('data-mode', 'cloud', timeout=30000)
+    page.locator('[aria-controls="collaborative-course"]').click(timeout=15000)
     expect(page.locator('[data-station-panel="10"]')).to_contain_text('全营成果正在整理')
-    page.locator('.hl-order-btn').nth(4).click()
+    page.locator('.collaborative-order-btn').nth(4).click()
     expect(page.locator('[data-station-panel="6"]')).to_be_visible()
-    expect(page.locator('.hl-map-node.is-active')).to_contain_text('静宁')
-    page.click('[aria-controls="hl-sandbox"]')
-    expect(page.locator('#hl-map-stage canvas')).to_be_visible(timeout=15000)
+    expect(page.locator('.collaborative-map-node.is-active')).to_contain_text('静宁')
+    page.click('[aria-controls="collaborative-sandbox"]')
+    expect(page.locator('#collaborative-map-stage canvas')).to_be_visible(timeout=15000)
     fits(page)
 
 
 def check_gallery(page, share, doc):
     page.set_viewport_size({'width': 390, 'height': 844})
     page.goto(share + '/works')
-    expect(page.locator('.hl-work-card')).to_have_count(2)
-    expect(page.locator('.hl-exhibit-progress li')).to_have_count(7)
+    expect(page.locator('.collaborative-work-card')).to_have_count(2)
+    expect(page.locator('.collaborative-exhibit-progress li')).to_have_count(7)
     capture(page, 'gallery')
-    filters = page.locator('.hl-exhibit-filter')
+    filters = page.locator('.collaborative-exhibit-filter')
     expect(filters.locator('form')).to_be_hidden()
     filters.locator('summary').click()
     filters.locator('[name=station]').select_option('6')
     filters.locator('[name=group]').select_option('6')
     filters.locator('[name=kind]').select_option('video')
     filters.locator('button').click()
-    expect(page.locator('.hl-work-card')).to_have_count(1)
-    expect(page.locator('.hl-work-card')).to_contain_text('静宁')
-    page.locator('.hl-work-thumb').click()
-    expect(page.locator('#hl-lightbox-img')).to_be_visible()
+    expect(page.locator('.collaborative-work-card')).to_have_count(1)
+    expect(page.locator('.collaborative-work-card')).to_contain_text('静宁')
+    page.locator('.collaborative-work-thumb').click()
+    expect(page.locator('#collaborative-lightbox-img')).to_be_visible()
     page.keyboard.press('Escape')
-    page.locator('.hl-work-card .hl-link').scroll_into_view_if_needed()
+    page.locator('.collaborative-work-card .collaborative-link').scroll_into_view_if_needed()
     before = page.evaluate('scrollY')
     assert before > 0
-    page.locator('.hl-work-card .hl-link').click()
+    page.locator('.collaborative-work-card .collaborative-link').click()
     expect(page.locator('#works video')).to_have_js_property('paused', True)
     with page.expect_download() as download:
         page.get_by_text('下载 DOCX').click()
@@ -137,8 +137,8 @@ def check_gallery(page, share, doc):
     fits(page)
     page.set_viewport_size({'width': 1200, 'height': 800})
     expect(filters.locator('form')).to_be_visible()
-    expect(page.locator('.hl-public-tools').get_by_text('课堂投屏')).to_be_visible()
-    expect(page.locator('.hl-public-tools').get_by_text('班级纪念册')).to_be_visible()
+    expect(page.locator('.collaborative-public-tools').get_by_text('课堂投屏')).to_be_visible()
+    expect(page.locator('.collaborative-public-tools').get_by_text('班级纪念册')).to_be_visible()
     fits(page)
 
 
@@ -147,8 +147,8 @@ def check_projector(page, share):
     media = []
     page.on('request', lambda r: media.append(r.resource_type) if r.resource_type == 'media' else None)
     page.goto(share + '/present?station=4')
-    expect(page.locator('#hl-present-history')).to_contain_text('本组成果正在整理')
-    assert page.locator('#hl-present-history').bounding_box()['width'] > 850
+    expect(page.locator('#collaborative-present-history')).to_contain_text('本组成果正在整理')
+    assert page.locator('#collaborative-present-history').bounding_box()['width'] > 850
     page.keyboard.press('f')
     page.wait_for_function('!!document.fullscreenElement')
     page.keyboard.press('PageDown')
@@ -158,10 +158,10 @@ def check_projector(page, share):
     expect(page.locator('[data-slide]:visible')).to_have_count(1)
     fits(page)
     capture(page, 'report')
-    page.locator('.hl-media-item img').click()
-    expect(page.locator('#hl-lightbox')).to_be_visible()
+    page.locator('.collaborative-media-item img').click()
+    expect(page.locator('#collaborative-lightbox')).to_be_visible()
     page.keyboard.press('PageDown')
-    expect(page.locator('#hl-lightbox')).to_be_hidden()
+    expect(page.locator('#collaborative-lightbox')).to_be_hidden()
     assert not media, 'video fetched before it was played'
     page.keyboard.press('ArrowRight')
     video = page.locator('video')
@@ -195,10 +195,10 @@ def check(base, password):
         page.set_default_timeout(6000)
         errors = []
         page.on('pageerror', lambda e: errors.append(e.message))
-        page.goto(base + '/honglian', wait_until='domcontentloaded')
+        page.goto(base + '/collaborative', wait_until='domcontentloaded')
         share = page.url
         check_navigation(page, share)
-        page.goto(base + '/admin/login?next=/admin/hl')
+        page.goto(base + '/admin/login?next=/admin/collaborative')
         page.fill('#password', password)
         page.click('form button')
         files = fixtures(page)
@@ -208,17 +208,17 @@ def check(base, password):
         check_projector(page, share)
         publish(page, base, 10, [])
         page.goto(share + '/present?station=10')
-        expect(page.locator('#hl-present-report')).to_contain_text('共同收尾说明')
+        expect(page.locator('#collaborative-present-report')).to_contain_text('共同收尾说明')
         page.get_by_text('历史讲解').click()
-        expect(page.locator('#hl-present-history')).to_be_visible()
+        expect(page.locator('#collaborative-present-history')).to_be_visible()
         page.get_by_text('全营总结').click()
-        expect(page.locator('#hl-present-report')).to_be_visible()
+        expect(page.locator('#collaborative-present-report')).to_be_visible()
         for station in (6, 10):
-            page.goto(base + f'/admin/hl/publish?campaign=1&station={station}')
+            page.goto(base + f'/admin/collaborative/publish?campaign=1&station={station}')
             page.once('dialog', lambda dialog: dialog.accept())
             page.click('[value=withdraw]')
             page.goto(share + '/works')
-            expect(page.locator('.hl-work-card')).to_have_count(1)
+            expect(page.locator('.collaborative-work-card')).to_have_count(1)
         expect(page.locator('main')).to_contain_text('全营成果正在整理')
         check_map(page, share)
         assert not errors, errors
@@ -236,7 +236,7 @@ if __name__ == '__main__':
         base = 'http://' + addr
         server = subprocess.Popen([binary], cwd=tmp, env={
             'ADMIN_PASSWORD': password, 'PUBLIC_BASE_URL': base, 'LISTEN_ADDR': addr,
-            'DATA_DIR': str(Path(tmp) / 'data'), 'HL_OSS_TILES': '0', 'HL_ROUTE_TILES': '0',
+            'DATA_DIR': str(Path(tmp) / 'data'), 'COLLABORATIVE_OSS_TILES': '0', 'COLLABORATIVE_ROUTE_TILES': '0',
         })
         try:
             for _ in range(100):

@@ -4,7 +4,7 @@
   {{$p := .}}
   <a href="/admin/projects">全部研学项目</a>
   <div class="wb-heading"><h1>{{.Title}}</h1><a class="button button-soft" href="/admin/projects/{{.ID}}/materials">项目资料</a></div>
-  <p>{{if eq .Kind "hl"}}小组研学 · 十站九组{{else}}个人创作{{end}}{{if .Description}}　{{.Description}}{{end}}</p>
+  <p>{{if eq .Kind "collaborative"}}小组研学 · 默认 {{.Course.Groups}} 组，{{.Course.Stations}} 站{{else}}个人创作{{end}}{{if .Description}}　{{.Description}}{{end}}</p>
   {{if not $.Staff}}
   <details><summary>编辑项目与默认任务</summary>{{template "project-form" $}}</details>
   {{end}}
@@ -18,10 +18,11 @@
           <p>{{.School}} {{.HeldOn}}{{if .Archived}} · 已归档{{end}}</p>
           <p>{{if .Capacity}}预计 {{.Capacity}} 人，{{end}}名单 {{.Students}} 人，作品 {{.Works}} 件</p>
           {{if .Task}}<p>{{.Task}}</p>{{end}}
-          <a href="/admin/workbench#{{if eq $p.Kind "hl"}}campaign{{else}}activity{{end}}-{{.ID}}">本期工作台</a>
+          <a href="/admin/workbench#{{if eq $p.Kind "collaborative"}}campaign{{else}}activity{{end}}-{{.ID}}">本期工作台</a>
           {{if not $.Staff}}
+          <a href="/admin/projects/{{$p.ID}}/sessions/{{.ID}}/page">{{if .Archived}}查看本期网页{{else}}编辑本期网页{{end}}</a>
           <a href="/admin/team#{{$p.Kind}}-{{.ID}}">教师分工</a>
-          <a href="{{if eq $p.Kind "hl"}}/admin/hl/campaigns?campaign={{.ID}}{{else}}/admin/activities?activity={{.ID}}#activity-{{.ID}}{{end}}">设置与归档</a>
+          <a href="{{if eq $p.Kind "collaborative"}}/admin/collaborative/campaigns?campaign={{.ID}}{{else}}/admin/activities?activity={{.ID}}#activity-{{.ID}}{{end}}">设置与归档</a>
           {{end}}
         </div>
       </article>
@@ -34,7 +35,7 @@
   <div class="project-layout">
     <section><h2>选择项目</h2>
     {{range .Projects.List}}
-      <a class="project-link" href="/admin/projects/{{.ID}}"><strong>{{.Title}}</strong><span>{{if eq .Kind "hl"}}小组研学{{else}}个人创作{{end}} · {{len .Sessions}} 期</span></a>
+      <a class="project-link" href="/admin/projects/{{.ID}}"><strong>{{.Title}}</strong><span>{{if eq .Kind "collaborative"}}小组研学{{else}}个人创作{{end}} · {{len .Sessions}} 期</span></a>
     {{else}}<p>还没有可查看的研学项目。</p>{{end}}</section>
     {{if not .Staff}}<section class="panel"><h2>创建新项目</h2>{{template "project-form" .}}</section>{{end}}
   </div>
@@ -46,7 +47,8 @@
 <form method="post" id="project-form">
   <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="project">
   <label>项目名称<input name="title" required maxlength="80" value="{{with .Projects.Current}}{{.Title}}{{end}}"></label>
-  {{if not .Projects.Current}}<label>征集方式<select name="kind"><option value="heart">个人创作</option><option value="hl">小组研学（十站九组）</option></select></label>{{end}}
+  {{if not .Projects.Current}}<label>征集方式<select name="kind"><option value="individual">个人创作</option><option value="collaborative" {{if .Projects.Collaborative}}selected{{end}}>小组研学</option></select></label>{{end}}
+  {{if or (not .Projects.Current) (eq .Projects.Current.Kind "collaborative")}}{{template "course-fields" .Projects.Current}}{{end}}
   <label>项目介绍<textarea name="description" maxlength="4000">{{with .Projects.Current}}{{.Description}}{{end}}</textarea></label>
   <label>默认任务<textarea name="task" maxlength="2000">{{with .Projects.Current}}{{.Task}}{{end}}</textarea></label>
   <p>任务显示在学生空间。修改默认任务不影响已经开设的期次。</p>
@@ -69,8 +71,27 @@
   <label>任务与课程设置<select name="config_id"><option value="">使用项目默认设置</option>{{range .Sessions}}<option value="{{.ID}}">沿用第{{.Number}}期 · {{.School}} {{.HeldOn}}</option>{{end}}</select></label>
   <label>学生名单<select name="roster_id"><option value="">不复制，稍后导入</option>{{range .Sessions}}{{if .Students}}<option value="{{.ID}}">复制第{{.Number}}期 · {{.School}}（{{.Students}}人）</option>{{end}}{{end}}</select></label>
   {{end}}
+  {{if eq .Kind "collaborative"}}{{template "course-fields" .}}{{end}}
+  <label>本期网页<select name="page_source">
+    <option value="standard">新建 · 标准页</option><option value="journal">新建 · 研学手记</option><option value="poster">新建 · 主题海报</option>
+    {{range .Sessions}}<option value="copy:{{.ID}}">复制第{{.Number}}期网页 · {{.School}} {{.HeldOn}}</option>{{end}}
+  </select></label>
+  <p>网页与课程设置分开选择。开期后可以单独编辑，不影响往期。</p>
   <p>每期重新生成二维码，教师需另行分配。不会复制往期作品或发布记录。</p>
   <button class="button">开设新一期</button>
   {{end}}
 </form>
+{{end}}
+
+{{define "course-fields"}}
+<fieldset class="course-settings">
+  <legend>小组与站点</legend>
+  <label>课程模板<select name="course"><option value="custom">自定课程</option><option value="history" {{if and . .Course.Historical}}selected{{end}}>长征路线 · 九组十站</option></select></label>
+  <div class="course-numbers">
+    <label>小组数<input type="number" name="groups" value="{{if .}}{{.Course.Groups}}{{else}}4{{end}}" min="1" max="30" required></label>
+    <label>站点数<input type="number" name="stations" value="{{if .}}{{.Course.Stations}}{{else}}5{{end}}" min="2" max="50" required></label>
+    <p>每组一站，最后一站全营共用，多出的站点用作教学。</p>
+  </div>
+  <label><input type="checkbox" name="map" value="1" {{if and . .Course.Map}}checked{{end}}> 显示路线图</label>
+</fieldset>
 {{end}}

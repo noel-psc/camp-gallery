@@ -53,7 +53,7 @@ func (a *App) registerChunks() {
 	a.cleanChunks(context.Background())
 	a.mux.HandleFunc("POST /s/{token}/chunks/{op}", s.serve)
 	a.mux.HandleFunc("POST /m/{token}/upload/chunks/{op}", s.serve)
-	a.mux.HandleFunc("POST /admin/hl/upload/chunks/{op}", a.adminOnly(s.serve))
+	a.mux.HandleFunc("POST /admin/collaborative/upload/chunks/{op}", a.adminOnly(s.serve))
 }
 
 func (s *chunkStore) root() string {
@@ -121,9 +121,9 @@ func (s *chunkStore) owner(w http.ResponseWriter, r *http.Request) (string, http
 			s.fail(w, r, 403, "上传时间已结束，作品可以继续查看")
 			return "", nil
 		}
-		return fmt.Sprintf("heart:%d:%d:%s", activity.ID, student.ID, student.Token), s.upload
+		return fmt.Sprintf("individual:%d:%d:%s", activity.ID, student.ID, student.Token), s.upload
 	case strings.HasPrefix(r.URL.Path, "/m/"):
-		student, camp, group, station, ok := s.hlStudentContext(w, r)
+		student, camp, group, station, ok := s.collaborativeStudentContext(w, r)
 		if !ok {
 			return "", nil
 		}
@@ -131,7 +131,7 @@ func (s *chunkStore) owner(w http.ResponseWriter, r *http.Request) (string, http
 			s.fail(w, r, 403, "上传时间已结束，作品可继续查看，如需补录请联系老师")
 			return "", nil
 		}
-		return fmt.Sprintf("hl:%d:%d:%d:%d:%s", camp.ID, student.ID, group.ID, station.ID, student.Token), s.hlStudentUpload
+		return fmt.Sprintf("collaborative:%d:%d:%d:%d:%s", camp.ID, student.ID, group.ID, station.ID, student.Token), s.collaborativeStudentUpload
 	default:
 		q := r.URL.Query()
 		mode := q.Get("mode")
@@ -139,12 +139,12 @@ func (s *chunkStore) owner(w http.ResponseWriter, r *http.Request) (string, http
 			s.fail(w, r, 400, "请选择活动和上传对象")
 			return "", nil
 		}
-		camp, ok := s.hlAdminCampaignFromQuery(w, r)
+		camp, ok := s.collaborativeAdminCampaignFromQuery(w, r)
 		if !ok {
 			return "", nil
 		}
-		target := hlUploadTarget{Campaign: camp, Scope: mode, IsTeacher: true, RequireBackfillConfirm: camp.Archived}
-		if code, msg := s.resolveHLUploadTarget(r.Context(), &target, q.Get); code != 0 {
+		target := collaborativeUploadTarget{Campaign: camp, Scope: mode, IsTeacher: true, RequireBackfillConfirm: camp.Archived}
+		if code, msg := s.resolveCollaborativeUploadTarget(r.Context(), &target, q.Get); code != 0 {
 			s.fail(w, r, code, msg)
 			return "", nil
 		}
@@ -152,7 +152,7 @@ func (s *chunkStore) owner(w http.ResponseWriter, r *http.Request) (string, http
 		if staff := staffFrom(r.Context()); staff != nil {
 			teacher = staff.ID
 		}
-		return fmt.Sprintf("teacher:%d:%d:%s:%d:%d:%d", teacher, camp.ID, mode, target.StudentID, target.GroupID, target.StationID), s.hlAdminUpload
+		return fmt.Sprintf("teacher:%d:%d:%s:%d:%d:%d", teacher, camp.ID, mode, target.StudentID, target.GroupID, target.StationID), s.collaborativeAdminUpload
 	}
 }
 

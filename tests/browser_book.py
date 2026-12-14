@@ -10,15 +10,15 @@ from browser_exhibit import fits, publish
 
 def check_book(page, base, password):
     page.set_default_timeout(6000)
-    page.goto(base + '/honglian')
+    page.goto(base + '/collaborative')
     share = page.url
     page.goto(share + '/book')
     expect(page.locator('article')).to_have_count(0)
     expect(page.locator('nav button')).to_have_count(0)
-    page.goto(base + '/admin/login?next=/admin/hl')
+    page.goto(base + '/admin/login?next=/admin/collaborative')
     page.fill('#password', password)
     page.click('form button')
-    page.goto(base + '/admin/hl/stations')
+    page.goto(base + '/admin/collaborative/stations')
     expect(page.locator('textarea[name=task_summary]').first).to_be_visible()
     pictures = []
     for width, height in [(180, 320), (640, 360)]:
@@ -27,10 +27,10 @@ def check_book(page, base, password):
         pictures.append((f'{width}.png', 'image/png', data.getvalue()))
     publish(page, base, 5, pictures)
     publish(page, base, 6, pictures[:1])
-    page.goto(base + '/admin/hl/upload')
+    page.goto(base + '/admin/collaborative/upload')
     page.fill('#teacher-camp textarea', '全班的最后一站')
     page.click('#teacher-camp button[type=submit]')
-    page.goto(base + '/admin/hl/publish?campaign=1&station=10')
+    page.goto(base + '/admin/collaborative/publish?campaign=1&station=10')
     page.fill('#d-title', '我们的合影与回忆')
     page.click('[name=add_asset_id]')
     page.click('[value=publish]')

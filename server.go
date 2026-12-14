@@ -48,9 +48,9 @@ type App struct {
 	live                                  liveHub
 	cfg                                   Config
 	db                                    *sql.DB
-	files, hlFiles                        *os.Root
+	files                                 *os.Root
 	mux                                   *http.ServeMux
-	views, hlViews                        map[string]*template.Template
+	views, collaborativeViews             map[string]*template.Template
 	assetHashes                           map[string]string
 	tileSigner                            *tileSigner
 	objects                               *workObjects
@@ -98,43 +98,40 @@ func NewApp(c Config, logger *slog.Logger) (*App, error) {
 		db.Close()
 		return nil, err
 	}
-	hlRoot, err := os.OpenRoot(filepath.Join(c.DataDir, "uploads", "hl"))
-	if err != nil {
-		root.Close()
-		db.Close()
-		return nil, err
-	}
 	if logger == nil {
 		logger = slog.Default()
 	}
 	a := &App{
-		cfg:              c,
-		objects:          objects,
-		db:               db,
-		files:            root,
-		hlFiles:          hlRoot,
-		logger:           logger,
-		now:              time.Now,
-		views:            map[string]*template.Template{},
-		hlViews:          map[string]*template.Template{},
-		assetHashes:      precomputeAssetHashes(),
-		mux:              http.NewServeMux(),
-		uploadSlots:      make(chan struct{}, c.MaxConcurrentUploads),
-		uploadQueue:      make(chan struct{}, c.MaxConcurrentUploads+c.MaxQueuedUploads),
-		exportSlots:      make(chan struct{}, 1),
-		largeUploadSlots: make(chan struct{}, 4),
-		qrExportSlots:    make(chan struct{}, 1),
-		attempts:         map[string]loginAttempt{},
+		cfg:                c,
+		objects:            objects,
+		db:                 db,
+		files:              root,
+		logger:             logger,
+		now:                time.Now,
+		views:              map[string]*template.Template{},
+		collaborativeViews: map[string]*template.Template{},
+		assetHashes:        precomputeAssetHashes(),
+		mux:                http.NewServeMux(),
+		uploadSlots:        make(chan struct{}, c.MaxConcurrentUploads),
+		uploadQueue:        make(chan struct{}, c.MaxConcurrentUploads+c.MaxQueuedUploads),
+		exportSlots:        make(chan struct{}, 1),
+		largeUploadSlots:   make(chan struct{}, 4),
+		qrExportSlots:      make(chan struct{}, 1),
+		attempts:           map[string]loginAttempt{},
 	}
-	if os.Getenv("HL_OSS_TILES") == "1" {
+	if env("COLLABORATIVE_OSS_TILES", os.Getenv("HL_OSS_TILES")) == "1" {
+		if host := os.Getenv("MAP_OSS_DOMAIN"); host != "" && !validMediaHost(host) {
+			a.Close()
+			return nil, errors.New("MAP_OSS_DOMAIN 必须是独立的 HTTPS 域名")
+		}
 		a.tileSigner = newTileSigner()
-		a.mux.HandleFunc("GET /hl-tiles/{file}", a.tileSigner.serve)
-		if os.Getenv("HL_ROUTE_TILES") == "1" {
+		a.mux.HandleFunc("GET /collaborative-tiles/{file}", a.tileSigner.serve)
+		if env("COLLABORATIVE_ROUTE_TILES", os.Getenv("HL_ROUTE_TILES")) == "1" {
 			if err := a.tileSigner.enableRoute(); err != nil {
 				a.Close()
 				return nil, fmt.Errorf("route tile index: %w", err)
 			}
-			a.mux.HandleFunc("GET /hl-tiles/route-v1/{tile...}", a.tileSigner.serve)
+			a.mux.HandleFunc("GET /collaborative-tiles/route-v1/{tile...}", a.tileSigner.serve)
 		}
 	}
 	a.uploadBudget = newByteBudget(c.UploadBytesPerSecond)
@@ -226,7 +223,11 @@ func NewApp(c Config, logger *slog.Logger) (*App, error) {
 	a.mux.HandleFunc("GET /admin/cards", a.adminOnly(a.cards))
 	a.mux.HandleFunc("GET /admin/qr/{token}", a.adminOnly(a.qr))
 	a.mux.HandleFunc("GET /admin/export", a.adminOnly(a.exportWorks))
-	if err := a.registerHL(); err != nil {
+	if err := a.registerCollaborative(); err != nil {
+		a.Close()
+		return nil, err
+	}
+	if err := a.registerSessionPages(); err != nil {
 		a.Close()
 		return nil, err
 	}
@@ -234,7 +235,7 @@ func NewApp(c Config, logger *slog.Logger) (*App, error) {
 		a.logger.Info("legacy database migrated", "backup", backup)
 	}
 	a.cleanStaging()
-	a.cleanHLStaging()
+	a.cleanCollaborativeStaging()
 	a.registerChunks()
 	a.registerLive()
 	a.registerExports()
@@ -252,9 +253,6 @@ func (a *App) Close() error {
 	if a.worker.cancel != nil {
 		a.worker.cancel()
 		a.worker.wg.Wait()
-	}
-	if a.hlFiles != nil {
-		a.hlFiles.Close()
 	}
 	if a.files != nil {
 		a.files.Close()
@@ -300,6 +298,9 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			return
 		}
+	}
+	if redirectLegacy(w, r) {
+		return
 	}
 	if r.Method == http.MethodPost && !strings.HasSuffix(r.URL.Path, "/chunks/status") && !strings.HasSuffix(r.URL.Path, "/chunks/part") {
 		defer a.live.notify()

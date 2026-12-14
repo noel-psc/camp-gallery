@@ -49,7 +49,7 @@ func TestObjectExportDownloadAndCleanup(t *testing.T) {
  (1,'photo.png','照片.png','作品',''),(1,'missing.png','遗失.png','缺失','')`); err != nil {
 		t.Fatal(err)
 	}
-	assignTestWorkSession(t, a, "heart", 1)
+	assignTestWorkSession(t, a, "individual", 1)
 	if err := a.objects.put(t.Context(), testWorkRoot+"originals/photo.png", bytes.NewReader(tinyPNG), int64(len(tinyPNG))); err != nil {
 		t.Fatal(err)
 	}
@@ -128,27 +128,27 @@ func TestObjectExportDownloadAndCleanup(t *testing.T) {
 	s.get(t, path, 410)
 }
 
-func TestObjectHLExportRawAndPublished(t *testing.T) {
+func TestObjectCollaborativeExportRawAndPublished(t *testing.T) {
 	s := newTestSite(t)
 	s.app.objects = testWorkObjects(t)
 	s.login(t)
-	camp := hlDefaultCampaign(t, s.app)
-	station, err := getHLStationByNo(t.Context(), s.app.db, camp.ID, 1)
+	camp := collaborativeDefaultCampaign(t, s.app)
+	station, err := getCollaborativeStationByNo(t.Context(), s.app.db, camp.ID, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.app.db.Exec(`INSERT INTO hl_assets(id,campaign_id,scope,station_id,source,kind,filename,original_name,created_at)
+	if _, err := s.app.db.Exec(`INSERT INTO group_assets(id,campaign_id,scope,station_id,source,kind,filename,original_name,created_at)
  VALUES(1,?,'group',?,'student','image','photo.png','照片.png','')`, camp.ID, station.ID); err != nil {
 		t.Fatal(err)
 	}
-	assignTestWorkSession(t, s.app, "hl", camp.ID)
+	assignTestWorkSession(t, s.app, "collaborative", camp.ID)
 	if err := s.app.objects.put(t.Context(), testWorkRoot+"originals/photo.png", bytes.NewReader(tinyPNG), int64(len(tinyPNG))); err != nil {
 		t.Fatal(err)
 	}
-	s.post(t, fmt.Sprintf("/admin/hl/publish?campaign=%d&station=%d", camp.ID, station.ID), url.Values{
+	s.post(t, fmt.Sprintf("/admin/collaborative/publish?campaign=%d&station=%d", camp.ID, station.ID), url.Values{
 		"action": {"publish"}, "draft_title": {"精选"}, "draft_version": {"1"}, "item_asset_id": {"1"},
 	}, 303)
-	data := s.get(t, fmt.Sprintf("/admin/hl/export?campaign=%d", camp.ID), 200)
+	data := s.get(t, fmt.Sprintf("/admin/collaborative/export?campaign=%d", camp.ID), 200)
 	files := exportContents(t, strings.NewReader(data), int64(len(data)))
 	for _, prefix := range []string{"原始素材/", "已发布成果/"} {
 		found := false
@@ -171,11 +171,11 @@ func TestLocalRetryReplacesInterruptedObjectExport(t *testing.T) {
 	if err := objects.put(t.Context(), "exports/interrupted.zip", strings.NewReader("stale"), 5); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.db.Exec(`INSERT INTO jobs(id,kind,scope,activity_id,state) VALUES(17,'export','heart',1,'running');
+	if _, err := a.db.Exec(`INSERT INTO jobs(id,kind,scope,activity_id,state) VALUES(17,'export','individual',1,'running');
  INSERT INTO export_objects(job_id,filename,size_bytes) VALUES(17,'interrupted.zip',5)`); err != nil {
 		t.Fatal(err)
 	}
-	job := backgroundJob{ID: 17, Kind: "export", Scope: "heart", ActivityID: 1}
+	job := backgroundJob{ID: 17, Kind: "export", Scope: "individual", ActivityID: 1}
 	if err := a.processExport(t.Context(), job); err != nil {
 		t.Fatal(err)
 	}
@@ -205,7 +205,7 @@ func TestUpgradeFromEightPreservesLocalExports(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(`DROP TABLE project_sessions; DROP TABLE export_objects; PRAGMA user_version=8;
- INSERT INTO jobs(id,kind,scope,activity_id,state) VALUES(17,'export','heart',1,'done')`); err != nil {
+ INSERT INTO jobs(id,kind,scope,activity_id,state) VALUES(17,'export','individual',1,'done')`); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Close(); err != nil {

@@ -72,7 +72,7 @@ func (c *chunkClient) status(t *testing.T, manifest []byte, offset int) string {
 	return filepath.Join(c.app.chunks.root(), result["session"].(string))
 }
 
-func TestChunksHeartResumeMultipleFiles(t *testing.T) {
+func TestChunksIndividualResumeMultipleFiles(t *testing.T) {
 	s := newTestSite(t)
 	s.seed(t, 2)
 	c := chunkClient{testSite: s, path: "/s/token-0", id: randomID()}
@@ -111,18 +111,19 @@ func TestChunksHeartResumeMultipleFiles(t *testing.T) {
 	if err != nil || len(works) != 3 {
 		t.Fatalf("published works = %d, err = %v", len(works), err)
 	}
+	prefix := testWorkPrefix(t, s.app, "individual", 1)
 	for _, work := range works {
 		if work.Title != "课堂记录" {
 			t.Fatalf("lost title %q", work.Title)
 		}
 		if work.IsArticle() {
-			if s.app.articleText(work) != "第一天" {
+			if s.app.articleText(prefix, work) != "第一天" {
 				t.Fatal("lost article")
 			}
 			continue
 		}
 		want := map[string][]byte{"照片.png": data[:chunkBytes-8], "片段.mp4": data[chunkBytes-8:]}[work.OriginalName]
-		got, err := os.ReadFile(filepath.Join(s.app.cfg.DataDir, "uploads", work.Filename))
+		got, err := s.app.files.ReadFile(prefix.key(workFile{name: work.Filename}))
 		if err != nil || !bytes.Equal(got, want) {
 			t.Fatalf("changed file bytes for %s: %v", work.OriginalName, err)
 		}
@@ -208,7 +209,8 @@ func TestChunksDirectResume(t *testing.T) {
 	if err != nil || len(works) != 1 || works[0].Title != "活动合影" {
 		t.Fatalf("published works = %d, err = %v", len(works), err)
 	}
-	got, err := os.ReadFile(filepath.Join(s.app.cfg.DataDir, "uploads", works[0].Filename))
+	prefix := testWorkPrefix(t, s.app, "individual", 1)
+	got, err := s.app.files.ReadFile(prefix.key(workFile{name: works[0].Filename}))
 	if err != nil || !bytes.Equal(got, data) {
 		t.Fatalf("stored bytes differ after resume: %v", err)
 	}
@@ -236,10 +238,10 @@ func TestChunksDirectSmallFileIntegrity(t *testing.T) {
 	}
 }
 
-func TestChunksHLStudentTeacherIsolation(t *testing.T) {
+func TestChunksCollaborativeStudentTeacherIsolation(t *testing.T) {
 	s := newTestSite(t)
-	camp := hlDefaultCampaign(t, s.app)
-	students := hlSeedRoster(t, s, camp.ID, 2)
+	camp := collaborativeDefaultCampaign(t, s.app)
+	students := collaborativeSeedRoster(t, s, camp.ID, 2)
 	data := buildMinimalMP4()
 	manifest := chunkList(data, chunkFile{"全营记录.mp4", int64(len(data))})
 	c := chunkClient{testSite: s, path: "/m/" + students[0].Token + "/upload", id: randomID()}
@@ -248,7 +250,7 @@ func TestChunksHLStudentTeacherIsolation(t *testing.T) {
 	other := c
 	other.path = "/m/" + students[1].Token + "/upload"
 	other.post(t, "finish", 0, []byte(`{}`), 409)
-	other.path = "/admin/hl/upload?campaign=1&mode=student&student_id=" + fmt.Sprint(students[0].ID)
+	other.path = "/admin/collaborative/upload?campaign=1&mode=student&student_id=" + fmt.Sprint(students[0].ID)
 	other.post(t, "finish", 0, []byte(`{}`), 401)
 	s.login(t)
 	other.post(t, "finish", 0, []byte(`{}`), 409)
@@ -257,30 +259,30 @@ func TestChunksHLStudentTeacherIsolation(t *testing.T) {
 	other.status(t, manifest, 0)
 	other.post(t, "part", 0, data, 200)
 	wrong := other
-	wrong.path = "/admin/hl/upload?campaign=1&mode=student&student_id=" + fmt.Sprint(students[1].ID)
+	wrong.path = "/admin/collaborative/upload?campaign=1&mode=student&student_id=" + fmt.Sprint(students[1].ID)
 	wrong.post(t, "finish", 0, []byte(`{}`), 409)
-	wrong.path = "/admin/hl/upload?campaign=1&mode=camp"
+	wrong.path = "/admin/collaborative/upload?campaign=1&mode=camp"
 	wrong.post(t, "finish", 0, []byte(`{}`), 409)
 	other.post(t, "finish", 0, []byte(fmt.Sprintf(`{"student_id":"%d"}`, students[1].ID)), 200)
-	assets, err := listHLAssets(context.Background(), s.app.db, HLAssetFilter{CampaignID: camp.ID})
+	assets, err := listCollaborativeAssets(context.Background(), s.app.db, CollaborativeAssetFilter{CampaignID: camp.ID})
 	if err != nil || len(assets) != 2 || assets[0].StudentID != students[0].ID || assets[1].StudentID != students[0].ID || assets[0].Source == assets[1].Source {
 		t.Fatal("student and teacher submissions were mixed or moved to a different student")
 	}
 }
 
-func TestChunksHLTeacherMembershipAndCampaign(t *testing.T) {
+func TestChunksCollaborativeTeacherMembershipAndCampaign(t *testing.T) {
 	s := newTestSite(t)
 	s.login(t)
-	s.post(t, "/admin/hl/campaigns?campaign=1", url.Values{"action": {"create"}, "title": {"第二期"}, "deadline": {"2099-12-01T12:00"}}, 303)
+	s.post(t, "/admin/collaborative/campaigns?campaign=1", url.Values{"action": {"create"}, "title": {"第二期"}, "deadline": {"2099-12-01T12:00"}}, 303)
 	password := randomID()
 	s.post(t, "/admin/team", url.Values{"action": {"create"}, "username": {"leader"}, "password": {password}}, 303)
 	assign := func(role string) {
-		s.post(t, "/admin/team", url.Values{"action": {role}, "username": {"leader"}, "kind": {"hl"}, "activity_id": {"1"}}, 303)
+		s.post(t, "/admin/team", url.Values{"action": {role}, "username": {"leader"}, "kind": {"collaborative"}, "activity_id": {"1"}}, 303)
 	}
 	assign("assistant")
 	teacher := teamBrowser(t, s)
 	teacher.post(t, "/admin/login", url.Values{"username": {"leader"}, "password": {password}}, 303)
-	c := chunkClient{testSite: teacher, path: "/admin/hl/upload?campaign=1&mode=camp", id: randomID()}
+	c := chunkClient{testSite: teacher, path: "/admin/collaborative/upload?campaign=1&mode=camp", id: randomID()}
 	data := buildMinimalMP4()
 	manifest := chunkList(data, chunkFile{"全营.mp4", int64(len(data))})
 	c.status(t, manifest, 0)
@@ -296,9 +298,9 @@ func TestChunksHLTeacherMembershipAndCampaign(t *testing.T) {
 	switched.testSite = s
 	switched.post(t, "finish", 0, []byte(`{}`), 409)
 	other := admin
-	other.path = "/admin/hl/upload?campaign=2&mode=camp"
+	other.path = "/admin/collaborative/upload?campaign=2&mode=camp"
 	other.post(t, "finish", 0, []byte(`{}`), 409)
-	if _, err := s.app.db.Exec("UPDATE hl_campaigns SET archived=1 WHERE id=1"); err != nil {
+	if _, err := s.app.db.Exec("UPDATE collaborative_sessions SET archived=1 WHERE id=1"); err != nil {
 		t.Fatal(err)
 	}
 	admin.post(t, "finish", 0, []byte(`{"backfill_confirm":"1"}`), 403)

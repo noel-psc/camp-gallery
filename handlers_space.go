@@ -6,8 +6,6 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
-	"path/filepath"
-	"strings"
 )
 
 func (a *App) studentActivity(w http.ResponseWriter, r *http.Request) (Student, Activity, bool) {
@@ -38,18 +36,31 @@ func (a *App) space(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	canEdit := activity.Editable(a.now())
+	var prefix workPrefix
 	for i := range works {
 		if works[i].IsArticle() {
-			works[i].ArticleText = a.articleText(works[i])
+			if prefix == "" {
+				prefix, err = a.workPrefix(r.Context(), "individual", activity.ID)
+				if err != nil {
+					a.internal(w, r, err)
+					return
+				}
+			}
+			works[i].ArticleText = a.articleText(prefix, works[i])
 		}
 	}
 	editing := canEdit && (len(works) == 0 || r.URL.Query().Get("edit") == "1")
-	task, err := a.sessionTask(r.Context(), "heart", activity.ID)
+	task, err := a.sessionTask(r.Context(), "individual", activity.ID)
 	if err != nil {
 		a.internal(w, r, err)
 		return
 	}
-	a.render(w, r, "space", Page{SessionTask: task, Student: child, Activity: activity, Works: works, Editable: canEdit, Editing: editing, RequestID: randomID()}, 200)
+	web, err := a.sessionPage(r.Context(), "individual", activity.ID)
+	if err != nil {
+		a.internal(w, r, err)
+		return
+	}
+	a.render(w, r, "space", Page{WebPage: web, Title: web.Title, SessionTask: task, Student: child, Activity: activity, Works: works, Editable: canEdit, Editing: editing, RequestID: randomID()}, 200)
 }
 func (a *App) media(w http.ResponseWriter, r *http.Request) {
 	child, _, ok := a.studentActivity(w, r)
@@ -76,29 +87,29 @@ func (a *App) media(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, 404, "这件作品已删除或替换")
 		return
 	}
-	if filepath.Base(work.Filename) != work.Filename || strings.HasPrefix(work.Filename, ".") {
+	if !validPreviewName(work.Filename) {
 		a.fail(w, r, 404, "作品文件不存在")
 		return
 	}
-	targetFile := work.Filename
-	etag := work.Filename
+	prefix, ok := a.mediaPrefix(w, r, "individual", child.ActivityID)
+	if !ok {
+		return
+	}
 	size := query.Get("size")
 	download := work.IsDocument() || query.Get("download") == "1"
-	if preview, suffix, ok := a.selectHLPreview(a.files, work.PreviewFilename, size, download); ok {
-		targetFile = preview
-		etag += suffix
-	}
-	contentType := mime.TypeByExtension(extension(targetFile))
+	target, suffix := a.selectWorkFile(prefix, work.Filename, work.PreviewFilename, size, download)
+	etag := work.Filename + suffix
+	contentType := mime.TypeByExtension(extension(target.name))
 	if work.IsDocument() {
-		contentType = hlMimeByExt[".docx"]
+		contentType = collaborativeMimeByExt[".docx"]
 	} else if contentType == "" {
 		contentType = "application/octet-stream"
 	}
 	if a.objects != nil {
-		a.redirectWorkMedia(w, r, "heart", child.ActivityID, workFile{targetFile, targetFile != work.Filename}, work.OriginalName, contentType, download)
+		a.redirectSignedObject(w, r, prefix.key(target), work.OriginalName, contentType, download, workMediaTTL)
 		return
 	}
-	file, err := a.files.Open(targetFile)
+	file, err := a.files.Open(prefix.key(target))
 	if err != nil {
 		a.fail(w, r, 404, "作品文件暂时不可用，请联系老师")
 		return
@@ -117,7 +128,7 @@ func (a *App) media(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", mime.FormatMediaType(disposition, map[string]string{"filename": work.OriginalName}))
 	// SQLite can reuse a deleted work ID. Cache only URLs bound to this file.
 	w.Header().Set("ETag", `"`+etag+`"`)
-	if query.Get("v") == work.Filename && (size == "" || targetFile != work.Filename) {
+	if query.Get("v") == work.Filename && (size == "" || target.preview) {
 		w.Header().Set("Cache-Control", "private, max-age=3600")
 	} else {
 		w.Header().Set("Cache-Control", "private, no-cache")
@@ -181,8 +192,8 @@ func (a *App) editWork(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if action == "delete" {
-		a.removeHeartFilesIfUnreferenced(child.ActivityID, [2]string{filename, previewFilename})
+		a.removeWorkFilesIfUnreferenced("individual", child.ActivityID, [2]string{filename, previewFilename})
 	}
-	a.auditHeartHelp(r, child, map[string]string{"delete": "教师删除作品", "save": "教师编辑作品"}[action])
+	a.auditIndividualHelp(r, child, map[string]string{"delete": "教师删除作品", "save": "教师编辑作品"}[action])
 	http.Redirect(w, r, "/s/"+url.PathEscape(child.Token)+"?edit=1&notice="+url.QueryEscape("作品已更新"), 303)
 }

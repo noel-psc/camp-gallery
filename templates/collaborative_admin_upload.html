@@ -1,0 +1,162 @@
+{{define "content"}}
+{{$limits := .UploadLimits}}
+<section class="collaborative-panel collaborative-mb">
+  <div class="collaborative-section-head">
+    <div>
+      {{if .Campaign.Archived}}
+      <h1>教师补录</h1>
+      <p class="collaborative-meta">请核对补录对象，勾选“确认补录到本期活动”后提交。补录素材不会自动加入草稿，也不会公开发布。</p>
+      {{else}}
+      <h1>教师上传</h1>
+      <p class="collaborative-meta">无需借用学生二维码即可直接上传。上传结果先保存到素材库，经“草稿与发布”正式上线。</p>
+      {{end}}
+    </div>
+    <div class="collaborative-flex-row">
+      <a class="collaborative-filter-chip" href="#teacher-student">个人代传</a>
+      <a class="collaborative-filter-chip" href="#teacher-group">小组上传</a>
+      <a class="collaborative-filter-chip" href="#teacher-camp">全营上传</a>
+    </div>
+  </div>
+</section>
+
+<div class="collaborative-stack">
+  <section class="collaborative-panel" id="teacher-student">
+    <h2>1. 个人代传</h2>
+    <p class="collaborative-meta">选择学生后自动关联其小组与对应站点，并标记为“教师代传”。</p>
+    <form class="collaborative-form" method="post" action="/admin/collaborative/upload?campaign={{.Campaign.ID}}&mode=student" enctype="multipart/form-data"
+          data-collaborative-upload-form
+          data-formats="{{$limits.Formats}}"
+          data-max-files="{{$limits.MaxFiles}}"
+          data-max-image-mb="{{$limits.MaxImageMB}}"
+          data-max-video-mb="{{$limits.MaxVideoMB}}"
+          data-max-doc-mb="{{$limits.MaxDocMB}}"
+          data-max-text-chars="{{.Campaign.MaxTextChars}}"
+          data-max-submit-images="{{.Campaign.MaxSubmitImages}}"
+          data-max-submit-videos="{{.Campaign.MaxSubmitVideos}}"
+          data-max-submit-mb="{{.Campaign.MaxSubmitMB}}"
+          data-timeout-ms="{{.UploadTimeoutMS}}">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <input type="hidden" name="request_id" value="{{.RequestID}}">
+      <div class="collaborative-form-row">
+        <div>
+          <label for="collaborative-student-filter">快速筛选学生（姓名/编号/班级/组）</label>
+          <input id="collaborative-student-filter" type="search" placeholder="输入姓名、编号或第X组…">
+        </div>
+        <div>
+          <label for="collaborative-student-select">目标学生（必选）</label>
+          <select id="collaborative-student-select" name="student_id" required>
+            <option value="">请选择学生…</option>
+            {{range .Students}}
+              <option value="{{.ID}}" data-group-no="{{.GroupNo}}">{{.GroupName}} · {{.ClassName}} · {{.StudentCode}} · {{.Name}}</option>
+            {{end}}
+          </select>
+        </div>
+      </div>
+      <div><label>标题（选填）</label><input type="text" name="title" maxlength="100" placeholder="例如：课堂作品记录"></div>
+      <div class="collaborative-file-picker">
+        <label>选择图片、视频或 DOCX 文档</label>
+        <input type="file" name="files" multiple accept="{{$limits.Accept}}">
+      </div>
+      <ul class="collaborative-preview-list" data-collaborative-preview-list hidden></ul>
+      <div><label>代录感想或说明（选填）</label><textarea name="body" rows="3"></textarea><div class="collaborative-char-count" data-collaborative-char-count>0 / {{.Campaign.MaxTextChars}} 字</div></div>
+      {{if .Campaign.Archived}}<label><input type="checkbox" name="backfill_confirm" value="1" required> 确认补录到本期活动</label>{{end}}
+      <div class="collaborative-progress-box" data-collaborative-feedback hidden>
+        <div class="collaborative-section-head"><strong data-collaborative-status>准备上传</strong><span data-collaborative-percent>0%</span></div>
+        <progress max="100" value="0"></progress>
+        <p class="collaborative-meta" data-collaborative-detail></p>
+      </div>
+      <div class="collaborative-flex-row">
+        <button type="submit" class="collaborative-btn">上传到该生空间</button>
+        <button type="button" class="collaborative-btn collaborative-btn-soft" data-collaborative-retry-failed hidden>仅重试失败项</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="collaborative-panel" id="teacher-group">
+    <h2>2. 小组上传</h2>
+    <p class="collaborative-meta">本期共 {{.Campaign.GroupCount}} 组。未锁定本组时，请手动确认目标小组。</p>
+    <form class="collaborative-form" method="post" action="/admin/collaborative/upload?campaign={{.Campaign.ID}}&mode=group" enctype="multipart/form-data"
+          data-collaborative-upload-form
+          data-formats="{{$limits.Formats}}"
+          data-max-files="{{$limits.MaxFiles}}"
+          data-max-image-mb="{{$limits.MaxImageMB}}"
+          data-max-video-mb="{{$limits.MaxVideoMB}}"
+          data-max-doc-mb="{{$limits.MaxDocMB}}"
+          data-max-text-chars="{{.Campaign.MaxTextChars}}"
+          data-max-submit-images="{{.Campaign.MaxSubmitImages}}"
+          data-max-submit-videos="{{.Campaign.MaxSubmitVideos}}"
+          data-max-submit-mb="{{.Campaign.MaxSubmitMB}}"
+          data-timeout-ms="{{.UploadTimeoutMS}}">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <input type="hidden" name="request_id" value="{{.RequestID}}">
+      <div>
+        <label for="collaborative-target-group">目标小组</label>
+        <select id="collaborative-target-group" name="group_id" data-collaborative-group-select required>
+          <option value="">请选择目标小组（必选）</option>
+          {{range .Groups}}
+            <option value="{{.ID}}" data-group-no="{{.GroupNo}}">{{.Name}} · 第{{.StationNo}}站 {{.StationName}}</option>
+          {{end}}
+        </select>
+      </div>
+      <div><label>标题（选填）</label><input type="text" name="title" maxlength="100"></div>
+      <div class="collaborative-file-picker">
+        <label>选择图片、视频或 DOCX 文档</label>
+        <input type="file" name="files" multiple accept="{{$limits.Accept}}">
+      </div>
+      <ul class="collaborative-preview-list" data-collaborative-preview-list hidden></ul>
+      <div><label>制作/游戏记录或感想（选填）</label><textarea name="body" rows="3"></textarea><div class="collaborative-char-count" data-collaborative-char-count>0 / {{.Campaign.MaxTextChars}} 字</div></div>
+      {{if not .Campaign.Archived}}<label><input type="checkbox" name="auto_draft" value="1"> 上传后直接加入本组发布草稿</label>{{end}}
+      {{if .Campaign.Archived}}<label><input type="checkbox" name="backfill_confirm" value="1" required> 确认补录到本期活动</label>{{end}}
+      <div class="collaborative-progress-box" data-collaborative-feedback hidden>
+        <div class="collaborative-section-head"><strong data-collaborative-status>准备上传</strong><span data-collaborative-percent>0%</span></div>
+        <progress max="100" value="0"></progress>
+        <p class="collaborative-meta" data-collaborative-detail></p>
+      </div>
+      <div class="collaborative-flex-row">
+        <button type="submit" class="collaborative-btn">上传到小组素材箱</button>
+        <button type="button" class="collaborative-btn collaborative-btn-soft" data-collaborative-retry-failed hidden>仅重试失败项</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="collaborative-panel" id="teacher-camp">
+    <h2>3. 全营上传（第 {{.Campaign.StationCount}} 站）</h2>
+    <p class="collaborative-meta">用于集体合影、活动记录等本期共有的素材，不计入小组提交。</p>
+    <form class="collaborative-form" method="post" action="/admin/collaborative/upload?campaign={{.Campaign.ID}}&mode=camp" enctype="multipart/form-data"
+          data-collaborative-upload-form
+          data-formats="{{$limits.Formats}}"
+          data-max-files="{{$limits.MaxFiles}}"
+          data-max-image-mb="{{$limits.MaxImageMB}}"
+          data-max-video-mb="{{$limits.MaxVideoMB}}"
+          data-max-doc-mb="{{$limits.MaxDocMB}}"
+          data-max-text-chars="{{.Campaign.MaxTextChars}}"
+          data-max-submit-images="{{.Campaign.MaxSubmitImages}}"
+          data-max-submit-videos="{{.Campaign.MaxSubmitVideos}}"
+          data-max-submit-mb="{{.Campaign.MaxSubmitMB}}"
+          data-timeout-ms="{{.UploadTimeoutMS}}">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <input type="hidden" name="request_id" value="{{.RequestID}}">
+      <div><label>标题（选填）</label><input type="text" name="title" maxlength="100" placeholder="例如：全营集体合影"></div>
+      <div class="collaborative-file-picker">
+        <label>选择全营图片、视频或文档</label>
+        <input type="file" name="files" multiple accept="{{$limits.Accept}}">
+      </div>
+      <ul class="collaborative-preview-list" data-collaborative-preview-list hidden></ul>
+      <div><label>全营共同收尾记录（选填）</label><textarea name="body" rows="3"></textarea><div class="collaborative-char-count" data-collaborative-char-count>0 / {{.Campaign.MaxTextChars}} 字</div></div>
+      {{if not .Campaign.Archived}}<label><input type="checkbox" name="auto_draft" value="1"> 上传后直接加入全营草稿</label>{{end}}
+      {{if .Campaign.Archived}}<label><input type="checkbox" name="backfill_confirm" value="1" required> 确认补录到本期活动</label>{{end}}
+      <div class="collaborative-progress-box" data-collaborative-feedback hidden>
+        <div class="collaborative-section-head"><strong data-collaborative-status>准备上传</strong><span data-collaborative-percent>0%</span></div>
+        <progress max="100" value="0"></progress>
+        <p class="collaborative-meta" data-collaborative-detail></p>
+      </div>
+      <div class="collaborative-flex-row">
+        <button type="submit" class="collaborative-btn">上传到全营素材库</button>
+        <button type="button" class="collaborative-btn collaborative-btn-soft" data-collaborative-retry-failed hidden>仅重试失败项</button>
+      </div>
+    </form>
+  </section>
+</div>
+<script src="{{asset "chunks.js"}}" defer></script>
+<script src="{{asset "collaborative-upload.js"}}" defer></script>
+{{end}}

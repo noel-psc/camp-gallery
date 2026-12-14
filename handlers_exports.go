@@ -67,9 +67,9 @@ func (a *App) requestExport(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, 400, "请选择一期活动")
 		return
 	}
-	scope, raw := "heart", query.Get("activity")
+	scope, raw := "individual", query.Get("activity")
 	if query.Has("campaign") {
-		scope, raw = "hl", query.Get("campaign")
+		scope, raw = "collaborative", query.Get("campaign")
 	}
 	id, err := parseID(raw)
 	if err != nil {
@@ -81,8 +81,8 @@ func (a *App) requestExport(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, 403, "仅负责人可导出本期资料")
 		return
 	}
-	if scope == "hl" {
-		_, err = getHLCampaignByID(ctx, a.db, id)
+	if scope == "collaborative" {
+		_, err = getCollaborativeCampaignByID(ctx, a.db, id)
 	} else {
 		_, err = getActivity(ctx, a.db, id)
 	}
@@ -134,8 +134,8 @@ func (e *exportEntry) scan(row interface{ Scan(...any) error }) error {
 // two periods have the same numeric ID, only the original scope can match.
 const exportQuery = `SELECT j.id,j.scope,j.activity_id,COALESCE(a.title,c.title),j.state,j.created_at,j.updated_at,
  COALESCE(o.filename,''),COALESCE(o.size_bytes,0)
- FROM jobs j LEFT JOIN activities a ON j.scope='heart' AND a.id=j.activity_id
- LEFT JOIN hl_campaigns c ON j.scope='hl' AND c.id=j.activity_id
+ FROM jobs j LEFT JOIN activities a ON j.scope='individual' AND a.id=j.activity_id
+ LEFT JOIN collaborative_sessions c ON j.scope='collaborative' AND c.id=j.activity_id
  LEFT JOIN export_objects o ON o.job_id=j.id AND o.size_bytes IS NOT NULL
  WHERE j.kind='export' AND j.teacher_id=? AND (a.id IS NOT NULL OR c.id IS NOT NULL)`
 

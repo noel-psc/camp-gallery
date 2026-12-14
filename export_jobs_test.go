@@ -51,31 +51,31 @@ func TestQueuedExportsDownloadAndExpiry(t *testing.T) {
 	s.login(t)
 	s.seed(t, 1)
 	s.upload(t, "token-0", randomID(), "个人作品", "原件.png", tinyPNG, 200)
-	var heart, group int64
+	var individual, group int64
 	func() {
 		s.app.exportSlots <- struct{}{}
 		defer func() { <-s.app.exportSlots }()
-		heart = submitTestExport(t, s, "activity=1")
+		individual = submitTestExport(t, s, "activity=1")
 		group = submitTestExport(t, s, "campaign=1")
-		if group == heart || submitTestExport(t, s, "activity=1") != heart {
+		if group == individual || submitTestExport(t, s, "activity=1") != individual {
 			t.Fatal("pending requests must be coalesced only within one period and scope")
 		}
-		s.get(t, fmt.Sprintf("/admin/exports/%d", heart), 409)
+		s.get(t, fmt.Sprintf("/admin/exports/%d", individual), 409)
 		pending := s.get(t, "/admin/exports", 200)
 		if !strings.Contains(pending, "等待打包") || strings.Contains(pending, "下载 ZIP") {
 			t.Fatal("unfinished archive is downloadable or absent from the queue")
 		}
 	}()
-	for _, id := range []int64{heart, group} {
+	for _, id := range []int64{individual, group} {
 		waitExportDone(t, s.app, id)
 	}
 	page := s.get(t, "/admin/exports", 200)
-	for _, link := range []string{fmt.Sprintf("/admin/exports/%d", heart), fmt.Sprintf("/admin/exports/%d", group)} {
+	for _, link := range []string{fmt.Sprintf("/admin/exports/%d", individual), fmt.Sprintf("/admin/exports/%d", group)} {
 		if !strings.Contains(page, `href="`+link+`"`) {
 			t.Fatalf("missing completed file: %s", link)
 		}
 	}
-	path := fmt.Sprintf("/admin/exports/%d", heart)
+	path := fmt.Sprintf("/admin/exports/%d", individual)
 	data := s.get(t, path, 200)
 	archive, err := zip.NewReader(strings.NewReader(data), int64(len(data)))
 	if err != nil {
@@ -112,12 +112,12 @@ func TestQueuedExportsDownloadAndExpiry(t *testing.T) {
 	if err != nil || resp.StatusCode != 206 || string(part) != data[5:25] || resp.Header.Get("Content-Range") != fmt.Sprintf("bytes 5-24/%d", len(data)) {
 		t.Fatalf("resume: %d %v %v", resp.StatusCode, resp.Header, err)
 	}
-	if _, err := s.app.db.Exec(`UPDATE jobs SET updated_at=unixepoch()-86400 WHERE id=?`, heart); err != nil {
+	if _, err := s.app.db.Exec(`UPDATE jobs SET updated_at=unixepoch()-86400 WHERE id=?`, individual); err != nil {
 		t.Fatal(err)
 	}
 	s.get(t, path, 410)
 	s.app.cleanExports(t.Context())
-	if _, err := os.Stat(s.app.exportPath(heart)); !os.IsNotExist(err) {
+	if _, err := os.Stat(s.app.exportPath(individual)); !os.IsNotExist(err) {
 		t.Fatalf("expired ZIP not removed: %v", err)
 	}
 	if !strings.Contains(s.get(t, "/admin/exports", 200), "重新导出") {
@@ -131,7 +131,7 @@ func TestQueuedExportOwnerAndRequester(t *testing.T) {
 	s.login(t)
 	password := randomID()
 	s.post(t, "/admin/team", url.Values{"action": {"create"}, "username": {"River"}, "password": {password}}, 303)
-	s.post(t, "/admin/team", url.Values{"action": {"owner"}, "kind": {"hl"}, "activity_id": {"1"}, "username": {"River"}}, 303)
+	s.post(t, "/admin/team", url.Values{"action": {"owner"}, "kind": {"collaborative"}, "activity_id": {"1"}, "username": {"River"}}, 303)
 	teacher := teamBrowser(t, s)
 	teacher.post(t, "/admin/login", url.Values{"username": {"River"}, "password": {password}}, 303)
 	teacher.post(t, "/admin/exports?activity=1", nil, 403)
@@ -151,7 +151,7 @@ func TestQueuedExportOwnerAndRequester(t *testing.T) {
 		t.Fatal("center mixed two requesters' archives")
 	}
 	// Retain ownership of the other activity with the same numeric ID.
-	if _, err := s.app.db.Exec(`UPDATE teacher_roles SET kind='heart' WHERE kind='hl'`); err != nil {
+	if _, err := s.app.db.Exec(`UPDATE teacher_roles SET kind='individual' WHERE kind='collaborative'`); err != nil {
 		t.Fatal(err)
 	}
 	teacher.get(t, teacherURL, 404)
@@ -162,7 +162,7 @@ func TestQueuedExportOwnerAndRequester(t *testing.T) {
 	if err := s.app.db.QueryRow(`SELECT teacher_id FROM jobs WHERE id=?`, teacherJob).Scan(&requester); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.app.processExport(t.Context(), backgroundJob{ID: teacherJob, Scope: "hl", ActivityID: 1, TeacherID: requester}); err == nil {
+	if err := s.app.processExport(t.Context(), backgroundJob{ID: teacherJob, Scope: "collaborative", ActivityID: 1, TeacherID: requester}); err == nil {
 		t.Fatal("worker regenerated an archive for a revoked owner")
 	}
 }
@@ -175,7 +175,7 @@ func TestQueuedExportRateAndCSRF(t *testing.T) {
 	s.post(t, "/admin/exports?activity=1", nil, 403)
 	s.csrf = valid
 	for range 6 {
-		if _, err := s.app.db.Exec(`INSERT INTO jobs(kind,scope,activity_id,state) VALUES('export','heart',1,'failed')`); err != nil {
+		if _, err := s.app.db.Exec(`INSERT INTO jobs(kind,scope,activity_id,state) VALUES('export','individual',1,'failed')`); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -188,7 +188,7 @@ func TestQueuedExportInterruptedAndRetried(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`INSERT INTO jobs(id,kind,scope,activity_id,state) VALUES(17,'export','heart',1,'running')`); err != nil {
+	if _, err := db.Exec(`INSERT INTO jobs(id,kind,scope,activity_id,state) VALUES(17,'export','individual',1,'running')`); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Close(); err != nil {
@@ -219,7 +219,7 @@ func TestQueuedExportInterruptedAndRetried(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.cfg.MinFreeBytes = 1 << 62
-	if err := a.processExport(t.Context(), backgroundJob{ID: 17, Scope: "heart", ActivityID: 1}); err == nil {
+	if err := a.processExport(t.Context(), backgroundJob{ID: 17, Scope: "individual", ActivityID: 1}); err == nil {
 		t.Fatal("disk reserve ignored")
 	}
 	after, err := os.ReadFile(a.exportPath(17))

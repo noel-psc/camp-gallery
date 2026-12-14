@@ -315,7 +315,8 @@ func TestUploadIdempotencyAndEditing(t *testing.T) {
 	if s.workCount(t) != 0 {
 		t.Fatal("delete failed")
 	}
-	if _, err := os.Stat(filepath.Join(s.app.cfg.DataDir, "uploads", works[0].Filename)); !os.IsNotExist(err) {
+	prefix := testWorkPrefix(t, s.app, "individual", 1)
+	if _, err := s.app.files.Stat(prefix.key(workFile{name: works[0].Filename})); !os.IsNotExist(err) {
 		t.Fatal("deleted file leaked")
 	}
 }
@@ -511,12 +512,13 @@ func TestEightyOneConcurrentUploads(t *testing.T) {
 		t.Fatalf("concurrency exceeded: %d", high.Load())
 	}
 	s.assertClean(t)
+	prefix := testWorkPrefix(t, s.app, "individual", 1)
 	rows, _ := s.app.db.Query("SELECT filename FROM works")
 	defer rows.Close()
 	for rows.Next() {
 		var name string
 		rows.Scan(&name)
-		info, err := os.Stat(filepath.Join(s.app.cfg.DataDir, "uploads", name))
+		info, err := s.app.files.Stat(prefix.key(workFile{name: name}))
 		if err != nil || info.Size() != int64(len(payload)) {
 			t.Fatal("incomplete file", name, err)
 		}
@@ -528,19 +530,22 @@ func TestCrashRecoveryPreservesCommittedFiles(t *testing.T) {
 	s.seed(t, 1)
 	s.upload(t, "token-0", randomID(), "", "图.png", tinyPNG, 200)
 	works, _ := listWorks(context.Background(), s.app.db, 1)
+	prefix := testWorkPrefix(t, s.app, "individual", 1)
 	orphan := randomID() + ".png"
-	os.WriteFile(filepath.Join(s.app.cfg.DataDir, "uploads", orphan), tinyPNG, 0600)
+	if err := s.app.files.WriteFile(prefix.key(workFile{name: orphan}), tinyPNG, 0600); err != nil {
+		t.Fatal(err)
+	}
 	stage := filepath.Join(s.app.cfg.DataDir, "uploads", ".staging", "upload-abandoned")
 	os.Mkdir(stage, 0700)
-	data, _ := json.Marshal([]string{works[0].Filename, orphan, "../camp.sqlite3"})
+	data, _ := json.Marshal(uploadJournal{1, []string{works[0].Filename, orphan, "../camp.sqlite3"}})
 	os.WriteFile(filepath.Join(stage, "manifest.json"), data, 0600)
 	old := time.Now().Add(-25 * time.Hour)
 	os.Chtimes(stage, old, old)
 	s.app.cleanStaging()
-	if _, err := os.Stat(filepath.Join(s.app.cfg.DataDir, "uploads", orphan)); !os.IsNotExist(err) {
+	if _, err := s.app.files.Stat(prefix.key(workFile{name: orphan})); !os.IsNotExist(err) {
 		t.Fatal("orphan not removed")
 	}
-	if _, err := os.Stat(filepath.Join(s.app.cfg.DataDir, "uploads", works[0].Filename)); err != nil {
+	if _, err := s.app.files.Stat(prefix.key(workFile{name: works[0].Filename})); err != nil {
 		t.Fatal("committed file deleted")
 	}
 	s.assertClean(t)

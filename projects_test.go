@@ -14,7 +14,7 @@ func TestProjectRepeatSameSchool(t *testing.T) {
 	s.seed(t, 1)
 	s.upload(t, "token-0", randomID(), "我的旧作", "photo.png", tinyPNG, 200)
 	var project int64
-	if err := s.app.db.QueryRow(`SELECT project_id FROM project_sessions WHERE kind='heart' AND activity_id=1`).Scan(&project); err != nil {
+	if err := s.app.db.QueryRow(`SELECT project_id FROM project_sessions WHERE kind='individual' AND activity_id=1`).Scan(&project); err != nil {
 		t.Fatal(err)
 	}
 	path := fmt.Sprintf("/admin/projects/%d", project)
@@ -53,7 +53,7 @@ func TestProjectRepeatSameSchool(t *testing.T) {
 	form.Set("held_on", "2027-02-29")
 	s.post(t, path, form, 400)
 	for _, method := range []string{"GET", "POST"} {
-		r := staffRequest(httptest.NewRequest(method, path, nil), "heart", 1, "owner")
+		r := staffRequest(httptest.NewRequest(method, path, nil), "individual", 1, "owner")
 		r.SetPathValue("project", fmt.Sprint(project))
 		w := httptest.NewRecorder()
 		s.app.projects(w, r)

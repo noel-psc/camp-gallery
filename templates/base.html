@@ -10,7 +10,7 @@
   {{if .Exports}}<link rel="stylesheet" href="{{asset "exports.css"}}">{{end}}
   {{if .Operations}}<link rel="stylesheet" href="{{asset "operations.css"}}">{{end}}
 </head>
-<body{{if useWorkOSS}} data-oss-upload="1"{{end}}>
+<body{{if and (eq .ActiveNav "") .WebPage.Visible}} class="edition edition-{{.WebPage.Palette}} edition-{{.WebPage.Layout}}"{{end}}{{if useWorkOSS}} data-oss-upload="1"{{end}}>
 <header class="site-header"><div class="header-inner">
   <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">S</span><span>SWEET少年<small>学生作品空间</small></span></a>
   <nav aria-label="主导航">{{if .IsAdmin}}
@@ -19,7 +19,7 @@
     {{if not .Staff}}
     <a href="/admin{{if and .ActiveNav .Activity.ID}}?activity={{.Activity.ID}}{{end}}" {{if eq .ActiveNav "students"}}aria-current="page"{{end}}>个人作品名单</a>
     <a href="/admin/activities{{if and .ActiveNav .Activity.ID}}?activity={{.Activity.ID}}#activity-{{.Activity.ID}}{{end}}" {{if eq .ActiveNav "activities"}}aria-current="page"{{end}}>个人创作管理</a>
-    <a href="/admin/hl">小组研学管理</a>
+    <a href="/admin/collaborative">小组研学管理</a>
     <a href="/admin/team" {{if eq .ActiveNav "team"}}aria-current="page"{{end}}>教师管理</a>
     <a href="/admin/operations" {{if .Operations}}aria-current="page"{{end}}>任务与记录</a>
     {{else}}

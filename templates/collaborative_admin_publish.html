@@ -1,0 +1,128 @@
+{{define "content"}}
+<section class="collaborative-panel collaborative-mb">
+  <div class="collaborative-toolbar">
+    <div>
+      <h1>第{{.Showcase.StationNo}}站 · {{.Showcase.StationName}}</h1>
+      <p class="collaborative-meta">
+        {{if .Showcase.IsFinale}}归属：全营共同终点{{else}}归属：{{.Showcase.GroupName}}{{end}} ·
+        {{if .Current.Published}}<span class="collaborative-badge collaborative-badge-green">当前公开：第{{.Current.Version.VersionNo}}版</span>{{else}}<span class="collaborative-badge collaborative-badge-muted">尚未公开发布</span>{{end}}
+      </p>
+    </div>
+    <form method="get" action="/admin/collaborative/publish" class="collaborative-flex-row">
+      <input type="hidden" name="campaign" value="{{.Campaign.ID}}">
+      <select name="station" aria-label="切换编辑站点">
+        {{range .Stations}}
+          {{if not (or .Group .Station.IsFinale)}}{{continue}}{{end}}
+          <option value="{{.Station.ID}}" {{if eq .Station.ID $.Showcase.StationID}}selected{{end}}>{{.Station.HistoryOrder}}. {{.Station.Name}}（第{{.Station.StationNo}}站）{{if .Published}} · 已发布{{end}}</option>
+        {{end}}
+      </select>
+      <button type="submit" class="collaborative-btn collaborative-btn-soft collaborative-btn-sm">切换</button>
+    </form>
+  </div>
+</section>
+
+<div class="collaborative-two-col">
+  <section class="collaborative-panel">
+    <h2>成果草稿编辑</h2>
+    <p class="collaborative-meta">修改草稿不会改变已公开发布的版本，确认后点击“更新发布”即可整组切换。</p>
+    <form id="collaborative-draft-form" class="collaborative-form" method="post" action="/admin/collaborative/publish?campaign={{.Campaign.ID}}&station={{.Showcase.StationID}}">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <input type="hidden" name="showcase_id" value="{{.Showcase.ID}}">
+      <input type="hidden" name="draft_version" value="{{.Showcase.DraftVersion}}">
+      <div><label for="d-title">成果标题（发布必填）</label><input id="d-title" type="text" name="draft_title" value="{{.Showcase.DraftTitle}}" maxlength="120" required></div>
+      <div><label for="d-sum">简短介绍</label><textarea id="d-sum" name="draft_summary" rows="2">{{.Showcase.DraftSummary}}</textarea></div>
+      <div><label for="d-proc">{{if .Showcase.IsFinale}}全营活动总结{{else}}活动过程记录{{end}}</label><textarea id="d-proc" name="draft_process" rows="3">{{.Showcase.DraftProcess}}</textarea></div>
+      <div><label for="d-refl">感想记录</label><textarea id="d-refl" name="draft_reflection" rows="3">{{.Showcase.DraftReflection}}</textarea></div>
+
+      <h3>已选入草稿的素材顺序{{if .Showcase.IsFinale}}（全营汇总不设小组数量上限）{{else}}（小组公开默认最多 {{.Campaign.MaxPublishImages}} 图、{{.Campaign.MaxPublishVideos}} 视频）{{end}}</h3>
+      {{$missing := 0}}
+      {{range .DraftEntries}}{{if .Missing}}{{$missing = addInt $missing 1}}{{end}}{{end}}
+      {{if $missing}}
+      <div class="collaborative-flash collaborative-flash-warn" role="alert">
+        <strong>草稿中有 {{$missing}} 条素材已被移除。</strong>
+        <p>下方只列出仍可用的素材。请核对顺序、说明和封面，确认后重新保存草稿，再继续添加素材或发布。</p>
+        {{range .DraftEntries}}{{if .Missing}}<div>缺失素材 #{{.Asset.ID}}{{if .Caption}}：{{.Caption}}{{end}}</div>{{end}}{{end}}
+        <label><input type="checkbox" required> 我已核对，确认保存时移除缺失素材</label>
+      </div>
+      {{end}}
+      <div id="collaborative-draft-items-list" class="collaborative-stack">
+        {{$num := 0}}
+        {{range $entry := .DraftEntries}}
+        {{if $entry.Missing}}{{continue}}{{end}}
+        {{$num = addInt $num 1}}
+        <div class="collaborative-preview-item" data-draft-row>
+          <input type="hidden" name="item_asset_id" value="{{$entry.Asset.ID}}">
+          {{if eq $entry.Asset.Kind "image"}}
+          <img class="collaborative-admin-thumb" src="/admin/collaborative/assets/{{$entry.Asset.ID}}/file?campaign={{$.Campaign.ID}}&size=preview" alt="{{$entry.Asset.Title}}" loading="lazy">
+          {{end}}
+          <div class="collaborative-flex-1">
+            <strong><span data-draft-num>{{$num}}.</span> {{$entry.Asset.Title}}</strong>
+            <div class="collaborative-meta">{{$entry.Asset.KindLabel}} · {{$entry.Asset.SourceLabel}}{{if $entry.Asset.StudentName}} · {{$entry.Asset.StudentName}}{{end}}</div>
+            <div class="collaborative-flex-row">
+              {{if eq $entry.Asset.Kind "image"}}
+              <label><input type="radio" name="cover_asset_id" value="{{$entry.Asset.ID}}" {{if eq $.Showcase.DraftCoverAssetID $entry.Asset.ID}}checked{{end}}> 设为封面</label>
+              {{end}}
+              {{if and $.Campaign.Historical $.Showcase.IsFinale}}
+              <select name="item_role_{{$entry.Asset.ID}}" aria-label="全营展示板块">
+                <option value="gallery" {{if eq $entry.Role "gallery"}}selected{{end}}>终点瞬间</option>
+                <option value="big_map" {{if eq $entry.Role "big_map"}}selected{{end}}>全营成果大地图</option>
+                <option value="group_photo" {{if eq $entry.Role "group_photo"}}selected{{end}}>集体合影</option>
+                <option value="greeting_card" {{if eq $entry.Role "greeting_card"}}selected{{end}}>新年贺卡记录</option>
+              </select>
+              {{else}}
+              <input type="hidden" name="item_role_{{$entry.Asset.ID}}" value="gallery">
+              {{end}}
+              <input type="text" name="item_caption_{{$entry.Asset.ID}}" value="{{$entry.Caption}}" placeholder="可选说明（选填）" maxlength="300">
+            </div>
+          </div>
+          <div class="collaborative-flex-row">
+            <button type="button" class="collaborative-btn collaborative-btn-soft collaborative-btn-sm" data-draft-up aria-label="上移">上移</button>
+            <button type="button" class="collaborative-btn collaborative-btn-soft collaborative-btn-sm" data-draft-down aria-label="下移">下移</button>
+            <button type="button" class="collaborative-btn collaborative-btn-danger collaborative-btn-sm" data-draft-remove>移除</button>
+          </div>
+        </div>
+        {{end}}
+        {{if not $num}}<div class="collaborative-empty-box">草稿暂无可用素材，可先保存纯文字草稿。</div>{{end}}
+      </div>
+
+      <div class="collaborative-flex-row">
+        <button type="submit" class="collaborative-btn collaborative-btn-soft" name="action" value="save_draft">保存草稿</button>
+        <button type="submit" class="collaborative-btn collaborative-btn-soft" name="action" value="save_and_preview">保存并预览</button>
+        {{if .CanManage}}<button type="submit" class="collaborative-btn" name="action" value="publish" {{if $missing}}disabled{{end}}>{{if .Current.Published}}更新发布{{else}}公开发布{{end}}</button>{{end}}
+      </div>
+    </form>
+
+    {{if and .Current.Published .CanManage}}
+    <hr class="collaborative-divider">
+    <form method="post" action="/admin/collaborative/publish?campaign={{.Campaign.ID}}&station={{.Showcase.StationID}}">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <input type="hidden" name="showcase_id" value="{{.Showcase.ID}}">
+      <input type="hidden" name="published_version_id" value="{{.Showcase.PublishedVersionID}}">
+      <button type="submit" class="collaborative-text-btn" name="action" value="withdraw" data-confirm="撤回后，公开页将显示“{{if .Showcase.IsFinale}}全营{{else}}本组{{end}}成果正在整理”。草稿、素材和站点内容都会保留。确定撤回吗？">撤回公开展示</button>
+    </form>
+    {{end}}
+  </section>
+
+  <section class="collaborative-panel">
+    <h2>本站候选素材</h2>
+    <p class="collaborative-meta">这里汇集了本组学生提交、教师代传及小组/全营上传素材；也可以去 <a href="/admin/collaborative/inbox?campaign={{.Campaign.ID}}">素材收集箱</a> 跨站选用。</p>
+    <div class="collaborative-stack">
+      {{range .Assets}}
+      <div class="collaborative-preview-item">
+        {{if eq .Kind "image"}}
+        <img class="collaborative-admin-thumb" src="/admin/collaborative/assets/{{.ID}}/file?campaign={{$.Campaign.ID}}&size=preview" alt="{{.Title}}" loading="lazy">
+        {{end}}
+        <div class="collaborative-flex-1">
+          <strong>{{.Title}}</strong>
+          <div class="collaborative-meta">{{.KindLabel}} · {{.SourceLabel}}{{if .StudentName}} · {{.StudentName}}{{end}}</div>
+          {{if eq .Kind "note"}}<div class="collaborative-meta">{{.Body}}</div>{{end}}
+        </div>
+        <button type="submit" form="collaborative-draft-form" formnovalidate class="collaborative-btn collaborative-btn-soft collaborative-btn-sm" name="add_asset_id" value="{{.ID}}" {{if $missing}}disabled{{end}}>加入草稿并保存</button>
+      </div>
+      {{else}}
+      <div class="collaborative-empty-box">本站暂无候选素材。</div>
+      {{end}}
+    </div>
+  </section>
+</div>
+{{end}}

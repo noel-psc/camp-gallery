@@ -23,7 +23,7 @@ func materialsPath(t *testing.T, site *testSite, kind string) (int64, string) {
 
 func sendMaterial(t *testing.T, site *testSite, path, csrf, category, name string, data []byte, status int) {
 	t.Helper()
-	code, _, body := hlUploadMultipart(t, site.client, site.server.URL+path,
+	code, _, body := collaborativeUploadMultipart(t, site.client, site.server.URL+path,
 		map[string]string{"csrf": csrf, "category": category}, "file", name, data)
 	if code != status {
 		t.Fatalf("upload %s: %d, want %d: %s", name, code, status, body)
@@ -34,19 +34,19 @@ func TestProjectMaterialsSharedBetweenSessionsOnly(t *testing.T) {
 	s := newTestSite(t)
 	s.login(t)
 	s.seed(t, 1)
-	project, path := materialsPath(t, s, "heart")
-	_, other := materialsPath(t, s, "hl")
+	project, path := materialsPath(t, s, "individual")
+	_, other := materialsPath(t, s, "collaborative")
 	if _, err := s.app.db.Exec(`INSERT INTO activities(title,deadline,created_at) SELECT title,deadline,created_at FROM activities WHERE id=1`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.app.db.Exec(`UPDATE project_sessions SET project_id=?,session_no=2,school='第二期学校' WHERE kind='heart' AND activity_id=2`, project); err != nil {
+	if _, err := s.app.db.Exec(`UPDATE project_sessions SET project_id=?,session_no=2,school='第二期学校' WHERE kind='individual' AND activity_id=2`, project); err != nil {
 		t.Fatal(err)
 	}
 	password := randomID()
 	s.post(t, "/admin/team", url.Values{"action": {"create"}, "username": {"第二期助教"}, "password": {password}}, 303)
-	s.post(t, "/admin/team", url.Values{"action": {"assistant"}, "username": {"第二期助教"}, "kind": {"heart"}, "activity_id": {"2"}}, 303)
+	s.post(t, "/admin/team", url.Values{"action": {"assistant"}, "username": {"第二期助教"}, "kind": {"individual"}, "activity_id": {"2"}}, 303)
 	if _, err := s.app.db.Exec(`INSERT INTO teachers(username,password_hash) VALUES('第一期负责人','');
- INSERT INTO teacher_roles(teacher_id,kind,activity_id,role) SELECT id,'heart',1,'owner' FROM teachers WHERE username='第一期负责人'`); err != nil {
+ INSERT INTO teacher_roles(teacher_id,kind,activity_id,role) SELECT id,'individual',1,'owner' FROM teachers WHERE username='第一期负责人'`); err != nil {
 		t.Fatal(err)
 	}
 	sendMaterial(t, s, path, s.csrf, "map", "教学路线.png", tinyPNG, 303)
@@ -77,10 +77,10 @@ func TestProjectMaterialsSharedBetweenSessionsOnly(t *testing.T) {
 	teacher.get(t, other+"/2", 404)
 	sendMaterial(t, teacher, path, teacher.csrf, "map", "路线.png", tinyPNG, 403)
 	teacher.post(t, path+"/1/remove", nil, 403)
-	s.post(t, "/admin/team", url.Values{"action": {"owner"}, "username": {"第二期助教"}, "kind": {"heart"}, "activity_id": {"2"}}, 303)
+	s.post(t, "/admin/team", url.Values{"action": {"owner"}, "username": {"第二期助教"}, "kind": {"individual"}, "activity_id": {"2"}}, 303)
 	teacher.get(t, path+"/1", 200)
 	sendMaterial(t, teacher, path, teacher.csrf, "map", "路线.png", tinyPNG, 403)
-	s.post(t, "/admin/team", url.Values{"action": {"remove"}, "username": {"第二期助教"}, "kind": {"heart"}, "activity_id": {"2"}}, 303)
+	s.post(t, "/admin/team", url.Values{"action": {"remove"}, "username": {"第二期助教"}, "kind": {"individual"}, "activity_id": {"2"}}, 303)
 	teacher.get(t, path, 404)
 	teacher.get(t, path+"/1", 404)
 	s.post(t, path+"/1/remove", nil, 303)
@@ -93,7 +93,7 @@ func TestProjectMaterialsSharedBetweenSessionsOnly(t *testing.T) {
 func TestProjectMaterialsValidationAndAttachments(t *testing.T) {
 	s := newTestSite(t)
 	s.login(t)
-	_, path := materialsPath(t, s, "heart")
+	_, path := materialsPath(t, s, "individual")
 	sendMaterial(t, s, path, "wrong", "map", "地图.png", tinyPNG, 403)
 	sendMaterial(t, s, path, s.csrf, "unknown", "地图.png", tinyPNG, 400)
 	sendMaterial(t, s, path, s.csrf, "map", "地图.geojson", []byte(`{"type":"other"}`), 400)
@@ -133,7 +133,7 @@ func TestProjectMaterialsMigrationRejectsOldSchema(t *testing.T) {
 func TestProjectMaterialsOSSAndMigration(t *testing.T) {
 	s := newTestSite(t)
 	s.login(t)
-	project, path := materialsPath(t, s, "hl")
+	project, path := materialsPath(t, s, "collaborative")
 	sendMaterial(t, s, path, s.csrf, "map", "本地地图.png", tinyPNG, 303)
 	ctx := t.Context()
 	o := testWorkObjects(t)

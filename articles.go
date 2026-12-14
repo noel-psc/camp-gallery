@@ -112,8 +112,11 @@ func stageArticle(stage, text, title string, studentID int64) (stagedWork, error
 	return stagedWork{Work: Work{StudentID: studentID, Filename: filename, OriginalName: name}, Path: path, Hash: hex.EncodeToString(hash[:])}, nil
 }
 
-func (a *App) articleText(work Work) string {
-	file, err := a.files.Open(work.Filename)
+func (a *App) articleText(prefix workPrefix, work Work) string {
+	if !validPreviewName(work.Filename) {
+		return "文章暂时无法读取，请联系老师。"
+	}
+	file, err := a.files.Open(prefix.key(workFile{name: work.Filename}))
 	if err != nil {
 		return "文章暂时无法读取，请联系老师。"
 	}

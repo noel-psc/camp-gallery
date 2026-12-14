@@ -16,6 +16,14 @@
 .period-line p { margin:4px 0; }
 .period-line a { display:inline-block; padding:10px 12px 10px 0; font-size:14px; }
 .project-book form label { font-size:14px; }
+.course-settings { border:0; padding:0; min-width:0; margin:16px 0; }
+.course-settings legend { font-weight:700; padding:0; color:var(--green); }
+.course-numbers { display:grid; grid-template-columns:1fr 1fr; gap:0 12px; }
+.course-numbers p { grid-column:1/-1; margin:0; }
+.course-settings input[type=checkbox] { width:auto; vertical-align:middle; margin-right:6px; }
+.project-book form:has([name=kind] option[value=individual]:checked) .course-settings,
+.project-book form:has([name=config_id] option:checked:not([value=""])) .course-settings,
+.course-settings:has(option[value=history]:checked) .course-numbers { display:none; }
 .project-book form :is(input,textarea,select) { margin-top:5px; max-width:100%; }
 @media(max-width:780px){
   .project-layout { grid-template-columns:minmax(0,1fr); gap:18px; }

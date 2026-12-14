@@ -30,8 +30,8 @@ type teamPage struct {
 
 // The same scope applies to the roster and to changes made from an open form.
 const teamPeriods = `WITH periods(kind,id,title,archived) AS (
-	SELECT 'hl',id,title,archived FROM hl_campaigns UNION ALL
-	SELECT 'heart',id,title,archived FROM activities
+	SELECT 'collaborative',id,title,archived FROM collaborative_sessions UNION ALL
+	SELECT 'individual',id,title,archived FROM activities
 ) SELECT kind,id,title,archived FROM periods p
 WHERE ?1 IS NULL OR EXISTS (
 	SELECT 1 FROM teacher_roles r JOIN teachers t ON t.id=r.teacher_id
@@ -167,7 +167,7 @@ func (a *App) updateTeam(ctx context.Context, form url.Values) (string, error) {
 	case "owner", "assistant", "remove":
 		kind := form.Get("kind")
 		id, err := parseID(form.Get("activity_id"))
-		if err != nil || (kind != "hl" && kind != "heart") {
+		if err != nil || (kind != "collaborative" && kind != "individual") {
 			return "", &teamProblem{400, "请选择有效的活动期次"}
 		}
 		return a.changeTeamRole(ctx, kind, id, name, action)
@@ -253,7 +253,7 @@ func (a *App) changeTeamRole(ctx context.Context, kind string, id int64, name, a
 		return "", err
 	}
 	label := "个人创作"
-	if kind == "hl" {
+	if kind == "collaborative" {
 		label = "小组研学"
 	}
 	return fmt.Sprintf("%s #%d「%s」%s", label, id, title, notice), tx.Commit()

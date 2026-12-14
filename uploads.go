@@ -47,7 +47,20 @@ func (a *App) reserveDisk(need int64) (func(), error) {
 	return func() { a.diskMu.Lock(); a.reserved -= need; a.diskMu.Unlock() }, nil
 }
 func (a *App) cleanStaging() {
-	root := filepath.Join(a.cfg.DataDir, "uploads", ".staging")
+	a.cleanWorkStaging("individual", ".staging")
+}
+
+func (a *App) cleanCollaborativeStaging() {
+	a.cleanWorkStaging("collaborative", "collaborative/.staging")
+}
+
+func validJournalFile(name string) bool {
+	ext := extension(name)
+	return validPreviewName(name) && len(strings.TrimSuffix(name, ext)) == 48 && (allowedExtension(ext) || ext == ".txt" || collaborativeAllowedExtension(ext))
+}
+
+func (a *App) cleanWorkStaging(scope, dir string) {
+	root := filepath.Join(a.cfg.DataDir, "uploads", dir)
 	entries, err := os.ReadDir(root)
 	if err != nil {
 		a.logger.Warn("staging cleanup unavailable", "error", err)
@@ -62,24 +75,21 @@ func (a *App) cleanStaging() {
 			continue
 		}
 		folder := filepath.Join(root, entry.Name())
+		data, err := os.ReadFile(filepath.Join(folder, "manifest.json"))
+		if err != nil && !os.IsNotExist(err) {
+			a.logger.Warn("staging journal unreadable", "error", err)
+			continue
+		}
 		var journal uploadJournal
-		if data, err := os.ReadFile(filepath.Join(folder, "manifest.json")); err == nil && journal.decode(data) {
-			prefix := a.cleanupWorkPrefix("heart", journal.ActivityID)
+		if journal.decode(data) && journal.ActivityID > 0 {
+			var files [][2]string
 			for _, name := range journal.Files {
-				if filepath.Base(name) != name || len(strings.TrimSuffix(name, extension(name))) != 48 || (!allowedExtension(extension(name)) && extension(name) != ".txt") {
-					continue
+				if validJournalFile(name) {
+					files = append(files, [2]string{name, ""})
 				}
-				var count int
-				if err := a.db.QueryRow("SELECT count(*) FROM works WHERE filename=?", name).Scan(&count); err != nil {
-					a.logger.Warn("staging reference check failed", "error", err)
-					continue
-				}
-				if count == 0 {
-					a.discardWork(prefix, workFile{name: name})
-					if err := a.files.Remove(name); err != nil && !os.IsNotExist(err) {
-						a.logger.Warn("orphan cleanup failed", "error", err)
-					}
-				}
+			}
+			if !a.removeWorkFilesIfUnreferenced(scope, journal.ActivityID, files...) {
+				continue // Keep the journal for the next startup.
 			}
 		}
 		if err := os.RemoveAll(folder); err != nil {
@@ -98,6 +108,27 @@ func (j *uploadJournal) decode(data []byte) bool {
 		return json.Unmarshal(data, &j.Files) == nil
 	}
 	return json.Unmarshal(data, j) == nil && j.ActivityID > 0
+}
+
+// Sync the journal before publishing either a local link or an OSS object.
+func (j uploadJournal) save(stage string) error {
+	encoded, err := json.Marshal(j)
+	if err != nil {
+		return err
+	}
+	manifest, err := os.OpenFile(filepath.Join(stage, "manifest.json"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0600)
+	if err != nil {
+		return err
+	}
+	_, err = manifest.Write(encoded)
+	if err == nil {
+		err = manifest.Sync()
+	}
+	closeErr := manifest.Close()
+	if err != nil {
+		return err
+	}
+	return closeErr
 }
 
 type stagedWork struct {
@@ -387,7 +418,7 @@ func (a *App) upload(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	a.auditHeartHelp(r, child, "教师代传作品")
+	a.auditIndividualHelp(r, child, "教师代传作品")
 	if wantsJSON(r) {
 		writeJSON(w, 200, map[string]any{"ok": true, "redirect": "/s/" + child.Token, "count": len(works)})
 		return
@@ -402,24 +433,35 @@ type uploadError struct {
 
 func (e *uploadError) Error() string { return e.Message }
 func (a *App) commitUpload(ctx context.Context, child Student, requestID, fingerprint, number string, works []stagedWork, started time.Time) (err error) {
-	// Keep remote I/O out of the SQLite writer transaction. Staged names are unique even on replay.
+	prefix, err := a.workPrefix(ctx, "individual", child.ActivityID)
+	if err != nil {
+		return err
+	}
+	if err := a.files.MkdirAll(prefix.key(workFile{}), 0700); err != nil {
+		return err
+	}
+	journal := uploadJournal{ActivityID: child.ActivityID, Files: make([]string, len(works))}
+	for i := range works {
+		journal.Files[i] = works[i].Filename
+	}
+	if err := journal.save(filepath.Dir(works[0].Path)); err != nil {
+		return err
+	}
+	// Staged names are unique even on replay. Release SQLite before rollback I/O.
 	committed := false
-	if a.objects != nil {
-		prefix, err := a.workPrefix(ctx, "heart", child.ActivityID)
-		if err != nil {
-			return err
-		}
-		for _, work := range works {
-			key := prefix.key(workFile{name: work.Filename})
-			defer func() {
-				if !committed {
-					a.discardObject(key)
-				}
-			}()
-			if err := a.objects.uploadFile(ctx, key, work.Path); err != nil {
-				return err
+	published := 0
+	defer func() {
+		if !committed {
+			for _, name := range journal.Files[:published] {
+				a.discardWork(prefix.key(workFile{name: name}))
 			}
 		}
+	}()
+	for _, work := range works {
+		if err := a.publishStagedWork(ctx, prefix, work.Filename, work.Path); err != nil {
+			return err
+		}
+		published++
 	}
 	tx, err := a.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -462,46 +504,8 @@ func (a *App) commitUpload(ctx context.Context, child Student, requestID, finger
 	if _, err = tx.ExecContext(ctx, "UPDATE students SET student_number=? WHERE id=?", number, child.ID); err != nil {
 		return err
 	}
-	// This journal makes a crash between file publication and SQL commit recoverable.
-	journal := make([]string, 0, len(works))
-	for _, work := range works {
-		journal = append(journal, work.Filename)
-	}
-	encoded, err := json.Marshal(uploadJournal{child.ActivityID, journal})
-	if err != nil {
-		return err
-	}
-	manifest, err := os.OpenFile(filepath.Join(filepath.Dir(works[0].Path), "manifest.json"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0600)
-	if err != nil {
-		return err
-	}
-	_, writeErr := manifest.Write(encoded)
-	if writeErr == nil {
-		writeErr = manifest.Sync()
-	}
-	closeErr := manifest.Close()
-	if writeErr != nil {
-		return writeErr
-	}
-	if closeErr != nil {
-		return closeErr
-	}
-	var published []string
-	defer func() {
-		if !committed {
-			for _, name := range published {
-				if removeErr := a.files.Remove(name); removeErr != nil {
-					a.logger.Error("upload rollback cleanup failed", "file", name, "error", removeErr)
-				}
-			}
-		}
-	}()
 	created := started.In(shanghai).Format(time.RFC3339Nano)
 	for _, work := range works {
-		if err := os.Rename(work.Path, filepath.Join(a.cfg.DataDir, "uploads", work.Filename)); err != nil {
-			return err
-		}
-		published = append(published, work.Filename)
 		result, err := tx.ExecContext(ctx, "INSERT INTO works (student_id,filename,preview_filename,original_name,title,created_at) VALUES (?,?,?,?,?,?)", child.ID, work.Filename, "", work.OriginalName, work.Title, created)
 		if err != nil {
 			return err
@@ -510,8 +514,8 @@ func (a *App) commitUpload(ctx context.Context, child Student, requestID, finger
 		if err != nil {
 			return err
 		}
-		if hlExtensionKind(extension(work.Filename)) == "image" {
-			if _, err := enqueueJob(ctx, tx, backgroundJob{Kind: "preview", Scope: "heart", ActivityID: child.ActivityID, ResourceID: workID}); err != nil {
+		if collaborativeExtensionKind(extension(work.Filename)) == "image" {
+			if _, err := enqueueJob(ctx, tx, backgroundJob{Kind: "preview", Scope: "individual", ActivityID: child.ActivityID, ResourceID: workID}); err != nil {
 				return err
 			}
 		}

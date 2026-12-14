@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/url"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -40,7 +39,8 @@ func TestAdminStudentChangesPreserveSpaceAndDeleteOnlySelectedStudent(t *testing
 	s.get(t, "/s/token-0", 404)
 	s.get(t, "/admin/qr/token-0", 404)
 	s.get(t, "/s/token-1/file/2", 200)
-	if _, err := os.Stat(filepath.Join(s.app.cfg.DataDir, "uploads", works[0].Filename)); !os.IsNotExist(err) {
+	prefix := testWorkPrefix(t, s.app, "individual", 1)
+	if _, err := s.app.files.Stat(prefix.key(workFile{name: works[0].Filename})); !os.IsNotExist(err) {
 		t.Fatal("deleted student's file remains")
 	}
 	var batches int

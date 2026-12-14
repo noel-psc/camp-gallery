@@ -2,11 +2,11 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
-const ids = require('../static/hl-route-v1.json');
-const pyramid = import('../static/hl-pyramid.mjs');
-const grid = import('../static/hl-grid.mjs');
+const ids = require('../static/map-route-v1.json');
+const pyramid = import('../static/collaborative-pyramid.mjs');
+const grid = import('../static/collaborative-grid.mjs');
 const three = import('../static/vendor/three.module.min.mjs');
-const plan = import('../scripts/hl_plan.mjs').then(m => m.planRoute());
+const plan = import('../scripts/collaborative_plan.mjs').then(m => m.planRoute());
 
 test('all nine course legs and ten stations retain native fine coverage and parent tiles', async () => {
   const { cell, atCell } = await grid;
@@ -14,7 +14,7 @@ test('all nine course legs and ten stations retain native fine coverage and pare
   const { hierarchy } = await pyramid;
   const index = hierarchy(ids);
   assert.deepEqual(tiles.map(t => t.id).sort(), ids);
-  const {default: legs} = await import('../static/hl-path.mjs');
+  const {default: legs} = await import('../static/collaborative-path.mjs');
   const order = [1,2,3,4,6,5,7,8,9,10];
   for (let i=1;i<order.length;i++) {
     const leg = legs[`${order[i-1]}-${order[i]}`];
@@ -41,7 +41,7 @@ test('all nine course legs and ten stations retain native fine coverage and pare
 
 test('a narrow interior ridge retains its surveyed elevation', async () => {
   const { meshTile } = await pyramid;
-  const { HEIGHT_SCALE } = await import('../static/hl-terrain.mjs');
+  const { HEIGHT_SCALE } = await import('../static/collaborative-terrain.mjs');
   const { MeshStandardMaterial } = await three;
   const b = (await grid).region('3/131/98');
   const data = new Uint16Array(4+b.samples**2);
@@ -56,7 +56,7 @@ test('a narrow interior ridge retains its surveyed elevation', async () => {
 });
 async function scene(lon, lat, aspect = 1.2) {
   const { cell, across, down } = await grid;
-  const { WORLD_W, WORLD_D } = await import('../static/hl-terrain.mjs');
+  const { WORLD_W, WORLD_D } = await import('../static/collaborative-terrain.mjs');
   const { PerspectiveCamera, Vector3 } = await three;
   const [c,r] = cell(lon,lat);
   const focus = new Vector3((c/across-0.5)*WORLD_W,0.16,(r/down-0.5)*WORLD_D);
@@ -231,7 +231,7 @@ test('a slow or failed edge does not hold the focal DEM hostage', async t => {
   }
   await advance();
   assert.ok(requested.has(blocked));
-  const {HEIGHT_SCALE} = await import('../static/hl-terrain.mjs');
+  const {HEIGHT_SCALE} = await import('../static/collaborative-terrain.mjs');
   const near = ()=>Math.round((stream.heightAt(focus.x,focus.z,0)-.14)/HEIGHT_SCALE);
   assert.equal(near(),300);
   assert.notEqual(stage.dataset.settled,'true');
@@ -301,7 +301,7 @@ test('turning through uncovered terrain keeps drawing the resident survey withou
 });
 
 test('fine terrain cuts its parent and meets the parent edge without flattening the interior', async () => {
-  const {assemble} = await import('../static/hl-lod.mjs');
+  const {assemble} = await import('../static/collaborative-lod.mjs');
   const {meshTile} = await pyramid;
   const {region,down} = await grid;
   const {MeshStandardMaterial} = await three;
@@ -339,8 +339,8 @@ test('fine terrain cuts its parent and meets the parent edge without flattening 
 });
 
 test('orbit strips preserve every rim post, exclude child footprints and restore the full survey', async () => {
-  const {orbitMesh} = await import('../static/hl-lod.mjs');
-  const {coverPatch} = await import('../static/hl-detail.mjs');
+  const {orbitMesh} = await import('../static/collaborative-lod.mjs');
+  const {coverPatch} = await import('../static/collaborative-detail.mjs');
   const {PlaneGeometry,Mesh} = await three;
   for (const [width,height,level,cut] of [[639,447,0,24],[264,264,1,44],[208,208,2,104],[312,312,3,0]]) {
     const geometry = new PlaneGeometry(1,1,width,height);
@@ -390,14 +390,14 @@ test('LRU cache protects recent hits without retaining excess downloads', async 
 });
 
 test('same-survey neighbours meet exactly without falling back to the overview at seams',
-  { skip: !process.env.HL_TEST_ROUTE_DIR }, async () => {
+  { skip: !process.env.COLLABORATIVE_TEST_ROUTE_DIR }, async () => {
     const { hierarchy, meshTile } = await pyramid;
     const { atCell, cell } = await grid;
     const { MeshStandardMaterial } = await three;
     const index = hierarchy(ids);
     const base = { reliefMat:new MeshStandardMaterial() };
     function make(b) {
-      const raw = readFileSync(join(process.env.HL_TEST_ROUTE_DIR,'tiles/route-v1',b.id+'.bin'));
+      const raw = readFileSync(join(process.env.COLLABORATIVE_TEST_ROUTE_DIR,'tiles/route-v1',b.id+'.bin'));
       return meshTile(b,Uint8Array.from(raw).buffer,base);
     }
     for (const p of (await plan).midpoints) for (const level of [1,2,3]) {

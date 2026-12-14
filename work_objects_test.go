@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/aliyun/alibabacloud-oss-go-sdk-v2/oss"
 	"github.com/aliyun/alibabacloud-oss-go-sdk-v2/oss/credentials"
@@ -66,22 +68,42 @@ func assignTestWorkSession(t *testing.T, a *App, kind string, id int64) {
 	}
 }
 
-func TestWorkHLOriginalAndPreviewCopies(t *testing.T) {
+func testWorkPrefix(t *testing.T, a *App, kind string, id int64) workPrefix {
+	t.Helper()
+	prefix, err := a.workPrefix(t.Context(), kind, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return prefix
+}
+
+// Recreate the pre-upgrade volume after seeding an old database fixture.
+func migrateTestVolume(t *testing.T, a *App) {
+	t.Helper()
+	if err := a.files.Remove(localWorksMarker); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrateLocalWorks(a.cfg.DataDir, a.db); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestWorkCollaborativeOriginalAndPreviewCopies(t *testing.T) {
 	s := newTestSite(t)
 	s.login(t)
-	camp := hlDefaultCampaign(t, s.app)
-	assignTestWorkSession(t, s.app, "hl", camp.ID)
-	students := hlSeedRoster(t, s, camp.ID, 1)
+	camp := collaborativeDefaultCampaign(t, s.app)
+	assignTestWorkSession(t, s.app, "collaborative", camp.ID)
+	students := collaborativeSeedRoster(t, s, camp.ID, 1)
 	o := testWorkObjects(t)
 	s.app.objects = o
 	data := buildExifRotatedJPEG(t, 1600, 800, 1)
-	code, receipt, _ := hlUploadMultipart(t, s.client, s.server.URL+"/m/"+students[0].Token+"/upload", map[string]string{"csrf": s.csrf, "request_id": randomID(), "batch_id": randomID(), "title": "课堂"}, "files", "work.jpg", data)
+	code, receipt, _ := collaborativeUploadMultipart(t, s.client, s.server.URL+"/m/"+students[0].Token+"/upload", map[string]string{"csrf": s.csrf, "request_id": randomID(), "batch_id": randomID(), "title": "课堂"}, "files", "work.jpg", data)
 	if code != 200 {
 		t.Fatalf("upload: %d", code)
 	}
 	id := int64(receipt["assets"].([]any)[0].(map[string]any)["ID"].(float64))
-	item := awaitHLImage(t, s, camp.ID, id)
-	if len(hlPreviewNames(item.PreviewFilename)) != 2 {
+	item := awaitCollaborativeImage(t, s, camp.ID, id)
+	if len(collaborativePreviewNames(item.PreviewFilename)) != 2 {
 		t.Fatal("no preview")
 	}
 	if err := migrateWorks(t.Context(), s.app.cfg.DataDir, "verify", o); err != nil {
@@ -91,11 +113,11 @@ func TestWorkHLOriginalAndPreviewCopies(t *testing.T) {
 func TestWorkActivityNamespaces(t *testing.T) {
 	s := newTestSite(t)
 	s.seed(t, 1)
-	assignTestWorkSession(t, s.app, "heart", 1)
+	assignTestWorkSession(t, s.app, "individual", 1)
 	if _, err := s.app.db.Exec(`INSERT INTO activities(id,title,deadline,created_at) VALUES(45,'下一期','2099-11-19T23:59:59+08:00','');
- UPDATE project_sessions SET project_id=81,session_no=8 WHERE kind='heart' AND activity_id=45;
- INSERT INTO projects(id,kind,title) VALUES(83,'hl','红联');
- UPDATE project_sessions SET project_id=83,session_no=7 WHERE kind='hl' AND activity_id=1;
+ UPDATE project_sessions SET project_id=81,session_no=8 WHERE kind='individual' AND activity_id=45;
+ INSERT INTO projects(id,kind,title) VALUES(83,'collaborative','红联');
+ UPDATE project_sessions SET project_id=83,session_no=7 WHERE kind='collaborative' AND activity_id=1;
  INSERT INTO students(id,activity_id,class_name,name,token) VALUES(2,45,'一班','学生','next');
  INSERT INTO works(id,student_id,filename,original_name,preview_filename,title,created_at) VALUES
  (1,1,'same-small.jpg','照片.jpg','legacy.jpg','',''),(2,2,'same-small.jpg','照片.jpg','legacy.jpg','','')`); err != nil {
@@ -109,17 +131,21 @@ func TestWorkActivityNamespaces(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	station, err := getHLStationByNo(ctx, s.app.db, 1, 1)
+	station, err := getCollaborativeStationByNo(ctx, s.app.db, 1, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.app.db.Exec(`INSERT INTO hl_assets(id,campaign_id,scope,station_id,source,kind,filename,original_name,created_at)
+	if _, err := s.app.db.Exec(`INSERT INTO group_assets(id,campaign_id,scope,station_id,source,kind,filename,original_name,created_at)
  VALUES(1,1,'group',?,'student','image','same-small.jpg','照片.jpg','')`, station.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(s.app.cfg.DataDir, "uploads", "hl", "same-small.jpg"), []byte("hl"), 0600); err != nil {
+	if err := s.app.files.Mkdir("hl", 0700); err != nil {
 		t.Fatal(err)
 	}
+	if err := s.app.files.WriteFile("hl/same-small.jpg", []byte("collaborative"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	migrateTestVolume(t, s.app)
 	if err := migrateWorks(ctx, s.app.cfg.DataDir, "copy", o); err != nil {
 		t.Fatal(err)
 	}
@@ -131,6 +157,9 @@ func TestWorkActivityNamespaces(t *testing.T) {
 	signedMediaLocation(t, s, "GET", "/s/next/file/2?size=preview", next+preview)
 	s.post(t, "/s/token-0/work/1", url.Values{"action": {"delete"}, "work_version": {"same-small.jpg"}}, 303)
 	for _, name := range []string{original, preview} {
+		if _, err := s.app.files.Stat(testWorkRoot + name); !os.IsNotExist(err) {
+			t.Fatalf("deleted local file %s still available: %v", name, err)
+		}
 		if body, err := o.get(ctx, testWorkRoot+name); !errors.Is(err, os.ErrNotExist) {
 			if body != nil {
 				body.Close()
@@ -141,7 +170,7 @@ func TestWorkActivityNamespaces(t *testing.T) {
 	if err := migrateWorks(ctx, s.app.cfg.DataDir, "verify", o); err != nil {
 		t.Fatal(err)
 	}
-	for key, want := range map[string]string{next + original: "same-small.jpg", next + preview: "legacy.jpg", other + original: "hl"} {
+	for key, want := range map[string]string{next + original: "same-small.jpg", next + preview: "legacy.jpg", other + original: "collaborative"} {
 		r, err := o.get(ctx, key)
 		if err != nil {
 			t.Fatal(err)
@@ -159,7 +188,7 @@ func TestWorkMissingSession(t *testing.T) {
 	s.seed(t, 1)
 	s.app.objects = testWorkObjects(t)
 	if _, err := s.app.db.Exec(`INSERT INTO works(student_id,filename,original_name,title,created_at) VALUES(1,'a.png','照片.png','','');
- DELETE FROM project_sessions WHERE kind='heart' AND activity_id=1`); err != nil {
+ DELETE FROM project_sessions WHERE kind='individual' AND activity_id=1`); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(s.app.cfg.DataDir, "uploads", "a.png"), tinyPNG, 0600); err != nil {
@@ -176,7 +205,7 @@ func TestWorkMissingSession(t *testing.T) {
 func TestWorkMigration(t *testing.T) {
 	s := newTestSite(t)
 	s.seed(t, 1)
-	assignTestWorkSession(t, s.app, "heart", 1)
+	assignTestWorkSession(t, s.app, "individual", 1)
 	dir := s.app.cfg.DataDir
 	if _, err := s.app.db.Exec(`INSERT INTO works(student_id,filename,original_name,preview_filename,title,created_at) VALUES(1,'a.png','原件.png','b-small.jpg','','')`); err != nil {
 		t.Fatal(err)
@@ -186,6 +215,7 @@ func TestWorkMigration(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	migrateTestVolume(t, s.app)
 	o := testWorkObjects(t)
 	ctx := t.Context()
 	run := func(mode string) error { return migrateWorks(ctx, dir, mode, o) }
@@ -209,11 +239,209 @@ func TestWorkMigration(t *testing.T) {
 	if run("copy") == nil || run("verify") == nil {
 		t.Fatal("conflicting object overwritten or accepted")
 	}
-	b, err := os.ReadFile(filepath.Join(dir, "uploads", "b-large.jpg"))
+	b, err := s.app.files.ReadFile(testWorkRoot + "previews/b-large.jpg")
 	if err != nil || string(b) != "b-large.jpg" {
 		t.Fatal("original changed")
 	}
 }
+func TestLocalWorksMigrationResumesWithoutOverwriting(t *testing.T) {
+	s := newTestSite(t)
+	s.seed(t, 1)
+	a := s.app
+	assignTestWorkSession(t, a, "individual", 1)
+	if _, err := a.db.Exec(`INSERT INTO works(id,student_id,filename,original_name,preview_filename,title,created_at)
+		VALUES(1,1,'photo.png','原图.png','preview.jpg','','')`); err != nil {
+		t.Fatal(err)
+	}
+	root := a.files
+	if err := root.Remove(localWorksMarker); err != nil {
+		t.Fatal(err)
+	}
+	if err := root.WriteFile("photo.png", tinyPNG, 0600); err != nil {
+		t.Fatal(err)
+	}
+	run := func() error { return migrateLocalWorks(a.cfg.DataDir, a.db) }
+	if err := run(); !errors.Is(err, os.ErrNotExist) || !strings.Contains(err.Error(), "preview.jpg") {
+		t.Fatalf("missing preview not reported: %v", err)
+	}
+	const original = testWorkRoot + "originals/photo.png"
+	const preview = testWorkRoot + "previews/preview.jpg"
+	if err := root.MkdirAll(filepath.Dir(preview), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for name, data := range map[string]string{"preview.jpg": "legacy", preview: "conflict", "unused.jpg": "unrelated"} {
+		if err := root.WriteFile(name, []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := run(); err == nil {
+		t.Fatal("conflicting file accepted")
+	}
+	for name, want := range map[string]string{"photo.png": string(tinyPNG), "preview.jpg": "legacy", preview: "conflict"} {
+		if b, err := root.ReadFile(name); err != nil || string(b) != want {
+			t.Fatalf("failed migration changed %s: %v", name, err)
+		}
+	}
+	if err := root.Remove(preview); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate interruption after linking one file and retiring another.
+	if err := root.Link("preview.jpg", preview); err != nil {
+		t.Fatal(err)
+	}
+	if err := root.MkdirAll(filepath.Dir(original), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := root.Link("photo.png", original); err != nil && !os.IsExist(err) {
+		t.Fatal(err)
+	}
+	if err := root.Remove("photo.png"); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := root.ReadFile("unused.jpg"); err != nil || string(b) != "unrelated" {
+		t.Fatalf("unreferenced file changed: %v", err)
+	}
+	if _, err := root.Stat("preview.jpg"); !os.IsNotExist(err) {
+		t.Fatalf("old name still present: %v", err)
+	}
+	if s.get(t, "/s/token-0/file/1", 200) != string(tinyPNG) || s.get(t, "/s/token-0/file/1?size=preview", 200) != "legacy" {
+		t.Fatal("resumed migration changed media")
+	}
+	if err := root.Remove(original); err != nil {
+		t.Fatal(err)
+	}
+	if err := root.WriteFile("photo.png", []byte("wrong session"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(); err != nil {
+		t.Fatal(err)
+	}
+	s.get(t, "/s/token-0/file/1", 404)
+}
+
+func TestLocalWorksSnapshotAndLegacyJournals(t *testing.T) {
+	s := newTestSite(t)
+	a := s.app
+	camp := collaborativeDefaultCampaign(t, a)
+	assignTestWorkSession(t, a, "collaborative", camp.ID)
+	name := randomID() + ".png"
+	if _, err := a.db.Exec(`INSERT INTO session_publish_versions(id,campaign_id,showcase_id,version_no,title,published_at)
+		SELECT 1,campaign_id,id,1,'成果','' FROM session_showcases WHERE campaign_id=? LIMIT 1`, camp.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.db.Exec(`UPDATE session_showcases SET published_version_id=1 WHERE id=(SELECT showcase_id FROM session_publish_versions WHERE id=1)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.db.Exec(`INSERT INTO session_publish_items(version_id,campaign_id,public_id,kind,filename,preview_filename,original_name)
+		VALUES(1,?,'snapshot','image',?,'snap-small.jpg','合影.png')`, camp.ID, name); err != nil {
+		t.Fatal(err)
+	}
+	root := a.files
+	old := time.Now().Add(-25 * time.Hour)
+	for _, base := range []string{"hl", ""} {
+		folder := filepath.Join(base, ".staging", "upload-abandoned")
+		if err := root.MkdirAll(folder, 0700); err != nil {
+			t.Fatal(err)
+		}
+		orphan := randomID() + ".png"
+		if err := root.WriteFile(filepath.Join(base, orphan), tinyPNG, 0600); err != nil {
+			t.Fatal(err)
+		}
+		var journal any = []string{orphan}
+		if base == "hl" {
+			journal = uploadJournal{camp.ID, []string{orphan, name}}
+		}
+		data, err := json.Marshal(journal)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := root.WriteFile(filepath.Join(folder, "manifest.json"), data, 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := root.Chtimes(folder, old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for file, text := range map[string]string{name: "original", "snap-small.jpg": "small", "snap-large.jpg": "large"} {
+		if err := root.WriteFile("hl/"+file, []byte(text), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	migrateTestVolume(t, a)
+	a.cleanStaging()
+	a.cleanCollaborativeStaging()
+	for _, pattern := range []string{"*.png", "hl/*.png", "hl/*.jpg", "hl/.staging/upload-*", "collaborative/.staging/upload-*", ".staging/upload-*"} {
+		if files, err := filepath.Glob(filepath.Join(root.Name(), pattern)); err != nil || len(files) != 0 {
+			t.Fatalf("legacy files or journals remain: %v %v", files, err)
+		}
+	}
+	a.removeWorkFilesIfUnreferenced("collaborative", camp.ID, [2]string{name, "snap-small.jpg"})
+	path := "/c/" + camp.ShareToken + "/media/snapshot"
+	for query, want := range map[string]string{"": "original", "?size=preview": "small", "?size=medium": "large", "?size=preview&download=1": "original"} {
+		if got := s.get(t, path+query, 200); got != want {
+			t.Fatalf("snapshot %s: got %q, want %q", query, got, want)
+		}
+	}
+}
+
+func TestLocalWorkRecoveryRetriesMissingSession(t *testing.T) {
+	s := newTestSite(t)
+	a := s.app
+	s.seed(t, 1)
+	name := randomID() + ".png"
+	if _, err := a.db.Exec(`INSERT INTO works(student_id,filename,original_name,title,created_at) VALUES(1,?,'已保存.png','','')`, name); err != nil {
+		t.Fatal(err)
+	}
+	prefix := testWorkPrefix(t, a, "individual", 1)
+	if _, err := a.db.Exec(`INSERT INTO activities(id,title,deadline,created_at) VALUES(42,'另一场','','');
+		UPDATE project_sessions SET session_no=7 WHERE kind='individual' AND activity_id=42`); err != nil {
+		t.Fatal(err)
+	}
+	other := testWorkPrefix(t, a, "individual", 42)
+	for _, p := range []workPrefix{prefix, other} {
+		if err := a.files.MkdirAll(string(p)+"originals", 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := a.files.WriteFile(string(p)+"originals/"+name, tinyPNG, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stage := filepath.Join(a.files.Name(), ".staging", "upload-stale")
+	if err := os.Mkdir(stage, 0700); err != nil {
+		t.Fatal(err)
+	}
+	journal := uploadJournal{42, []string{name}}
+	if err := journal.save(stage); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-25 * time.Hour)
+	if err := os.Chtimes(stage, old, old); err != nil {
+		t.Fatal(err)
+	}
+	var project int64
+	if err := a.db.QueryRow(`DELETE FROM project_sessions WHERE kind='individual' AND activity_id=42 RETURNING project_id`).Scan(&project); err != nil {
+		t.Fatal(err)
+	}
+	a.cleanStaging()
+	if _, err := os.Stat(stage); err != nil {
+		t.Fatalf("unresolved journal lost: %v", err)
+	}
+	if _, err := a.db.Exec(`INSERT INTO project_sessions(project_id,session_no,kind,activity_id) VALUES(?,7,'individual',42)`, project); err != nil {
+		t.Fatal(err)
+	}
+	a.cleanStaging()
+	s.assertClean(t)
+	if _, err := a.files.Stat(string(other) + "originals/" + name); !os.IsNotExist(err) {
+		t.Fatalf("another session kept the orphan alive: %v", err)
+	}
+	if got := s.get(t, "/s/token-0/file/1", 200); got != string(tinyPNG) {
+		t.Fatal("cleanup changed a committed original in another session")
+	}
+}
+
 func TestWorkObjectPolicy(t *testing.T) {
 	t.Setenv("WORK_OSS_BUCKET", "noel-camp-maps")
 	t.Setenv("WORK_OSS_ROLE", "role")

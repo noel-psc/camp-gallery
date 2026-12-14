@@ -1,0 +1,46 @@
+{{define "collaborative_book.html"}}<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Campaign.Title}} · 班级纪念册</title>
+  <link rel="stylesheet" href="{{asset "collaborative-book.css"}}">
+  <script src="{{asset "collaborative-book.js"}}" defer></script>
+</head>
+<body>
+  <nav><a href="{{.SharePath}}/works">返回小组作品</a>{{if .Stations}}<button type="button" hidden>打印 / 保存 PDF</button>{{end}}</nav>
+  <main>
+    <header>
+      <p>班级纪念册{{if .Campaign.ActivityDate}}　{{.Campaign.ActivityDate}}{{end}}</p>
+      <h1>{{.Campaign.Title}}</h1>
+      <p>{{.Campaign.Intro}}</p>
+      {{if .Stations}}
+      <ol aria-label="已收录站点">
+        {{range .Stations}}<li><a href="#station-{{.Station.StationNo}}"><b>{{printf "%02d" .Station.HistoryOrder}}</b><strong>{{.Station.Name}}</strong><span>{{.Version.Title}}</span></a></li>{{end}}
+      </ol>
+      <aside><img src="{{.SharePath}}/book/share.png" width="112" height="112" alt="全班公开回看码">
+        <div>扫码回看全班作品和视频<br><a href="{{.SharePath}}">{{.PublicShareURL}}</a></div>
+      </aside>
+      {{else}}<p>老师发布作品后，这里会按站点顺序收录各组的创作和全营成果。</p><a href="{{.SharePath}}">查看课程站点</a>{{end}}
+    </header>
+    {{range .Stations}}
+    <article id="station-{{.Station.StationNo}}">
+      <div class="heading"><b>{{printf "%02d" .Station.HistoryOrder}}</b><div><strong>{{.Station.Name}} · {{if .Station.IsFinale}}全营共同终点{{else}}{{.Group.Name}}{{end}}</strong><h2>{{.Version.Title}}</h2></div></div>
+      <div class="source"><a href="{{$.SharePath}}/station/{{.Station.StationNo}}#works">本站公开成果 · 第{{.Version.VersionNo}}版</a>
+      {{if .Station.SourceURL}}<br>资料来源：<a href="{{.Station.SourceURL}}">{{or .Station.SourceLabel .Station.SourceURL}}</a>{{else if .Station.SourceLabel}}<br>资料来源：{{.Station.SourceLabel}}{{end}}</div>
+      {{with .Version.Summary}}<p>{{.}}</p>{{end}}
+      {{if .Version.ProcessNote}}<h3>{{if .Station.IsFinale}}共同收尾{{else}}活动记录{{end}}</h3><p>{{.Version.ProcessNote}}</p>{{end}}
+      {{range .Version.Items}}
+        {{if eq .Kind "image"}}
+        <figure><img src="{{$.SharePath}}/media/{{.PublicID}}?size=preview" srcset="{{$.SharePath}}/media/{{.PublicID}}?size=preview 480w, {{$.SharePath}}/media/{{.PublicID}}?size=medium 1280w" sizes="(max-width: 720px) 100vw, 480px" alt="{{.Title}}"><figcaption>{{.Title}}{{with .Caption}} · {{.}}{{end}}</figcaption></figure>
+        {{else if eq .Kind "note"}}
+        <h3>{{.Title}}</h3><p>{{.Body}}</p>
+        {{else}}
+        <p><a href="{{$.SharePath}}/media/{{.PublicID}}">{{if eq .Kind "video"}}视频{{else}}文档{{end}} · {{.Title}}</a>{{with .Caption}}　{{.}}{{end}}</p>
+        {{end}}
+      {{end}}
+      {{with .Version.ReflectionNote}}<h3>我们的感想</h3><p>{{.}}</p>{{end}}
+    </article>
+    {{end}}
+  </main>
+</body>
+</html>{{end}}

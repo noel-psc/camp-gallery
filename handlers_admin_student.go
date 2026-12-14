@@ -19,7 +19,7 @@ func (a *App) manageStudent(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, r, err)
 		return
 	}
-	if !staffCanManage(r.Context(), "heart", child.ActivityID) {
+	if !staffCanManage(r.Context(), "individual", child.ActivityID) {
 		a.fail(w, r, 403, "无权管理该学生")
 		return
 	}
@@ -86,7 +86,7 @@ func (a *App) manageStudent(w http.ResponseWriter, r *http.Request) {
 			a.internal(w, r, err)
 			return
 		}
-		a.removeHeartFilesIfUnreferenced(child.ActivityID, files...)
+		a.removeWorkFilesIfUnreferenced("individual", child.ActivityID, files...)
 		notice = "学生及其作品已删除，原二维码已失效"
 	} else if action == "save" {
 		page.Student.ClassName = strings.TrimSpace(r.FormValue("class_name"))
@@ -117,6 +117,6 @@ func (a *App) manageStudent(w http.ResponseWriter, r *http.Request) {
 		showError("无效操作")
 		return
 	}
-	a.audit(r, "heart", child.ActivityID, map[string]string{"delete": "删除学生与作品", "save": "修改学生"}[action], child.ID)
+	a.audit(r, "individual", child.ActivityID, map[string]string{"delete": "删除学生与作品", "save": "修改学生"}[action], child.ID)
 	http.Redirect(w, r, fmt.Sprintf("/admin?activity=%d&notice=%s", child.ActivityID, url.QueryEscape(notice)), 303)
 }

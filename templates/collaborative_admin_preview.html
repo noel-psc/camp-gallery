@@ -1,0 +1,55 @@
+{{define "content"}}
+<section class="collaborative-panel collaborative-mb">
+  <div class="collaborative-toolbar">
+    <div>
+      <span class="collaborative-badge">草稿内部预览（不影响已发布版本）</span>
+      <h1>{{if .Showcase.DraftTitle}}{{.Showcase.DraftTitle}}{{else}}（未填标题）{{end}}</h1>
+    </div>
+    <a class="collaborative-btn collaborative-btn-soft collaborative-btn-sm" href="/admin/collaborative/publish?campaign={{.Campaign.ID}}&station={{.Showcase.StationID}}">返回继续编辑</a>
+  </div>
+  {{if .Showcase.DraftSummary}}<p class="collaborative-prose">{{.Showcase.DraftSummary}}</p>{{end}}
+  {{if .Showcase.DraftProcess}}<hr class="collaborative-divider"><h3>过程记录</h3><div class="collaborative-prose">{{.Showcase.DraftProcess}}</div>{{end}}
+  {{if .Showcase.DraftReflection}}<hr class="collaborative-divider"><h3>感想记录</h3><div class="collaborative-prose">{{.Showcase.DraftReflection}}</div>{{end}}
+  {{if and .Showcase.IsFinale .FinaleSections}}
+    {{range .FinaleSections}}
+    <hr class="collaborative-divider">
+    <h3>{{.Label}}</h3>
+    <div class="collaborative-media-grid">
+      {{range .Items}}
+      <article class="collaborative-media-item">
+        {{if eq .Kind "image"}}
+          <img src="/admin/collaborative/assets/{{.ID}}/file?campaign={{$.Campaign.ID}}&size=preview" alt="{{.Title}}">
+        {{else if eq .Kind "video"}}
+          <video controls preload="metadata" playsinline data-collaborative-video src="/admin/collaborative/assets/{{.ID}}/file?campaign={{$.Campaign.ID}}"></video>
+        {{else if eq .Kind "doc"}}
+          <div class="collaborative-note-card"><strong>{{.Title}}</strong><p class="collaborative-meta">{{.OriginalName}}</p></div>
+        {{else}}
+          <div class="collaborative-note-card"><strong>{{.Title}}</strong><div>{{.Body}}</div></div>
+        {{end}}
+        <strong>{{.Title}}</strong>
+        {{if .Caption}}<p class="collaborative-meta">{{.Caption}}</p>{{end}}
+      </article>
+      {{end}}
+    </div>
+    {{end}}
+  {{else}}
+  <div class="collaborative-media-grid">
+    {{range .DraftEntries}}
+    <article class="collaborative-media-item">
+      {{if eq .Asset.Kind "image"}}
+        <img src="/admin/collaborative/assets/{{.Asset.ID}}/file?campaign={{$.Campaign.ID}}&size=preview" alt="{{.Asset.Title}}">
+      {{else if eq .Asset.Kind "video"}}
+        <video controls preload="metadata" playsinline data-collaborative-video src="/admin/collaborative/assets/{{.Asset.ID}}/file?campaign={{$.Campaign.ID}}"></video>
+      {{else if eq .Asset.Kind "doc"}}
+        <div class="collaborative-note-card"><strong>{{.Asset.Title}}</strong><p class="collaborative-meta">{{.Asset.OriginalName}}</p></div>
+      {{else}}
+        <div class="collaborative-note-card"><strong>{{.Asset.Title}}</strong><div>{{.Asset.Body}}</div></div>
+      {{end}}
+      <strong>{{.Asset.Title}}</strong>
+      {{if .Caption}}<p class="collaborative-meta">{{.Caption}}</p>{{end}}
+    </article>
+    {{end}}
+  </div>
+  {{end}}
+</section>
+{{end}}

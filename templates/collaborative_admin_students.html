@@ -1,0 +1,153 @@
+{{define "content"}}
+{{if .CanManage}}<div class="collaborative-two-col collaborative-mb">
+  <section class="collaborative-panel">
+    <h2>批量导入名单（先预览，后确认）</h2>
+    <p class="collaborative-meta">每行格式：<code>班级, 学号或编号, 姓名, 小组号(1-{{.Campaign.GroupCount}})</code>。支持表格复制或 UTF-8 CSV，保留编号前导零。</p>
+    <div class="collaborative-flex-row collaborative-mb">
+      <a class="collaborative-link" href="/admin/collaborative/students/template.csv?campaign={{.Campaign.ID}}">下载 CSV 模板</a>
+    </div>
+    {{if .RosterSources}}
+    <form class="collaborative-form collaborative-mb" method="post" action="/admin/collaborative/students?campaign={{.Campaign.ID}}">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <label for="collaborative-source">从个人创作活动带入名单 → {{.Campaign.Title}}（协作 #{{.Campaign.ID}}）</label>
+      <select id="collaborative-source" name="source_activity" required>
+        <option value="">请选择来源活动</option>
+        {{range .RosterSources}}
+        <option value="{{.ID}}" {{if eq .ID $.RosterSourceID}}selected{{end}}>{{.Title}} · #{{.ID}} · {{.Students}} 人 · {{if .Archived}}已归档{{else if .Editable $.Now}}进行中{{else}}已截止{{end}} · 截止 {{.DeadlineLabel}}</option>
+        {{end}}
+      </select>
+      <p class="collaborative-meta">带入会替换下方未保存的文本，只复制班级、编号和姓名，不复制二维码或作品。</p>
+      <div><button class="collaborative-btn collaborative-btn-soft" name="action" value="prefill">带入名单草稿</button></div>
+    </form>
+    {{end}}
+    <form class="collaborative-form" method="post" action="/admin/collaborative/students?campaign={{.Campaign.ID}}" enctype="multipart/form-data">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <div>
+        <label for="collaborative-roster-file">可选：上传 UTF-8 CSV 文件</label>
+        <input id="collaborative-roster-file" type="file" name="roster_file" accept=".csv,.txt">
+      </div>
+      <div>
+        <label for="collaborative-roster-text">或直接粘贴表格文本</label>
+        <textarea id="collaborative-roster-text" name="roster_text" rows="7" placeholder="四年级1班,001,张小明,1&#10;四年级1班,002,李小红,{{if gt .Campaign.GroupCount 1}}2{{else}}1{{end}}">{{.RosterText}}</textarea>
+      </div>
+      {{if .Preview}}
+        {{if gt .Preview.ConflictCount 0}}
+        <label><input type="checkbox" name="apply_conflicts" value="1"> 确认更新以上 {{.Preview.ConflictCount}} 条同号差异信息（保留原二维码与作品）</label>
+        {{end}}
+      {{end}}
+      <div class="collaborative-flex-row">
+        <button type="submit" class="collaborative-btn collaborative-btn-soft" name="action" value="preview">预览检查冲突</button>
+        {{if .Preview}}<button type="submit" class="collaborative-btn" name="action" value="commit">确认导入名单</button>{{end}}
+        {{if .RosterText}}<a class="collaborative-link" href="/admin/collaborative/students?campaign={{.Campaign.ID}}">放弃草稿</a>{{end}}
+      </div>
+    </form>
+  </section>
+
+  <section class="collaborative-panel">
+    <h2>新增单个学生 & 二维码下载</h2>
+    <form class="collaborative-form collaborative-mb" method="post" action="/admin/collaborative/students?campaign={{.Campaign.ID}}">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <input type="hidden" name="action" value="add_one">
+      <div class="collaborative-form-row">
+        <div><label for="s-cls">班级</label><input id="s-cls" type="text" name="class_name" required maxlength="80" placeholder="四年级一班"></div>
+        <div><label for="s-code">学号/编号</label><input id="s-code" type="text" name="student_code" required maxlength="32" placeholder="001"></div>
+      </div>
+      <div class="collaborative-form-row">
+        <div><label for="s-name">姓名</label><input id="s-name" type="text" name="name" required maxlength="80"></div>
+        <div><label for="s-grp">小组 (1-{{.Campaign.GroupCount}})</label>
+          <select id="s-grp" name="group_no" required>
+            {{range .Groups}}<option value="{{.GroupNo}}">{{.Name}} · {{.StationName}}</option>{{end}}
+          </select>
+        </div>
+      </div>
+      <button type="submit" class="collaborative-btn collaborative-btn-soft">新增学生</button>
+    </form>
+    <hr class="collaborative-divider">
+    <div class="collaborative-flex-row">
+      <a class="collaborative-btn collaborative-btn-sm" href="/admin/collaborative/qr?campaign={{.Campaign.ID}}" target="_blank" rel="noopener">A4 批量打印个人标签</a>
+      <a class="collaborative-btn collaborative-btn-soft collaborative-btn-sm" href="/admin/collaborative/qr-zip?campaign={{.Campaign.ID}}">打包下载二维码 PNG</a>
+    </div>
+  </section>
+</div>{{end}}
+
+{{if .Preview}}
+<section class="collaborative-panel collaborative-mb">
+  <h2>导入预览结果（新增 {{.Preview.NewCount}} · 保留 {{.Preview.Unchanged}} · 冲突 {{.Preview.ConflictCount}} · 错误 {{.Preview.ErrorCount}}）</h2>
+  <div class="collaborative-table-wrap">
+    <table class="collaborative-table">
+      <thead><tr><th>行</th><th>班级</th><th>编号</th><th>姓名</th><th>组号</th><th>检查结果</th></tr></thead>
+      <tbody>
+        {{range .Preview.Rows}}
+        <tr>
+          <td>{{.Line}}</td><td>{{.ClassName}}</td><td>{{.StudentCode}}</td><td>{{.Name}}</td><td>{{if gt .GroupNo 0}}第{{.GroupNo}}组{{end}}</td>
+          <td><span class="collaborative-badge {{if eq .Status "error"}}collaborative-flash-error{{else if eq .Status "update_conflict"}}collaborative-flash-warn{{else}}collaborative-badge-green{{end}}">{{.Detail}}</span></td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+</section>
+{{end}}
+
+<section class="collaborative-panel">
+  <div class="collaborative-section-head">
+    <h2 id="roster">学生名单（共 {{len .Students}} 人）</h2>
+    <form method="get" action="/admin/collaborative/students#roster" class="collaborative-flex-row">
+      <input type="hidden" name="campaign" value="{{.Campaign.ID}}">
+      <select name="submission" aria-label="提交状态">
+        <option value="">全部状态</option>
+        <option value="missing" {{if eq .Submission "missing"}}selected{{end}}>未提交</option>
+        <option value="submitted" {{if eq .Submission "submitted"}}selected{{end}}>已提交</option>
+      </select>
+      <select name="class" aria-label="班级">
+        <option value="">全部班级</option>
+        {{range .Classes}}<option value="{{.}}" {{if eq . $.ClassFilter}}selected{{end}}>{{.}}</option>{{end}}
+      </select>
+      <select name="group" aria-label="按小组筛选">
+        <option value="">全部小组</option>
+        {{range .Groups}}<option value="{{.GroupNo}}" {{if eq $.GroupFilter .GroupNo}}selected{{end}}>{{.Name}}</option>{{end}}
+      </select>
+      <input type="search" name="q" value="{{.Search}}" placeholder="搜索姓名或编号">
+      <button type="submit" class="collaborative-btn collaborative-btn-soft collaborative-btn-sm">筛选</button>
+      {{if .CanManage}}<button type="submit" class="collaborative-btn collaborative-btn-sm" name="format" value="csv">导出筛选名单</button>{{end}}
+    </form>
+  </div>
+  <div class="collaborative-table-wrap">
+    <table class="collaborative-table">
+      <thead><tr><th>姓名与编号</th><th>班级</th><th>小组与站点</th><th>素材数</th><th>操作</th></tr></thead>
+      <tbody>
+        {{range .Students}}
+        {{$st := .}}
+        <tr>
+          <td><strong>{{.Name}}</strong> <span class="collaborative-meta">{{.StudentCode}}</span></td>
+          <td>{{.ClassName}}</td>
+          <td>{{.GroupName}} · 第{{.StationNo}}站 {{.StationName}}</td>
+          <td>{{.AssetCount}}</td>
+          <td>
+            <div class="collaborative-flex-row">
+              <a class="collaborative-link" href="/m/{{.Token}}" target="_blank" rel="noopener">空间</a>
+              {{if $.CanManage}}<a class="collaborative-link" href="/admin/collaborative/qr?campaign={{$.Campaign.ID}}&student={{.ID}}" target="_blank" rel="noopener">补打码</a>
+              <details class="collaborative-inline-details">
+                <summary>编辑 / 重置码</summary>
+                <form class="collaborative-flex-row" method="post" action="/admin/collaborative/students?campaign={{$.Campaign.ID}}">
+                  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+                  <input type="hidden" name="student_id" value="{{.ID}}">
+                  <input type="text" name="name" value="{{.Name}}" maxlength="80" required aria-label="姓名">
+                  <select name="group_no" aria-label="小组">
+                    {{range $.Groups}}<option value="{{.GroupNo}}" {{if eq .GroupNo $st.GroupNo}}selected{{end}}>{{.Name}}</option>{{end}}
+                  </select>
+                  <button type="submit" class="collaborative-btn collaborative-btn-soft collaborative-btn-sm" name="action" value="update_student">保存</button>
+                  <button type="submit" class="collaborative-btn collaborative-btn-danger collaborative-btn-sm" name="action" value="reset_token" data-confirm="重置后原二维码立即失效，原作品保留，需要补打新标签。确定重置吗？">重置访问码</button>
+                </form>
+              </details>{{end}}
+            </div>
+          </td>
+        </tr>
+        {{else}}
+        <tr><td colspan="5">没有符合当前条件的学生。</td></tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+</section>
+{{end}}

@@ -35,20 +35,20 @@ func (a *App) audit(r *http.Request, scope string, activityID int64, action stri
 	}
 }
 
-// Heart submissions use the student's public form even when a teacher helps.
-func (a *App) auditHeartHelp(r *http.Request, child Student, action string) {
+// Individual submissions use the student's public form even when a teacher helps.
+func (a *App) auditIndividualHelp(r *http.Request, child Student, action string) {
 	if _, err := r.Cookie("camp_admin"); err != nil {
 		return
 	}
 	if teacher, err := a.currentTeacher(r); err == nil && teacher != nil {
 		r = withStaff(r, teacher)
-		if staffRole(r.Context(), "heart", child.ActivityID) == "" {
+		if staffRole(r.Context(), "individual", child.ActivityID) == "" {
 			return
 		}
 	} else if !a.isAdmin(r) {
 		return
 	}
-	a.audit(r, "heart", child.ActivityID, action, child.ID)
+	a.audit(r, "individual", child.ActivityID, action, child.ID)
 }
 func (a *App) auditTeam(r *http.Request) {
 	action := r.PostForm.Get("action")

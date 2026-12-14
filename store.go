@@ -14,11 +14,19 @@ import (
 	_ "modernc.org/sqlite"
 )
 
+const teacherRolesSchema = `CREATE TABLE IF NOT EXISTS teacher_roles (
+ teacher_id INTEGER NOT NULL REFERENCES teachers(id), kind TEXT NOT NULL CHECK(kind IN ('collaborative','individual')),
+ activity_id INTEGER NOT NULL, role TEXT NOT NULL CHECK(role IN ('assistant','owner')),
+ PRIMARY KEY(teacher_id,kind,activity_id));
+CREATE UNIQUE INDEX IF NOT EXISTS single_teacher_owner ON teacher_roles(kind,activity_id) WHERE role='owner';`
+const exportObjectsSchema = `CREATE TABLE IF NOT EXISTS export_objects (
+ job_id INTEGER PRIMARY KEY REFERENCES jobs(id), filename TEXT NOT NULL UNIQUE, size_bytes INTEGER);`
+
 func openStore(c Config) (*sql.DB, string, error) {
 	if err := os.MkdirAll(filepath.Join(c.DataDir, "uploads", ".staging"), 0700); err != nil {
 		return nil, "", err
 	}
-	if err := os.MkdirAll(filepath.Join(c.DataDir, "uploads", "hl", ".staging"), 0700); err != nil {
+	if err := os.MkdirAll(filepath.Join(c.DataDir, "uploads", "collaborative", ".staging"), 0700); err != nil {
 		return nil, "", err
 	}
 	abs, err := filepath.Abs(filepath.Join(c.DataDir, "camp.sqlite3"))
@@ -72,6 +80,14 @@ func openStore(c Config) (*sql.DB, string, error) {
 		return fail(err)
 	}
 	defer tx.Rollback()
+	if migrated > schemaVersion {
+		return fail(fmt.Errorf("数据版本 %d 高于本程序支持的版本 %d", migrated, schemaVersion))
+	}
+	if migrated < 12 {
+		if err := migrateLegacyScopes(tx, migrated); err != nil {
+			return fail(fmt.Errorf("迁移活动类型: %w", err))
+		}
+	}
 	if migrated < 2 {
 		schema := `CREATE TABLE IF NOT EXISTS activities (id INTEGER PRIMARY KEY, title TEXT NOT NULL, deadline TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS students (id INTEGER PRIMARY KEY, class_name TEXT NOT NULL, name TEXT NOT NULL, token TEXT UNIQUE NOT NULL, student_number TEXT NOT NULL DEFAULT '', activity_id INTEGER NOT NULL DEFAULT 1 REFERENCES activities(id));
@@ -117,24 +133,24 @@ CREATE UNIQUE INDEX IF NOT EXISTS students_number_idx ON students(activity_id,cl
 		}
 	}
 	if migrated < 3 {
-		if err := migrateHL(tx, c); err != nil {
+		if err := migrateCollaborative(tx, c); err != nil {
 			return fail(err)
 		}
 	}
 	if migrated < 4 {
 		// Keep the high-water mark independent of deleted rows. Reserve the
 		// legacy range too: a deleted ID can still exist in an open form.
-		if _, err := tx.Exec(`CREATE TABLE hl_asset_sequence (singleton INTEGER PRIMARY KEY CHECK(singleton=1), last_id INTEGER NOT NULL);
-INSERT INTO hl_asset_sequence SELECT 1, MAX(1000000000,
- COALESCE((SELECT MAX(id) FROM hl_assets),0),
- COALESCE((SELECT MAX(draft_cover_asset_id) FROM hl_showcases),0),
- COALESCE((SELECT MAX(json_extract(j.value,'$.asset_id')) FROM hl_showcases s, json_each(s.draft_items_json) j),0));
+		if _, err := tx.Exec(`CREATE TABLE group_asset_sequence (singleton INTEGER PRIMARY KEY CHECK(singleton=1), last_id INTEGER NOT NULL);
+INSERT INTO group_asset_sequence SELECT 1, MAX(1000000000,
+ COALESCE((SELECT MAX(id) FROM group_assets),0),
+ COALESCE((SELECT MAX(draft_cover_asset_id) FROM session_showcases),0),
+ COALESCE((SELECT MAX(json_extract(j.value,'$.asset_id')) FROM session_showcases s, json_each(s.draft_items_json) j),0));
 PRAGMA user_version=4;`); err != nil {
 			return fail(err)
 		}
 	}
 	if migrated < 6 {
-		if err := migrateHLHistory(tx); err != nil {
+		if err := migrateCollaborativeHistory(tx); err != nil {
 			return fail(err)
 		}
 		if _, err := tx.Exec("PRAGMA user_version=6"); err != nil {
@@ -145,12 +161,7 @@ PRAGMA user_version=4;`); err != nil {
 		if _, err := tx.Exec(`CREATE TABLE IF NOT EXISTS teachers (
  id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE COLLATE NOCASE,
  password_hash TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, revision INTEGER NOT NULL DEFAULT 1);
-CREATE TABLE IF NOT EXISTS teacher_roles (
- teacher_id INTEGER NOT NULL REFERENCES teachers(id), kind TEXT NOT NULL CHECK(kind IN ('hl','heart')),
- activity_id INTEGER NOT NULL, role TEXT NOT NULL CHECK(role IN ('assistant','owner')),
- PRIMARY KEY(teacher_id,kind,activity_id));
-CREATE UNIQUE INDEX IF NOT EXISTS single_teacher_owner ON teacher_roles(kind,activity_id) WHERE role='owner';
-PRAGMA user_version=7;`); err != nil {
+` + teacherRolesSchema + `PRAGMA user_version=7;`); err != nil {
 			return fail(err)
 		}
 	}
@@ -166,9 +177,7 @@ PRAGMA user_version=7;`); err != nil {
 		}
 	}
 	if migrated < 9 {
-		if _, err := tx.Exec(`CREATE TABLE IF NOT EXISTS export_objects (
- job_id INTEGER PRIMARY KEY REFERENCES jobs(id), filename TEXT NOT NULL UNIQUE, size_bytes INTEGER);
-PRAGMA user_version=9;`); err != nil {
+		if _, err := tx.Exec(exportObjectsSchema + `PRAGMA user_version=9;`); err != nil {
 			return fail(err)
 		}
 	}
@@ -186,7 +195,20 @@ PRAGMA user_version=10;`); err != nil {
 			return fail(err)
 		}
 	}
+	if migrated < 12 {
+		for _, step := range []func(*sql.Tx) error{migrateCourses, migrateProjectDefaults, migrateSessionPages} {
+			if err := step(tx); err != nil {
+				return fail(err)
+			}
+		}
+		if _, err := tx.Exec(`PRAGMA user_version=12`); err != nil {
+			return fail(err)
+		}
+	}
 	if err := tx.Commit(); err != nil {
+		return fail(err)
+	}
+	if err := migrateLocalWorks(c.DataDir, db); err != nil {
 		return fail(err)
 	}
 	success = true

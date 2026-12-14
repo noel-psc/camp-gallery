@@ -10,7 +10,150 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 )
+
+const localWorksMarker = ".session-works-v1"
+
+// The DB upgrade has already committed. This marker belongs to the upload
+// volume, not user_version: a failed run must resume before serving requests.
+func migrateLocalWorks(dir string, db *sql.DB) error {
+	root, err := os.OpenRoot(filepath.Join(dir, "uploads"))
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	if info, err := root.Lstat(localWorksMarker); err == nil {
+		if !info.Mode().IsRegular() {
+			return errors.New("本地作品迁移标记无效")
+		}
+		return nil
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	plan, err := workMigrationPlan(context.Background(), db)
+	if err != nil {
+		return err
+	}
+	// One flat file can belong to several sessions or to both namespaces.
+	// Keep every original link until all destinations are accounted for.
+	old := make(map[string]struct{})
+	for session, files := range plan {
+		prefix := sessionWorkPrefix(session.projectID, session.sessionNo)
+		for file := range files {
+			src := file.name
+			if session.collaborative {
+				src = filepath.Join("hl", src)
+			}
+			dst := prefix.key(file)
+			if err := linkLegacyWork(root, src, dst); err != nil {
+				return fmt.Errorf("迁移本地作品 %s 至 %s 失败：%w", src, dst, err)
+			}
+			old[src] = struct{}{}
+		}
+	}
+	for name := range old {
+		if err := root.Remove(name); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+	}
+	if err := migrateLegacyStaging(root, ""); err != nil {
+		return err
+	}
+	if err := migrateLegacyStaging(root, "hl"); err != nil {
+		return err
+	}
+	marker, err := root.OpenFile(localWorksMarker, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		return err
+	}
+	return marker.Close()
+}
+
+func linkLegacyWork(root *os.Root, src, dst string) error {
+	original, err := root.Lstat(src)
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	if original != nil && !original.Mode().IsRegular() {
+		return errors.New("旧文件不是普通文件")
+	}
+	if current, err := root.Lstat(dst); err == nil {
+		// Either publication or unlinking may have been interrupted.
+		if !current.Mode().IsRegular() || original != nil && !os.SameFile(original, current) {
+			return errors.New("目标文件冲突，未覆盖")
+		}
+		return nil
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	if original == nil {
+		return fmt.Errorf("引用文件缺失：%w", os.ErrNotExist)
+	}
+	if err := root.MkdirAll(filepath.Dir(dst), 0700); err != nil {
+		return err
+	}
+	return root.Link(src, dst)
+}
+
+// Committed names have already left the flat directories. Put interrupted
+// publications back with their journal, including old journals without IDs.
+func migrateLegacyStaging(root *os.Root, base string) error {
+	dir := filepath.Join(base, ".staging")
+	staging, err := root.Open(dir)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	entries, err := staging.ReadDir(-1)
+	staging.Close()
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() || !strings.HasPrefix(entry.Name(), "upload-") {
+			continue
+		}
+		folder := filepath.Join(dir, entry.Name())
+		info, err := root.Stat(folder)
+		if err != nil {
+			return err
+		}
+		data, err := root.ReadFile(filepath.Join(folder, "manifest.json"))
+		if err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		var journal uploadJournal
+		if journal.decode(data) {
+			for _, name := range journal.Files {
+				if !validJournalFile(name) {
+					continue
+				}
+				src := filepath.Join(base, name)
+				if _, err := root.Lstat(src); os.IsNotExist(err) {
+					continue
+				}
+				if err := linkLegacyWork(root, src, filepath.Join(folder, name)); err != nil {
+					return err
+				}
+				if err := root.Remove(src); err != nil {
+					return err
+				}
+			}
+			if err := root.Chtimes(folder, info.ModTime(), info.ModTime()); err != nil {
+				return err
+			}
+		}
+		if base != "" {
+			if err := root.Rename(folder, filepath.Join("collaborative/.staging", "upload-"+randomID())); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
 
 // Run with camp stopped. Only referenced objects belong in the private bucket;
 // staging areas, student tokens, display names and the database never go there.
@@ -48,15 +191,12 @@ func migrateWorks(ctx context.Context, dir, mode string, o *workObjects) error {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			rel := file.name
-			if session.hl {
-				rel = filepath.Join("hl", file.name)
-			}
-			f, err := root.Open(rel)
+			key := prefix.key(file)
+			f, err := root.Open(key)
 			if err != nil {
 				return fmt.Errorf("项目 %d 第 %d 期的引用文件无法打开", session.projectID, session.sessionNo)
 			}
-			size, added, err := syncWork(ctx, o, mode, prefix.key(file), f)
+			size, added, err := syncWork(ctx, o, mode, key, f)
 			f.Close()
 			if err != nil {
 				return fmt.Errorf("项目 %d 第 %d 期的作品：%w", session.projectID, session.sessionNo, err)
@@ -74,17 +214,17 @@ func migrateWorks(ctx context.Context, dir, mode string, o *workObjects) error {
 
 type workMigrationSession struct {
 	projectID, sessionNo int64
-	hl                   bool
+	collaborative        bool
 }
 
 // Validate every reference and release SQLite before opening files. A published
 // snapshot can share an original with its source but use a different preview.
 func workMigrationPlan(ctx context.Context, db *sql.DB) (map[workMigrationSession]map[workFile]struct{}, error) {
 	rows, err := db.QueryContext(ctx, `WITH refs(kind, activity_id, filename, preview) AS (
- SELECT 'heart',s.activity_id,w.filename,w.preview_filename FROM works w LEFT JOIN students s ON s.id=w.student_id
- UNION ALL SELECT 'hl',campaign_id,filename,preview_filename FROM hl_assets
- UNION ALL SELECT 'hl',campaign_id,filename,preview_filename FROM hl_publish_items
- ) SELECT coalesce(p.id,0),coalesce(ps.session_no,0),r.kind='hl',r.filename,r.preview FROM refs r
+ SELECT 'individual',s.activity_id,w.filename,w.preview_filename FROM works w LEFT JOIN students s ON s.id=w.student_id
+ UNION ALL SELECT 'collaborative',campaign_id,filename,preview_filename FROM group_assets
+ UNION ALL SELECT 'collaborative',campaign_id,filename,preview_filename FROM session_publish_items
+ ) SELECT coalesce(p.id,0),coalesce(ps.session_no,0),r.kind='collaborative',r.filename,r.preview FROM refs r
  LEFT JOIN project_sessions ps ON ps.kind=r.kind AND ps.activity_id=r.activity_id
  LEFT JOIN projects p ON p.id=ps.project_id AND p.kind=ps.kind
  WHERE r.filename<>'' OR r.preview<>''`)
@@ -96,7 +236,7 @@ func workMigrationPlan(ctx context.Context, db *sql.DB) (map[workMigrationSessio
 	for rows.Next() {
 		var session workMigrationSession
 		var original, preview string
-		if err := rows.Scan(&session.projectID, &session.sessionNo, &session.hl, &original, &preview); err != nil {
+		if err := rows.Scan(&session.projectID, &session.sessionNo, &session.collaborative, &original, &preview); err != nil {
 			return nil, err
 		}
 		if session.projectID <= 0 || session.sessionNo <= 0 {

@@ -9,12 +9,12 @@ import (
 	"time"
 )
 
-const schemaVersion = 11
+const schemaVersion = 12
 
 func migrateJobs(tx *sql.Tx) error {
 	_, err := tx.Exec(`CREATE TABLE IF NOT EXISTS jobs (
  id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL CHECK(kind IN ('preview','export')),
- scope TEXT NOT NULL CHECK(scope IN ('heart','hl')), activity_id INTEGER NOT NULL,
+ scope TEXT NOT NULL CHECK(scope IN ('individual','collaborative')), activity_id INTEGER NOT NULL,
  resource_id INTEGER NOT NULL DEFAULT 0, teacher_id INTEGER NOT NULL DEFAULT 0,
  state TEXT NOT NULL DEFAULT 'queued' CHECK(state IN ('queued','running','done','failed')),
  attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT NOT NULL DEFAULT '',

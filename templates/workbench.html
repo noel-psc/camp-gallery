@@ -8,7 +8,7 @@
       <a class="button" href="/admin/projects">项目与期次</a>
       <span>快速建项目</span>
       <a class="button button-soft" href="/admin/activities#new-title">个人创作</a>
-      <a class="button wb-group" href="/admin/hl/campaigns#n-title">小组研学</a>
+      <a class="button wb-group" href="/admin/projects?kind=collaborative#project-form">小组研学</a>
     </div>
     {{end}}
   </div>
@@ -25,10 +25,10 @@
     {{if or (not $.Workbench.Filter) (eq $.Workbench.Filter .Status)}}
       {{$section := .}}
       {{range .Entries}}
-      <article class="wb-row" id="{{if .Honglian}}campaign{{else}}activity{{end}}-{{.ID}}">
+      <article class="wb-row" id="{{if .Collaborative}}campaign{{else}}activity{{end}}-{{.ID}}">
         <div class="wb-period">
-          <div class="wb-type {{if .Honglian}}wb-group{{end}}">
-            <a href="/admin/projects/{{.ProjectID}}">{{if eq .ProjectTitle .Title}}{{if .Honglian}}小组研学{{else}}个人创作{{end}}{{else}}{{.ProjectTitle}}{{end}}</a> · 第{{.SessionNo}}期{{if .IsDefault}}（默认展示期）{{end}}
+          <div class="wb-type {{if .Collaborative}}wb-group{{end}}">
+            <a href="/admin/projects/{{.ProjectID}}">{{if eq .ProjectTitle .Title}}{{if .Collaborative}}小组研学{{else}}个人创作{{end}}{{else}}{{.ProjectTitle}}{{end}}</a> · 第{{.SessionNo}}期{{if .IsDefault}}（默认展示期）{{end}}
           </div>
           <h2>{{.Title}}</h2>
           {{if or .School .HeldOn}}<div>{{.School}} {{.HeldOn}}</div>{{end}}
@@ -39,28 +39,28 @@
           <dl class="wb-counts">
             <div><dt>学生</dt><dd data-live-students>{{.Students}} 人</dd></div>
             <div><dt>已交</dt><dd data-live-submitted>{{.Submitted}} 人</dd></div>
-            <div><dt>未交</dt><dd><a data-live-missing href="{{if .Honglian}}/admin/hl/students?campaign={{.ID}}{{else}}/admin?activity={{.ID}}{{end}}&amp;submission=missing" aria-label="查看未交名单，{{.Missing}} 人">{{.Missing}} 人</a></dd></div>
+            <div><dt>未交</dt><dd><a data-live-missing href="{{if .Collaborative}}/admin/collaborative/students?campaign={{.ID}}{{else}}/admin?activity={{.ID}}{{end}}&amp;submission=missing" aria-label="查看未交名单，{{.Missing}} 人">{{.Missing}} 人</a></dd></div>
             <div><dt>作品</dt><dd data-live-works>{{.Works}} 件</dd></div>
           </dl>
-          {{if .Honglian}}
+          {{if .Collaborative}}
           <div class="wb-publishing">
-            <span data-live-groups>已发布 {{.GroupPublished}} / 9 组</span>
-            <span data-live-camp>永坪全营{{if .CampPublished}}已发布{{else}}未发布{{end}}</span>
+            <span data-live-groups>已发布 {{.GroupPublished}} / {{.GroupCount}} 组</span>
+            <span data-live-camp>全营成果{{if .CampPublished}}已发布{{else}}未发布{{end}}</span>
           </div>
           {{end}}
         </div>
-        <div class="wb-actions {{if not .Honglian}}wb-personal{{end}}">
-          {{if .Honglian}}
-          <a href="/admin/hl/students?campaign={{.ID}}">学生名单</a>
+        <div class="wb-actions {{if not .Collaborative}}wb-personal{{end}}">
+          {{if .Collaborative}}
+          <a href="/admin/collaborative/students?campaign={{.ID}}">学生名单</a>
           {{if .CanManage}}
-          <a href="/admin/hl/qr?campaign={{.ID}}">二维码</a>
+          <a href="/admin/collaborative/qr?campaign={{.ID}}">二维码</a>
           <form method="post" action="/admin/exports?campaign={{.ID}}">
             <input type="hidden" name="csrf" value="{{$.CSRF}}"><button>导出资料</button>
           </form>
-          <a href="/admin/team#hl-{{.ID}}">教师管理</a>
+          <a href="/admin/team#collaborative-{{.ID}}">教师管理</a>
           {{end}}
-          {{if not $.Staff}}<a href="/admin/hl/campaigns?campaign={{.ID}}">活动设置</a>{{end}}
-          <a href="/admin/hl?campaign={{.ID}}">本期概览</a>
+          {{if not $.Staff}}<a href="/admin/collaborative/campaigns?campaign={{.ID}}">活动设置</a>{{end}}
+          <a href="/admin/collaborative?campaign={{.ID}}">本期概览</a>
           <a href="{{.SharePath}}" target="_blank" rel="noopener">本期公开页</a>
           {{else}}
           <a href="/admin?activity={{.ID}}">学生名单</a>
@@ -69,7 +69,7 @@
           <form method="post" action="/admin/exports?activity={{.ID}}">
             <input type="hidden" name="csrf" value="{{$.CSRF}}"><button>导出资料</button>
           </form>
-          <a href="/admin/team#heart-{{.ID}}">教师管理</a>
+          <a href="/admin/team#individual-{{.ID}}">教师管理</a>
           {{end}}
           {{if not $.Staff}}<a href="/admin/activities?activity={{.ID}}#activity-{{.ID}}">活动设置</a>{{end}}
           {{end}}
@@ -80,7 +80,7 @@
       {{end}}
     {{end}}
   {{end}}
-  <p class="wb-note">截止时间为北京时间。红联作品数含小组和全营素材，已交人数只计个人作品。</p>
+  <p class="wb-note">截止时间为北京时间。小组研学作品数含小组和全营素材，已交人数只计个人作品。</p>
 </div>
 {{end}}
 {{end}}

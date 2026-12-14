@@ -7,15 +7,15 @@ import (
 
 const workMediaTTL = 5 * time.Minute
 
-func (a *App) redirectWorkMedia(w http.ResponseWriter, r *http.Request, scope string, id int64, file workFile, name, contentType string, download bool) {
+func (a *App) mediaPrefix(w http.ResponseWriter, r *http.Request, scope string, id int64) (workPrefix, bool) {
 	prefix, err := a.workPrefix(r.Context(), scope, id)
 	if err != nil {
 		w.Header().Set("Cache-Control", "private, no-store")
 		a.logger.Error("media session lookup failed", "error", err)
 		a.fail(w, r, http.StatusServiceUnavailable, "文件暂时不可用，请稍后再试")
-		return
+		return "", false
 	}
-	a.redirectSignedObject(w, r, prefix.key(file), name, contentType, download, workMediaTTL)
+	return prefix, true
 }
 
 func (a *App) redirectSignedObject(w http.ResponseWriter, r *http.Request, key, name, contentType string, download bool, ttl time.Duration) {
