@@ -73,7 +73,9 @@ cid=$(compose ps -aq camp)
 [[ -n "$cid" && "$cid" != *$'\n'* ]] || { echo '需要一个已部署的 camp 容器；首次部署请按 README 操作' >&2; exit 1; }
 stamp="$(date -u +%Y%m%dT%H%M%SZ)-$$"
 backup="$deploy_dir/backups/update-$stamp"
-mkdir -p "$backup"
+[[ ! -L backups ]] || { echo '备份根目录不能是符号链接' >&2; exit 1; }
+mkdir -p backups
+mkdir "$backup"
 chmod 700 "$deploy_dir/backups" "$backup"
 cp .env "$backup/env-before"
 cp docker-compose.yml "$backup/compose-before.yml"
@@ -173,6 +175,47 @@ if ! wait_healthy; then
   exit 1
 fi
 stopped=0
+# 仅轮换已确认成功的普通发布。无法判定时保留，不回滚健康服务。
+if ! python3 - "$backup" "$(compose ps -aq camp)" <<'PY'
+import json, re, shutil, sqlite3, subprocess, sys
+from pathlib import Path
+
+current = Path(sys.argv[1])
+info = json.loads((current / 'container-before.json').read_text())[0]
+source = next(m['Source'] for m in info['Mounts'] if m['Destination'] == '/data')
+live = json.loads(subprocess.check_output(['docker', 'inspect', sys.argv[2]]))[0]
+if [m['Source'] for m in live['Mounts'] if m['Destination'] == '/data'] != [source]:
+    sys.exit('数据卷已更换，保留迁移前备份')
+
+def version(folder):
+    path = folder / 'camp.sqlite3'
+    db = sqlite3.connect(path.as_uri() + '?mode=ro', uri=True)
+    try:
+        return db.execute('PRAGMA user_version').fetchone()[0]
+    finally:
+        db.close()
+
+before = version(current / 'data')
+after = version(Path(source))
+if not before or before != after:
+    print('保留数据库升级前备份：', current)
+    sys.exit(0)
+marker = '.ordinary-release'
+(current / marker).touch(exist_ok=False)
+previous = []
+for folder in current.parent.iterdir():
+    if folder == current or folder.is_symlink() or not re.fullmatch(r'update-[0-9]{8}T[0-9]{6}Z-[0-9]+', folder.name):
+        continue
+    flag = folder / marker
+    if flag.is_file() and not flag.is_symlink() and not (folder / '.keep').exists() and (folder / 'data/camp.sqlite3').is_file():
+        previous.append(folder)
+for folder in sorted(previous, key=lambda p: p.stat().st_mtime_ns, reverse=True)[2:]:
+    shutil.rmtree(folder)
+    print('已清理普通发布备份：', folder)
+PY
+then
+  echo '备份轮换未完成，请检查磁盘与备份目录。新版本已通过健康检查。' >&2
+fi
 echo "更新成功：$target"
 echo "完整备份：$backup"
 echo '原有网站地址、名单、二维码和作品继续使用。'

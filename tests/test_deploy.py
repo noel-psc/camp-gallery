@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 REPOSITORY = 'crpi-krl99lxt28fuqfvk.cn-shanghai.personal.cr.aliyuncs.com/noel-dev/camp-gallery'
 
 FAKE = r'''#!/usr/bin/env python3
-import json, os, sys
+import json, os, sqlite3, sys
 from pathlib import Path
 args = sys.argv[1:]
 if args[:2] == ['cp', '-a']: args = ['cp', *args[2:]]
@@ -53,7 +53,7 @@ elif args[0] == 'inspect':
     else:
         print(json.dumps([{
             'Image': 'sha256:old-image-id',
-            'Mounts': [{'Destination': '/data', 'Type': 'volume', 'Name': 'original-data'}],
+            'Mounts': [{'Destination': '/data', 'Type': 'volume', 'Name': 'original-data', 'Source': str(root)}],
             'Config': {'Labels': {'com.docker.compose.project.config_files': str(Path.cwd() / 'docker-compose.yml')}}
         }]))
 elif args[:2] == ['image', 'inspect']:
@@ -65,12 +65,15 @@ elif args[0] == 'cp':
         if os.environ.get('FAIL_BACKUP'): fail()
         folder = Path(args[2])
         folder.mkdir(parents=True)
-        (folder / 'camp.sqlite3').write_bytes(b'original-database')
+        for path, version in [(folder, 14), (root, 15 if os.getenv('UPGRADE') else 14)]:
+            with sqlite3.connect(path / 'camp.sqlite3') as db:
+                db.execute(f'PRAGMA user_version={version}')
         (folder / 'uploads').mkdir()
         (folder / 'uploads' / 'photo.png').write_bytes(b'original-photo')
     elif args[2].startswith('restore-container:'):
         folder = Path(args[1])
-        assert (folder / 'camp.sqlite3').read_bytes() == b'original-database'
+        with sqlite3.connect(folder / 'camp.sqlite3') as db:
+            assert db.execute('PRAGMA user_version').fetchone()[0] == 14
         assert (folder / 'uploads' / 'photo.png').read_bytes() == b'original-photo'
         state['restored_original_data'] = True
         save()
@@ -114,6 +117,32 @@ class DeployTests(unittest.TestCase):
 
     def state(self):
         return json.loads((self.root / 'state.json').read_text())
+
+    def test_retention_after_health_only(self):
+        root = self.site / 'backups'
+        old = [root / f'update-20250101T00000{i}Z-42' for i in range(5)]
+        for i, folder in enumerate(old):
+            (folder / 'data').mkdir(parents=True)
+            (folder / 'data/camp.sqlite3').touch()
+            if i:
+                (folder / '.ordinary-release').touch()
+            os.utime(folder, (i, i))
+        (old[1] / '.keep').touch()
+        (root / 'update-20240101T000000Z-12').symlink_to(old[2])
+        self.assertNotEqual(self.run_script('update.sh', FAIL_HEALTH='1').returncode, 0)
+        self.assertTrue(all(p.exists() for p in old))
+        (self.root / 'state.json').unlink()
+        result = self.run_script('update.sh', UPGRADE='1')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        protected = [p for p in root.iterdir() if not p.is_symlink() and p != old[2]]
+        (self.root / 'state.json').unlink()
+        self.assertTrue(all(p.exists() for p in old))
+        result = self.run_script('update.sh')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(old[2].exists())
+        self.assertTrue((root / 'update-20240101T000000Z-12').is_symlink())
+        for path in protected:
+            self.assertTrue((path / 'data/camp.sqlite3').exists(), path)
 
     def test_update_backs_up_and_preserves_settings(self):
         result = self.run_script('update.sh', 'test-version')
