@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -157,11 +158,18 @@ func migrateLegacyStaging(root *os.Root, base string) error {
 	return nil
 }
 
-const WorksOSSUsage = "works-oss upgrade 或 works-oss inventory|copy|verify [works|materials|all]"
+const WorksOSSUsage = "works-oss upgrade、works-oss inventory|copy|verify [works|materials|all] 或 works-oss restore all"
 
 // Run with camp stopped. Inventory also works before any bucket is configured.
 func migrateWorks(ctx context.Context, dir, mode string, o, materials *storage.Bucket, scope ...string) error {
-	if (mode != "inventory" && mode != "copy" && mode != "verify") || len(scope) > 1 {
+	if mode == "restore" {
+		if len(scope) != 1 || scope[0] != "all" {
+			return errors.New(WorksOSSUsage)
+		}
+		if _, err := os.Lstat(filepath.Join(dir, "uploads", localWorksMarker)); !os.IsNotExist(err) {
+			return errors.New("仅允许在尚未启动过的恢复卷中回填文件")
+		}
+	} else if (mode != "inventory" && mode != "copy" && mode != "verify") || len(scope) > 1 {
 		return errors.New(WorksOSSUsage)
 	}
 	works, shared := o != nil, materials != nil
@@ -234,12 +242,7 @@ func migrateSessionWorks(ctx context.Context, db *sql.DB, dir, mode string, o *s
 				return err
 			}
 			key := prefix.key(file)
-			f, err := root.Open(key)
-			if err != nil {
-				return fmt.Errorf("项目 %d 第 %d 期的引用文件无法打开", period.projectID, period.sessionNo)
-			}
-			size, added, err := o.SyncFile(ctx, mode, key, f, 0)
-			f.Close()
+			size, added, err := syncReference(ctx, root, o, mode, key, 0)
 			if err != nil {
 				return fmt.Errorf("项目 %d 第 %d 期的作品：%w", period.projectID, period.sessionNo, err)
 			}
@@ -252,6 +255,50 @@ func migrateSessionWorks(ctx context.Context, db *sql.DB, dir, mode string, o *s
 	}
 	fmt.Printf("%s: objects=%d bytes=%d copied=%d\n", mode, count, total, copied)
 	return nil
+}
+
+// A restore only reads OSS. Verify existing files on resume, never overwrite them.
+func syncReference(ctx context.Context, root *os.Root, bucket *storage.Bucket, mode, key string, expected int64) (int64, bool, error) {
+	f, err := root.Open(key)
+	if err == nil {
+		defer f.Close()
+		if mode == "restore" {
+			mode = "verify"
+		}
+		return bucket.SyncFile(ctx, mode, key, f, expected)
+	}
+	if mode != "restore" || !os.IsNotExist(err) {
+		return 0, false, errors.New("引用文件无法打开")
+	}
+	if err := root.MkdirAll(filepath.Dir(key), 0700); err != nil {
+		return 0, false, errors.New("无法创建恢复目录")
+	}
+	tmp := ".restore-" + identity.Token()
+	f, err = root.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
+	if err != nil {
+		return 0, false, err
+	}
+	defer root.Remove(tmp)
+	defer f.Close()
+	src, err := bucket.Get(ctx, key)
+	if err != nil {
+		return 0, false, err
+	}
+	n, err := io.Copy(f, src)
+	src.Close()
+	if err != nil || n == 0 {
+		return 0, false, errors.New("OSS 文件下载不完整")
+	}
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return 0, false, err
+	}
+	if _, _, err := bucket.SyncFile(ctx, "verify", key, f, expected); err != nil {
+		return 0, false, err
+	}
+	if err := root.Link(tmp, key); err != nil {
+		return 0, false, errors.New("恢复文件发布失败，未覆盖已有文件")
+	}
+	return n, true, nil
 }
 
 type workMigrationSession struct {

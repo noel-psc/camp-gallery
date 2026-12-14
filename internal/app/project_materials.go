@@ -239,12 +239,7 @@ func migrateSharedMaterials(ctx context.Context, db *sql.DB, dir, mode string, o
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		file, err := root.Open(ref.key)
-		if err != nil {
-			return fmt.Errorf("第 %d 份共享资料无法打开", i+1)
-		}
-		size, added, err := o.SyncFile(ctx, mode, ref.key, file, ref.size)
-		file.Close()
+		size, added, err := syncReference(ctx, root, o, mode, ref.key, ref.size)
 		if err != nil {
 			return fmt.Errorf("第 %d 份共享资料：%w", i+1, err)
 		}

@@ -49,6 +49,8 @@ podman login "$ACR_REGISTRY"
 
 ### 可选：作品与教学资料迁移到私有 OSS
 
+双桶迁移完成后，可为数据库和配置单独做[在线加密快照](OSS-BACKUP.md)。灾后在隔离目录解密后，先用 `works-oss restore all` 从两个私有桶回填引用文件，再验证。不要将这个命令用于正在运行的数据卷，也不要用轻量快照替代升级前的全卷备份。
+
 先备份全卷，参考 [异地备份与恢复](OSS-BACKUP.md)。按需在上海启用作品、教学资料其中一个或两个私有桶，开启阻止公共访问与服务端加密。对应角色需有已启用桶的 GetBucketAcl 和以下目录的 GetObject、PutObject、DeleteObject、AbortMultipartUpload、ListParts 权限：作品桶 `projects/*/sessions/*`、`staging/*`、`exports/*`，教学资源桶 `projects/*/shared/*`。地图瓦片单独授权只读。项目共用课件和地图文件位于教学资源桶  `projects/项目编号/shared/`。各期原件和预览分别位于 `projects/项目编号/sessions/期号/originals/` 和 `projects/项目编号/sessions/期号/previews/`。两个编号均至少六位，项目改名不改变路径。配置 CORS 仅允许正式站 HTTPS 来源的 PUT、GET、HEAD 和 Content-Type、Range 请求头。`staging/` 一天过期，`exports/` 两天过期兜底，清理未完成分片；不要给原件和预览设置过期时间。
 
 以下命令使用含迁移工具的新版镜像和新版 Compose。先在停写的第 8 版或更新的数据卷执行；不要并行启动应用。作品使用 `WORK_OSS_BUCKET` 和 `WORK_OSS_ROLE`，教学资料使用 `ASSET_OSS_BUCKET` 和 `ASSET_OSS_ROLE`（未填沿用 `WORK_OSS_ROLE`）。未启用的桶及其域名留空。`inventory`、`copy` 和 `verify` 后可指定 `works`、`materials` 或 `all`，省略范围时处理已配置的类别，无桶时仅支持本地盘点。先执行 `upgrade` 再复制，任何报错都不要切换。`inventory` 仅读本地文件，`copy` 跳过内容相同的对象，遇到冲突停止；`verify` 按数据库引用逐件比对原件、两档预览及发布快照的长度与 SHA-256。命令只输出汇总，不上传学生名单或数据库。
