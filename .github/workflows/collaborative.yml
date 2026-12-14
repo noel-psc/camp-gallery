@@ -25,6 +25,7 @@ jobs:
         with:
           node-version: 24
       - run: go vet ./...
+      - run: go test -tags production ./cmd/certcheck
       - name: Go regression including legacy HTTP
         run: go test -short ./...
       - run: node --test tests/test_*.js

@@ -44,6 +44,14 @@ podman login "$ACR_REGISTRY"
 `cmd/certcheck` 仅连接 Let's Encrypt staging。运行 `CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o main ./cmd/certcheck`，将可执行文件 `main` 放在新 ZIP 根目录，上传至上海 FC Go 1.x 事件函数，处理程序 `main`，公网出站开启，超时 900 秒。使用独立函数角色，只授权在 `acme-camp.noel-psc.cn` 添加、删除验证记录。不要配置定时或 HTTP 触发器。
 
 确认 `_acme-challenge.camp.noel-psc.cn` 已委托至上述独立区，阅读 [测试环境条款](https://acme-staging-v02.api.letsencrypt.org/directory) 中的 `meta.termsOfService` 并同意后，手动传入 `{"agreeStagingTerms":true}`。成功返回 `staging-ok`。程序仅删除本次创建的 TXT，不改 CNAME；若调用被强制终止或清理报错，检查验证区有无残留。测试证书不受浏览器信任，密钥不持久化，不会更新 OSS。
+
+### 正式证书与续期
+
+使用上面的构建命令加 `-tags production`，单独打包。仅允许受信管理员调用，FC 最大实例数和单实例并发均设为 1，禁止多版本同时运行。保留 DNS 验证权限，增加 `yundun-cert:UploadUserCertificate` 及对 `noel-camp-assets/cert-renewal/camp.json` 的 GetObject、PutObject。状态文件保存证书编号、指纹和时间，不含密钥。证书及私钥交给阿里云数字证书管理服务（CAS）。不要删除状态文件或给它设置过期时间。
+
+首次确认正式条款后配置 `ACME_ACCEPT_TERMS=yes`、`CERT_MODE=bootstrap`，用 `{}` 手动调用。`manual-bind` 表示需在两个 OSS 域名分别绑定该证书。再次调用，只有 `verified` 表示两个域名通过公网 TLS 校验且指纹匹配。签发尝试间隔至少 36 小时；上传异常先查 CAS 列表，不要清空状态强制重签。
+
+自动部署是可选的独立授权，可能消耗部署次数。确认费用及账号级 `yundun-cert:CreateDeploymentJob` 风险后才授权，配置 `CAS_RESOURCE_IDS`（CAS 两个 OSS 资源数字 ID，逗号分隔）、`CAS_CONTACT_ID` 和 `CERT_MODE=auto`。设置每日定时触发及调用失败告警。证书有效期剩余三分之一时续签；`pending` 不代表部署成功，下一次调用核对两个域名。超过一小时仍不匹配会报错，48 小时后可重试，最多三次。失败时检查 CAS 任务及两个域名实际证书，必要时分别重新绑定原有效证书。停用自动部署时关闭定时器并恢复 bootstrap。
 ### 可选：作品迁移到私有 OSS
 
 先备份全卷，参考 [异地备份与恢复](OSS-BACKUP.md)。在上海创建两个私有桶，开启阻止公共访问与服务端加密。统一实例角色需有两桶 GetBucketAcl 和以下目录的 GetObject、PutObject、DeleteObject、AbortMultipartUpload、ListParts 权限：作品桶 `projects/*/sessions/*`、`staging/*`、`exports/*`，教学资源桶 `projects/*/shared/*`。地图瓦片单独授权只读。项目共用课件和地图文件位于教学资源桶  `projects/项目编号/shared/`。各期原件和预览分别位于 `projects/项目编号/sessions/期号/originals/` 和 `projects/项目编号/sessions/期号/previews/`。两个编号均至少六位，项目改名不改变路径。配置 CORS 仅允许正式站 HTTPS 来源的 PUT、GET、HEAD 和 Content-Type、Range 请求头。`staging/` 一天过期，`exports/` 两天过期兜底，清理未完成分片；不要给原件和预览设置过期时间。

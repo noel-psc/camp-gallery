@@ -1,4 +1,4 @@
-// Command certcheck is a manual staging-only FC smoke test. No key leaves memory.
+// Command certcheck defaults to staging. The production build has a separate entry point.
 package main
 
 import (
@@ -6,6 +6,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/rsa"
 	"crypto/x509"
 	"errors"
 	"net"
@@ -14,7 +15,6 @@ import (
 
 	dns "github.com/alibabacloud-go/alidns-20150109/v4/client"
 	openapi "github.com/alibabacloud-go/darabonba-openapi/v2/client"
-	"github.com/aliyun/fc-runtime-go-sdk/fc"
 	"github.com/aliyun/fc-runtime-go-sdk/fccontext"
 	"golang.org/x/crypto/acme"
 )
@@ -30,7 +30,6 @@ type event struct {
 	Agree bool `json:"agreeStagingTerms"`
 }
 
-func main() { fc.Start(handle) }
 func handle(ctx context.Context, e event) (string, error) {
 	if !e.Agree {
 		return "", errors.New("请先阅读并同意 Let's Encrypt 测试签发条款")
@@ -46,7 +45,7 @@ func handle(ctx context.Context, e event) (string, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 14*time.Minute)
 	defer cancel()
-	if err := issue(ctx, d); err != nil {
+	if err := issue(ctx, d, directory, nil); err != nil {
 		return "", err
 	}
 	return "staging-ok: " + wildcard + "; TXT removed; not deployed", nil
@@ -69,18 +68,21 @@ func withTXT(d records, value string, validate func() error) (err error) {
 	}()
 	return validate()
 }
-func issue(ctx context.Context, d records) error {
+
+type acceptChain func([][]byte, *rsa.PrivateKey) error
+
+func issue(ctx context.Context, d records, endpoint string, save acceptChain) error {
 	account, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return err
 	}
-	client := &acme.Client{Key: account, DirectoryURL: directory}
+	client := &acme.Client{Key: account, DirectoryURL: endpoint}
 	if _, err = client.Register(ctx, &acme.Account{}, acme.AcceptTOS); err != nil {
-		return errors.New("测试 CA 注册失败，请检查公网连接或签发限制")
+		return errors.New("CA 注册失败，请检查公网连接或签发限制")
 	}
 	order, err := client.AuthorizeOrder(ctx, acme.DomainIDs(wildcard))
 	if err != nil || len(order.AuthzURLs) != 1 {
-		return errors.New("创建通配符测试订单失败")
+		return errors.New("创建通配符订单失败")
 	}
 	url := order.AuthzURLs[0]
 	auth, err := client.GetAuthorization(ctx, url)
@@ -111,23 +113,23 @@ func issue(ctx context.Context, d records) error {
 				return errors.New("提交 DNS 验证失败")
 			}
 			if _, err := client.WaitAuthorization(ctx, url); err != nil {
-				return errors.New("测试 CA 未通过 DNS 验证")
+				return errors.New("CA 未通过 DNS 验证")
 			}
 			return nil
 		})
 		if err != nil {
 			return err
 		}
-		return finalize(ctx, client, order.URI)
+		return finalize(ctx, client, order.URI, save)
 	}
-	return errors.New("测试订单缺少 DNS 验证")
+	return errors.New("订单缺少 DNS 验证")
 }
-func finalize(ctx context.Context, c *acme.Client, uri string) error {
+func finalize(ctx context.Context, c *acme.Client, uri string, save acceptChain) error {
 	order, err := c.WaitOrder(ctx, uri)
 	if err != nil {
-		return errors.New("测试订单未就绪")
+		return errors.New("订单未就绪")
 	}
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		return err
 	}
@@ -137,11 +139,14 @@ func finalize(ctx context.Context, c *acme.Client, uri string) error {
 	}
 	chain, _, err := c.CreateCertFromOrder(ctx, order, csr, true)
 	if err != nil || len(chain) == 0 {
-		return errors.New("测试证书签发失败")
+		return errors.New("证书签发失败")
 	}
 	leaf, err := x509.ParseCertificate(chain[0])
 	if err != nil || !key.PublicKey.Equal(leaf.PublicKey) || !slices.Equal(leaf.DNSNames, []string{wildcard}) || leaf.VerifyHostname("media.camp.noel-psc.cn") != nil || leaf.VerifyHostname("assets.camp.noel-psc.cn") != nil {
-		return errors.New("测试证书域名或公钥不匹配")
+		return errors.New("证书域名或公钥不匹配")
+	}
+	if save != nil {
+		return save(chain, key)
 	}
 	return nil
 }
