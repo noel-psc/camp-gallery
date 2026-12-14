@@ -53,6 +53,7 @@ type App struct {
 	chunks                                chunkStore
 	live                                  liveHub
 	cfg                                   config.Config
+	administrator                         adminAccount
 	db                                    *sql.DB
 	files                                 *os.Root
 	mux                                   *http.ServeMux
@@ -103,6 +104,11 @@ func NewApp(c config.Config, logger *slog.Logger) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
+	admin, err := configuredAdmin(db)
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
 	root, err := os.OpenRoot(filepath.Join(c.DataDir, "uploads"))
 	if err != nil {
 		db.Close()
@@ -112,8 +118,9 @@ func NewApp(c config.Config, logger *slog.Logger) (*App, error) {
 		logger = slog.Default()
 	}
 	a := &App{
-		cfg:     c,
-		objects: objects, materials: materials,
+		cfg:           c,
+		administrator: admin,
+		objects:       objects, materials: materials,
 		db:                 db,
 		files:              root,
 		logger:             logger,
@@ -147,7 +154,8 @@ func NewApp(c config.Config, logger *slog.Logger) (*App, error) {
 	a.uploadBudget = newByteBudget(c.UploadBytesPerSecond)
 	a.downloadBudget = newByteBudget(c.DownloadBytesPerSecond)
 	funcs := template.FuncMap{
-		"useWorkOSS": func() bool { return a.objects != nil },
+		"administrator": a.adminAccount,
+		"useWorkOSS":    func() bool { return a.objects != nil },
 		"asset": func(name string) string {
 			if hash, ok := a.assetHashes[name]; ok {
 				return fmt.Sprintf("/static/%s?v=%s", name, hash)

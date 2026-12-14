@@ -9,6 +9,7 @@ from playwright.sync_api import expect
 def check_exports(browser, base, password):
     page = browser.new_page(viewport={'width': 360, 'height': 800})
     page.goto(base + '/admin/login')
+    page.fill('#username', 'admin')
     page.fill('#password', password)
     page.click('form button')
     expect(page.locator('h1')).to_have_text('活动工作台')

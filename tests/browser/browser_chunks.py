@@ -59,6 +59,7 @@ def interrupted_upload(page, picker, submit, failed, *, reselect):
 def check_chunks(browser, base, password):
     teacher = browser.new_page()
     teacher.goto(base + '/admin/login?next=/admin/activities')
+    teacher.fill('#username', 'admin')
     teacher.fill('#password', password)
     teacher.click('form button')
     teacher.locator('#activity-1 .activity-settings summary').click()

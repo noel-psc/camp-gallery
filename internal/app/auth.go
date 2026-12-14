@@ -4,7 +4,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"crypto/subtle"
-	"encoding/base64"
+	"database/sql"
 	"encoding/hex"
 	"fmt"
 	"net"
@@ -15,8 +15,34 @@ import (
 	"time"
 
 	"sweet-camp/internal/access"
+	"sweet-camp/internal/config"
 	"sweet-camp/internal/identity"
 )
+
+type adminAccount struct {
+	Username, DisplayName string
+}
+
+func (a *App) adminAccount() adminAccount { return a.administrator }
+
+func configuredAdmin(db *sql.DB) (adminAccount, error) {
+	admin := adminAccount{Username: strings.TrimSpace(config.Env("ADMIN_USERNAME", "admin"))}
+	if len(admin.Username) > 48 || !teacherName.MatchString(admin.Username) {
+		return admin, fmt.Errorf("ADMIN_USERNAME 只允许中英文、数字和 . _ @ -，最多 48 字节")
+	}
+	admin.DisplayName = strings.TrimSpace(config.Env("ADMIN_DISPLAY_NAME", admin.Username))
+	if admin.DisplayName == "" || (admin.DisplayName != admin.Username && !validDisplayName(admin.DisplayName)) {
+		return admin, fmt.Errorf("ADMIN_DISPLAY_NAME 需为 1 至 40 个字，不能包含换行或控制字符")
+	}
+	var taken bool
+	if err := db.QueryRow("SELECT EXISTS(SELECT 1 FROM teachers WHERE username=?)", admin.Username).Scan(&taken); err != nil {
+		return admin, err
+	}
+	if taken {
+		return admin, fmt.Errorf("ADMIN_USERNAME 与已有教师账号冲突，请更换管理员账号")
+	}
+	return admin, nil
+}
 
 func (a *App) sign(kind, payload string) string {
 	mac := hmac.New(sha256.New, []byte(a.cfg.SecretKey))
@@ -136,27 +162,22 @@ func (a *App) validCSRF(r *http.Request, token string) bool {
 	}
 	return true
 }
+func (a *App) adminSessionKey() string {
+	return "admin:" + a.administrator.Username + ":" + a.cfg.AdminPassword
+}
+
 func (a *App) isAdmin(r *http.Request) bool {
 	c, err := r.Cookie("camp_admin")
 	if err != nil {
 		return false
 	}
-	payload, valid := a.verify("admin", c.Value)
+	payload, valid := a.verify(a.adminSessionKey(), c.Value)
 	if !valid {
 		return false
 	}
-	data, err := base64.RawURLEncoding.DecodeString(payload)
-	if err != nil {
-		return false
-	}
-	parts := strings.Split(string(data), "|")
-	if len(parts) != 3 {
-		return false
-	}
-	expires, _ := strconv.ParseInt(parts[0], 10, 64)
-	// Password changes invalidate existing sessions without storing plaintext credentials in cookies.
-	passwordHash := sha256.Sum256([]byte(a.cfg.AdminPassword))
-	return expires > a.now().Unix() && hmac.Equal([]byte(parts[2]), []byte(hex.EncodeToString(passwordHash[:])))
+	deadline, _, _ := strings.Cut(payload, "_")
+	expires, _ := strconv.ParseInt(deadline, 10, 64)
+	return expires > a.now().Unix()
 }
 
 const (
@@ -247,13 +268,13 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 	}
 	username, password := strings.TrimSpace(r.PostForm.Get("username")), r.PostForm.Get("password")
 	var session string
-	if username == "" {
+	if strings.EqualFold(username, a.administrator.Username) {
 		expected, provided := sha256.Sum256([]byte(a.cfg.AdminPassword)), sha256.Sum256([]byte(password))
 		if subtle.ConstantTimeCompare(expected[:], provided[:]) == 1 {
-			payload := fmt.Sprintf("%d|%s|%s", now.Add(12*time.Hour).Unix(), identity.Token(), hex.EncodeToString(expected[:]))
-			session = a.sign("admin", base64.RawURLEncoding.EncodeToString([]byte(payload)))
+			payload := fmt.Sprintf("%d_%s", now.Add(12*time.Hour).Unix(), identity.Token())
+			session = a.sign(a.adminSessionKey(), payload)
 		}
-	} else {
+	} else if username != "" {
 		var err error
 		session, err = a.teacherLogin(r.Context(), username, password)
 		if err != nil {

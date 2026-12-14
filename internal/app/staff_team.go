@@ -195,6 +195,10 @@ func (p *teamProblem) Error() string { return p.message }
 var teacherName = regexp.MustCompile(`^[\pL\pN_.@-]+$`)
 var invalidTeacherDisplayName = regexp.MustCompile(`[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]`)
 
+func validDisplayName(name string) bool {
+	return utf8.ValidString(name) && utf8.RuneCountInString(name) <= 40 && !invalidTeacherDisplayName.MatchString(name)
+}
+
 func (a *App) updateTeam(ctx context.Context, form url.Values) (string, error) {
 	action := form.Get("action")
 	name := strings.TrimSpace(form.Get("username"))
@@ -205,7 +209,10 @@ func (a *App) updateTeam(ctx context.Context, form url.Values) (string, error) {
 		return "", &teamProblem{400, "用户名可用中英文、数字和 . _ @ -，最多 48 字节，不能使用 admin"}
 	}
 	displayName := strings.TrimSpace(form.Get("display_name"))
-	if (action == "create" || action == "rename") && (!utf8.ValidString(displayName) || utf8.RuneCountInString(displayName) > 40 || invalidTeacherDisplayName.MatchString(displayName)) {
+	if action == "create" && strings.EqualFold(name, a.administrator.Username) {
+		return "", &teamProblem{400, "该账号由总管理员使用，请换一个登录账号"}
+	}
+	if (action == "create" || action == "rename") && !validDisplayName(displayName) {
 		return "", &teamProblem{400, "教师姓名最多 40 个字，不能包含换行或控制字符"}
 	}
 	var result sql.Result

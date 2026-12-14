@@ -25,7 +25,7 @@ def check_staff(browser, base, password):
         form.locator('button[type=submit]').click()
         expect(page.locator('#collaborative-1 .team-member').filter(has_text=username)).to_be_visible()
 
-    admin = login('', password)
+    admin = login('admin', password)
     admin.goto(base + '/admin/team')
     expect(admin.locator('form [name=username]').first).to_be_visible()
     assert admin.evaluate('document.documentElement.scrollWidth <= innerWidth')

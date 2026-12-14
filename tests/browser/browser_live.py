@@ -6,6 +6,7 @@ def check_live(browser, base, password):
     context = browser.new_context()
     teacher = context.new_page()
     teacher.goto(base + '/admin/login?next=/admin/activities')
+    teacher.fill('#username', 'admin')
     teacher.fill('#password', password)
     teacher.click('form button')
     teacher.click('#activity-1 .activity-settings summary')

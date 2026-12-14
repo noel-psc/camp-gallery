@@ -14,6 +14,7 @@ def check_upload(browser, base, password):
     schemas = json.loads((Path(__file__).parents[2] / 'docs/openapi.json').read_text())['components']['schemas']
     teacher = browser.new_page()
     teacher.goto(base + '/admin/login?next=/admin/collaborative')
+    teacher.fill('#username', 'admin')
     teacher.fill('#password', password)
     teacher.click('form button')
     settings = base + '/admin/collaborative/campaigns?campaign=1'

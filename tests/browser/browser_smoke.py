@@ -635,6 +635,7 @@ def check(password):
             browser.close()
             return
         page.goto(BASE + '/admin/login?next=/admin/collaborative')
+        page.fill('#username', 'admin')
         page.fill('#password', password)
         page.click('form button')
         expect(page.locator('.collaborative-kpi-row')).to_be_visible()

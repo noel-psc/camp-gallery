@@ -125,6 +125,7 @@ type collaborativeDraftEntry struct {
 
 func (a *App) collaborativeTemplateFuncs() template.FuncMap {
 	return template.FuncMap{
+		"administrator": a.adminAccount,
 		"useWorkOSS":    func() bool { return a.objects != nil },
 		"useOSSTiles":   func() bool { return a.tileSigner != nil },
 		"useRouteTiles": func() bool { return a.tileSigner != nil && len(a.tileSigner.route) > 0 },

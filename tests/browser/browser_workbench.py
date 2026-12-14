@@ -6,6 +6,7 @@ from playwright.sync_api import expect
 
 def check_workbench(page, base, password):
     page.goto(base + '/admin/login')
+    page.fill('#username', 'admin')
     page.fill('#password', password)
     page.click('form button')
     expect(page.locator('h1')).to_have_text('活动工作台')

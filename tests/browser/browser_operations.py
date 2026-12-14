@@ -8,6 +8,7 @@ from playwright.sync_api import expect
 def check_operations(browser, base, password):
     page = browser.new_page(viewport={'width': 1280, 'height': 900})
     page.goto(base + '/admin/login?next=/admin/collaborative')
+    page.fill('#username', 'admin')
     page.fill('#password', password)
     page.click('form button')
     page.goto(base + '/admin?activity=1')

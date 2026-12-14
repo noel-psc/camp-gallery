@@ -31,7 +31,7 @@ func TestCollaborativeScenario03DualUploadAndRestartPersistence(t *testing.T) {
 	rawLogin, _ := io.ReadAll(loginBody.Body)
 	loginBody.Body.Close()
 	csrf := csrfPattern.FindStringSubmatch(string(rawLogin))[1]
-	resp, _ := client.PostForm(srv.URL+"/admin/login", url.Values{"csrf": {csrf}, "password": {cfg.AdminPassword}})
+	resp, _ := client.PostForm(srv.URL+"/admin/login", url.Values{"csrf": {csrf}, "username": {"admin"}, "password": {cfg.AdminPassword}})
 	resp.Body.Close()
 
 	camp := collaborativeDefaultCampaign(t, app)
@@ -248,7 +248,7 @@ func TestCollaborativeScenario05AuthIDORAndLifecycle(t *testing.T) {
 
 	// Login ?next=/admin/collaborative and open-redirect protection
 	loginResp, err := s.client.PostForm(s.server.URL+"/admin/login", url.Values{
-		"csrf": {s.csrf}, "password": {"test-password"}, "next": {"/admin/collaborative"},
+		"csrf": {s.csrf}, "username": {"admin"}, "password": {"test-password"}, "next": {"/admin/collaborative"},
 	})
 	if err != nil {
 		t.Fatal(err)

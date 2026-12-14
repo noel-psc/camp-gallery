@@ -89,7 +89,7 @@ func (s *testSite) post(t *testing.T, path string, values url.Values, status int
 }
 func (s *testSite) login(t *testing.T) {
 	t.Helper()
-	s.post(t, "/admin/login", url.Values{"password": {"test-password"}}, 303)
+	s.post(t, "/admin/login", url.Values{"username": {"admin"}, "password": {"test-password"}}, 303)
 }
 func (s *testSite) seed(t *testing.T, n int) {
 	t.Helper()

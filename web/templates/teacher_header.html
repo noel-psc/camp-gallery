@@ -12,7 +12,7 @@
       {{end}}
       {{if not .Staff}}<a href="/admin/operations" {{if eq .ActiveNav "operations"}}aria-current="page"{{end}}>任务与记录</a>{{end}}
       <form method="post" action="/admin/logout">
-        <span>{{if .Staff}}{{or .Staff.DisplayName .Staff.Username}}{{else}}总管理员{{end}}</span>
+        <span>{{if .Staff}}{{or .Staff.DisplayName .Staff.Username}}{{else}}{{administrator.DisplayName}} · 总管理员{{end}}</span>
         <input type="hidden" name="csrf" value="{{.CSRF}}"><button>退出</button>
       </form>
     </nav>

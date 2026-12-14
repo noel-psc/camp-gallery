@@ -182,7 +182,7 @@ func TestLoginRateLimitUsesForwardedClient(t *testing.T) {
 	}
 	site.app.cfg.TrustedProxies = proxies
 	post := func(forwarded, password string) int {
-		values := url.Values{"csrf": {site.csrf}, "password": {password}}
+		values := url.Values{"csrf": {site.csrf}, "username": {"admin"}, "password": {password}}
 		request, err := http.NewRequest(http.MethodPost, site.server.URL+"/admin/login", strings.NewReader(values.Encode()))
 		if err != nil {
 			t.Fatal(err)

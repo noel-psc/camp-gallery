@@ -28,6 +28,7 @@
   </div>
   <datalist id="teacher-names">{{range .Team.Teachers}}{{if .Enabled}}<option value="{{.Username}}">{{if .DisplayName}}{{.DisplayName}}（{{.Username}}）{{else}}{{.Username}}{{end}}</option>{{end}}{{end}}</datalist>
   {{if and (not .Staff) (not .Team.Focus)}}
+  <p>总管理员：<strong>{{administrator.DisplayName}}</strong>　登录账号：{{administrator.Username}}</p>
   <section class="team-accounts" aria-labelledby="account-title">
     <h2 id="account-title">创建教师账号</h2>
     {{template "team-create" .}}

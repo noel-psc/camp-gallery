@@ -16,6 +16,7 @@ def check_book(page, base, password):
     expect(page.locator('article')).to_have_count(0)
     expect(page.locator('nav button')).to_have_count(0)
     page.goto(base + '/admin/login?next=/admin/collaborative')
+    page.fill('#username', 'admin')
     page.fill('#password', password)
     page.click('form button')
     page.goto(base + '/admin/collaborative/stations')

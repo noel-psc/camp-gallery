@@ -243,6 +243,7 @@ def check(base, password):
         share = page.url
         check_navigation(page, share)
         page.goto(base + '/admin/login?next=/admin/collaborative')
+        page.fill('#username', 'admin')
         page.fill('#password', password)
         page.click('form button')
         files = fixtures(page)

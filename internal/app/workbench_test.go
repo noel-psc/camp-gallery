@@ -10,6 +10,28 @@ import (
 	"sweet-camp/internal/session"
 )
 
+func TestNamedAdministrator(t *testing.T) {
+	t.Setenv("ADMIN_USERNAME", "Noel")
+	t.Setenv("ADMIN_DISPLAY_NAME", "林老师")
+	s := newTestSite(t)
+	for _, name := range []string{"", "   ", "admin", "unknown"} {
+		s.post(t, "/admin/login", url.Values{"username": {name}, "password": {s.app.cfg.AdminPassword}}, 401)
+	}
+	s.post(t, "/admin/login", url.Values{"username": {" noel "}, "password": {s.app.cfg.AdminPassword}}, 303)
+	page := s.get(t, "/admin/team", 200)
+	if !strings.Contains(page, "林老师 · 总管理员") || !strings.Contains(page, "登录账号：Noel") {
+		t.Fatal("administrator not identified on team page")
+	}
+	s.post(t, "/admin/team", url.Values{"action": {"create"}, "username": {"NOEL"}, "password": {"a-valid-test-passphrase"}}, 400)
+	s.post(t, "/admin/team", url.Values{"action": {"create"}, "username": {"River"}, "password": {"a-valid-test-passphrase"}}, 303)
+	t.Setenv("ADMIN_USERNAME", "river")
+	if _, err := configuredAdmin(s.app.db); err == nil {
+		t.Fatal("accepted existing teacher as administrator")
+	}
+	s.app.administrator.Username = "changed"
+	s.get(t, "/admin/team", 303)
+}
+
 func TestWorkbenchLogin(t *testing.T) {
 	s := newTestSite(t)
 	for _, path := range []string{"/admin", "/admin?activity=1&submission=missing", "/admin/activities?activity=1", "/admin/collaborative?campaign=1", "/admin/workbench?status=archived"} {
@@ -27,7 +49,7 @@ func TestWorkbenchLogin(t *testing.T) {
 		t.Error("login form should land on the workbench")
 	}
 	for _, next := range []string{"", "/admin", "/admin?activity=1&submission=missing", "/admin/collaborative/students?campaign=1"} {
-		form := url.Values{"csrf": {s.csrf}, "password": {s.app.cfg.AdminPassword}}
+		form := url.Values{"csrf": {s.csrf}, "username": {"admin"}, "password": {s.app.cfg.AdminPassword}}
 		want := "/admin/workbench"
 		if next != "" {
 			form.Set("next", next)
