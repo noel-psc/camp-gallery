@@ -28,23 +28,39 @@ var errObject = errors.New("作品对象存储操作失败")
 func validMediaHost(host string) bool {
 	return len(host) <= 253 && regexp.MustCompile(`^([a-z0-9][a-z0-9-]{0,62}\.)+[a-z]{2,63}$`).MatchString(host)
 }
-func configuredObjects() (*workObjects, error) {
+func configuredObjects() (*workObjects, *workObjects, error) {
 	bucket, role := os.Getenv("WORK_OSS_BUCKET"), os.Getenv("WORK_OSS_ROLE")
-	if bucket == "" && role == "" {
-		return nil, nil
+	assets := os.Getenv("ASSET_OSS_BUCKET")
+	if bucket == "" && assets == "" && role == "" {
+		return nil, nil, nil
 	}
-	if !regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$`).MatchString(bucket) || bucket == "noel-camp-maps" || role == "" {
-		return nil, errors.New("请同时配置独立作品桶 WORK_OSS_BUCKET 和 WORK_OSS_ROLE")
+	valid := regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$`)
+	if role == "" || bucket == assets || bucket == "noel-camp-maps" || bucket == os.Getenv("MAP_OSS_BUCKET") || !valid.MatchString(bucket) || !valid.MatchString(assets) {
+		return nil, nil, errors.New("请配置独立的作品桶 WORK_OSS_BUCKET、教学资源桶 ASSET_OSS_BUCKET 和 WORK_OSS_ROLE")
 	}
+	works, err := newObjectBucket(bucket, role, os.Getenv("WORK_OSS_DOMAIN"))
+	if err != nil {
+		return nil, nil, err
+	}
+	materials, err := newObjectBucket(assets, role, os.Getenv("ASSET_OSS_DOMAIN"))
+	if err != nil {
+		return nil, nil, err
+	}
+	if strings.EqualFold(works.origin, materials.origin) {
+		return nil, nil, errors.New("作品与教学资源不能使用同一域名")
+	}
+	return works, materials, nil
+}
+func newObjectBucket(bucket, role, host string) (*workObjects, error) {
 	provider := credentials.NewEcsRoleCredentialsProvider(func(o *credentials.EcsRoleCredentialsProviderOptions) { o.RamRole = role })
 	config := func() *oss.Config {
 		return oss.LoadDefaultConfig().WithRegion("cn-shanghai").WithCredentialsProvider(provider)
 	}
 	origin := "https://" + bucket + ".oss-cn-shanghai.aliyuncs.com"
 	public := config().WithAdditionalHeaders([]string{"content-length"})
-	if host := os.Getenv("WORK_OSS_DOMAIN"); host != "" {
+	if host != "" {
 		if !validMediaHost(host) {
-			return nil, errors.New("WORK_OSS_DOMAIN 必须为已绑定的域名")
+			return nil, errors.New("OSS 域名必须为已绑定的域名")
 		}
 		origin = "https://" + host
 		public.WithEndpoint(origin).WithUseCName(true)
@@ -72,7 +88,7 @@ func (o *workObjects) checkPrivate() error {
 	defer cancel()
 	result, err := o.internal.GetBucketAcl(ctx, &oss.GetBucketAclRequest{Bucket: &o.bucket})
 	if err != nil || result.ACL == nil || *result.ACL != "private" {
-		return errors.New("无法确认作品桶为私有读写，停止操作")
+		return errors.New("无法确认桶 " + o.bucket + " 为私有读写，停止操作")
 	}
 	return nil
 }
@@ -164,13 +180,13 @@ func (a *App) mirrorWork(ctx context.Context, key string) error {
 	}
 	return a.objects.put(ctx, key, f, st.Size())
 }
-func (a *App) discardObject(key string) bool {
-	if a.objects == nil {
+func (a *App) discardObject(bucket *workObjects, key string) bool {
+	if bucket == nil {
 		return true
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if a.objects.remove(ctx, key) != nil {
+	if bucket.remove(ctx, key) != nil {
 		a.logger.Warn("private object cleanup failed")
 		return false
 	}
@@ -230,7 +246,7 @@ func (a *App) publishStagedWork(ctx context.Context, prefix workPrefix, name, pa
 }
 
 func (a *App) discardWork(key string) bool {
-	removed := a.discardObject(key)
+	removed := a.discardObject(a.objects, key)
 	if err := a.files.Remove(key); err != nil && !os.IsNotExist(err) {
 		a.logger.Warn("orphan work cleanup failed", "file", key, "error", err)
 		return false

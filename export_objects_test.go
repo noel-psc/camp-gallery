@@ -211,7 +211,7 @@ func TestUpgradeFromEightPreservesLocalExports(t *testing.T) {
 	if err := db.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err := migrateWorks(t.Context(), cfg.DataDir, "inventory", nil); err == nil || !strings.Contains(err.Error(), "works-oss upgrade") {
+	if err := migrateWorks(t.Context(), cfg.DataDir, "inventory", nil, nil); err == nil || !strings.Contains(err.Error(), "works-oss upgrade") {
 		t.Fatalf("v8 must be upgraded offline before inventory: %v", err)
 	}
 	dir := filepath.Join(cfg.DataDir, "exports")
@@ -226,7 +226,7 @@ func TestUpgradeFromEightPreservesLocalExports(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer a.Close()
-	if err := migrateWorks(t.Context(), cfg.DataDir, "inventory", nil); err != nil {
+	if err := migrateWorks(t.Context(), cfg.DataDir, "inventory", nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	a.objects = testWorkObjects(t)

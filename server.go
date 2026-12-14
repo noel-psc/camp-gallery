@@ -54,7 +54,7 @@ type App struct {
 	frontends                             map[frontendKey]*template.Template
 	assetHashes                           map[string]string
 	tileSigner                            *tileSigner
-	objects                               *workObjects
+	objects, materials                    *workObjects
 	logger                                *slog.Logger
 	now                                   func() time.Time
 	uploadSlots, uploadQueue, exportSlots chan struct{}
@@ -83,11 +83,14 @@ func precomputeAssetHashes() map[string]string {
 }
 
 func NewApp(c Config, logger *slog.Logger) (*App, error) {
-	objects, err := configuredObjects()
+	objects, materials, err := configuredObjects()
 	if err != nil {
 		return nil, err
 	}
 	if err := objects.checkPrivate(); err != nil {
+		return nil, err
+	}
+	if err := materials.checkPrivate(); err != nil {
 		return nil, err
 	}
 	db, backup, err := openStore(c)
@@ -103,8 +106,8 @@ func NewApp(c Config, logger *slog.Logger) (*App, error) {
 		logger = slog.Default()
 	}
 	a := &App{
-		cfg:                c,
-		objects:            objects,
+		cfg:     c,
+		objects: objects, materials: materials,
 		db:                 db,
 		files:              root,
 		logger:             logger,

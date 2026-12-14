@@ -46,12 +46,15 @@ func main() {
 			db.Close()
 			return
 		}
-		o, err := configuredObjects()
+		o, materials, err := configuredObjects()
 		if err == nil && os.Args[2] != "inventory" {
 			err = o.checkPrivate()
+			if err == nil {
+				err = materials.checkPrivate()
+			}
 		}
 		if err == nil {
-			err = migrateWorks(context.Background(), cfg.DataDir, os.Args[2], o)
+			err = migrateWorks(context.Background(), cfg.DataDir, os.Args[2], o, materials)
 		}
 		if err != nil {
 			logger.Error("作品迁移未完成", "error", err)

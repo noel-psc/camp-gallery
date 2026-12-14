@@ -106,7 +106,7 @@ func TestWorkCollaborativeOriginalAndPreviewCopies(t *testing.T) {
 	if len(collaborativePreviewNames(item.PreviewFilename)) != 2 {
 		t.Fatal("no preview")
 	}
-	if err := migrateWorks(t.Context(), s.app.cfg.DataDir, "verify", o); err != nil {
+	if err := migrateWorks(t.Context(), s.app.cfg.DataDir, "verify", o, testWorkObjects(t)); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -146,7 +146,7 @@ func TestWorkActivityNamespaces(t *testing.T) {
 		t.Fatal(err)
 	}
 	migrateTestVolume(t, s.app)
-	if err := migrateWorks(ctx, s.app.cfg.DataDir, "copy", o); err != nil {
+	if err := migrateWorks(ctx, s.app.cfg.DataDir, "copy", o, testWorkObjects(t)); err != nil {
 		t.Fatal(err)
 	}
 	const next = "projects/000081/sessions/000008/"
@@ -167,7 +167,7 @@ func TestWorkActivityNamespaces(t *testing.T) {
 			t.Fatalf("deleted object %s still available: %v", name, err)
 		}
 	}
-	if err := migrateWorks(ctx, s.app.cfg.DataDir, "verify", o); err != nil {
+	if err := migrateWorks(ctx, s.app.cfg.DataDir, "verify", o, testWorkObjects(t)); err != nil {
 		t.Fatal(err)
 	}
 	for key, want := range map[string]string{next + original: "same-small.jpg", next + preview: "legacy.jpg", other + original: "collaborative"} {
@@ -196,7 +196,7 @@ func TestWorkMissingSession(t *testing.T) {
 	}
 	s.get(t, "/s/token-0/file/1", http.StatusServiceUnavailable)
 	for _, mode := range []string{"inventory", "copy", "verify"} {
-		if err := migrateWorks(t.Context(), s.app.cfg.DataDir, mode, s.app.objects); err == nil {
+		if err := migrateWorks(t.Context(), s.app.cfg.DataDir, mode, s.app.objects, testWorkObjects(t)); err == nil {
 			t.Errorf("%s accepted an unmapped work", mode)
 		}
 	}
@@ -218,7 +218,7 @@ func TestWorkMigration(t *testing.T) {
 	migrateTestVolume(t, s.app)
 	o := testWorkObjects(t)
 	ctx := t.Context()
-	run := func(mode string) error { return migrateWorks(ctx, dir, mode, o) }
+	run := func(mode string) error { return migrateWorks(ctx, dir, mode, o, testWorkObjects(t)) }
 	if err := run("inventory"); err != nil {
 		t.Fatal(err)
 	}
@@ -445,11 +445,17 @@ func TestLocalWorkRecoveryRetriesMissingSession(t *testing.T) {
 func TestWorkObjectPolicy(t *testing.T) {
 	t.Setenv("WORK_OSS_BUCKET", "noel-camp-maps")
 	t.Setenv("WORK_OSS_ROLE", "role")
-	if _, err := configuredObjects(); err == nil {
+	t.Setenv("ASSET_OSS_BUCKET", "test-assets")
+	if _, _, err := configuredObjects(); err == nil {
 		t.Fatal("map bucket accepted")
 	}
 	t.Setenv("WORK_OSS_BUCKET", "test-works")
-	o, err := configuredObjects()
+	t.Setenv("ASSET_OSS_BUCKET", "test-works")
+	if _, _, err := configuredObjects(); err == nil {
+		t.Fatal("shared bucket accepted")
+	}
+	t.Setenv("ASSET_OSS_BUCKET", "test-assets")
+	o, _, err := configuredObjects()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -457,12 +463,19 @@ func TestWorkObjectPolicy(t *testing.T) {
 		t.Fatal(o.origin)
 	}
 	t.Setenv("WORK_OSS_DOMAIN", "media.example.org")
-	custom, err := configuredObjects()
-	if err != nil || custom.origin != "https://media.example.org" {
+	t.Setenv("ASSET_OSS_DOMAIN", "media.example.org")
+	if _, _, err := configuredObjects(); err == nil {
+		t.Fatal("shared domain accepted")
+	}
+	t.Setenv("ASSET_OSS_DOMAIN", "assets.example.org")
+	custom, assets, err := configuredObjects()
+	if err != nil || assets.origin != "https://assets.example.org" || custom.origin != "https://media.example.org" {
 		t.Fatal("custom domain unavailable")
 	}
 	t.Setenv("WORK_OSS_BUCKET", "")
 	t.Setenv("WORK_OSS_ROLE", "")
+	t.Setenv("ASSET_OSS_DOMAIN", "")
+	t.Setenv("ASSET_OSS_BUCKET", "")
 	t.Setenv("WORK_OSS_DOMAIN", "")
 	s := newTestSite(t)
 	s.seed(t, 1)

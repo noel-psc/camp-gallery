@@ -41,9 +41,9 @@ podman login "$ACR_REGISTRY"
 
 ### 可选：作品迁移到私有 OSS
 
-先备份全卷，参考 [异地备份与恢复](OSS-BACKUP.md)。在上海创建独立私有桶，开启阻止公共访问与服务端加密，不使用地图桶。让 ECS 实例角色保留地图读权限，只增加作品桶的 GetBucketAcl 和 `projects/`、`staging/`、`exports/` 三个前缀下的 GetObject、PutObject、DeleteObject 与 AbortMultipartUpload 权限。项目共用课件和地图位于 `projects/项目编号/shared/`。各期原件和预览分别位于 `projects/项目编号/sessions/期号/originals/` 和 `projects/项目编号/sessions/期号/previews/`。两个编号均至少六位，项目改名不改变路径。配置 CORS 仅允许正式站 HTTPS 来源的 PUT、GET、HEAD 和 Content-Type、Range 请求头。`staging/` 一天过期，`exports/` 两天过期兜底，清理未完成分片；不要给原件和预览设置过期时间。
+先备份全卷，参考 [异地备份与恢复](OSS-BACKUP.md)。在上海创建两个私有桶，开启阻止公共访问与服务端加密。统一实例角色需有两桶 GetBucketAcl 和以下目录的 GetObject、PutObject、DeleteObject、AbortMultipartUpload、ListParts 权限：作品桶 `projects/*/sessions/*`、`staging/*`、`exports/*`，教学资源桶 `projects/*/shared/*`。地图瓦片单独授权只读。项目共用课件和地图文件位于教学资源桶  `projects/项目编号/shared/`。各期原件和预览分别位于 `projects/项目编号/sessions/期号/originals/` 和 `projects/项目编号/sessions/期号/previews/`。两个编号均至少六位，项目改名不改变路径。配置 CORS 仅允许正式站 HTTPS 来源的 PUT、GET、HEAD 和 Content-Type、Range 请求头。`staging/` 一天过期，`exports/` 两天过期兜底，清理未完成分片；不要给原件和预览设置过期时间。
 
-以下命令使用含迁移工具的新版镜像和新版 Compose。先在停写的第 8 版或更新的数据卷执行；不要并行启动应用。配置 `WORK_OSS_BUCKET`、`WORK_OSS_ROLE` 后再复制，任何报错都不要切换。`inventory` 仅读本地文件，`copy` 跳过内容相同的对象，遇到冲突停止；`verify` 按数据库引用逐件比对原件、两档预览及发布快照的长度与 SHA-256。命令只输出汇总，不上传学生名单或数据库。
+以下命令使用含迁移工具的新版镜像和新版 Compose。先在停写的第 8 版或更新的数据卷执行；不要并行启动应用。配置 `WORK_OSS_BUCKET`、`ASSET_OSS_BUCKET`、`WORK_OSS_ROLE` 后再复制，任何报错都不要切换。`inventory` 仅读本地文件，`copy` 跳过内容相同的对象，遇到冲突停止；`verify` 按数据库引用逐件比对原件、两档预览及发布快照的长度与 SHA-256。命令只输出汇总，不上传学生名单或数据库。
 
 ```bash
 docker compose run --rm --no-deps camp works-oss upgrade
@@ -52,7 +52,7 @@ docker compose run --rm --no-deps camp works-oss copy
 docker compose run --rm --no-deps camp works-oss verify
 ```
 
-核验一致后才用相同配置启动单实例。用隔离活动验证浏览器跨域上传、签名视频拖动、图片显示和导出，再开放入口。若默认域名限制浏览器预览，须先绑定独立域名并启用 HTTPS，将域名（不含协议和路径）填入 `WORK_OSS_DOMAIN`。不能通过开放公共读绕过。切回本地模式时同时清空两个变量，保留当前数据卷和兼容的应用版本；远端 ZIP 需要重新生成。恢复更早的数据库前须单独保护切换后新收到的作品。
+核验一致后才用相同配置启动单实例。用隔离活动验证浏览器跨域上传、签名视频拖动、图片显示和导出，再开放入口。若默认域名限制浏览器预览，须先绑定独立域名并启用 HTTPS，将域名（不含协议和路径）分别填入 `WORK_OSS_DOMAIN` 和 `ASSET_OSS_DOMAIN`。不能通过开放公共读绕过。切回本地模式时清空两个桶名、域名和统一角色变量，保留当前数据卷和兼容的应用版本；远端 ZIP 需要重新生成。恢复更早的数据库前须单独保护切换后新收到的作品。
 
 以下命令在服务器原部署目录执行。备份前先拉取用于打包的工具镜像，减少停机时间。请先结束正在进行的上传，选择活动低峰操作。
 

@@ -257,7 +257,7 @@ func (a *App) downloadExport(w http.ResponseWriter, r *http.Request) {
 			a.fail(w, r, 410, "文件已过期，请重新导出")
 			return
 		}
-		a.redirectSignedObject(w, r, "exports/"+e.object, exportFilename(e.Scope, e.Title, completed), "application/zip", true, ttl)
+		a.redirectSignedObject(a.objects, w, r, "exports/"+e.object, exportFilename(e.Scope, e.Title, completed), "application/zip", true, ttl)
 		return
 	}
 	file, err := os.Open(a.exportPath(id))

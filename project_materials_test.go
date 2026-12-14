@@ -137,8 +137,10 @@ func TestProjectMaterialsOSSAndMigration(t *testing.T) {
 	sendMaterial(t, s, path, s.csrf, "map", "本地地图.png", tinyPNG, 303)
 	ctx := t.Context()
 	o := testWorkObjects(t)
+	o.bucket = "test-assets"
+	media := testWorkObjects(t)
 	migrate := func(mode string) error {
-		return migrateSharedMaterials(ctx, s.app.db, s.app.cfg.DataDir, mode, o)
+		return migrateWorks(ctx, s.app.cfg.DataDir, mode, media, o)
 	}
 	if err := migrate("inventory"); err != nil {
 		t.Fatal(err)
@@ -151,7 +153,8 @@ func TestProjectMaterialsOSSAndMigration(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	s.app.objects = o
+	s.app.objects = media
+	s.app.materials = o
 	sendMaterial(t, s, path, s.csrf, "teaching", "课件.png", tinyPNG, 303)
 	for _, id := range []int{1, 2} {
 		var name string
@@ -164,6 +167,9 @@ func TestProjectMaterialsOSSAndMigration(t *testing.T) {
 		key := fmt.Sprintf("projects/%06d/shared/%s", project, name)
 		if data, err := s.app.files.ReadFile(key); err != nil || !bytes.Equal(data, tinyPNG) {
 			t.Fatal("local copy missing or changed")
+		}
+		if _, err := media.get(ctx, key); !errors.Is(err, os.ErrNotExist) {
+			t.Fatal("material leaked into media bucket")
 		}
 		reader, err := o.get(ctx, key)
 		if err != nil {
@@ -180,7 +186,7 @@ func TestProjectMaterialsOSSAndMigration(t *testing.T) {
 			t.Fatal(err)
 		}
 		resp.Body.Close()
-		if resp.StatusCode != http.StatusTemporaryRedirect || !strings.Contains(resp.Header.Get("Location"), key) {
+		if resp.StatusCode != http.StatusTemporaryRedirect || !strings.HasPrefix(resp.Header.Get("Location"), o.origin+"/test-assets/"+key) {
 			t.Fatal("download did not use the project's private object")
 		}
 		s.post(t, link+"/remove", nil, 303)

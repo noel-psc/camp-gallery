@@ -184,7 +184,7 @@ func (a *App) projectMaterialFile(w http.ResponseWriter, r *http.Request, projec
 	key := sharedMaterialKey(project, filename)
 	if r.Method == http.MethodPost {
 		a.audit(r, "project", project, "撤下共享资料", id)
-		a.discardObject(key)
+		a.discardObject(a.materials, key)
 		if err := a.files.Remove(key); err != nil && !errors.Is(err, os.ErrNotExist) {
 			a.logger.Warn("shared material cleanup failed", "id", id)
 		}
@@ -192,8 +192,8 @@ func (a *App) projectMaterialFile(w http.ResponseWriter, r *http.Request, projec
 		return
 	}
 	const contentType = "application/octet-stream"
-	if a.objects != nil {
-		a.redirectSignedObject(w, r, key, original, contentType, true, workMediaTTL)
+	if a.materials != nil {
+		a.redirectSignedObject(a.materials, w, r, key, original, contentType, true, workMediaTTL)
 		return
 	}
 	file, err := a.files.Open(key)
@@ -325,13 +325,13 @@ func (a *App) uploadProjectMaterial(w http.ResponseWriter, r *http.Request, proj
 		a.internal(w, r, err)
 		return
 	}
-	if a.objects != nil {
+	if a.materials != nil {
 		if _, err := file.Seek(0, io.SeekStart); err != nil {
 			a.internal(w, r, err)
 			return
 		}
-		if err := a.objects.put(ctx, key, file, size); err != nil {
-			a.discardObject(key)
+		if err := a.materials.put(ctx, key, file, size); err != nil {
+			a.discardObject(a.materials, key)
 			a.fail(w, r, 503, "资料未能保存，请稍后重新上传")
 			return
 		}
@@ -340,7 +340,7 @@ func (a *App) uploadProjectMaterial(w http.ResponseWriter, r *http.Request, proj
 	err = a.db.QueryRowContext(ctx, `INSERT INTO project_materials(project_id,category,filename,original_name,size_bytes)
  VALUES(?,?,?,?,?) RETURNING id`, project, category, filename, original, size).Scan(&id)
 	if err != nil {
-		a.discardObject(key)
+		a.discardObject(a.materials, key)
 		a.internal(w, r, err)
 		return
 	}

@@ -157,12 +157,12 @@ func migrateLegacyStaging(root *os.Root, base string) error {
 
 // Run with camp stopped. Only referenced objects belong in the private bucket;
 // staging areas, student tokens, display names and the database never go there.
-func migrateWorks(ctx context.Context, dir, mode string, o *workObjects) error {
+func migrateWorks(ctx context.Context, dir, mode string, o, materials *workObjects) error {
 	if mode != "inventory" && mode != "copy" && mode != "verify" {
 		return errors.New("works-oss inventory|copy|verify")
 	}
-	if mode != "inventory" && o == nil {
-		return errors.New("未配置作品桶")
+	if mode != "inventory" && (o == nil || materials == nil) {
+		return errors.New("未配置作品桶和教学资源桶")
 	}
 	path, err := filepath.Abs(filepath.Join(dir, "camp.sqlite3"))
 	if err != nil {
@@ -209,7 +209,7 @@ func migrateWorks(ctx context.Context, dir, mode string, o *workObjects) error {
 		}
 	}
 	fmt.Printf("%s: objects=%d bytes=%d copied=%d\n", mode, count, total, copied)
-	return migrateSharedMaterials(ctx, db, dir, mode, o)
+	return migrateSharedMaterials(ctx, db, dir, mode, materials)
 }
 
 type workMigrationSession struct {

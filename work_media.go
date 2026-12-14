@@ -18,15 +18,15 @@ func (a *App) mediaPrefix(w http.ResponseWriter, r *http.Request, scope string, 
 	return prefix, true
 }
 
-func (a *App) redirectSignedObject(w http.ResponseWriter, r *http.Request, key, name, contentType string, download bool, ttl time.Duration) {
+func (a *App) redirectSignedObject(bucket *workObjects, w http.ResponseWriter, r *http.Request, key, name, contentType string, download bool, ttl time.Duration) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	var location string
 	var err error
 	if r.Method == http.MethodHead {
-		location, err = a.objects.signedHead(r.Context(), key, ttl)
+		location, err = bucket.signedHead(r.Context(), key, ttl)
 	} else {
-		location, err = a.objects.signedGet(r.Context(), key, name, contentType, download, ttl)
+		location, err = bucket.signedGet(r.Context(), key, name, contentType, download, ttl)
 	}
 	if err != nil {
 		a.logger.Error("media signing failed", "method", r.Method)
