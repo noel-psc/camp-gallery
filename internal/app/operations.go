@@ -56,7 +56,10 @@ func (a *App) auditIndividualHelp(r *http.Request, child individual.Student, act
 }
 func (a *App) auditTeam(r *http.Request) {
 	action := r.PostForm.Get("action")
-	label := map[string]string{"create": "创建账号", "enable": "启用账号", "disable": "停用账号", "reset": "重置教师密码", "owner": "指定负责人", "assistant": "添加助教", "remove": "移除教师分工"}[action]
+	label := map[string]string{
+		"create": "创建账号", "rename": "修改教师姓名", "enable": "启用账号", "disable": "停用账号",
+		"reset": "重置教师密码", "owner": "指定负责人", "assistant": "添加助教", "remove": "移除教师分工",
+	}[action]
 	scope, period := "team", int64(0)
 	if action == "owner" || action == "assistant" || action == "remove" {
 		scope = r.PostForm.Get("kind")
@@ -126,7 +129,7 @@ func (a *App) operations(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rows.Close()
-	a.render(w, r, "operations", Page{Title: "任务与记录 · SWEET少年", ActiveNav: "operations", Operations: page}, 200)
+	a.render(w, r, "operations", Page{Title: "任务与记录", ActiveNav: "operations", Operations: page}, 200)
 }
 func (a *App) retryJob(w http.ResponseWriter, r *http.Request) {
 	if access.From(r.Context()) != nil {

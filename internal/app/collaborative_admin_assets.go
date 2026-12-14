@@ -62,6 +62,7 @@ func (a *App) collaborativeAdminUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	page.Students = students
+	page.StudentIDFilter, _ = parseID(r.URL.Query().Get("student"))
 	page.RequestID = identity.Token()
 	a.collaborativeRender(w, r, "collaborative_admin_upload", page, 200)
 }

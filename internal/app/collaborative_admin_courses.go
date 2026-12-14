@@ -137,6 +137,10 @@ func (a *App) collaborativeAdminCampaigns(w http.ResponseWriter, r *http.Request
 			return
 		}
 		a.audit(r, "collaborative", camp.ID, notice, 0)
+		if r.FormValue("from") == "desk" {
+			http.Redirect(w, r, fmt.Sprintf("/admin/sessions/collaborative/%d?notice=%s", camp.ID, url.QueryEscape(notice)), 303)
+			return
+		}
 		http.Redirect(w, r, fmt.Sprintf("/admin/collaborative/campaigns?campaign=%d&notice=%s", camp.ID, url.QueryEscape(notice)), 303)
 		return
 	}

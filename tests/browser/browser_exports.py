@@ -15,7 +15,10 @@ def check_exports(browser, base, password):
     page.click('#activity-1 a:has-text("学生名单")')
     page.fill('#class-name', '一班')
     page.fill('#roster', '001 小禾')
-    page.click('form:has(#roster) button')
+    page.get_by_role('button', name='预览名单').click()
+    expect(page.locator('.roster-preview')).to_contain_text('小禾')
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    page.get_by_role('button', name='确认导入名单').click()
     expect(page.locator('tbody')).to_contain_text('小禾')
     page.goto(base + '/admin/collaborative/upload?campaign=1')
     page.fill('#teacher-camp [name=title]', '全营课堂笔记')
@@ -28,6 +31,7 @@ def check_exports(browser, base, password):
         ('campaign-1', '小组研学 #1', '素材与成果关联清单.csv', '全营课堂笔记'),
     ]:
         page.goto(base + '/admin/workbench')
+        page.click(f'#{period} a:has-text("进入本期")')
         page.click(f'#{period} button:has-text("导出资料")')
         expect(page.locator('h1')).to_have_text('下载中心')
         row = page.locator('.exports li').filter(has_text=label)

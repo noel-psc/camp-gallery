@@ -1,0 +1,21 @@
+{{define "teacher-header"}}
+<header class="teacher-header">
+  <div class="teacher-bar">
+    <a class="teacher-home" href="/admin/workbench">研学管理</a>
+    <button type="button" id="teacher-menu-toggle" aria-expanded="false" aria-controls="teacher-menu" hidden>菜单</button>
+    <nav id="teacher-menu" aria-label="教师导航">
+      <a href="/admin/workbench" {{if not (or (eq .ActiveNav "projects") (eq .ActiveNav "materials") (eq .ActiveNav "team") (eq .ActiveNav "exports") (eq .ActiveNav "operations"))}}aria-current="page"{{end}}>工作台</a>
+      <a href="/admin/projects" {{if or (eq .ActiveNav "projects") (eq .ActiveNav "materials")}}aria-current="page"{{end}}>研学项目</a>
+      {{if .Staff.ManagesActivities}}
+      <a href="/admin/team" {{if eq .ActiveNav "team"}}aria-current="page"{{end}}>教师团队</a>
+      <a href="/admin/exports" {{if eq .ActiveNav "exports"}}aria-current="page"{{end}}>下载中心</a>
+      {{end}}
+      {{if not .Staff}}<a href="/admin/operations" {{if eq .ActiveNav "operations"}}aria-current="page"{{end}}>任务与记录</a>{{end}}
+      <form method="post" action="/admin/logout">
+        <span>{{if .Staff}}{{or .Staff.DisplayName .Staff.Username}}{{else}}总管理员{{end}}</span>
+        <input type="hidden" name="csrf" value="{{.CSRF}}"><button>退出</button>
+      </form>
+    </nav>
+  </div>
+</header>
+{{end}}

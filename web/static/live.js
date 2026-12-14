@@ -4,8 +4,10 @@
   if (!window.EventSource) return;
   const status = /** @type {HTMLElement} */ (document.getElementById('live-status'));
   const campaign = status.dataset.liveCampaign;
-  const url = campaign ? `/admin/live?campaign=${campaign}` : '/admin/live';
-  const rows = document.querySelectorAll('.wb-row');
+  const activity = status.dataset.liveActivity;
+  const url = campaign ? `/admin/live?campaign=${campaign}` : activity ? `/admin/live?activity=${activity}` : '/admin/live';
+  const desk = document.querySelector('.session-desk');
+  const rows = document.querySelectorAll('.wb-row, .session-desk');
 
   /** @typedef {{id: number, camp?: boolean, students: number, submitted: number, assets: number, version: number}} Station */
   /** @typedef {{students: number, submitted: number, works: number, groupCount: number, groupPublished: number, campPublished: boolean, stations?: Station[]}} Period */
@@ -38,7 +40,7 @@
   function workbench(periods) {
     // The filtered workbench renders only some periods. A changed assignment
     // while disconnected needs a fresh server-rendered set of rows and actions.
-    if (Object.keys(periods).length !== Number(status.dataset.liveTotal)) {
+    if (!desk && Object.keys(periods).length !== Number(status.dataset.liveTotal)) {
       location.reload();
       return;
     }
@@ -53,6 +55,12 @@
       text(row, 'submitted', `${p.submitted} 人`);
       text(row, 'missing', missing)?.setAttribute('aria-label', `查看未交名单，${missing}`);
       text(row, 'works', `${p.works} 件`);
+      if (desk) {
+        text(row, 'roster', `${p.students} 人`);
+        text(row, 'outstanding', p.students ? `${missing}未提交个人作品` : '尚未导入名单');
+        text(row, 'unpublished', `未发布小组：${p.groupCount - p.groupPublished} 组`);
+        text(row, 'finale', `全营成果${p.campPublished ? '已发布' : '未发布'}`);
+      }
       text(row, 'groups', `已发布 ${p.groupPublished} / ${p.groupCount} 组`);
       text(row, 'camp', `全营成果${p.campPublished ? '已发布' : '未发布'}`);
     }
@@ -112,7 +120,7 @@
     watchdog();
     source.addEventListener('progress', (event) => {
       const periods = JSON.parse(/** @type {MessageEvent} */ (event).data);
-      if (campaign) dashboard(periods[`campaign-${campaign}`]);
+      if (campaign && !desk) dashboard(periods[`campaign-${campaign}`]);
       else workbench(periods);
       if (status.textContent !== '进度实时更新。') status.textContent = '进度实时更新。';
       delay = 1000;

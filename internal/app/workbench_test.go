@@ -82,7 +82,13 @@ func TestWorkbenchPersonalAndGroupCounts(t *testing.T) {
 		}
 	}
 	page := s.get(t, "/admin/workbench", 200)
-	if strings.Contains(page, "/s/") || strings.Contains(page, "/m/") || strings.Count(page, `href="/c/`) != 1 || !strings.Contains(page, `href="/c/`+camp.ShareToken+`"`) {
+	for _, path := range []string{"/admin/sessions/individual/1", "/admin/sessions/collaborative/1"} {
+		if !strings.Contains(page, `href="`+path+`"`) {
+			t.Fatal("no way to reach period", path)
+		}
+		page += s.get(t, path, 200)
+	}
+	if strings.Contains(page, "/s/") || strings.Contains(page, "/m/") || strings.Count(page, `href="/c/`) != strings.Count(page, `href="/c/`+camp.ShareToken) || !strings.Contains(page, `href="/c/`+camp.ShareToken+`"`) {
 		t.Fatal("only the group's own public page may be linked")
 	}
 	for _, link := range []string{
@@ -110,7 +116,7 @@ func TestWorkbenchSameNameAndNumber(t *testing.T) {
 	check := func(status string, personal, collaborative bool) {
 		t.Helper()
 		page := s.get(t, "/admin/workbench?status="+status, 200)
-		if strings.Contains(page, `href="/admin?activity=2"`) != personal || strings.Contains(page, `href="/admin/collaborative?campaign=2"`) != collaborative {
+		if strings.Contains(page, `href="/admin?activity=2"`) != personal || strings.Contains(page, `href="/admin/sessions/collaborative/2"`) != collaborative {
 			t.Errorf("wrong periods in %s filter, expected personal=%t group=%t", status, personal, collaborative)
 		}
 	}
@@ -124,7 +130,9 @@ func TestWorkbenchSameNameAndNumber(t *testing.T) {
 	s.post(t, group, url.Values{"action": {"set_default"}}, 303)
 	current := collaborativeDefaultCampaign(t, s.app)
 	page := s.get(t, "/admin/workbench", 200)
-	if current.ID != 2 || strings.Count(page, "同名活动") != 2 || !strings.Contains(page, "/c/"+original.ShareToken) || !strings.Contains(page, "/c/"+current.ShareToken) {
+	first := s.get(t, "/admin/sessions/collaborative/1", 200)
+	second := s.get(t, "/admin/sessions/collaborative/2", 200)
+	if current.ID != 2 || strings.Count(page, "同名活动") != 2 || !strings.Contains(first, "/c/"+original.ShareToken) || !strings.Contains(second, "/c/"+current.ShareToken) || strings.Contains(first, current.ShareToken) || strings.Contains(second, original.ShareToken) {
 		t.Error("changing default must keep both share links and same-named periods")
 	}
 	s.post(t, group, url.Values{"action": {"archive"}}, 303)

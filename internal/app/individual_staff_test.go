@@ -76,8 +76,22 @@ func TestStaffWorkbenchIsolation(t *testing.T) {
 			if w.Code != 200 || strings.Contains(page, `id="activity-1"`) != (kind == "individual") || strings.Contains(page, `id="campaign-1"`) != (kind == "collaborative") {
 				t.Fatalf("%s %s: expected only the assigned period", kind, role)
 			}
-			if strings.Contains(page, "活动设置") || strings.Contains(page, "新建活动") || strings.Contains(page, "导出资料") != (role == "owner") || strings.Contains(page, "/admin/team#"+kind+"-1") != (role == "owner") {
+			if !strings.Contains(page, `href="/admin/sessions/`+kind+`/1"`) || strings.Contains(page, "举办活动") {
+				t.Fatal("teacher must enter an assigned period without creation controls")
+			}
+			r.SetPathValue("kind", kind)
+			r.SetPathValue("id", "1")
+			w = httptest.NewRecorder()
+			s.app.sessionDesk(w, r)
+			page = w.Body.String()
+			if w.Code != 200 || strings.Contains(page, "归档本期") || strings.Contains(page, "活动设置") || strings.Contains(page, "导出资料") != (role == "owner") || strings.Contains(page, "/admin/team?kind="+kind+"&amp;activity_id=1") != (role == "owner") {
 				t.Errorf("%s %s: incorrect workbench actions", kind, role)
+			}
+			r.SetPathValue("id", "2")
+			w = httptest.NewRecorder()
+			s.app.sessionDesk(w, r)
+			if w.Code != http.StatusForbidden {
+				t.Fatal("unassigned period must not be visible")
 			}
 		}
 	}

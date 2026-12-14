@@ -48,7 +48,7 @@ func (a *App) currentTeacher(r *http.Request) (*access.Identity, error) {
 	if _, err := fmt.Sscanf(payload, "%d|%d|%d|", &id, &revision, &expires); err != nil || expires <= a.now().Unix() {
 		return nil, nil
 	}
-	rows, err := a.db.QueryContext(r.Context(), `SELECT t.username,coalesce(r.kind,''),coalesce(r.activity_id,0),coalesce(r.role,'')
+	rows, err := a.db.QueryContext(r.Context(), `SELECT t.username,coalesce(nullif(t.display_name,''),t.username),coalesce(r.kind,''),coalesce(r.activity_id,0),coalesce(r.role,'')
  FROM teachers t LEFT JOIN teacher_roles r ON t.id=r.teacher_id
  WHERE t.id=? AND t.revision=? AND t.enabled=1`, id, revision)
 	if err != nil {
@@ -62,7 +62,7 @@ func (a *App) currentTeacher(r *http.Request) (*access.Identity, error) {
 		}
 		var scope access.Scope
 		var role string
-		if err := rows.Scan(&s.Username, &scope.Kind, &scope.ID, &role); err != nil {
+		if err := rows.Scan(&s.Username, &s.DisplayName, &scope.Kind, &scope.ID, &role); err != nil {
 			return nil, err
 		}
 		if role != "" {

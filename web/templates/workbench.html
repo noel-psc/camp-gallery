@@ -3,23 +3,15 @@
 <div class="workbench">
   <div class="wb-heading">
     <h1>活动工作台</h1>
-    {{if not $.Staff}}
-    <div class="wb-create">
-      <a class="button" href="/admin/projects">项目与期次</a>
-      <span>快速建项目</span>
-      <a class="button button-soft" href="/admin/activities#new-title">个人创作</a>
-      <a class="button wb-group" href="/admin/projects?kind=collaborative#project-form">小组研学</a>
-    </div>
-    {{end}}
+    {{if not $.Staff}}<div class="wb-create"><a class="button" href="/admin/projects">举办活动</a></div>{{end}}
   </div>
-  {{if and $.Staff (not .Total)}}<p class="wb-empty">尚未分配活动，请联系总管理员。</p>{{end}}
+  {{if and $.Staff (not .Total)}}<p class="wb-empty">还没有分配给你的活动，请联系总管理员。</p>{{end}}
   <nav class="wb-filters" aria-label="按活动状态筛选">
     <a href="/admin/workbench" {{if not .Filter}}aria-current="page"{{end}}>全部 <span>{{.Total}}</span></a>
     {{range .Sections}}
       <a href="/admin/workbench?status={{.Status}}" {{if eq .Status $.Workbench.Filter}}aria-current="page"{{end}}>{{.Label}} <span>{{len .Entries}}</span></a>
     {{end}}
   </nav>
-  <p class="wb-note" id="live-status" role="status" data-live-total="{{.Total}}">刷新页面可查看最新进度。</p>
   <script src="{{asset "live.js"}}" defer></script>
   {{range .Sections}}
     {{if or (not $.Workbench.Filter) (eq $.Workbench.Filter .Status)}}
@@ -27,52 +19,15 @@
       {{range .Entries}}
       <article class="wb-row" id="{{if .Collaborative}}campaign{{else}}activity{{end}}-{{.ID}}">
         <div class="wb-period">
-          <div class="wb-type {{if .Collaborative}}wb-group{{end}}">
-            <a href="/admin/projects/{{.ProjectID}}">{{if eq .ProjectTitle .Title}}{{if .Collaborative}}小组研学{{else}}个人创作{{end}}{{else}}{{.ProjectTitle}}{{end}}</a> · 第{{.SessionNo}}期{{if .IsDefault}}（默认展示期）{{end}}
-          </div>
-          <h2>{{.Title}}</h2>
+          <div class="wb-type">{{if .Collaborative}}小组研学{{else}}个人创作{{end}}{{with .PeriodLabel}} · {{.}}{{end}}{{if $.Staff}} · {{if .CanManage}}负责人{{else}}助教{{end}}{{end}}</div>
+          <h2><a href="/admin/sessions/{{.Kind}}/{{.ID}}">{{.Title}}</a></h2>
           {{if or .School .HeldOn}}<div>{{.School}} {{.HeldOn}}</div>{{end}}
-          {{if $.Staff}}<span>{{if .CanManage}}负责人{{else}}助教{{end}}</span>{{end}}
-          <div class="wb-deadline"><strong class="wb-{{$section.Status}}">{{$section.Label}}</strong> 截止 {{.DeadlineLabel}}</div>
+          <div class="wb-deadline"><strong class="wb-{{$section.Status}}">{{$section.Label}}</strong> {{.DeadlineLabel}}{{if eq $section.Status "active"}} 截止{{end}}</div>
         </div>
-        <div class="wb-progress" aria-live="polite">
-          <dl class="wb-counts">
-            <div><dt>学生</dt><dd data-live-students>{{.Students}} 人</dd></div>
-            <div><dt>已交</dt><dd data-live-submitted>{{.Submitted}} 人</dd></div>
-            <div><dt>未交</dt><dd><a data-live-missing href="{{if .Collaborative}}/admin/collaborative/students?campaign={{.ID}}{{else}}/admin?activity={{.ID}}{{end}}&amp;submission=missing" aria-label="查看未交名单，{{.Missing}} 人">{{.Missing}} 人</a></dd></div>
-            <div><dt>作品</dt><dd data-live-works>{{.Works}} 件</dd></div>
-          </dl>
-          {{if .Collaborative}}
-          <div class="wb-publishing">
-            <span data-live-groups>已发布 {{.GroupPublished}} / {{.GroupCount}} 组</span>
-            {{if .HasFinale}}<span data-live-camp>全营成果{{if .CampPublished}}已发布{{else}}未发布{{end}}</span>{{end}}
-          </div>
-          {{end}}
-        </div>
-        <div class="wb-actions {{if not .Collaborative}}wb-personal{{end}}">
-          {{if .Collaborative}}
-          <a href="/admin/collaborative/students?campaign={{.ID}}">学生名单</a>
-          {{if .CanManage}}
-          <a href="/admin/collaborative/qr?campaign={{.ID}}">二维码</a>
-          <form method="post" action="/admin/exports?campaign={{.ID}}">
-            <input type="hidden" name="csrf" value="{{$.CSRF}}"><button>导出资料</button>
-          </form>
-          <a href="/admin/team#collaborative-{{.ID}}">教师管理</a>
-          {{end}}
-          {{if not $.Staff}}<a href="/admin/collaborative/campaigns?campaign={{.ID}}">活动设置</a>{{end}}
-          <a href="/admin/collaborative?campaign={{.ID}}">本期概览</a>
-          <a href="{{.SharePath}}" target="_blank" rel="noopener">本期公开页</a>
-          {{else}}
-          <a href="/admin?activity={{.ID}}">学生名单</a>
-          {{if .CanManage}}
-          <a href="/admin/cards?activity={{.ID}}&amp;layout=labels">二维码</a>
-          <form method="post" action="/admin/exports?activity={{.ID}}">
-            <input type="hidden" name="csrf" value="{{$.CSRF}}"><button>导出资料</button>
-          </form>
-          <a href="/admin/team#individual-{{.ID}}">教师管理</a>
-          {{end}}
-          {{if not $.Staff}}<a href="/admin/activities?activity={{.ID}}#activity-{{.ID}}">活动设置</a>{{end}}
-          {{end}}
+        {{template "progress" .}}
+        <div class="wb-actions">
+          <a href="{{template "roster-url" .}}">学生名单</a>
+          <a class="button button-soft" href="/admin/sessions/{{.Kind}}/{{.ID}}">进入本期</a>
         </div>
       </article>
       {{else}}
@@ -80,7 +35,7 @@
       {{end}}
     {{end}}
   {{end}}
-  <p class="wb-note">截止时间为北京时间。作品数含集体素材，已交人数只计个人作品。</p>
+  <p class="wb-note"><span id="live-status" role="status" data-live-total="{{.Total}}">刷新页面可查看最新进度。</span>截止时间为北京时间。小组和全营素材不计入个人提交人数。</p>
 </div>
 {{end}}
 {{end}}

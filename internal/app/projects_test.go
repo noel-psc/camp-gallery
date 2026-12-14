@@ -10,6 +10,55 @@ import (
 	"sweet-camp/internal/identity"
 )
 
+func TestProjectOpeningWithoutCapacity(t *testing.T) {
+	s := newTestSite(t)
+	s.login(t)
+	legacy := s.get(t, "/admin/activities", 200)
+	if !strings.Contains(legacy, `href="/admin/projects"`) || strings.Contains(legacy, `action="/admin/activities"`) {
+		t.Fatal("activity management must direct new sessions to projects")
+	}
+	post := func(path string, data url.Values) string {
+		t.Helper()
+		data.Set("csrf", s.csrf)
+		response, err := s.client.PostForm(s.server.URL+path, data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer response.Body.Close()
+		if response.StatusCode != 303 {
+			t.Fatalf("POST %s: %d", path, response.StatusCode)
+		}
+		return response.Header.Get("Location")
+	}
+	path := post("/admin/projects", url.Values{"action": {"project"}, "kind": {"individual"}, "title": {"植物观察"}})
+	if !strings.Contains(s.get(t, "/admin/projects", 200), `href="`+path+`"`) {
+		t.Fatal("new project unavailable in project picker")
+	}
+	form := url.Values{"action": {"session"}, "number": {"1"}, "school": {"示例小学"}, "held_on": {"2027-01-15"}, "deadline": {"2099-01-01T12:00"}}
+	for _, value := range []string{"0", "-1", "1.5", "100001"} {
+		form.Set("capacity", value)
+		s.post(t, path, form, 400)
+	}
+	for i, kind := range []string{"individual", "collaborative"} {
+		form.Set("number", fmt.Sprint(i+1))
+		form.Set("kind", kind)
+		if i == 0 {
+			form.Set("capacity", "")
+		} else {
+			form.Del("capacity")
+		}
+		page := s.get(t, post(path, form), 200)
+		var id int64
+		if err := s.app.db.QueryRow(`SELECT activity_id FROM project_sessions WHERE kind=? AND school=? AND session_no=? AND capacity=0 AND story_prompts=0`, kind, "示例小学", i+1).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		link := fmt.Sprintf(`href="/admin/sessions/%s/%d"`, kind, id)
+		if !strings.Contains(page, link+">进入本期工作台") || !strings.Contains(page, link+">本期工作台") || !strings.Contains(page, "导入学生名单") || !strings.Contains(page, fmt.Sprintf("继续开设第%d期", i+2)) {
+			t.Fatalf("missing next steps for %s", kind)
+		}
+	}
+}
+
 func TestProjectRepeatSameSchool(t *testing.T) {
 	s := newTestSite(t)
 	s.login(t)
@@ -62,7 +111,7 @@ func TestProjectRepeatSameSchool(t *testing.T) {
 		if method == "POST" && w.Code != 403 {
 			t.Fatal("teacher created session")
 		}
-		if method == "GET" && (w.Code != 200 || strings.Contains(w.Body.String(), "同一小学") || strings.Contains(w.Body.String(), "开设新一期")) {
+		if method == "GET" && (w.Code != 200 || strings.Contains(w.Body.String(), "同一小学") || strings.Contains(w.Body.String(), `id="session-form"`)) {
 			t.Fatal("teacher saw other periods")
 		}
 	}

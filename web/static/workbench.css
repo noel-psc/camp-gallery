@@ -1,14 +1,4 @@
-.header-inner, .header-inner nav { flex-wrap: wrap; }
-.header-inner nav { gap: 0 18px; }
-.header-inner nav a { padding-block: 8px; color: #536357; }
-.header-inner nav a[aria-current] { color: var(--green); text-decoration: underline; }
 .activity-card:target { outline: 2px solid var(--green); scroll-margin-top: 18px; }
-#new-title, #n-title { scroll-margin-top: min(40vh, 260px); }
-@media (max-width: 640px) {
-  .header-inner { gap: 6px; padding-bottom: 8px; }
-  .header-inner nav { width: 100%; justify-content: space-between; gap: 0 8px; }
-}
-
 .workbench {
   --wb-text: #536357;
   --wb-gap: 16px;
@@ -27,8 +17,6 @@
 .wb-create { color: var(--wb-text); font-size: var(--wb-small); }
 .wb-create .button { min-height: 42px; padding: 10px 14px; }
 .wb-group { color: #7f2526; }
-.wb-create .wb-group { background: #f6e5df; }
-.wb-create .wb-group:hover { background: #efd7cd; }
 .wb-filters { border-bottom: 1px solid var(--line); gap: 0 var(--wb-gap); }
 .wb-filters a {
   padding-block: 12px;
@@ -61,27 +49,45 @@
 .wb-counts dt, .wb-publishing, .wb-note, .wb-empty { font-size: var(--wb-small); color: var(--wb-text); }
 .wb-counts dd { margin: 0; font-size: 17px; font-weight: 650; overflow-wrap: anywhere; }
 .wb-publishing { margin-top: 6px; gap: 4px var(--wb-gap); }
-.wb-actions {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  background: var(--surface);
-  border-radius: 8px;
-  padding: 4px;
-}
-.wb-personal { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.wb-actions button { border: 0; background: none; color: var(--green); width: 100%; }
-.wb-actions a, .wb-actions button { padding: 10px 0; text-align: center; font-size: var(--wb-small); text-decoration: none; }
-.wb-actions a:hover, .wb-actions button:hover, .wb-filters a:hover { text-decoration: underline; }
+.wb-period h2 a { text-decoration: none; color: inherit; }
+.wb-period h2 a:hover { text-decoration: underline; }
+.wb-actions { display: flex; align-items: center; gap: 22px; font-size: var(--wb-small); }
+.wb-actions .button { min-height: 42px; padding: 9px 16px; }
 .wb-note, .wb-empty { margin: 20px 0 0; }
 @container workbench (min-width: 40rem) {
   .wb-heading h1 { font-size: 36px; }
   .wb-filters { gap: 32px; }
   .wb-row { grid-template-columns: minmax(0, 1fr) minmax(18rem, 1fr); padding-block: 26px; }
-  .wb-actions { grid-column: 1 / -1; grid-template-columns: repeat(6, minmax(0, 1fr)); }
-  .wb-personal { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .wb-actions { grid-column: 1 / -1; }
 }
 @container workbench (min-width: 60rem) {
-  .wb-row { grid-template-columns: minmax(0, 1fr) 20rem 18rem; gap: 24px; }
-  .wb-actions { grid-column: auto; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .wb-personal { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wb-row { grid-template-columns: minmax(0, 1fr) 22rem 13rem; gap: 24px; }
+  .wb-actions { grid-column: auto; justify-content: flex-end; }
+}
+.session-desk { overflow-wrap: anywhere; }
+.session-desk .wb-heading { margin-bottom: 4px; }
+.desk-info { margin: 0; color: var(--wb-text); }
+.desk-links, .desk-line { display: flex; flex-wrap: wrap; align-items: center; column-gap: 20px; font-size: 15px; }
+.desk-links { margin: 22px 0; }
+.desk-links a, .desk-line a { padding-block: 10px; }
+.desk-block { border-top: 1px solid var(--line); padding: 18px 0; }
+.desk-block h2 { margin: 0 auto 0 0; font-size: 20px; }
+.desk-block p, .desk-block ul, .desk-line span { color: var(--wb-text); font-size: var(--wb-small); margin: 10px 0; }
+.desk-block ul { padding-left: 1.15em; line-height: 2; }
+.desk-block .desk-task { white-space: pre-line; color: var(--ink); font-size: 16px; }
+.desk-block .wb-progress { padding: 16px 0; }
+.desk-block .wb-counts dd { font-size: clamp(18px, 3vw, 26px); }
+@container workbench (min-width: 46rem) {
+  .desk-columns { display: grid; grid-template-columns: minmax(0, 3fr) minmax(18rem, 2fr); gap: 56px; }
+}
+@container workbench (max-width: 32rem) {
+  .wb-heading h1 { font-size: 24px; }
+  .wb-actions, .desk-links { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; text-align: center; }
+  .wb-actions a, .desk-links a { padding: 10px 6px; background: var(--surface); border-radius: 6px; text-decoration: none; }
+  .desk-links .button { background: var(--green); }
+  .desk-links a:first-child:nth-last-child(odd) { grid-column: 1 / -1; }
+  .desk-block .desk-line:not(:has(h2, form)) { display: grid; grid-template-columns: repeat(2, 1fr); }
+  .desk-block .wb-progress + p { font-size: 13px; }
+  .wb-filters { justify-content: space-between; gap: 4px; }
+  .wb-filters a { font-size: 13px; }
 }

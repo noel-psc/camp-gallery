@@ -224,7 +224,7 @@ func (a *App) exportCenter(w http.ResponseWriter, r *http.Request) {
 		// Refresh the document, not the #export-ID fragment from the POST redirect.
 		w.Header().Set("Refresh", "5; url=/admin/exports")
 	}
-	a.render(w, r, "exports", Page{Title: "下载中心 · SWEET少年", ActiveNav: "exports", Exports: page}, 200)
+	a.render(w, r, "exports", Page{Title: "下载中心", ActiveNav: "exports", Exports: page}, 200)
 }
 
 func (a *App) downloadExport(w http.ResponseWriter, r *http.Request) {

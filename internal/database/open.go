@@ -14,7 +14,7 @@ import (
 	"sweet-camp/internal/session"
 )
 
-const Version = 14
+const Version = 15
 
 const teacherRolesSchema = `CREATE TABLE IF NOT EXISTS teacher_roles (
  teacher_id INTEGER NOT NULL REFERENCES teachers(id), kind TEXT NOT NULL CHECK(kind IN ('collaborative','individual')),
@@ -220,6 +220,14 @@ PRAGMA user_version=10;`); err != nil {
 			return fail(err)
 		}
 		if _, err := tx.Exec(`PRAGMA user_version=14`); err != nil {
+			return fail(err)
+		}
+	}
+	if migrated < 15 {
+		if err := EnsureColumn(tx, "teachers", "display_name", "TEXT NOT NULL DEFAULT ''"); err != nil {
+			return fail(err)
+		}
+		if _, err := tx.Exec(`PRAGMA user_version=15`); err != nil {
 			return fail(err)
 		}
 	}

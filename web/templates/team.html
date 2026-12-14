@@ -2,31 +2,50 @@
 <input type="hidden" name="kind" value="{{.Kind}}">
 <input type="hidden" name="activity_id" value="{{.ID}}">
 {{end}}
-{{define "teacher-name"}}<strong>{{.Username}}</strong>{{if not .Enabled}} <span class="danger">已停用</span>{{end}}{{end}}
+{{define "teacher-name"}}<strong data-username="{{.Username}}">{{or .DisplayName .Username}}</strong>{{if .DisplayName}} <span class="team-login">（{{.Username}}）</span>{{end}}{{if not .Enabled}} <span class="danger">已停用</span>{{end}}{{end}}
+{{define "team-create"}}
+<form class="team-create" method="post" action="/admin/team">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <input type="hidden" name="action" value="create">
+  {{with .Team.Focus}}{{template "period-fields" .}}{{end}}
+  <label>姓名（选填）<input name="display_name" maxlength="40" autocomplete="off"></label>
+  <label>登录账号<input name="username" required maxlength="48" autocomplete="off"></label>
+  <label>初始密码<input type="password" name="password" required maxlength="128" autocomplete="new-password" placeholder="12 至 128 字节"></label>
+  <button class="button">创建账号</button>
+</form>
+<p>账号可用中英文、数字和 . _ @ -，最多 48 字节。姓名留空时显示账号。</p>
+{{end}}
+{{define "team-search"}}
+<input type="search" name="username" list="teacher-names" required maxlength="48" autocomplete="off" placeholder="搜索姓名或账号" aria-label="搜索{{.}}姓名或账号">
+<div class="team-matches" aria-live="polite"></div>
+{{end}}
 {{define "content"}}
+<script src="{{asset "team.js"}}" defer></script>
 <div class="team workbench">
   <div class="wb-heading">
-    <h1>{{if .Staff}}管理本期助教{{else}}教师管理{{end}}</h1>
-    <a href="/admin/workbench">返回活动工作台</a>
+    <h1>{{.Title}}</h1>
+    {{with .Team.Focus}}<a href="/admin/sessions/{{.Kind}}/{{.ID}}">返回本期工作台</a>{{end}}
   </div>
-  {{if not .Staff}}
+  <datalist id="teacher-names">{{range .Team.Teachers}}{{if .Enabled}}<option value="{{.Username}}">{{if .DisplayName}}{{.DisplayName}}（{{.Username}}）{{else}}{{.Username}}{{end}}</option>{{end}}{{end}}</datalist>
+  {{if and (not .Staff) (not .Team.Focus)}}
   <section class="team-accounts" aria-labelledby="account-title">
-    <h2 id="account-title">教师账号</h2>
-    <form class="team-create" method="post" action="/admin/team">
-      <input type="hidden" name="csrf" value="{{.CSRF}}">
-      <input type="hidden" name="action" value="create">
-      <label>用户名<input name="username" required maxlength="48" autocomplete="off" placeholder="姓名或常用账号"></label>
-      <label>初始密码<input type="password" name="password" required maxlength="128" autocomplete="new-password" placeholder="12 至 128 字节"></label>
-      <button class="button">创建账号</button>
-    </form>
-    <p>用户名可用中英文、数字和 . _ @ -，最多 48 字节。创建后，在对应活动中指定负责人或添加助教。</p>
+    <h2 id="account-title">创建教师账号</h2>
+    {{template "team-create" .}}
     {{if .Team.Teachers}}
-    <datalist id="teacher-names">{{range .Team.Teachers}}{{if .Enabled}}<option value="{{.Username}}"></option>{{end}}{{end}}</datalist>
     <details>
       <summary>管理已有账号（{{len .Team.Teachers}}）</summary>
+      <input type="search" id="account-search" placeholder="搜索姓名或账号" aria-label="搜索已有账号" autocomplete="off" hidden>
+      <p id="account-empty" role="status" hidden>没有匹配的教师。</p>
       {{range .Team.Teachers}}
       <div class="team-account">
         <div>{{template "teacher-name" .}}</div>
+        <form method="post" action="/admin/team" class="team-inline">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}">
+          <input type="hidden" name="action" value="rename">
+          <input type="hidden" name="username" value="{{.Username}}">
+          <input name="display_name" maxlength="40" value="{{.DisplayName}}" placeholder="教师姓名" aria-label="{{.Username}} 的姓名">
+          <button class="button button-soft">保存姓名</button>
+        </form>
         <form method="post" action="/admin/team" class="team-inline">
           <input type="hidden" name="csrf" value="{{$.CSRF}}">
           <input type="hidden" name="action" value="reset">
@@ -48,16 +67,17 @@
     </details>
     {{end}}
   </section>
-  {{else}}
-  <p>请输入助教的用户名。还没有账号的老师，请联系总管理员创建。</p>
+  <h2>按期分工</h2>
   {{end}}
+  {{if .Staff}}<p>可搜索你负责的各期教师。找不到时，输入完整登录账号添加助教。</p>{{end}}
   {{range .Team.Periods}}
   {{$period := .}}
   <article class="team-period" id="{{.Kind}}-{{.ID}}">
     <div class="wb-period">
-      <div class="wb-type {{if eq .Kind "collaborative"}}wb-group{{end}}">{{if eq .Kind "collaborative"}}小组研学{{else}}个人创作{{end}} #{{.ID}}{{if .Archived}}（已归档）{{end}}</div>
+      <div class="wb-type {{if eq .Kind "collaborative"}}wb-group{{end}}">{{if eq .Kind "collaborative"}}小组研学{{else}}个人创作{{end}}{{if .Archived}}（已归档）{{end}}</div>
       <h2>{{.Title}}</h2>
       <p>{{if ne .Title .Project}}{{.Project}} · {{end}}第{{.Number}}期 {{.School}} {{.HeldOn}}</p>
+      {{if not $.Team.Focus}}<a href="/admin/team?kind={{.Kind}}&amp;activity_id={{.ID}}">管理本期分工</a>{{end}}
       <a href="{{if eq .Kind "collaborative"}}/admin/collaborative/students?campaign={{else}}/admin?activity={{end}}{{.ID}}">查看本期名单</a>
     </div>
     <section>
@@ -76,12 +96,12 @@
       </div>
       {{else}}<p>暂未指定</p>{{end}}
       {{if not $.Staff}}
-      <form class="team-inline" method="post" action="/admin/team">
+      <form class="team-picker" method="post" action="/admin/team">
         <input type="hidden" name="csrf" value="{{$.CSRF}}">
         {{template "period-fields" .}}
         <input type="hidden" name="action" value="owner">
-        <input name="username" list="teacher-names" required maxlength="48" autocomplete="off" placeholder="教师用户名" aria-label="负责人用户名">
-        <button class="button button-soft" {{if .Owner.Username}}data-confirm="交接后，原负责人 {{.Owner.Username}} 将失去本期权限。确定更换吗？"{{end}}>{{if .Owner.Username}}更换负责人{{else}}指定负责人{{end}}</button>
+        {{template "team-search" "负责人"}}
+        <button type="submit" class="button button-soft" {{if .Owner.Username}}data-confirm="交接后，原负责人 {{.Owner.Username}} 将失去本期权限。确定更换吗？"{{end}}>{{if .Owner.Username}}更换负责人{{else}}指定负责人{{end}}</button>
       </form>
       {{end}}
     </section>
@@ -98,15 +118,54 @@
         </form>
       </div>
       {{else}}<p>暂无助教</p>{{end}}
-      <form class="team-inline" method="post" action="/admin/team">
+      <form class="team-picker" method="post" action="/admin/team" {{if $.Staff}}data-exact-account{{end}}>
         <input type="hidden" name="csrf" value="{{$.CSRF}}">
         {{template "period-fields" .}}
         <input type="hidden" name="action" value="assistant">
-        <input name="username" {{if not $.Staff}}list="teacher-names"{{end}} required maxlength="48" autocomplete="off" placeholder="教师用户名" aria-label="助教用户名">
-        <button class="button">添加助教</button>
+        {{template "team-search" "助教"}}
+        <button type="submit" class="button">添加助教</button>
       </form>
     </section>
   </article>
+  {{end}}
+  {{if and .Team.Focus (not .Staff)}}
+  {{if .Team.Sources}}
+  <section class="team-reuse" id="reuse" aria-labelledby="reuse-title">
+    <h2 id="reuse-title">复用往期分工</h2>
+    <form method="get" action="/admin/team#reuse" class="team-inline">
+      {{template "period-fields" .Team.Focus}}
+      <select name="from_period" aria-label="选择往期分工">
+        {{range .Team.Sources}}<option value="{{.Number}}" {{if and $.Team.Preview (eq $.Team.Preview.From .Number)}}selected{{end}}>第{{.Number}}期 {{.School}} {{.HeldOn}} {{if eq .Kind "collaborative"}}小组研学{{else}}个人创作{{end}}</option>{{end}}
+      </select>
+      <button class="button button-soft">预览分工</button>
+    </form>
+    {{with .Team.Preview}}
+    <div class="team-preview">
+      <h3>从第{{.From}}期添加到第{{$.Team.Focus.Number}}期</h3>
+      {{range .Members}}
+      <div class="team-member">
+        <div>{{if eq .Role "owner"}}负责人{{else}}助教{{end}}　{{if .DisplayName}}{{.DisplayName}}（{{.Username}}）{{else}}{{.Username}}{{end}}</div>
+        <span>{{if .Skip}}跳过：{{.Skip}}{{else}}将添加{{end}}</span>
+      </div>
+      {{end}}
+      {{if .Add}}
+      <form method="post" action="/admin/team">
+        <input type="hidden" name="csrf" value="{{$.CSRF}}">
+        <input type="hidden" name="action" value="copy">
+        {{template "period-fields" $.Team.Focus}}
+        <input type="hidden" name="from_period" value="{{.From}}">
+        <input type="hidden" name="confirmation" value="{{.Confirmation}}">
+        <button class="button">确认添加 {{.Add}} 位教师</button>
+      </form>
+      {{else}}<p>没有可添加的教师，本期分工不变。</p>{{end}}
+    </div>
+    {{end}}
+  </section>
+  {{end}}
+  <details class="team-accounts">
+    <summary>创建教师账号</summary>
+    {{template "team-create" .}}
+  </details>
   {{end}}
 </div>
 {{end}}

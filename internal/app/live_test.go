@@ -79,9 +79,28 @@ func (r liveReader) revoked(t *testing.T) {
 	}
 }
 
+func TestLiveIndividualSessionDesk(t *testing.T) {
+	s := newTestSite(t)
+	s.login(t)
+	s.seed(t, 2)
+	s.get(t, "/admin/live?activity=1&campaign=1", 400)
+	s.get(t, "/admin/live?activity=1&activity=2", 400)
+	s.get(t, "/admin/sessions/other/1", 404)
+	s.get(t, "/admin/sessions/individual/9000", 404)
+	stream := openLive(t, s, "/admin/live?activity=1")
+	if stats := stream.progress(t); len(stats) != 1 || stats["activity-1"].Students != 2 {
+		t.Fatal("individual stream must contain only this period", stats)
+	}
+	s.upload(t, "token-0", identity.Token(), "竹编", "work.png", tinyPNG, 200)
+	if stats := stream.progress(t); stats["activity-1"].Submitted != 1 || stats["activity-1"].Works != 1 {
+		t.Fatal("desk should refresh after submission", stats)
+	}
+}
+
 func TestLiveTeacherScopeAndRevocation(t *testing.T) {
 	admin := newTestSite(t)
 	admin.get(t, "/admin/live", 303)
+	admin.get(t, "/admin/sessions/individual/1", 303)
 	admin.login(t)
 	admin.seed(t, 1)
 	admin.post(t, "/admin/collaborative/campaigns?campaign=1", url.Values{"action": {"create"}, "title": {"另一期红联"}, "deadline": {"2099-12-01T12:00"}}, 303)
@@ -98,6 +117,12 @@ func TestLiveTeacherScopeAndRevocation(t *testing.T) {
 	teacher := teamBrowser(t, admin)
 	teacher.post(t, "/admin/login", url.Values{"username": {"River"}, "password": {password}}, 303)
 	teacher.get(t, "/admin/live?campaign=1", 403)
+	teacher.get(t, "/admin/live?activity=2", 403)
+	teacher.get(t, "/admin/sessions/individual/2", 403)
+	teacher.get(t, "/admin/sessions/collaborative/1", 403)
+	if page := teacher.get(t, "/admin/sessions/individual/1", 200); strings.Contains(page, "导出资料") || strings.Contains(page, "安排助教") {
+		t.Fatal("managing another period must not grant owner tools here")
+	}
 	teacher.get(t, "/admin/live?campaign=0", 400)
 	teacher.get(t, "/admin/live?campaign=", 400)
 	teacher.get(t, "/admin/live?campaign=2&campaign=1", 400)

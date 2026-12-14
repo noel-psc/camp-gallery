@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"sort"
 	"strings"
 	"time"
 
@@ -71,14 +70,50 @@ func (a *App) selectedPage(w http.ResponseWriter, r *http.Request) (Page, bool) 
 			return Page{}, false
 		}
 	}
-	return Page{Title: "学生与作品 · SWEET少年", Activity: selected, Activities: activities, ActiveNav: "students", CanManage: access.CanManage(r.Context(), "individual", selected.ID)}, true
+	return Page{Title: "学生名单 · " + selected.Title, Activity: selected, Activities: activities, ActiveNav: "students", CanManage: access.CanManage(r.Context(), "individual", selected.ID)}, true
 }
+
+func matchesRoster(terms []string, class, number, name string) bool {
+	if len(terms) == 0 {
+		return true
+	}
+	class, number, name = strings.ToLower(class), strings.ToLower(number), strings.ToLower(name)
+	for _, term := range terms {
+		if !strings.Contains(class, term) && !strings.Contains(number, term) && !strings.Contains(name, term) {
+			return false
+		}
+	}
+	return true
+}
+
+// The list, CSV and print views must select exactly the same students.
+func (page *Page) filterRoster(q url.Values, students []individual.Student, singleID int64) {
+	page.ClassFilter = q.Get("class")
+	page.Search = textutil.Truncate(q.Get("q"), 80)
+	page.Submission = q.Get("submission")
+	terms := strings.Fields(strings.ToLower(page.Search))
+	page.Students = students[:0]
+	for _, child := range students {
+		// ListStudents orders by class before student number.
+		if len(page.Classes) == 0 || page.Classes[len(page.Classes)-1] != child.ClassName {
+			page.Classes = append(page.Classes, child.ClassName)
+		}
+		if singleID != 0 && child.ID != singleID || page.ClassFilter != "" && child.ClassName != page.ClassFilter {
+			continue
+		}
+		if submission.Matches(page.Submission, child.Count) && matchesRoster(terms, child.ClassName, child.StudentNumber, child.Name) {
+			page.Students = append(page.Students, child)
+		}
+	}
+}
+
 func (a *App) admin(w http.ResponseWriter, r *http.Request) {
 	page, ok := a.selectedPage(w, r)
 	if !ok {
 		return
 	}
-	csv := r.Method == http.MethodGet && r.URL.Query().Get("format") == "csv"
+	q := r.URL.Query()
+	csv := r.Method == http.MethodGet && q.Get("format") == "csv"
 	if (r.Method == http.MethodPost || csv) && !page.CanManage {
 		a.fail(w, r, 403, "仅负责人可管理或导出名单")
 		return
@@ -89,19 +124,34 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request) {
 		}
 		page.FormClass = strings.TrimSpace(r.FormValue("class_name"))
 		page.FormNames = r.FormValue("names")
+		action := r.FormValue("action")
 		entries, err := roster.ParseIndividual(page.FormNames)
-		if err == nil && (page.FormClass == "" || len([]rune(page.FormClass)) > 80) {
-			err = fmt.Errorf("请填写 1–80 个字的班级名称")
-		}
-		if err == nil {
-			err = individual.ImportRoster(r.Context(), a.db, page.Activity.ID, page.FormClass, entries)
-		}
-		if err != nil {
+		switch {
+		case page.Activity.Archived:
+			page.Error = "本期已归档，请先恢复活动再导入名单"
+		case err != nil:
 			page.Error = err.Error()
-		} else {
+		case page.FormClass == "" || len([]rune(page.FormClass)) > 80:
+			page.Error = "请填写 1–80 个字的班级名称"
+		case action == "preview":
+			preview, err := individual.PreviewRoster(r.Context(), a.db, page.Activity.ID, page.FormClass, entries)
+			if err != nil {
+				a.internal(w, r, err)
+				return
+			}
+			page.Preview = &preview
+			a.render(w, r, "admin", page, 200)
+			return
+		case action == "" || action == "commit": // Older forms have no action.
+			if err := individual.ImportRoster(r.Context(), a.db, page.Activity.ID, page.FormClass, entries); err != nil {
+				page.Error = err.Error()
+				break
+			}
 			a.audit(r, "individual", page.Activity.ID, "导入名单", 0)
 			http.Redirect(w, r, fmt.Sprintf("/admin?activity=%d&notice=%s", page.Activity.ID, url.QueryEscape("名单已导入，已有学生的二维码保持不变")), 303)
 			return
+		case action != "edit":
+			page.Error = "无效操作"
 		}
 	}
 	students, err := individual.ListStudents(r.Context(), a.db, page.Activity.ID)
@@ -109,33 +159,13 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, r, err)
 		return
 	}
-	page.ClassFilter = r.URL.Query().Get("class")
-	page.Search = textutil.Truncate(r.URL.Query().Get("q"), 80)
-	page.Submission = r.URL.Query().Get("submission")
-	classes := map[string]bool{}
-	for _, child := range students {
-		classes[child.ClassName] = true
-		if !submission.Matches(page.Submission, child.Count) {
-			continue
-		}
-		if page.ClassFilter != "" && child.ClassName != page.ClassFilter {
-			continue
-		}
-		if page.Search != "" && !strings.Contains(strings.ToLower(child.Name+" "+child.StudentNumber), strings.ToLower(page.Search)) {
-			continue
-		}
-		page.Students = append(page.Students, child)
-	}
-	for name := range classes {
-		page.Classes = append(page.Classes, name)
-	}
+	page.filterRoster(q, students, 0)
 	if csv {
 		if err := writeSubmissions(w, page.Activity.Title, page.Students, nil); err != nil {
 			a.logger.Error("export submissions", "error", err)
 		}
 		return
 	}
-	sort.Strings(page.Classes)
 	if access.From(r.Context()) == nil {
 		free, err := diskFree(a.cfg.DataDir)
 		if err == nil {
@@ -159,7 +189,7 @@ func (a *App) activities(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	page.Title = "活动管理 · SWEET少年"
+	page.Title = "活动管理"
 	page.ActiveNav = "activities"
 	if r.Method == http.MethodPost {
 		if !a.parseForm(w, r) {
@@ -226,7 +256,11 @@ func (a *App) updateActivity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.audit(r, "individual", id, "更新活动设置", 0)
-	http.Redirect(w, r, "/admin/activities?notice="+url.QueryEscape("活动设置已保存，旧二维码可继续访问"), 303)
+	next := fmt.Sprintf("/admin/activities?activity=%d&notice=", id)
+	if r.FormValue("from") == "desk" {
+		next = fmt.Sprintf("/admin/sessions/individual/%d?notice=", id)
+	}
+	http.Redirect(w, r, next+url.QueryEscape("活动设置已保存，旧二维码可继续访问"), 303)
 }
 func (a *App) cards(w http.ResponseWriter, r *http.Request) {
 	page, ok := a.selectedPage(w, r)
@@ -237,13 +271,30 @@ func (a *App) cards(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, 403, "仅负责人可打印二维码")
 		return
 	}
+	q := r.URL.Query()
+	var singleID int64
+	if raw := q.Get("student"); raw != "" {
+		id, err := parseID(raw)
+		if err != nil {
+			a.fail(w, r, 400, "无效学生编号")
+			return
+		}
+		singleID = id
+	}
 	students, err := individual.ListStudents(r.Context(), a.db, page.Activity.ID)
-	page.Students = students
 	if err != nil {
 		a.internal(w, r, err)
 		return
 	}
-	page.Labels = r.URL.Query().Get("layout") == "labels"
+	page.filterRoster(q, students, singleID)
+	if singleID != 0 {
+		if len(page.Students) == 0 {
+			a.fail(w, r, 404, "本期名单中没有这名学生")
+			return
+		}
+		page.Student = page.Students[0]
+	}
+	page.Labels = q.Get("layout") == "labels"
 	page.Title = "专属二维码贺卡"
 	a.render(w, r, "cards", page, 200)
 }

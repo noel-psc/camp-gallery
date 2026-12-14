@@ -56,8 +56,24 @@ func (a *App) projects(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, r, err)
 		return
 	}
-	page.Collaborative = r.URL.Query().Get("kind") == "collaborative"
-	a.render(w, r, "projects", Page{Title: "研学项目 · SWEET少年", ActiveNav: "projects", Projects: page}, 200)
+	query := r.URL.Query()
+	page.Collaborative = query.Get("kind") == "collaborative"
+	title := "研学项目"
+	if page.Current != nil {
+		title = page.Current.Title
+		if number, err := parseID(query.Get("opened")); err == nil && access.From(r.Context()) == nil {
+			for i := range page.Current.Sessions {
+				s := &page.Current.Sessions[i]
+				if s.Number == number && !s.Archived {
+					page.Opened = s
+					break
+				}
+			}
+		}
+	} else if access.From(r.Context()) == nil {
+		title = "举办活动"
+	}
+	a.render(w, r, "projects", Page{Title: title, ActiveNav: "projects", Projects: page}, 200)
 }
 
 func (a *App) saveProject(r *http.Request, id int64) (string, error) {
@@ -153,9 +169,15 @@ func (a *App) saveProject(r *http.Request, id int64) (string, error) {
 		school, date := field("school"), field("held_on")
 		_, dateErr := time.Parse("2006-01-02", date)
 		deadline, timeErr := parseDeadlineInput(field("deadline"))
-		capacity, numErr := strconv.Atoi(field("capacity"))
-		if school == "" || utf8.RuneCountInString(school) > 80 || dateErr != nil || timeErr != nil || numErr != nil || capacity < 1 || capacity > 100000 {
-			return invalid("请填写学校、举办日期、预计人数和上传截止时间")
+		if school == "" || utf8.RuneCountInString(school) > 80 || dateErr != nil || timeErr != nil {
+			return invalid("请填写参加学校、举办日期和上传截止时间")
+		}
+		var capacity int
+		if raw := field("capacity"); raw != "" {
+			capacity, err = strconv.Atoi(raw)
+			if err != nil || capacity < 1 || capacity > 100000 {
+				return invalid("预计人数可留空，填写时请输入 1 到 100000 之间的整数")
+			}
 		}
 		var number int64
 		if err := tx.QueryRowContext(ctx, `SELECT coalesce(max(session_no),0)+1 FROM project_sessions WHERE project_id=?`, id).Scan(&number); err != nil {
@@ -264,7 +286,7 @@ func (a *App) saveProject(r *http.Request, id int64) (string, error) {
 		if draft {
 			return fmt.Sprintf("/admin/collaborative/students?campaign=%d&from_period=%d", activity, rosterPeriod), nil
 		}
-		return fmt.Sprintf("/admin/projects/%d", id), nil
+		return fmt.Sprintf("/admin/projects/%d?opened=%d", id, number), nil
 	default:
 		return invalid("请选择要执行的操作")
 	}

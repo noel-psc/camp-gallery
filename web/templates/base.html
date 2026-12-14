@@ -4,37 +4,27 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light"><title>{{.Title}}</title>
   <link rel="stylesheet" href="{{asset "style.css"}}"><script src="{{asset "app.js"}}" defer></script>
-  {{if .IsAdmin}}<link rel="stylesheet" href="{{asset "workbench.css"}}">{{end}}
+  {{if .IsAdmin}}<link rel="stylesheet" href="{{asset "workbench.css"}}"><script src="{{asset "teacher.js"}}" defer></script>{{end}}
+  {{if or .IsAdmin (eq .ActiveNav "login")}}<link rel="stylesheet" href="{{asset "teacher.css"}}">{{end}}
+  {{if eq .ActiveNav "students"}}<link rel="stylesheet" href="{{asset "roster.css"}}">{{end}}
   {{if .Projects}}<link rel="stylesheet" href="{{asset "projects.css"}}"><script src="{{asset "projects.js"}}" defer></script>{{end}}
   {{if .Team}}<link rel="stylesheet" href="{{asset "team.css"}}">{{end}}
   {{if .Exports}}<link rel="stylesheet" href="{{asset "exports.css"}}">{{end}}
   {{if .Operations}}<link rel="stylesheet" href="{{asset "operations.css"}}">{{end}}
 </head>
 <body{{if useWorkOSS}} data-oss-upload="1"{{end}}>
+{{if .IsAdmin}}{{template "teacher-header" .}}
+{{else if ne .ActiveNav "login"}}
 <header class="site-header"><div class="header-inner">
   <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">S</span><span>SWEET少年<small>学生作品空间</small></span></a>
-  <nav aria-label="主导航">{{if .IsAdmin}}
-    <a href="/admin/workbench" {{if eq .ActiveNav "workbench"}}aria-current="page"{{end}}>活动工作台</a>
-    <a href="/admin/projects" {{if .Projects}}aria-current="page"{{end}}>研学项目</a>
-    {{if not .Staff}}
-    <a href="/admin{{if and .ActiveNav .Activity.ID}}?activity={{.Activity.ID}}{{end}}" {{if eq .ActiveNav "students"}}aria-current="page"{{end}}>个人作品名单</a>
-    <a href="/admin/activities{{if and .ActiveNav .Activity.ID}}?activity={{.Activity.ID}}#activity-{{.Activity.ID}}{{end}}" {{if eq .ActiveNav "activities"}}aria-current="page"{{end}}>个人创作管理</a>
-    <a href="/admin/collaborative">小组研学管理</a>
-    <a href="/admin/team" {{if eq .ActiveNav "team"}}aria-current="page"{{end}}>教师管理</a>
-    <a href="/admin/operations" {{if .Operations}}aria-current="page"{{end}}>任务与记录</a>
-    {{else}}
-    {{if and .Activity.ID (eq .ActiveNav "students")}}<a href="/admin?activity={{.Activity.ID}}" aria-current="page">个人作品名单</a>{{end}}
-    {{if eq .ActiveNav "team"}}<a href="/admin/team" aria-current="page">教师管理</a>{{end}}
-    <span>{{.Staff.Username}}</span>
-    {{end}}
-    {{if or (not .Staff) .Staff.ManagesActivities}}<a href="/admin/exports" {{if .Exports}}aria-current="page"{{end}}>下载中心</a>{{end}}
-    <form method="post" action="/admin/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="text-button">退出</button></form>
-  {{else}}<a class="nav-secondary" href="/admin/login">管理入口</a>{{end}}</nav>
+  <nav aria-label="主导航"><a class="nav-secondary" href="/admin/login">管理入口</a></nav>
 </div></header>
+{{end}}
 <main class="page {{if .ActiveNav}}admin-page{{end}}">
+  {{if and .IsAdmin .Activity.ID (or (eq .ActiveNav "students") (eq .ActiveNav "activities"))}}<a class="teacher-back" href="/admin/sessions/individual/{{.Activity.ID}}">{{.Activity.Title}} · 本期工作台</a>{{end}}
   {{if .Notice}}<div class="flash flash-success" role="status">{{.Notice}}</div>{{end}}
   {{if .Error}}<div class="flash flash-error" role="alert">{{.Error}}</div>{{end}}
   {{template "content" .}}
 </main>
-<footer class="site-footer">把创意留住，让成长被看见</footer>
+{{if and (not .IsAdmin) (ne .ActiveNav "login")}}<footer class="site-footer">把创意留住，让成长被看见</footer>{{end}}
 </body></html>{{end}}

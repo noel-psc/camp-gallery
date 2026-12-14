@@ -16,11 +16,14 @@ def check_staff(browser, base, password):
         page.wait_for_url(base + '/admin/workbench')
         return page
 
-    def assign(page, action, username):
+    def assign(page, action, username, search=None):
         form = page.locator(f'#collaborative-1 form:has([name=action][value={action}])')
-        form.locator('[name=username]').fill(username)
-        form.locator('button').click()
-        expect(page.locator('#collaborative-1 .team-member strong').filter(has_text=username)).to_be_visible()
+        form.locator('[name=username]').fill(search or username)
+        if search:
+            form.locator('.team-matches button').filter(has_text=username).click()
+            expect(form.locator('[name=username]')).to_have_value(username)
+        form.locator('button[type=submit]').click()
+        expect(page.locator('#collaborative-1 .team-member').filter(has_text=username)).to_be_visible()
 
     admin = login('', password)
     admin.goto(base + '/admin/team')
@@ -28,13 +31,24 @@ def check_staff(browser, base, password):
     assert admin.evaluate('document.documentElement.scrollWidth <= innerWidth')
     accounts = {name: secrets.token_hex(12) for name in ['lead', 'east', 'west', 'north', 'south', 'center']}
     for name, secret in accounts.items():
+        admin.fill('.team-create [name=display_name]', '林老师' if name in ('lead', 'east') else name + '老师')
         admin.fill('.team-create [name=username]', name)
         admin.fill('.team-create [name=password]', secret)
         admin.click('.team-create button')
         expect(admin.locator(f'#teacher-names option[value={name}]')).to_have_count(1)
-    assign(admin, 'owner', 'lead')
+    admin.click('.team-accounts summary')
+    admin.fill('#account-search', '林老师')
+    expect(admin.locator('.team-account:visible')).to_have_count(2)
+    admin.fill('#account-search', 'EAST')
+    expect(admin.locator('.team-account:visible')).to_have_count(1)
+    admin.fill('.team-account:visible [name=display_name]', '许老师')
+    admin.click('.team-account:visible button:has-text("保存姓名")')
+    expect(admin.locator('#teacher-names option[value=east]')).to_contain_text('许老师')
+    assign(admin, 'owner', 'lead', '林')
+    expect(admin.locator('#collaborative-1 .team-member')).to_contain_text('林老师')
     owner = login('lead', accounts.pop('lead'))
     owner.goto(base + '/admin/team')
+    expect(owner.locator('#teacher-names option[value=east]')).to_have_count(0)
     teachers = []
     for name, secret in accounts.items():
         assign(owner, 'assistant', name)
@@ -76,10 +90,12 @@ def check_staff(browser, base, password):
     expect(member).to_have_count(0)
     assert first.request.get(draft, max_redirects=0).status == 403
     assert teachers[-1].request.get(draft).status == 200
+    admin.set_viewport_size({'width': 390, 'height': 844})
+    admin.click('#teacher-menu-toggle')
     admin.click('a[href="/admin/operations"]')
     admin.click('a[href="/admin/operations?tab=audit"]')
     records = admin.locator('.ops ol')
-    for event in ['指定负责人', '添加助教', '教师代传素材', '保存草稿', '发布成果', '撤回展示', '移除教师分工']:
+    for event in ['修改教师姓名', '指定负责人', '添加助教', '教师代传素材', '保存草稿', '发布成果', '撤回展示', '移除教师分工']:
         expect(records).to_contain_text(event)
     expect(records).not_to_contain_text('小组课堂记录')
     for width in [360, 1280]:

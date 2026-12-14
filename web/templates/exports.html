@@ -15,7 +15,7 @@
     <li id="export-{{.ID}}">
       <div>
         <strong class="{{if eq .Scope "collaborative"}}wb-group{{end}}">{{if eq .Scope "collaborative"}}小组研学{{else}}个人创作{{end}} #{{.ActivityID}}</strong>
-        <h2>{{.Title}}</h2>
+        <h2><a href="/admin/sessions/{{.Scope}}/{{.ActivityID}}">{{.Title}}</a></h2>
         <span>{{.Created}} 申请</span>
       </div>
       {{if eq .State "done"}}

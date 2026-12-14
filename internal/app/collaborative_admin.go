@@ -32,7 +32,7 @@ func (a *App) registerCollaborativeAdmin(funcs template.FuncMap) error {
 		"collaborative_admin_preview",
 	}
 	for _, name := range adminPages {
-		t, err := template.New("collaborative_admin_base.html").Funcs(funcs).ParseFS(web.Files, "templates/collaborative/admin/collaborative_admin_base.html", "templates/collaborative/admin/"+name+".html")
+		t, err := template.New("collaborative_admin_base.html").Funcs(funcs).ParseFS(web.Files, "templates/teacher_header.html", "templates/collaborative/admin/collaborative_admin_base.html", "templates/collaborative/admin/"+name+".html")
 		if err != nil {
 			return err
 		}

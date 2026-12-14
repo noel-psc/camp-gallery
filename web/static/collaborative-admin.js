@@ -16,6 +16,7 @@
   // Student picker search/filter on teacher proxy upload page.
   const studentSearch = document.getElementById('collaborative-student-filter');
   const studentSelect = document.getElementById('collaborative-student-select');
+  let explicitStudent = studentSelect?.value;
   const allStudentOptions = studentSelect
     ? Array.from(studentSelect.options).map((opt) => ({
       value: opt.value,
@@ -32,7 +33,8 @@
     const prev = studentSelect.value;
     studentSelect.replaceChildren();
     allStudentOptions.forEach((opt) => {
-      const groupMatch = !locked || opt.groupNo === locked;
+      // An explicit student from the roster takes priority over a saved default.
+      const groupMatch = !locked || opt.groupNo === locked || opt.value === explicitStudent;
       const queryMatch = !q || opt.search.includes(q);
       if (opt.value === '' || (groupMatch && queryMatch)) {
         const el = document.createElement('option');
@@ -85,6 +87,7 @@
   if (lockSelect) {
     applyGroupLock();
     lockSelect.addEventListener('change', () => {
+      explicitStudent = '';
       try {
         if (lockSelect.value) window.localStorage.setItem(LOCK_KEY, lockSelect.value);
         else window.localStorage.removeItem(LOCK_KEY);

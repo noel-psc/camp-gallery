@@ -28,8 +28,8 @@ jobs:
       - name: Go regression including legacy HTTP
         run: go test -short ./...
       - run: node --test tests/js/test_*.js
-      - name: Check upload, live progress and print clients
-        run: npx --yes --package=typescript@7.0.2 tsc --allowJs --checkJs --noEmit --target es2020 web/static/collaborative-upload.js web/static/collaborative-book.js web/static/live.js web/static/chunks.js
+      - name: Check teacher, upload, live progress and print clients
+        run: npx --yes --package=typescript@7.0.2 tsc --allowJs --checkJs --noEmit --target es2020 web/static/collaborative-upload.js web/static/collaborative-book.js web/static/live.js web/static/chunks.js web/static/teacher.js web/static/team.js web/static/projects.js
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13'

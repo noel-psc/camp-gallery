@@ -15,6 +15,7 @@ import (
 
 	"sweet-camp/internal/access"
 	"sweet-camp/internal/collaborative"
+	"sweet-camp/internal/individual"
 	"sweet-camp/internal/submission"
 )
 
@@ -153,7 +154,16 @@ func (a *App) liveDashboard(ctx context.Context, campaign int64) (livePeriod, er
 	return p, nil
 }
 
-func (a *App) liveSnapshot(ctx context.Context, campaign int64) ([]byte, error) {
+func (a *App) liveSnapshot(ctx context.Context, campaign, activity int64) ([]byte, error) {
+	if activity != 0 {
+		p, err := individual.ActivityProgress(ctx, a.db, activity)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(map[string]livePeriod{"activity-" + strconv.FormatInt(activity, 10): {
+			Students: p.Students, Submitted: p.Submitted, Works: p.Works,
+		}})
+	}
 	if campaign != 0 {
 		period, err := a.liveDashboard(ctx, campaign)
 		if err != nil {
@@ -191,8 +201,19 @@ func (a *App) liveAccess(r *http.Request) (bool, error) {
 }
 
 func (a *App) liveProgress(w http.ResponseWriter, r *http.Request) {
-	var campaign int64
-	if q := r.URL.Query(); q.Has("campaign") {
+	var campaign, activity int64
+	if q := r.URL.Query(); q.Has("activity") {
+		var err error
+		activity, err = parseID(q.Get("activity"))
+		if err != nil || len(q["activity"]) != 1 || q.Has("campaign") {
+			a.fail(w, r, 400, "请选择一期活动")
+			return
+		}
+		if access.Role(r.Context(), "individual", activity) == "" {
+			a.fail(w, r, 403, "你没有本期活动的权限")
+			return
+		}
+	} else if q.Has("campaign") {
 		var err error
 		campaign, err = parseID(q.Get("campaign"))
 		if err != nil || len(q["campaign"]) != 1 {
@@ -231,7 +252,7 @@ func (a *App) liveProgress(w http.ResponseWriter, r *http.Request) {
 		var data []byte
 		var err error
 		if !heartbeat {
-			data, err = a.liveSnapshot(r.Context(), campaign)
+			data, err = a.liveSnapshot(r.Context(), campaign, activity)
 		}
 		// Check again *after* reading the counts. A role may have been removed
 		// while this reader waited for the single SQLite connection.

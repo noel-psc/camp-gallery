@@ -2,8 +2,8 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"net/http"
-	"net/url"
 	"time"
 
 	"sweet-camp/internal/access"
@@ -14,10 +14,22 @@ type workbenchEntry struct {
 	ProjectID, SessionNo         int64
 	ProjectTitle, School, HeldOn string
 	individual.Activity
-	Collaborative, IsDefault, CampPublished, HasFinale bool
-	GroupPublished, GroupCount, Missing                int
-	SharePath                                          string
-	CanManage                                          bool
+	Collaborative, CampPublished, HasFinale bool
+	GroupPublished, GroupCount, Missing     int
+	CanManage                               bool
+}
+
+// Default titles already include both the project name and the period.
+func (e workbenchEntry) PeriodLabel() string {
+	label := fmt.Sprintf("第%d期", e.SessionNo)
+	if e.ProjectTitle == e.Title {
+		return label
+	}
+	label = e.ProjectTitle + " · " + label
+	if e.Title == label {
+		return ""
+	}
+	return label
 }
 
 type workbenchSection struct {
@@ -49,7 +61,7 @@ func (a *App) workbench(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	board.Filter = filter
-	a.render(w, r, "workbench", Page{Title: "活动工作台 · SWEET少年", ActiveNav: "workbench", Workbench: board}, 200)
+	a.render(w, r, "workbench", Page{Title: "活动工作台", ActiveNav: "workbench", Workbench: board}, 200)
 }
 
 func (a *App) listWorkbench(ctx context.Context, now time.Time) (*workbenchPage, error) {
@@ -64,10 +76,7 @@ func (a *App) listWorkbench(ctx context.Context, now time.Time) (*workbenchPage,
 		archived: {Status: "archived", Label: "已归档"},
 	}}
 	add := func(entry workbenchEntry) {
-		kind := "individual"
-		if entry.Collaborative {
-			kind = "collaborative"
-		}
+		kind := entry.Kind()
 		if access.Role(ctx, kind, entry.ID) == "" {
 			return
 		}
@@ -92,7 +101,7 @@ func (a *App) listWorkbench(ctx context.Context, now time.Time) (*workbenchPage,
 
 	// Count every visible material, but only individual submissions (including
 	// teacher uploads on someone's behalf) count towards student participation.
-	rows, err := a.db.QueryContext(ctx, `SELECT c.id,c.title,c.deadline,c.archived,c.is_default,c.share_token,
+	rows, err := a.db.QueryContext(ctx, `SELECT c.id,c.title,c.deadline,c.archived,
 		(SELECT count(*) FROM session_students WHERE campaign_id=c.id),
 		coalesce(a.submitted,0),coalesce(a.works,0),
 		(SELECT count(*) FROM session_groups WHERE campaign_id=c.id),
@@ -109,12 +118,10 @@ func (a *App) listWorkbench(ctx context.Context, now time.Time) (*workbenchPage,
 	defer rows.Close()
 	for rows.Next() {
 		entry := workbenchEntry{Collaborative: true}
-		var share string
-		if err := rows.Scan(&entry.ID, &entry.Title, &entry.Deadline, &entry.Archived, &entry.IsDefault, &share,
+		if err := rows.Scan(&entry.ID, &entry.Title, &entry.Deadline, &entry.Archived,
 			&entry.Students, &entry.Submitted, &entry.Works, &entry.GroupCount, &entry.GroupPublished, &entry.CampPublished, &entry.HasFinale); err != nil {
 			return nil, err
 		}
-		entry.SharePath = "/c/" + url.PathEscape(share)
 		add(entry)
 	}
 	return board, rows.Err()
@@ -125,11 +132,7 @@ func (a *App) attachProjectPeriods(ctx context.Context, board *workbenchPage) er
 	for _, section := range board.Sections {
 		for i := range section.Entries {
 			entry := &section.Entries[i]
-			kind := "individual"
-			if entry.Collaborative {
-				kind = "collaborative"
-			}
-			visible[access.Scope{Kind: kind, ID: entry.ID}] = entry
+			visible[access.Scope{Kind: entry.Kind(), ID: entry.ID}] = entry
 		}
 	}
 	rows, err := a.db.QueryContext(ctx, `SELECT s.kind,s.activity_id,s.project_id,s.session_no,p.title,s.school,s.held_on FROM project_sessions s JOIN projects p ON p.id=s.project_id`)

@@ -36,7 +36,7 @@ func (a *App) collaborativeAdminStudents(w http.ResponseWriter, r *http.Request)
 	if !ok {
 		return
 	}
-	page, err := a.collaborativeAdminBasePage(r.Context(), camp, "students", "/admin/collaborative/students", "名单与二维码 · "+camp.Title)
+	page, err := a.collaborativeAdminBasePage(r.Context(), camp, "students", "/admin/collaborative/students", "学生名单 · "+camp.Title)
 	if err != nil {
 		a.internal(w, r, err)
 		return
@@ -77,11 +77,13 @@ func (a *App) collaborativeAdminStudents(w http.ResponseWriter, r *http.Request)
 		applyConflicts := formVal("apply_conflicts") == "1"
 		if r.MultipartForm != nil {
 			if file, _, err := r.FormFile("roster_file"); err == nil {
-				data, readErr := io.ReadAll(io.LimitReader(file, 1<<20))
+				data, readErr := io.ReadAll(io.LimitReader(file, 1<<20+1))
 				file.Close()
-				if readErr == nil && len(strings.TrimSpace(string(data))) > 0 {
-					rosterText = string(data)
+				if readErr != nil || len(data) > 1<<20 {
+					a.fail(w, r, 400, "请上传不超过 1 MB 的名单文件")
+					return
 				}
+				rosterText = string(data)
 			}
 		}
 
@@ -112,6 +114,8 @@ func (a *App) collaborativeAdminStudents(w http.ResponseWriter, r *http.Request)
 			}
 			page.RosterText = draft.String()
 			page.Notice = fmt.Sprintf("已从「%s」#%d 带入 %d 人，尚未导入。请补齐编号和组号，再预览检查冲突。", page.RosterSources[i].Title, id, len(students))
+		case "edit":
+			page.RosterText = rosterText
 		case "preview":
 			page.RosterText = rosterText
 			prev, err := collaborative.PreviewRoster(r.Context(), a.db, camp.ID, rosterText)
@@ -191,7 +195,7 @@ func (a *App) collaborativeAdminStudents(w http.ResponseWriter, r *http.Request)
 				return
 			} else {
 				a.audit(r, "collaborative", camp.ID, "重置学生访问码", sid)
-				http.Redirect(w, r, fmt.Sprintf("/admin/collaborative/students?campaign=%d&notice=%s", camp.ID, url.QueryEscape("个人访问码已重置：旧二维码已立即失效，原作品保留，请点击“补打码”打印新标签")), 303)
+				http.Redirect(w, r, fmt.Sprintf("/admin/collaborative/students?campaign=%d&notice=%s", camp.ID, url.QueryEscape("旧二维码已失效，原作品已保留。请为这名学生补打二维码。")), 303)
 				return
 			}
 		default:
@@ -199,31 +203,13 @@ func (a *App) collaborativeAdminStudents(w http.ResponseWriter, r *http.Request)
 		}
 	}
 
-	students, err := collaborative.ListStudents(r.Context(), a.db, camp.ID)
-	if err != nil {
-		a.internal(w, r, err)
-		return
-	}
-	page.GroupFilter, _ = strconv.Atoi(r.URL.Query().Get("group"))
-	page.Search = textutil.Truncate(r.URL.Query().Get("q"), 80)
-	page.Submission = r.URL.Query().Get("submission")
-	page.ClassFilter = r.URL.Query().Get("class")
-	classes := make(map[string]bool)
-	for _, st := range students {
-		if !classes[st.ClassName] {
-			classes[st.ClassName] = true
-			page.Classes = append(page.Classes, st.ClassName)
+	if page.Preview == nil {
+		students, err := collaborative.ListStudents(r.Context(), a.db, camp.ID)
+		if err != nil {
+			a.internal(w, r, err)
+			return
 		}
-		if !submission.Matches(page.Submission, st.AssetCount) || page.ClassFilter != "" && page.ClassFilter != st.ClassName {
-			continue
-		}
-		if page.GroupFilter > 0 && st.GroupNo != page.GroupFilter {
-			continue
-		}
-		if page.Search != "" && !strings.Contains(strings.ToLower(st.Name+" "+st.StudentCode+" "+st.ClassName), strings.ToLower(page.Search)) {
-			continue
-		}
-		page.Students = append(page.Students, st)
+		page.filterRoster(r.URL.Query(), students)
 	}
 	if r.Method == http.MethodGet && r.URL.Query().Get("format") == "csv" {
 		if !a.collaborativeAdminRequireManage(w, r, camp.ID) {
@@ -234,12 +220,38 @@ func (a *App) collaborativeAdminStudents(w http.ResponseWriter, r *http.Request)
 		}
 		return
 	}
-	slices.Sort(page.Classes)
 	code := 200
 	if page.Error != "" {
 		code = 400
 	}
 	a.collaborativeRender(w, r, "collaborative_admin_students", page, code)
+}
+
+func (page *collaborativePage) filterRoster(q url.Values, students []collaborative.Student) {
+	page.StatsStudents = len(students)
+	page.GroupFilter, _ = strconv.Atoi(q.Get("group"))
+	page.Search = textutil.Truncate(q.Get("q"), 80)
+	page.Submission = q.Get("submission")
+	page.ClassFilter = strings.TrimSpace(q.Get("class"))
+	terms := strings.Fields(strings.ToLower(page.Search))
+	classes := make(map[string]bool)
+	page.Students = students[:0]
+	for _, st := range students {
+		if !classes[st.ClassName] {
+			classes[st.ClassName] = true
+			page.Classes = append(page.Classes, st.ClassName)
+		}
+		if page.StudentIDFilter != 0 && st.ID != page.StudentIDFilter || page.GroupFilter > 0 && st.GroupNo != page.GroupFilter {
+			continue
+		}
+		if page.ClassFilter != "" && page.ClassFilter != st.ClassName {
+			continue
+		}
+		if submission.Matches(page.Submission, st.AssetCount) && matchesRoster(terms, st.ClassName, st.StudentCode, st.Name) {
+			page.Students = append(page.Students, st)
+		}
+	}
+	slices.Sort(page.Classes)
 }
 
 func (a *App) collaborativeAdminQR(w http.ResponseWriter, r *http.Request) {
@@ -255,28 +267,25 @@ func (a *App) collaborativeAdminQR(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, r, err)
 		return
 	}
-	page.OnlyShare = r.URL.Query().Get("only_share") == "1"
-	page.GroupFilter, _ = strconv.Atoi(r.URL.Query().Get("group"))
-	page.ClassFilter = strings.TrimSpace(r.URL.Query().Get("class"))
-	singleID, _ := strconv.ParseInt(r.URL.Query().Get("student"), 10, 64)
-	page.StudentIDFilter = singleID
+	q := r.URL.Query()
+	page.OnlyShare = q.Get("only_share") == "1"
+	if raw := q.Get("student"); raw != "" {
+		page.StudentIDFilter, err = parseID(raw)
+		if err != nil {
+			a.fail(w, r, 400, "无效学生编号")
+			return
+		}
+	}
 	if !page.OnlyShare {
 		students, err := collaborative.ListStudents(r.Context(), a.db, camp.ID)
 		if err != nil {
 			a.internal(w, r, err)
 			return
 		}
-		for _, st := range students {
-			if singleID > 0 && st.ID != singleID {
-				continue
-			}
-			if page.GroupFilter > 0 && st.GroupNo != page.GroupFilter {
-				continue
-			}
-			if page.ClassFilter != "" && st.ClassName != page.ClassFilter {
-				continue
-			}
-			page.Students = append(page.Students, st)
+		page.filterRoster(q, students)
+		if page.StudentIDFilter != 0 && len(page.Students) == 0 {
+			a.fail(w, r, 404, "本期名单中没有这名学生")
+			return
 		}
 	}
 	a.collaborativeRender(w, r, "collaborative_admin_qr", page, 200)

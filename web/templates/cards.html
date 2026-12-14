@@ -1,1 +1,58 @@
-{{define "cards.html"}}<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{{if .Labels}}专属二维码标签{{else}}专属贺卡{{end}} · {{.Activity.Title}}</title><link rel="stylesheet" href="{{asset "style.css"}}"><script src="{{asset "app.js"}}" defer></script></head><body class="cards-page {{if .Labels}}labels-page{{end}}"><div class="print-bar"><div><p class="eyebrow">READY FOR A LITTLE ADVENTURE</p><h1>{{if .Labels}}专属二维码标签{{else}}给小小创想家的贺卡{{end}}</h1><p>{{.Activity.Title}} · 共 {{len .Students}} 位学生</p><p class="form-hint">标签与贺卡使用同一二维码。请核对班级、学号和姓名，打印前用手机试扫。</p></div><button class="button" data-print>打印{{if .Labels}}二维码{{else}}贺卡{{end}} ↗</button></div><div class="cards">{{range .Students}}<article class="card"><div class="card-brand">✳ SWEET少年 <span>创想空间</span></div><div class="card-content"><div class="card-copy">{{if not $.Labels}}<p>给小小创想家</p>{{end}}<h2>{{.Name}}</h2><p>{{.ClassName}}</p><p>学号 {{if .StudentNumber}}{{.StudentNumber}}{{else}}待补充{{end}}</p>{{if not $.Labels}}<strong>让每一个灵感，<br>都慢慢发光。</strong>{{end}}</div><img src="{{qrURL .Token}}" alt="{{.ClassName}} {{.StudentNumber}} {{.Name}}的专属二维码" width="180" height="180"></div><div class="card-foot"><span>{{$.Activity.Title}}</span><span>首次扫码上传 · 再次扫码查看</span></div></article>{{else}}<div class="panel">请先为本期活动导入学生名单。</div>{{end}}</div></body></html>{{end}}
+{{define "cards.html"}}<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{if .Labels}}二维码标签{{else}}二维码贺卡{{end}} · {{.Activity.Title}}</title>
+  <link rel="stylesheet" href="{{asset "style.css"}}">
+  <link rel="stylesheet" href="{{asset "roster.css"}}">
+  <script src="{{asset "app.js"}}" defer></script>
+</head>
+<body class="cards-page {{if .Labels}}labels-page{{end}}">
+  <div class="print-bar roster">
+    <div class="roster-heading">
+      <h1>{{if .Labels}}二维码标签{{else}}二维码贺卡{{end}}</h1>
+      {{if .Students}}<button class="roster-primary" data-print>打印当前页</button>{{end}}
+    </div>
+    <p>{{.Activity.Title}} · 共 {{len .Students}} 人</p>
+    <p>请核对班级、学号和姓名，打印前用手机试扫。个人码只发给本人和家长。</p>
+    {{if and .Activity.Students (not .Student.ID)}}
+    <form method="get" action="/admin/cards" class="roster-filters">
+      <input type="hidden" name="activity" value="{{.Activity.ID}}">
+      {{if .Labels}}<input type="hidden" name="layout" value="labels">{{end}}
+      <input id="search" type="search" name="q" value="{{.Search}}" maxlength="80" placeholder="姓名、学号或班级" aria-label="搜索姓名、学号或班级">
+      <select name="class" aria-label="班级">
+        <option value="">全部班级</option>
+        {{range .Classes}}<option value="{{.}}" {{if eq . $.ClassFilter}}selected{{end}}>{{.}}</option>{{end}}
+      </select>
+      <select name="submission" aria-label="提交状态">
+        <option value="">全部状态</option>
+        <option value="missing" {{if eq .Submission "missing"}}selected{{end}}>未提交</option>
+        <option value="submitted" {{if eq .Submission "submitted"}}selected{{end}}>已提交</option>
+      </select>
+      <button>筛选</button>
+    </form>
+    {{end}}
+    <a href="{{activityURL "/admin" .Activity.ID}}">返回学生名单</a>
+  </div>
+  <div class="cards">
+    {{range .Students}}
+    <article class="card">
+      <div class="card-brand">{{$.Activity.Title}}</div>
+      <div class="card-content">
+        <div class="card-copy">
+          {{if not $.Labels}}<p>给小小创想家</p>{{end}}
+          <h2>{{.Name}}</h2>
+          <p>{{.ClassName}}</p>
+          <p>学号 {{if .StudentNumber}}{{.StudentNumber}}{{else}}待补充{{end}}</p>
+          {{if not $.Labels}}<strong>让每一个灵感，<br>都慢慢发光。</strong>{{end}}
+        </div>
+        <img src="{{qrURL .Token}}" alt="{{.ClassName}} {{.StudentNumber}} {{.Name}}的专属二维码" width="180" height="180">
+      </div>
+      <div class="card-foot">扫码上传或查看自己的作品</div>
+    </article>
+    {{else}}
+    <p>{{if .Activity.Students}}没有符合条件的学生，请返回名单重新筛选。{{else}}请先为本期活动导入学生名单。{{end}}</p>
+    {{end}}
+  </div>
+</body>
+</html>{{end}}

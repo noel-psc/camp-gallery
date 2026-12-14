@@ -18,9 +18,10 @@ type Scope struct {
 	ID   int64
 }
 type Identity struct {
-	ID       int64
-	Username string
-	Roles    map[Scope]string
+	ID          int64
+	Username    string
+	DisplayName string
+	Roles       map[Scope]string
 }
 
 func WithStaff(r *http.Request, staff *Identity) *http.Request {

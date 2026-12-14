@@ -183,8 +183,8 @@ func NewApp(c config.Config, logger *slog.Logger) (*App, error) {
 	}
 	// Each page owns its content definition while sharing the same shell.
 	funcs["isOpen"] = func(activity individual.Activity) bool { return activity.Editable(a.now()) }
-	for _, name := range []string{"home", "space", "admin", "activities", "workbench", "projects", "student", "login", "error", "team", "exports", "operations"} {
-		t, err := template.New("base.html").Funcs(funcs).ParseFS(web.Files, "templates/base.html", "templates/"+name+".html")
+	for _, name := range []string{"home", "space", "admin", "activities", "workbench", "session", "projects", "student", "login", "error", "team", "exports", "operations"} {
+		t, err := template.New("base.html").Funcs(funcs).ParseFS(web.Files, "templates/base.html", "templates/teacher_header.html", "templates/progress.html", "templates/"+name+".html")
 		if err != nil {
 			a.Close()
 			return nil, err
@@ -212,6 +212,7 @@ func NewApp(c config.Config, logger *slog.Logger) (*App, error) {
 	a.mux.HandleFunc("GET /admin/login", a.login)
 	a.mux.HandleFunc("POST /admin/login", a.login)
 	a.mux.HandleFunc("GET /admin/workbench", a.adminOnly(a.workbench))
+	a.mux.HandleFunc("GET /admin/sessions/{kind}/{id}", a.adminOnly(a.sessionDesk))
 	for _, path := range []string{"/admin/projects", "/admin/projects/{project}"} {
 		a.mux.HandleFunc("GET "+path, a.adminOnly(a.projects))
 		a.mux.HandleFunc("POST "+path, a.adminOnly(a.projects))
@@ -329,6 +330,10 @@ func (a *App) render(w http.ResponseWriter, r *http.Request, name string, page P
 	if page.Staff == nil && page.IsAdmin {
 		page.CanManage = true
 	}
+	if name == "login" {
+		page.Title = "教师登录"
+		page.ActiveNav = "login"
+	}
 	if page.Title == "" {
 		page.Title = "SWEET少年的创想空间"
 	}
@@ -353,7 +358,7 @@ func (a *App) fail(w http.ResponseWriter, r *http.Request, code int, message str
 		writeAPIError(w, code, message, "")
 		return
 	}
-	a.render(w, r, "error", Page{Title: "请稍后再试 · SWEET少年", Error: message}, code)
+	a.render(w, r, "error", Page{Title: "请稍后再试", Error: message}, code)
 }
 func (a *App) internal(w http.ResponseWriter, r *http.Request, err error) {
 	a.logger.Error("operation failed", "method", r.Method, "error", err)

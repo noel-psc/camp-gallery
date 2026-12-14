@@ -1,7 +1,19 @@
 {
   "openapi": "3.1.0",
-  "info": {"title": "研学项目与教师工作台", "version": "1.4.0", "description": "站内表单契约。异步提交使用 Accept: application/json；普通表单成功后 303 跳转。"},
+  "info": {"title": "研学项目与教师工作台", "version": "1.5.0", "description": "站内表单契约。异步提交使用 Accept: application/json；普通表单成功后 303 跳转。"},
   "paths": {
+    "/admin/sessions/{kind}/{id}": {
+      "parameters":[{"name":"kind","in":"path","required":true,"schema":{"type":"string","enum":["individual","collaborative"]}},{"name":"id","in":"path","required":true,"schema":{"type":"integer","minimum":1}}],
+      "get":{"summary":"本期工作台，按征集方式与活动编号定位，不使用项目内期号","responses":{"200":{"description":"本期统计、现场操作及有权限的收尾操作"},"403":{"description":"未获本期授权"},"404":{"description":"期次不存在"}}}
+    },
+    "/admin/team": {
+      "get":{"summary":"教师团队及本期分工","description":"kind 与 activity_id 一起传入时聚焦该期。总管理员可用 from_period 预览同项目往期分工。","responses":{"200":{"description":"教师团队或分工预览"},"403":{"description":"无管理权限"}}},
+      "post":{"summary":"维护教师与分工","description":"携带 csrf。总管理员创建或重命名教师可用 display_name（选填，最多 40 字）；action=copy 需提供目标 kind、activity_id、from_period 和预览生成的 confirmation。负责人只能在获授权期次添加或移除助教。","responses":{"303":{"description":"分工已保存"},"403":{"description":"无管理权限"},"409":{"description":"分工有变，请重新核对"}}}
+    },
+    "/admin": {
+      "get":{"summary":"个人创作名单","responses":{"200":{"description":"本期名单或筛选结果"}}},
+      "post":{"summary":"按班级导入个人创作名单","description":"activity 查询参数指定活动。表单含 csrf、class_name、names，action=preview 只核对，edit 返回修改，commit 确认写入。未传 action 的旧表单仍直接导入。","responses":{"200":{"description":"预览或待修改的名单"},"303":{"description":"导入完成"},"403":{"description":"无名单管理权限"}}}
+    },
     "/admin/projects": {
       "get":{"summary":"列出获授权项目","responses":{"200":{"description":"研学项目"}}},
       "post":{"summary":"总管理员创建项目：action=project、kind=individual 或 collaborative、title、description、task、csrf，小组研学可设置 course、groups、stations、map","responses":{"303":{"description":"打开项目"}}}
@@ -9,7 +21,7 @@
     "/admin/projects/{project}": {
       "parameters":[{"name":"project","in":"path","required":true,"schema":{"type":"integer","minimum":1}}],
       "get":{"summary":"查看项目与授权期次","responses":{"200":{"description":"项目详情"}}},
-      "post":{"summary":"管理项目默认值、开期或修改本期任务","description":"表单含 csrf。总管理员 action=project 保存 title、description、task 和默认 kind。action=session 传 number、school、held_on、capacity、deadline；可选 title、kind、同一项目同类型的 config_period 和任意往期 roster_period（均为期号）、copy_groups=1。小组课 course 为 groups、custom 或 history，按需传 groups、stations、map=1、no_finale=1。个人课 story_prompts=1 启用古风提示。task 不传则继承，空串清空。action=task 按 number 设置本期 task 和 story_prompts，仅总管理员或本期负责人可修改未归档期次。","responses":{"303":{"description":"返回项目或待核对的名单"},"409":{"description":"期号冲突或已归档"}}}
+      "post":{"summary":"管理项目默认值、开期或修改本期任务","description":"表单含 csrf。总管理员 action=project 保存 title、description、task 和默认 kind。action=session 传 number、school、held_on、deadline；可选 capacity、title、kind、同一项目同类型的 config_period 和任意往期 roster_period（均为期号）、copy_groups=1。小组课 course 为 groups、custom 或 history，按需传 groups、stations、map=1、no_finale=1。个人课 story_prompts=1 启用古风提示。task 不传则继承，空串清空。action=task 按 number 设置本期 task 和 story_prompts，仅总管理员或本期负责人可修改未归档期次。","responses":{"303":{"description":"返回项目或待核对的名单"},"409":{"description":"期号冲突或已归档"}}}
     },
     "/admin/projects/{project}/materials": {
       "parameters":[{"name":"project","in":"path","required":true,"schema":{"type":"integer","minimum":1}}],
@@ -43,8 +55,8 @@
       "post": {"$ref":"#/components/pathItems/Chunks/post"}
     },
     "/admin/live": {"get": {
-      "summary":"订阅教师工作台统计，指定 campaign 时返回本期小组及可选全营统计",
-      "parameters":[{"name":"campaign","in":"query","schema":{"type":"integer","minimum":1}}],
+      "summary":"订阅教师工作台统计；activity 指定个人创作，campaign 指定小组研学，二者互斥",
+      "parameters":[{"name":"campaign","in":"query","schema":{"type":"integer","minimum":1}},{"name":"activity","in":"query","schema":{"type":"integer","minimum":1}}],
       "responses":{"200":{"description":"progress 为当前授权统计，ping 为心跳，access 表示权限变化。断线后重新建立连接。","content":{"text/event-stream":{"schema":{"type":"string"}}}},"403":{"description":"无本期权限"}}
     }},
     "/admin/exports": {

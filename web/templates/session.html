@@ -1,0 +1,84 @@
+{{define "content"}}
+{{with .Session}}
+<section class="workbench session-desk" id="{{if .Collaborative}}campaign{{else}}activity{{end}}-{{.ID}}">
+  <a class="teacher-back" href="/admin/projects/{{.ProjectID}}#period-{{.SessionNo}}">返回项目</a>
+  <div class="wb-heading">
+    <h1>{{.Title}}</h1>
+    {{if not $.Staff}}<a href="{{if .Collaborative}}/admin/collaborative/campaigns?campaign={{.ID}}{{else}}/admin/activities?activity={{.ID}}#activity-{{.ID}}{{end}}">活动设置</a>{{end}}
+  </div>
+  <p class="desk-info">{{with .PeriodLabel}}{{.}}　{{end}}{{if .School}}{{.School}}　{{end}}{{if .HeldOn}}{{.HeldOn}}　{{end}}{{if .Collaborative}}小组研学{{else}}个人创作{{end}}{{if $.Staff}} · {{if .CanManage}}负责人{{else}}助教{{end}}{{end}}</p>
+  <div class="desk-links">
+    <a class="button" href="{{template "roster-url" .}}">{{if and .CanManage (not .Students) (not .Archived)}}导入学生名单{{else}}学生名单{{end}}</a>
+    {{if .Collaborative}}
+      <a href="/admin/collaborative/upload?campaign={{.ID}}">{{if .Archived}}补录素材{{else}}代传作品{{end}}</a>
+      <a href="/admin/collaborative/inbox?campaign={{.ID}}">素材收集箱</a>
+      <a href="/admin/collaborative?campaign={{.ID}}">小组进度</a>
+    {{else if isOpen .Activity}}<a href="/admin?activity={{.ID}}#search">找学生代传</a>{{end}}
+    {{if .CanManage}}<a href="{{if .Collaborative}}/admin/collaborative/qr?campaign={{.ID}}{{else}}/admin/cards?activity={{.ID}}&amp;layout=labels{{end}}">打印二维码</a>{{end}}
+  </div>
+  <div class="desk-columns">
+    <div>
+      <section class="desk-block">
+        <div class="desk-line"><h2>作品收集</h2><span id="live-status" role="status" {{if .Collaborative}}data-live-campaign{{else}}data-live-activity{{end}}="{{.ID}}">刷新查看进度</span></div>
+        <script src="{{asset "live.js"}}" defer></script>
+        {{template "progress" .}}
+        <p>{{statusLabel .Activity}} · {{.DeadlineLabel}} 截止（北京时间）</p>
+        <a href="{{template "roster-url" .}}&amp;submission=missing">查看未交名单</a>
+      </section>
+      {{if .Collaborative}}
+      <section class="desk-block">
+        <h2>成果展示</h2>
+        {{if .DefaultDisplay}}<p>本期为默认展示期。</p>{{end}}
+        <div class="desk-line">
+          <a href="/admin/collaborative/publish?campaign={{.ID}}">{{if .CanManage}}草稿与发布{{else}}整理草稿{{end}}</a>
+          <a href="{{.SharePath}}" target="_blank" rel="noopener">本期公开页</a>
+          <a href="{{.SharePath}}/present" target="_blank" rel="noopener">课堂投屏</a>
+          <a href="{{.SharePath}}/book" target="_blank" rel="noopener">班级纪念册</a>
+        </div>
+      </section>
+      {{end}}
+      <section class="desk-block">
+        <h2>本期任务</h2>
+        {{if .Task}}<p class="desk-task">{{.Task}}</p>{{else}}<p>未填写统一任务。</p>{{end}}
+        <div class="desk-line">
+          {{if and .CanManage (not .Archived)}}<a href="/admin/projects/{{.ProjectID}}#period-{{.SessionNo}}">修改任务</a>{{end}}
+          <a href="/admin/projects/{{.ProjectID}}/materials">项目资料</a>
+          {{if and .Collaborative (not $.Staff)}}<a href="/admin/collaborative/groups?campaign={{.ID}}">小组设置</a>{{if not .GroupsOnly}}<a href="/admin/collaborative/stations?campaign={{.ID}}">站点与任务</a>{{end}}{{end}}
+        </div>
+      </section>
+    </div>
+    {{if .CanManage}}
+    <div>
+      <section class="desk-block">
+        <div class="desk-line"><h2>教师分工</h2><a href="/admin/team?kind={{.Kind}}&amp;activity_id={{.ID}}">{{if $.Staff}}安排助教{{else}}安排教师{{end}}</a></div>
+        <p>{{if .TeacherCount}}已安排 {{.TeacherCount}} 位教师{{else}}尚未安排教师{{end}}</p>
+      </section>
+      <section class="desk-block">
+        <h2>活动收尾</h2>
+        <ul>
+          <li>名单 <span data-live-roster>{{.Students}} 人</span>{{if .Capacity}}，预计 {{.Capacity}} 人{{end}}</li>
+          <li data-live-outstanding>{{if .Students}}{{.Missing}} 人未提交个人作品{{else}}尚未导入名单{{end}}</li>
+          {{if .Collaborative}}<li data-live-unpublished>未发布小组：{{.Unpublished}} 组</li>{{if .HasFinale}}<li data-live-finale>全营成果{{if .CampPublished}}已发布{{else}}未发布{{end}}</li>{{end}}{{end}}
+          <li>{{if eq .ExportState "done"}}你已生成过本期资料包{{else if eq .ExportState "failed"}}上次导出失败{{else if .ExportState}}你的资料包正在生成{{else}}你尚未申请导出本期资料{{end}}</li>
+        </ul>
+        <div class="desk-line">
+          <form method="post" action="/admin/exports?{{if .Collaborative}}campaign{{else}}activity{{end}}={{.ID}}">
+            <input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="button button-soft">导出资料</button>
+          </form>
+          <a href="/admin/exports">下载中心</a>
+        </div>
+        {{if not $.Staff}}
+        <p>{{if .Archived}}已归档，原二维码仍可查看作品。{{else}}以上仅供核对。归档后学生不能再上传或编辑，原二维码仍可查看作品。{{end}}</p>
+        <form method="post" action="{{if .Collaborative}}/admin/collaborative/campaigns?campaign={{.ID}}{{else}}/admin/activities/{{.ID}}{{end}}">
+          <input type="hidden" name="from" value="desk">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}">
+          <button class="text-button" name="action" {{if .Archived}}value="restore">恢复本期{{else}}value="archive" data-confirm="确认归档「{{.Title}}」？学生将无法上传或编辑作品。">归档本期{{end}}</button>
+        </form>
+        {{else}}<p>归档或恢复本期请联系总管理员。</p>{{end}}
+      </section>
+    </div>
+    {{end}}
+  </div>
+</section>
+{{end}}
+{{end}}

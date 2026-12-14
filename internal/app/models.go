@@ -4,10 +4,13 @@ import (
 	"sweet-camp/internal/access"
 	"sweet-camp/internal/individual"
 	"sweet-camp/internal/project"
+	"sweet-camp/internal/roster"
 )
 
 type Page struct {
 	Projects *project.Index
+	Session  *sessionDesk
+	Preview  *roster.Preview
 
 	SessionTask                               string
 	StoryPrompts                              bool

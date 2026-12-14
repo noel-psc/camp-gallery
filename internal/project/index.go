@@ -24,6 +24,7 @@ type Index struct {
 	Collaborative bool
 	List          []Project
 	Current       *Project
+	Opened        *Session
 }
 
 func List(ctx context.Context, db *sql.DB, selected int64) (*Index, error) {

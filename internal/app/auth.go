@@ -221,7 +221,7 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, next, 303)
 			return
 		}
-		a.render(w, r, "login", Page{Title: "管理入口 · SWEET少年", Next: next}, 200)
+		a.render(w, r, "login", Page{Title: "教师登录", Next: next}, 200)
 		return
 	}
 	if !a.parseForm(w, r) {
