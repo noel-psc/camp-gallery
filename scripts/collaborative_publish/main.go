@@ -61,11 +61,15 @@ func inventory(root *os.Root, ids []string) (map[string]fileInfo, int64, error) 
 	return files, total, nil
 }
 
-func publish(ctx context.Context, client *oss.Client, name string, data []byte, f fileInfo, write bool) error {
-	bucket, key := routetiles.Bucket(), routetiles.Key(name)
+func objectKey(name string) string {
 	if !strings.Contains(name, "/") {
-		key = routetiles.Prefix() + "tiles/stations-v2/" + name
+		return routetiles.Prefix() + "tiles/stations-v2/" + name
 	}
+	return routetiles.Key(name)
+}
+
+func publish(ctx context.Context, client *oss.Client, name string, data []byte, f fileInfo, write bool) error {
+	bucket, key := routetiles.Bucket(), objectKey(name)
 	if write {
 		if !f.matches(data) {
 			return errors.New("changed since validation")
@@ -121,18 +125,16 @@ func run() error {
 		return err
 	}
 	folder := flag.String("dir", filepath.Join(home, ".cache/camp-gallery/route-geo"), "local release directory")
-	mode := flag.String("mode", "local", "local, upload (create only and read back), or verify (read only)")
+	mode := flag.String("mode", "local", "local, upload, verify, plan (read only), or copy (OSS to OSS)")
+	manifest := flag.String("manifest", "", "write verified inventory in local mode; required input for plan and copy")
+	source := flag.String("source-bucket", "", "source for same-region OSS copy")
 	level := flag.Int("level", 0, "one level (1..3) or all (0)")
 	stations := flag.Bool("stations", false, "also publish bundled station details")
 	flag.Parse()
-	if (*mode != "local" && *mode != "upload" && *mode != "verify") || *level < 0 || *level > 3 || flag.NArg() != 0 {
+	remote := *mode == "plan" || *mode == "copy"
+	if (!remote && *mode != "local" && *mode != "upload" && *mode != "verify") || *level < 0 || *level > 3 || flag.NArg() != 0 {
 		return errors.New("invalid mode, level or arguments")
 	}
-	root, err := os.OpenRoot(*folder)
-	if err != nil {
-		return err
-	}
-	defer root.Close()
 	index, err := os.ReadFile("static/map-route-v1.json")
 	if err != nil {
 		return err
@@ -141,6 +143,17 @@ func run() error {
 	if err := json.Unmarshal(index, &ids); err != nil {
 		return err
 	}
+	if remote {
+		if *level != 0 || *stations {
+			return errors.New("plan and copy use a complete inventory including station details")
+		}
+		return migrateMap(*mode, *source, *manifest, ids)
+	}
+	root, err := os.OpenRoot(*folder)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
 	files, total, err := inventory(root, ids)
 	if err != nil {
 		return err
@@ -161,6 +174,16 @@ func run() error {
 	}
 	fmt.Printf("local: %d verified files, %d bytes\n", len(files), total)
 	if *mode == "local" {
+		if *manifest != "" {
+			if !*stations {
+				return errors.New("-manifest requires -stations")
+			}
+			out, err := os.OpenFile(*manifest, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+			if err != nil {
+				return err
+			}
+			return errors.Join(json.NewEncoder(out).Encode(files), out.Close())
+		}
 		return nil
 	}
 	if (os.Getenv("MAP_OSS_BUCKET") == "") != (os.Getenv("MAP_OSS_DOMAIN") == "") {

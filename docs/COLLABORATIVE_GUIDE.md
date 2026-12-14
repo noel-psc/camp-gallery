@@ -129,6 +129,7 @@ go run ./scripts/collaborative_publish
 
 最后两步检查文件、公共边和 SHA-256，不写入云端。新影像发布到 `tiles/route-v1/surface-2025-geo/`，高程沿用 `tiles/route-v1/` 原路径。不要直接上传本地目录。经批准后，使用限定该目录的独立发布身份运行 `go run ./scripts/collaborative_publish -mode upload`；只新建、不覆盖，遇到同名文件会读回比对。可加 `-level 1`、`-level 2` 或 `-level 3` 分层处理。`-mode verify` 只读校验。远端读回会产生流量费用。不要上传源缓存、学生资料或清单。
 
+上海地域的两个私有桶之间迁移时，不必从电脑重新上传图块。先运行 `go run ./scripts/collaborative_publish -stations -manifest tiles.json`。将编译后的发布器、清单和 `static/map-route-v1.json` 放到同地域 ECS，设置 `MAP_OSS_ROLE`、`MAP_OSS_BUCKET`（目标桶），保持 `MAP_OSS_PREFIX` 为空。使用 `-mode plan -manifest tiles.json -source-bucket 旧桶名` 核对已有对象和缺件，确认后改为 `-mode copy`。工具只复制清单中的同名对象，校验长度、SHA-256 和源版本，跳过内容一致的目标。目标桶须为私有，且迁移期间不要并行写入；启用或暂停版本控制会使禁止覆盖请求头失效。需目标桶 GetBucketAcl、两端地图目录 GetObject 及复制时的目标地图目录 PutObject。迁完应收回临时权限。缺件、内容冲突或回读异常时不要启用。
 确认全部文件通过后，保持 `COLLABORATIVE_OSS_TILES=1`，再设置 `COLLABORATIVE_ROUTE_TILES=1` 并重新创建服务。停用沿线图块时只需将第二个开关恢复为 `0`，网站回到十站地图。已经发布的目录不替换内容；更换线路或数据时使用新版本目录。
 
 如需重新获取高程，运行 `uv run --with pillow python scripts/sample-collaborative-dem.py`（需要联网）。更新高程或省界后运行 `node scripts/generate-collaborative-terrain.mjs` 生成地形数据，再用 `node scripts/generate-collaborative-terrain.mjs --check` 核对。
