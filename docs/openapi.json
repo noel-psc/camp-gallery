@@ -1,6 +1,6 @@
 {
   "openapi": "3.1.0",
-  "info": {"title": "研学项目、期次网页与教师工作台", "version": "1.2.0", "description": "站内表单契约。异步提交使用 Accept: application/json；普通表单成功后 303 跳转。"},
+  "info": {"title": "研学项目与教师工作台", "version": "1.3.0", "description": "站内表单契约。异步提交使用 Accept: application/json；普通表单成功后 303 跳转。"},
   "paths": {
     "/admin/projects": {
       "get":{"summary":"列出获授权项目","responses":{"200":{"description":"研学项目"}}},
@@ -9,12 +9,7 @@
     "/admin/projects/{project}": {
       "parameters":[{"name":"project","in":"path","required":true,"schema":{"type":"integer","minimum":1}}],
       "get":{"summary":"查看项目与授权期次","responses":{"200":{"description":"项目详情"}}},
-      "post":{"summary":"总管理员修改项目或开期","description":"表单包含 csrf。action=project 保存 title、description、task；action=session 可通过 page_source 选择 standard、journal、poster 或 copy:往期活动ID；自定课程另传 course=custom、groups、stations、map=1（可选），历史课程用 course=history。指定 number、school、held_on、capacity、deadline，可选 title、同项目的 config_id 和 roster_id（各自为来源活动 ID）。","responses":{"303":{"description":"返回项目"},"409":{"description":"期号已变化，请刷新"}}}
-    },
-    "/admin/projects/{project}/sessions/{session}/page": {
-      "parameters":[{"name":"project","in":"path","required":true,"schema":{"type":"integer","minimum":1}},{"name":"session","in":"path","required":true,"description":"本期活动 ID","schema":{"type":"integer","minimum":1}}],
-      "get":{"summary":"总管理员查看本期网页，归档后只读","responses":{"200":{"description":"编辑或查看网页"},"403":{"description":"无权访问"}}},
-      "post":{"summary":"预览或发布本期网页","description":"表单 csrf、action=preview 或 publish、layout=standard/journal/poster、palette=forest/lake/clay、title、intro 和最多三对 heading、body。","responses":{"200":{"description":"仅预览"},"303":{"description":"发布后返回编辑页"},"400":{"description":"无效版式或内容"},"403":{"description":"归档或无权限"},"404":{"description":"不属于该项目"},"409":{"description":"期次状态变化"}}}
+      "post":{"summary":"总管理员修改项目或开期","description":"表单包含 csrf。action=project 保存 title、description、task；自定课程另传 course=custom、groups、stations、map=1（可选），历史课程用 course=history。action=session 指定 number、school、held_on、capacity、deadline，可选 title、同项目的 config_id 和 roster_id（各自为来源活动 ID）。","responses":{"303":{"description":"返回项目"},"409":{"description":"期号已变化，请刷新"}}}
     },
     "/admin/projects/{project}/materials": {
       "parameters":[{"name":"project","in":"path","required":true,"schema":{"type":"integer","minimum":1}}],

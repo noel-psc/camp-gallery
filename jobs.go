@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-const schemaVersion = 12
+const schemaVersion = 13
 
 func migrateJobs(tx *sql.Tx) error {
 	_, err := tx.Exec(`CREATE TABLE IF NOT EXISTS jobs (

@@ -24,9 +24,6 @@ func TestCollaborativeCustomCoursePages(t *testing.T) {
 	if _, err := tx.Exec(`UPDATE session_stations SET name='标本课',story='观察叶脉',map_x=321,map_y=222 WHERE campaign_id=? AND station_no=11`, id); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tx.Exec(`UPDATE session_pages SET title='春季观察日记' WHERE kind='collaborative' AND activity_id=?`, id); err != nil {
-		t.Fatal(err)
-	}
 	if err := tx.Commit(); err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +47,7 @@ func TestCollaborativeCustomCoursePages(t *testing.T) {
 		}
 		return page
 	}
-	route := check(share+"?station=11", "春季观察日记", "12 个站点", "2 个学习小组", "站点示意图", `cx="321" cy="222"`, `data-station-panel="11"`, share+"/station/12")
+	route := check(share+"?station=11", "校园植物调查", "12 个站点", "2 个学习小组", "站点示意图", `cx="321" cy="222"`, `data-station-panel="11"`, share+"/station/12")
 	if strings.Contains(route, `data-station-panel="11" hidden`) {
 		t.Error("the requested teaching station was hidden")
 	}
@@ -75,7 +72,7 @@ func TestCollaborativeCustomCoursePages(t *testing.T) {
 	if err != nil || len(students) != 1 {
 		t.Fatalf("expected one student: %v", err)
 	}
-	check("/m/"+students[0].Token, "春季观察日记", "小明 的个人空间")
+	check("/m/"+students[0].Token, "小明 的个人空间", "第1站")
 	for _, course := range []CollaborativeCampaign{camp, collaborativeDefaultCampaign(t, s.app)} {
 		if _, err := s.app.db.Exec(`UPDATE collaborative_sessions SET map_enabled=0 WHERE id=?`, course.ID); err != nil {
 			t.Fatal(err)

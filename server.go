@@ -51,6 +51,7 @@ type App struct {
 	files                                 *os.Root
 	mux                                   *http.ServeMux
 	views, collaborativeViews             map[string]*template.Template
+	frontends                             map[frontendKey]*template.Template
 	assetHashes                           map[string]string
 	tileSigner                            *tileSigner
 	objects                               *workObjects
@@ -227,7 +228,7 @@ func NewApp(c Config, logger *slog.Logger) (*App, error) {
 		a.Close()
 		return nil, err
 	}
-	if err := a.registerSessionPages(); err != nil {
+	if err := a.loadFrontends(assets, funcs, sessionFrontends); err != nil {
 		a.Close()
 		return nil, err
 	}
@@ -321,6 +322,9 @@ func (a *App) render(w http.ResponseWriter, r *http.Request, name string, page P
 	}
 	if page.Notice == "" {
 		page.Notice = truncate(r.URL.Query().Get("notice"), 200)
+	}
+	if name == "space" && code == http.StatusOK && a.renderFrontend(w, r, "individual", page.Activity.ID, name, page) {
+		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(code)

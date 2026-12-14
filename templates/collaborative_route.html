@@ -1,7 +1,7 @@
 {{define "content"}}
-{{template "session-page" .WebPage}}
+
 <section class="collaborative-hero">
-  {{if not .WebPage.Title}}<h1>{{.Campaign.Title}}</h1>{{end}}
+  <h1>{{.Campaign.Title}}</h1>
   {{with .Campaign.Intro}}<p class="collaborative-hero-intro">{{.}}</p>{{end}}
   <div class="collaborative-hero-meta">
     {{if .Campaign.ActivityDate}}<span>{{.Campaign.ActivityDate}}</span>{{end}}

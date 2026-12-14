@@ -25,7 +25,7 @@ func TestLegacyScopeUpgrade(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Keep real course rows and reconstruct the constraints and identifiers used by v11.
-	_, err = db.Exec(`DROP TABLE course_defaults; DROP TRIGGER new_session_page; DROP TABLE session_pages;
+	_, err = db.Exec(`DROP TABLE course_defaults;
  DROP TRIGGER new_individual_project; DROP TRIGGER new_group_project; DROP TRIGGER project_session_date;
  DROP TABLE project_materials; DROP TABLE project_sessions; DROP TABLE projects;
  DROP TABLE teacher_roles; DROP TABLE export_objects; DROP TABLE jobs;
@@ -63,7 +63,7 @@ func TestLegacyScopeUpgrade(t *testing.T) {
 	}
 	for _, query := range []string{
 		`SELECT count(*)=0 FROM pragma_foreign_key_check`,
-		`SELECT count(*)=1 FROM project_sessions s JOIN session_pages w USING(kind,activity_id) JOIN project_materials m USING(project_id) WHERE s.project_id=21 AND s.kind='collaborative' AND session_no=7 AND s.school='乙校' AND w.layout='standard'`,
+		`SELECT count(*)=1 FROM project_sessions s JOIN project_materials m USING(project_id) WHERE s.project_id=21 AND s.kind='collaborative' AND session_no=7 AND s.school='乙校'`,
 		`SELECT scope='individual' AND size_bytes=100 FROM jobs JOIN export_objects ON job_id=jobs.id WHERE id=42`,
 		`SELECT count(*)=1 FROM teacher_roles r JOIN audit_events a USING(teacher_id,activity_id) WHERE kind='collaborative' AND scope=kind AND role='assistant'`,
 		`SELECT historical AND map_enabled AND share_token<>'' FROM collaborative_sessions WHERE id=1`,

@@ -10,7 +10,7 @@
   {{if .Exports}}<link rel="stylesheet" href="{{asset "exports.css"}}">{{end}}
   {{if .Operations}}<link rel="stylesheet" href="{{asset "operations.css"}}">{{end}}
 </head>
-<body{{if and (eq .ActiveNav "") .WebPage.Visible}} class="edition edition-{{.WebPage.Palette}} edition-{{.WebPage.Layout}}"{{end}}{{if useWorkOSS}} data-oss-upload="1"{{end}}>
+<body{{if useWorkOSS}} data-oss-upload="1"{{end}}>
 <header class="site-header"><div class="header-inner">
   <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">S</span><span>SWEET少年<small>学生作品空间</small></span></a>
   <nav aria-label="主导航">{{if .IsAdmin}}

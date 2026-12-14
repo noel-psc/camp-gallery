@@ -55,12 +55,7 @@ func (a *App) space(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, r, err)
 		return
 	}
-	web, err := a.sessionPage(r.Context(), "individual", activity.ID)
-	if err != nil {
-		a.internal(w, r, err)
-		return
-	}
-	a.render(w, r, "space", Page{WebPage: web, Title: web.Title, SessionTask: task, Student: child, Activity: activity, Works: works, Editable: canEdit, Editing: editing, RequestID: randomID()}, 200)
+	a.render(w, r, "space", Page{SessionTask: task, Student: child, Activity: activity, Works: works, Editable: canEdit, Editing: editing, RequestID: randomID()}, 200)
 }
 func (a *App) media(w http.ResponseWriter, r *http.Request) {
 	child, _, ok := a.studentActivity(w, r)

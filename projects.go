@@ -307,9 +307,6 @@ func (a *App) saveProject(r *http.Request, id int64) (int64, error) {
 		if _, err := tx.ExecContext(ctx, `UPDATE project_sessions SET project_id=?,session_no=?,school=?,held_on=?,capacity=?,task=? WHERE kind=? AND activity_id=?`, id, number, school, date, capacity, task, kind, activity); err != nil {
 			return 0, err
 		}
-		if err := copySessionPage(ctx, tx, id, kind, activity, field("page_source")); err != nil {
-			return 0, err
-		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM projects WHERE id=?`, temporary); err != nil {
 			return 0, err
 		}

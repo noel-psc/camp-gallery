@@ -196,12 +196,17 @@ PRAGMA user_version=10;`); err != nil {
 		}
 	}
 	if migrated < 12 {
-		for _, step := range []func(*sql.Tx) error{migrateCourses, migrateProjectDefaults, migrateSessionPages} {
+		for _, step := range []func(*sql.Tx) error{migrateCourses, migrateProjectDefaults} {
 			if err := step(tx); err != nil {
 				return fail(err)
 			}
 		}
 		if _, err := tx.Exec(`PRAGMA user_version=12`); err != nil {
+			return fail(err)
+		}
+	}
+	if migrated < 13 {
+		if _, err := tx.Exec(`DROP TRIGGER IF EXISTS new_session_page; DROP TABLE IF EXISTS session_pages; PRAGMA user_version=13;`); err != nil {
 			return fail(err)
 		}
 	}

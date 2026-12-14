@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="{{asset "collaborative.css"}}">
   <script src="{{asset "collaborative-map.js"}}" defer></script>
 </head>
-<body class="collaborative-body{{if and .SharePath (not .IsStudentSpace)}} collaborative-public{{end}}{{if .WebPage.Visible}} edition edition-{{.WebPage.Palette}} edition-{{.WebPage.Layout}}{{end}}"{{if useWorkOSS}} data-oss-upload="1"{{end}}>
+<body class="collaborative-body{{if and .SharePath (not .IsStudentSpace)}} collaborative-public{{end}}"{{if useWorkOSS}} data-oss-upload="1"{{end}}>
 <header class="collaborative-header collaborative-no-print">
   <div class="collaborative-header-inner">
     <a class="collaborative-brand" href="{{.SharePath}}">

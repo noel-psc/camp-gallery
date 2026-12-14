@@ -29,8 +29,8 @@ type collaborativeFinaleSection struct {
 }
 
 type collaborativePage struct {
-	SessionTask                           string
-	WebPage                               sessionPage
+	SessionTask string
+
 	Title, ActiveNav, CSRF, Notice, Error string
 	Campaign                              CollaborativeCampaign
 	SharePath                             string
@@ -196,17 +196,6 @@ func (a *App) registerCollaborative() error {
 }
 
 func (a *App) collaborativeRender(w http.ResponseWriter, r *http.Request, name string, page collaborativePage, code int) {
-	if name == "collaborative_route" || name == "collaborative_space" {
-		webPage, err := a.sessionPage(r.Context(), "collaborative", page.Campaign.ID)
-		if err != nil {
-			a.internal(w, r, err)
-			return
-		}
-		page.WebPage = webPage
-		if name == "collaborative_route" && webPage.Title != "" {
-			page.Title = webPage.Title
-		}
-	}
 	standalone := name == "collaborative_present" || name == "collaborative_book"
 	if !standalone {
 		page.CSRF = a.csrfToken(w, r)
@@ -219,6 +208,9 @@ func (a *App) collaborativeRender(w http.ResponseWriter, r *http.Request, name s
 	}
 	if page.Notice == "" {
 		page.Notice = truncate(r.URL.Query().Get("notice"), 200)
+	}
+	if code == http.StatusOK && a.renderFrontend(w, r, "collaborative", page.Campaign.ID, name, page) {
+		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(code)

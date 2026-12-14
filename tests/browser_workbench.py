@@ -68,39 +68,17 @@ def check_workbench(page, base, password):
         form.locator('[name=held_on]').fill(f'2027-0{period}-15')
         form.locator('[name=capacity]').fill('81')
         form.locator('[name=deadline]').fill('2099-01-01T12:00')
-        form.locator('[name=page_source]').select_option('journal' if period == 1 else 'poster')
+
         form.locator('button').click()
         expect(page.locator('.period-line')).to_have_count(period)
     expect(page.locator('.project-layout')).to_contain_text('共 2 期，已登记 1 所学校')
+    expect(page.get_by_role('link', name='编辑本期网页')).to_have_count(0)
+    expect(page.get_by_label('本期网页')).to_have_count(0)
     for width in (360, 1280):
         page.set_viewport_size({'width': width, 'height': 900})
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
         if output := os.getenv('SMOKE_SCREENSHOTS'):
             page.screenshot(path=Path(output) / f'projects-{width}.png', full_page=True)
-    project_url = page.url
-    for index, layout, title in [(1, 'journal', '一张纸的旅程'), (0, 'poster', '纸上造桥')]:
-        page.get_by_role('link', name='编辑本期网页').nth(index).click()
-        expect(page.locator('[name=layout]')).to_have_value(layout)
-        page.fill('[name=title]', title)
-        page.fill('[name=intro]', '从校园出发，记录今天的发现。')
-        page.select_option('[name=palette]', 'lake' if index else 'clay')
-        page.locator('[name=heading]').first.fill('动手试一试')
-        page.locator('[name=body]').first.fill('观察纸张的纹理，写下你的猜想。')
-        page.click('[value=preview]')
-        expect(page.locator('#preview')).to_contain_text('尚未发布')
-        expect(page.locator(f'.session-{layout}')).to_contain_text(title)
-        for width in (360, 1280):
-            page.set_viewport_size({'width': width, 'height': 900})
-            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
-            if output := os.getenv('SMOKE_SCREENSHOTS'):
-                page.locator('#preview').screenshot(path=Path(output) / f'{layout}-{width}.png')
-        page.click('[value=publish]')
-        expect(page.locator('#preview')).to_contain_text('已发布的内容')
-        page.goto(project_url)
-    page.get_by_role('link', name='编辑本期网页').nth(1).click()
-    expect(page.locator('#preview .session-journal')).to_contain_text('一张纸的旅程')
-    expect(page.locator('#preview')).not_to_contain_text('纸上造桥')
-    page.goto(project_url)
     page.get_by_role('link', name='项目资料').click()
     expect(page.locator('h1')).to_contain_text('共享资料')
     page.select_option('#material-category', 'map')

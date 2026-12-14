@@ -20,7 +20,7 @@
           {{if .Task}}<p>{{.Task}}</p>{{end}}
           <a href="/admin/workbench#{{if eq $p.Kind "collaborative"}}campaign{{else}}activity{{end}}-{{.ID}}">本期工作台</a>
           {{if not $.Staff}}
-          <a href="/admin/projects/{{$p.ID}}/sessions/{{.ID}}/page">{{if .Archived}}查看本期网页{{else}}编辑本期网页{{end}}</a>
+
           <a href="/admin/team#{{$p.Kind}}-{{.ID}}">教师分工</a>
           <a href="{{if eq $p.Kind "collaborative"}}/admin/collaborative/campaigns?campaign={{.ID}}{{else}}/admin/activities?activity={{.ID}}#activity-{{.ID}}{{end}}">设置与归档</a>
           {{end}}
@@ -72,11 +72,6 @@
   <label>学生名单<select name="roster_id"><option value="">不复制，稍后导入</option>{{range .Sessions}}{{if .Students}}<option value="{{.ID}}">复制第{{.Number}}期 · {{.School}}（{{.Students}}人）</option>{{end}}{{end}}</select></label>
   {{end}}
   {{if eq .Kind "collaborative"}}{{template "course-fields" .}}{{end}}
-  <label>本期网页<select name="page_source">
-    <option value="standard">新建 · 标准页</option><option value="journal">新建 · 研学手记</option><option value="poster">新建 · 主题海报</option>
-    {{range .Sessions}}<option value="copy:{{.ID}}">复制第{{.Number}}期网页 · {{.School}} {{.HeldOn}}</option>{{end}}
-  </select></label>
-  <p>网页与课程设置分开选择。开期后可以单独编辑，不影响往期。</p>
   <p>每期重新生成二维码，教师需另行分配。不会复制往期作品或发布记录。</p>
   <button class="button">开设新一期</button>
   {{end}}
