@@ -29,6 +29,7 @@ type hlFinaleSection struct {
 }
 
 type hlPage struct {
+	SessionTask                           string
 	Title, ActiveNav, CSRF, Notice, Error string
 	Campaign                              HLCampaign
 	SharePath                             string
@@ -556,5 +557,5 @@ func (a *App) hlPublicMedia(w http.ResponseWriter, r *http.Request) {
 		targetFile = preview
 		etag += suffix
 	}
-	a.serveHLFile(w, r, item.CampaignID, targetFile, item.OriginalName, item.MimeType, download, "private, no-cache", etag)
+	a.serveHLFile(w, r, item.CampaignID, workFile{targetFile, targetFile != item.Filename}, item.OriginalName, item.MimeType, download, "private, no-cache", etag)
 }

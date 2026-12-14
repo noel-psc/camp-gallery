@@ -44,3 +44,31 @@ def check_workbench(page, base, password):
     expect(page.locator('.wb-empty')).to_be_visible()
     page.click('.wb-empty a')
     expect(page.locator('.wb-row')).to_have_count(4)
+
+    page.click('.wb-create a[href="/admin/projects"]')
+    page.fill('#project-form [name=title]', '纸艺体验课')
+    page.fill('#project-form [name=task]', '设计一张书签')
+    page.click('#project-form button')
+    expect(page.locator('h1')).to_have_text('纸艺体验课')
+    for period in (1, 2):
+        form = page.locator('#session-form')
+        expect(form.locator('h2')).to_have_text(f'开设第{period}期')
+        form.locator('[name=school]').fill('示例小学')
+        form.locator('[name=held_on]').fill(f'2027-0{period}-15')
+        form.locator('[name=capacity]').fill('81')
+        form.locator('[name=deadline]').fill('2099-01-01T12:00')
+        form.locator('button').click()
+        expect(page.locator('.period-line')).to_have_count(period)
+    expect(page.locator('.project-layout')).to_contain_text('共 2 期，已登记 1 所学校')
+    for width in (360, 1280):
+        page.set_viewport_size({'width': width, 'height': 900})
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        if output := os.getenv('SMOKE_SCREENSHOTS'):
+            page.screenshot(path=Path(output) / f'projects-{width}.png', full_page=True)
+    page.get_by_role('link', name='项目资料').click()
+    expect(page.locator('h1')).to_contain_text('共享资料')
+    page.select_option('#material-category', 'map')
+    page.set_input_files('#material-file', {'name': '路线.geojson', 'mimeType': 'application/geo+json',
+                                          'buffer': b'{"type":"FeatureCollection","features":[]}'})
+    page.click('.materials-upload button')
+    expect(page.locator('.materials')).to_contain_text('路线.geojson')

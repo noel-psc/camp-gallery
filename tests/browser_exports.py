@@ -24,8 +24,8 @@ def check_exports(browser, base, password):
     expect(page.locator('.hl-media-item')).to_contain_text('全营课堂笔记')
 
     for period, label, manifest, text in [
-        ('activity-1', '一纸千年 · 个人创作', '作品清单.csv', '小禾'),
-        ('campaign-1', '红联小组研学', '素材与成果关联清单.csv', '全营课堂笔记'),
+        ('activity-1', '个人创作 #1', '作品清单.csv', '小禾'),
+        ('campaign-1', '小组研学 #1', '素材与成果关联清单.csv', '全营课堂笔记'),
     ]:
         page.goto(base + '/admin/workbench')
         page.click(f'#{period} button:has-text("导出资料")')

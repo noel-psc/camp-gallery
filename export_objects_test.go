@@ -49,7 +49,8 @@ func TestObjectExportDownloadAndCleanup(t *testing.T) {
  (1,'photo.png','照片.png','作品',''),(1,'missing.png','遗失.png','缺失','')`); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.objects.put(t.Context(), "activities/a-thousand-years-on-paper/000001/originals/photo.png", bytes.NewReader(tinyPNG), int64(len(tinyPNG))); err != nil {
+	assignTestWorkSession(t, a, "heart", 1)
+	if err := a.objects.put(t.Context(), testWorkRoot+"originals/photo.png", bytes.NewReader(tinyPNG), int64(len(tinyPNG))); err != nil {
 		t.Fatal(err)
 	}
 	check := func(files map[string]string) {
@@ -140,7 +141,8 @@ func TestObjectHLExportRawAndPublished(t *testing.T) {
  VALUES(1,?,'group',?,'student','image','photo.png','照片.png','')`, camp.ID, station.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.app.objects.put(t.Context(), "activities/hl/000001/originals/photo.png", bytes.NewReader(tinyPNG), int64(len(tinyPNG))); err != nil {
+	assignTestWorkSession(t, s.app, "hl", camp.ID)
+	if err := s.app.objects.put(t.Context(), testWorkRoot+"originals/photo.png", bytes.NewReader(tinyPNG), int64(len(tinyPNG))); err != nil {
 		t.Fatal(err)
 	}
 	s.post(t, fmt.Sprintf("/admin/hl/publish?campaign=%d&station=%d", camp.ID, station.ID), url.Values{
@@ -202,12 +204,15 @@ func TestUpgradeFromEightPreservesLocalExports(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`DROP TABLE export_objects; PRAGMA user_version=8;
+	if _, err := db.Exec(`DROP TABLE project_sessions; DROP TABLE export_objects; PRAGMA user_version=8;
  INSERT INTO jobs(id,kind,scope,activity_id,state) VALUES(17,'export','heart',1,'done')`); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Close(); err != nil {
 		t.Fatal(err)
+	}
+	if err := migrateWorks(t.Context(), cfg.DataDir, "inventory", nil); err == nil || !strings.Contains(err.Error(), "works-oss upgrade") {
+		t.Fatalf("v8 must be upgraded offline before inventory: %v", err)
 	}
 	dir := filepath.Join(cfg.DataDir, "exports")
 	if err := os.MkdirAll(dir, 0700); err != nil {
@@ -221,6 +226,9 @@ func TestUpgradeFromEightPreservesLocalExports(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer a.Close()
+	if err := migrateWorks(t.Context(), cfg.DataDir, "inventory", nil); err != nil {
+		t.Fatal(err)
+	}
 	a.objects = testWorkObjects(t)
 	req := httptest.NewRequest(http.MethodGet, "/admin/exports/17", nil)
 	req.SetPathValue("id", "17")

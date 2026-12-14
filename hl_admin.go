@@ -963,7 +963,7 @@ func (a *App) hlAdminAssetFile(w http.ResponseWriter, r *http.Request) {
 		targetFile = preview
 		etag += suffix
 	}
-	a.serveHLFile(w, r, camp.ID, targetFile, ast.OriginalName, ast.MimeType, download, "private, no-cache", etag)
+	a.serveHLFile(w, r, camp.ID, workFile{targetFile, targetFile != ast.Filename}, ast.OriginalName, ast.MimeType, download, "private, no-cache", etag)
 }
 
 func (a *App) hlAdminAssetAction(w http.ResponseWriter, r *http.Request) {

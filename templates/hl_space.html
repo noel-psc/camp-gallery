@@ -3,6 +3,7 @@
 <section class="hl-panel hl-mb hl-space{{if .Editable}} hl-space-editable{{end}}">
   <div class="hl-space-task">
     <h1>{{.Student.Name}} 的个人空间</h1>
+    {{if .SessionTask}}<p><strong>本期任务：</strong>{{.SessionTask}}</p>{{end}}
     <p>{{.Student.ClassName}}　编号 {{.Student.StudentCode}}　<strong>{{.Group.Name}}</strong></p>
     <div class="hl-space-station">
       <span>第{{.Station.StationNo}}站</span>

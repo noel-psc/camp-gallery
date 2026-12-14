@@ -160,7 +160,7 @@ func TestOperationsAuditScope(t *testing.T) {
 			t.Fatal("private input or rejected operation recorded")
 		}
 	}
-	for _, want := range []string{"指定负责人", "修改学生", "assistant", "一纸千年第 1 期"} {
+	for _, want := range []string{"指定负责人", "修改学生", "assistant", "个人创作 #1"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("missing %s", want)
 		}

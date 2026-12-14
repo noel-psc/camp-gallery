@@ -27,15 +27,17 @@ podman login "$ACR_REGISTRY"
 
 ## 2. 切换前完整备份
 
-首次打开低于第 10 版的已有数据库时，应用先在数据目录的 `backups/` 留存迁移前数据库，再按顺序升级。第 7 版引入教师分工，第 8 版加入后台任务、操作记录和图片预览，第 9 版记录远端导出包的位置和大小，第 10 版仅把旧默认活动名更正为「一纸千年」，自定义标题不变。原管理员密码和学生链接不变。保留单实例，切勿用两个应用进程同时挂载相同数据卷。回退时使用同一时间点的完整数据卷和旧镜像；仅恢复数据库会使后来上传的作品与记录不一致。
+首次打开低于第 11 版的已有数据库时，应用先在数据目录的 `backups/` 留存迁移前数据库，再按顺序升级。第 7 版引入教师分工，第 8 版加入后台任务、操作记录和图片预览，第 9 版记录远端导出包的位置和大小，第 10 版仅把旧默认活动名更正为「一纸千年」，自定义标题不变。原管理员密码和学生链接不变。保留单实例，切勿用两个应用进程同时挂载相同数据卷。回退时使用同一时间点的完整数据卷和旧镜像；仅恢复数据库会使后来上传的作品与记录不一致。
 
+第 11 版把每条历史个人活动、小组研学记录各自作为独立项目的第一期。标题相同也不会自动合并。学生链接、公开分享、教师权限和作品仍属于原期次。使用新版本的项目管理入口再次开期。历史数据没有学校、人数等信息时留空，不靠标题猜测。
 ### 可选：作品迁移到私有 OSS
 
-先备份全卷，参考 [异地备份与恢复](OSS-BACKUP.md)。在上海创建独立私有桶，开启阻止公共访问与服务端加密，不使用地图桶。让 ECS 实例角色保留地图读权限，只增加作品桶的 GetBucketAcl 和 `activities/`、`staging/`、`exports/` 三个前缀下的 GetObject、PutObject、DeleteObject 与 AbortMultipartUpload 权限。正式文件按 `activities/类型/活动编号/originals/` 和 `activities/类型/活动编号/previews/` 分开。类型为 `a-thousand-years-on-paper`（一纸千年）或 `hl`（红联），活动编号至少六位，标题和学生姓名不进入路径。配置 CORS 仅允许正式站 HTTPS 来源的 PUT、GET、HEAD 和 Content-Type、Range 请求头。`staging/` 一天过期，`exports/` 两天过期兜底，清理未完成分片；不要给原件和预览设置过期时间。
+先备份全卷，参考 [异地备份与恢复](OSS-BACKUP.md)。在上海创建独立私有桶，开启阻止公共访问与服务端加密，不使用地图桶。让 ECS 实例角色保留地图读权限，只增加作品桶的 GetBucketAcl 和 `projects/`、`staging/`、`exports/` 三个前缀下的 GetObject、PutObject、DeleteObject 与 AbortMultipartUpload 权限。项目共用课件和地图位于 `projects/项目编号/shared/`。各期原件和预览分别位于 `projects/项目编号/sessions/期号/originals/` 和 `projects/项目编号/sessions/期号/previews/`。两个编号均至少六位，项目改名不改变路径。配置 CORS 仅允许正式站 HTTPS 来源的 PUT、GET、HEAD 和 Content-Type、Range 请求头。`staging/` 一天过期，`exports/` 两天过期兜底，清理未完成分片；不要给原件和预览设置过期时间。
 
 以下命令使用含迁移工具的新版镜像和新版 Compose。先在停写的第 8 版或更新的数据卷执行；不要并行启动应用。配置 `WORK_OSS_BUCKET`、`WORK_OSS_ROLE` 后再复制，任何报错都不要切换。`inventory` 仅读本地文件，`copy` 跳过内容相同的对象，遇到冲突停止；`verify` 按数据库引用逐件比对原件、两档预览及发布快照的长度与 SHA-256。命令只输出汇总，不上传学生名单或数据库。
 
 ```bash
+docker compose run --rm --no-deps camp works-oss upgrade
 docker compose run --rm --no-deps camp works-oss inventory
 docker compose run --rm --no-deps camp works-oss copy
 docker compose run --rm --no-deps camp works-oss verify

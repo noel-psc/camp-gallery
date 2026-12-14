@@ -58,7 +58,13 @@ func (a *App) hlStudentSpace(w http.ResponseWriter, r *http.Request) {
 	}
 	// Native form POSTs need a non-null Origin. Never send the personal URL path.
 	w.Header().Set("Referrer-Policy", "strict-origin")
+	task, err := a.sessionTask(r.Context(), "hl", camp.ID)
+	if err != nil {
+		a.internal(w, r, err)
+		return
+	}
 	a.hlRender(w, r, "hl_space", hlPage{
+		SessionTask:    task,
 		Title:          student.Name + " · 个人作品空间",
 		Campaign:       camp,
 		SharePath:      "/c/" + url.PathEscape(camp.ShareToken),
@@ -134,7 +140,7 @@ func (a *App) hlStudentEditAsset(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if len(removed) > 0 {
-			a.removeHLFileIfUnreferenced(student.CampaignID, removed...)
+			a.removeHLFileIfUnreferenced(student.CampaignID, removed[0], removed[1:]...)
 		}
 		if soft {
 			notice = "已从个人空间移除；该素材已用于公开展示，公开页面保留不变，撤回请联系老师"
@@ -235,5 +241,5 @@ func (a *App) hlStudentMedia(w http.ResponseWriter, r *http.Request) {
 	if query.Get("v") == ast.Filename && (query.Get("size") == "" || targetFile != ast.Filename) {
 		cacheHeader = "private, max-age=3600"
 	}
-	a.serveHLFile(w, r, ast.CampaignID, targetFile, ast.OriginalName, ast.MimeType, download, cacheHeader, etag)
+	a.serveHLFile(w, r, ast.CampaignID, workFile{targetFile, targetFile != ast.Filename}, ast.OriginalName, ast.MimeType, download, cacheHeader, etag)
 }

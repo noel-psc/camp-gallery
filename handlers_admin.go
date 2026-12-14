@@ -26,7 +26,7 @@ func (a *App) selectedPage(w http.ResponseWriter, r *http.Request) (Page, bool) 
 		}
 		activities = visible
 		if len(activities) == 0 {
-			a.fail(w, r, 403, "未分配一纸千年活动")
+			a.fail(w, r, 403, "未分配个人创作活动")
 			return Page{}, false
 		}
 	}

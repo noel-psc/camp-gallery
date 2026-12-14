@@ -13,7 +13,7 @@
   {{range .Rows}}
     <li>
       <div><strong>{{.Label}}</strong> {{if .ResourceID}}<span>对象 #{{.ResourceID}}</span>{{end}}
-        <div>{{if eq .Scope "heart"}}一纸千年第 {{.ActivityID}} 期{{else if eq .Scope "hl"}}红联第 {{.ActivityID}} 期{{else}}教师账号{{end}} · {{.Actor}}</div>
+        <div>{{if eq .Scope "heart"}}个人创作 #{{.ActivityID}}{{else if eq .Scope "hl"}}小组研学 #{{.ActivityID}}{{else if eq .Scope "project"}}项目 #{{.ActivityID}}{{else}}教师账号{{end}} · {{.Actor}}</div>
       </div>
       <div>{{if .State}}任务 #{{.ID}} · 已尝试 {{.Attempts}} 次{{end}}<div>{{.When}}</div></div>
       <div>{{if eq .State "queued"}}{{if .Attempts}}等待重试{{else}}排队中{{end}}{{else if eq .State "running"}}处理中{{else if eq .State "done"}}已完成{{else if eq .State "failed"}}

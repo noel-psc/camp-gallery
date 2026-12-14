@@ -5,7 +5,8 @@
     <h1>活动工作台</h1>
     {{if not $.Staff}}
     <div class="wb-create">
-      <span>新建活动</span>
+      <a class="button" href="/admin/projects">项目与期次</a>
+      <span>快速建项目</span>
       <a class="button button-soft" href="/admin/activities#new-title">个人创作</a>
       <a class="button wb-group" href="/admin/hl/campaigns#n-title">小组研学</a>
     </div>
@@ -27,9 +28,10 @@
       <article class="wb-row" id="{{if .Honglian}}campaign{{else}}activity{{end}}-{{.ID}}">
         <div class="wb-period">
           <div class="wb-type {{if .Honglian}}wb-group{{end}}">
-            {{if .Honglian}}红联小组研学{{else}}一纸千年 · 个人创作{{end}} 第{{.ID}}期{{if .IsDefault}}（默认展示期）{{end}}
+            <a href="/admin/projects/{{.ProjectID}}">{{if eq .ProjectTitle .Title}}{{if .Honglian}}小组研学{{else}}个人创作{{end}}{{else}}{{.ProjectTitle}}{{end}}</a> · 第{{.SessionNo}}期{{if .IsDefault}}（默认展示期）{{end}}
           </div>
           <h2>{{.Title}}</h2>
+          {{if or .School .HeldOn}}<div>{{.School}} {{.HeldOn}}</div>{{end}}
           {{if $.Staff}}<span>{{if .CanManage}}负责人{{else}}助教{{end}}</span>{{end}}
           <div class="wb-deadline"><strong class="wb-{{$section.Status}}">{{$section.Label}}</strong> 截止 {{.DeadlineLabel}}</div>
         </div>

@@ -64,6 +64,7 @@ func (a *App) cleanStaging() {
 		folder := filepath.Join(root, entry.Name())
 		var journal uploadJournal
 		if data, err := os.ReadFile(filepath.Join(folder, "manifest.json")); err == nil && journal.decode(data) {
+			prefix := a.cleanupWorkPrefix("heart", journal.ActivityID)
 			for _, name := range journal.Files {
 				if filepath.Base(name) != name || len(strings.TrimSuffix(name, extension(name))) != 48 || (!allowedExtension(extension(name)) && extension(name) != ".txt") {
 					continue
@@ -74,9 +75,7 @@ func (a *App) cleanStaging() {
 					continue
 				}
 				if count == 0 {
-					if journal.ActivityID > 0 {
-						a.discardObject(workKey("heart", journal.ActivityID, name))
-					}
+					a.discardWork(prefix, workFile{name: name})
 					if err := a.files.Remove(name); err != nil && !os.IsNotExist(err) {
 						a.logger.Warn("orphan cleanup failed", "error", err)
 					}
@@ -406,8 +405,12 @@ func (a *App) commitUpload(ctx context.Context, child Student, requestID, finger
 	// Keep remote I/O out of the SQLite writer transaction. Staged names are unique even on replay.
 	committed := false
 	if a.objects != nil {
+		prefix, err := a.workPrefix(ctx, "heart", child.ActivityID)
+		if err != nil {
+			return err
+		}
 		for _, work := range works {
-			key := workKey("heart", child.ActivityID, work.Filename)
+			key := prefix.key(workFile{name: work.Filename})
 			defer func() {
 				if !committed {
 					a.discardObject(key)

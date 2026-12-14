@@ -8,6 +8,8 @@ import (
 )
 
 type workbenchEntry struct {
+	ProjectID, SessionNo         int64
+	ProjectTitle, School, HeldOn string
 	Activity
 	Honglian, IsDefault, CampPublished bool
 	GroupPublished, Missing            int
@@ -36,6 +38,10 @@ func (a *App) workbench(w http.ResponseWriter, r *http.Request) {
 	}
 	board, err := a.listWorkbench(r.Context(), a.now())
 	if err != nil {
+		a.internal(w, r, err)
+		return
+	}
+	if err := a.attachProjectPeriods(r.Context(), board); err != nil {
 		a.internal(w, r, err)
 		return
 	}
@@ -107,4 +113,35 @@ func (a *App) listWorkbench(ctx context.Context, now time.Time) (*workbenchPage,
 		add(entry)
 	}
 	return board, rows.Err()
+}
+
+func (a *App) attachProjectPeriods(ctx context.Context, board *workbenchPage) error {
+	visible := make(map[activityScope]*workbenchEntry, board.Total)
+	for _, section := range board.Sections {
+		for i := range section.Entries {
+			entry := &section.Entries[i]
+			kind := "heart"
+			if entry.Honglian {
+				kind = "hl"
+			}
+			visible[activityScope{kind, entry.ID}] = entry
+		}
+	}
+	rows, err := a.db.QueryContext(ctx, `SELECT s.kind,s.activity_id,s.project_id,s.session_no,p.title,s.school,s.held_on FROM project_sessions s JOIN projects p ON p.id=s.project_id`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var key activityScope
+		var id, number int64
+		var title, school, heldOn string
+		if err := rows.Scan(&key.kind, &key.id, &id, &number, &title, &school, &heldOn); err != nil {
+			return err
+		}
+		if e := visible[key]; e != nil {
+			e.ProjectID, e.SessionNo, e.ProjectTitle, e.School, e.HeldOn = id, number, title, school, heldOn
+		}
+	}
+	return rows.Err()
 }

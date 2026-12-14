@@ -2,6 +2,28 @@
   "openapi": "3.1.0",
   "info": {"title": "一纸千年与红联 · 作品和教师工作台", "version": "1.1.0", "description": "站内表单契约。异步提交使用 Accept: application/json；普通表单成功后 303 跳转。"},
   "paths": {
+    "/admin/projects": {
+      "get":{"summary":"列出获授权项目","responses":{"200":{"description":"研学项目"}}},
+      "post":{"summary":"总管理员创建项目：action=project、kind=heart 或 hl、title、description、task、csrf","responses":{"303":{"description":"打开项目"}}}
+    },
+    "/admin/projects/{project}": {
+      "parameters":[{"name":"project","in":"path","required":true,"schema":{"type":"integer","minimum":1}}],
+      "get":{"summary":"查看项目与授权期次","responses":{"200":{"description":"项目详情"}}},
+      "post":{"summary":"总管理员修改项目或开期","description":"表单包含 csrf。action=project 保存 title、description、task；action=session 指定 number、school、held_on、capacity、deadline，可选 title、同项目的 config_id 和 roster_id（各自为来源活动 ID）。","responses":{"303":{"description":"返回项目"},"409":{"description":"期号已变化，请刷新"}}}
+    },
+    "/admin/projects/{project}/materials": {
+      "parameters":[{"name":"project","in":"path","required":true,"schema":{"type":"integer","minimum":1}}],
+      "get":{"summary":"列出项目共享资料","responses":{"200":{"description":"教学资料和地图"}}},
+      "post":{"summary":"总管理员上传共享资料","description":"multipart/form-data：csrf、category（teaching 或 map）、file。","responses":{"303":{"description":"返回资料页"}}}
+    },
+    "/admin/projects/{project}/materials/{material}": {
+      "parameters":[{"name":"project","in":"path","required":true,"schema":{"type":"integer"}},{"name":"material","in":"path","required":true,"schema":{"type":"integer"}}],
+      "get":{"summary":"下载获授权的项目资料","responses":{"200":{"description":"本地附件"},"307":{"description":"私有对象临时下载地址"}}}
+    },
+    "/admin/projects/{project}/materials/{material}/remove": {
+      "parameters":[{"name":"project","in":"path","required":true,"schema":{"type":"integer"}},{"name":"material","in":"path","required":true,"schema":{"type":"integer"}}],
+      "post":{"summary":"总管理员撤下资料","responses":{"303":{"description":"返回资料页"}}}
+    },
     "/s/{student}/chunks/{op}": {
       "parameters": [{"$ref":"#/components/parameters/Student"}],
       "post": {"$ref":"#/components/pathItems/Chunks/post"}

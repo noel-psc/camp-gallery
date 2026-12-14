@@ -2,6 +2,7 @@
 <div class="student-space">
 <section class="space-heading"><div><p class="eyebrow">{{.Activity.Title}} · MY CREATIVE SPACE</p><h1>SWEET少年的<br><em>创想空间</em></h1><div class="identity"><span class="avatar" aria-hidden="true">✳</span><div><strong>{{.Student.Name}}</strong><span>{{.Student.ClassName}}{{if .Student.StudentNumber}}<span class="identity-divider">/</span>学号 {{.Student.StudentNumber}}{{end}}</span></div></div></div><div class="space-motto" aria-hidden="true"><span>每一份创意</span><strong>都有光。</strong><span class="motto-star">✳</span></div></section>
 <div class="deadline-banner {{if not .Editable}}deadline-closed{{end}}"><span class="status-dot" aria-hidden="true"></span><div>{{if .Editable}}<strong>给创作留一点时间</strong><span>可上传和编辑至 {{.Activity.DeadlineLabel}}（北京时间）</span>{{else}}<strong>{{if .Activity.Archived}}活动已归档{{else}}本次上传已截止{{end}}</strong><span>作品已经收藏好，可以继续查看。</span>{{end}}</div></div>
+{{if .SessionTask}}<section class="inline-note"><h2>本期任务</h2>{{.SessionTask}}</section>{{end}}
 {{if .Editable}}{{template "prompt-tools" .}}{{end}}
 {{if .Editing}}
 <section class="upload panel" id="upload-area"><div class="upload-intro"><p class="eyebrow">MAKE SOMETHING YOURS</p><h2>{{if .Works}}继续收藏你的创作{{else}}上传第一件作品{{end}}</h2><p>上传图片、视频或文章，<br>把今天的灵感放进来。</p><ul class="upload-tips"><li>支持一次选择多个文件</li><li>单次合计不超过 {{.MaxUploadMB}} MB</li><li>上传完成后会自动打开作品</li></ul>{{if .Works}}<a class="text-link" href="{{spaceURL .Student}}">完成编辑，查看作品 <span aria-hidden="true">→</span></a>{{end}}</div>

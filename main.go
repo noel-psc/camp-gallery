@@ -34,8 +34,17 @@ func main() {
 	}
 	if len(os.Args) > 1 && os.Args[1] == "works-oss" {
 		if len(os.Args) != 3 {
-			logger.Error("works-oss inventory|copy|verify")
+			logger.Error("works-oss upgrade|inventory|copy|verify")
 			os.Exit(2)
+		}
+		if os.Args[2] == "upgrade" {
+			db, _, err := openStore(cfg)
+			if err != nil {
+				logger.Error("升级失败", "error", err)
+				os.Exit(1)
+			}
+			db.Close()
+			return
 		}
 		o, err := configuredObjects()
 		if err == nil && os.Args[2] != "inventory" {

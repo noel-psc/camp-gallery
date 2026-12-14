@@ -1,0 +1,76 @@
+{{define "content"}}
+<section class="project-book">
+{{with .Projects.Current}}
+  {{$p := .}}
+  <a href="/admin/projects">全部研学项目</a>
+  <div class="wb-heading"><h1>{{.Title}}</h1><a class="button button-soft" href="/admin/projects/{{.ID}}/materials">项目资料</a></div>
+  <p>{{if eq .Kind "hl"}}小组研学 · 十站九组{{else}}个人创作{{end}}{{if .Description}}　{{.Description}}{{end}}</p>
+  {{if not $.Staff}}
+  <details><summary>编辑项目与默认任务</summary>{{template "project-form" $}}</details>
+  {{end}}
+  <div class="project-layout">
+    <section><h2>历次举办</h2>
+    {{if .Sessions}}<p>{{if $.Staff}}授权范围内：{{end}}{{.Summary}}</p>{{end}}
+    {{range .Sessions}}
+      <article class="period-line">
+        <strong>第{{.Number}}期</strong>
+        <div><h3>{{.Title}}</h3>
+          <p>{{.School}} {{.HeldOn}}{{if .Archived}} · 已归档{{end}}</p>
+          <p>{{if .Capacity}}预计 {{.Capacity}} 人，{{end}}名单 {{.Students}} 人，作品 {{.Works}} 件</p>
+          {{if .Task}}<p>{{.Task}}</p>{{end}}
+          <a href="/admin/workbench#{{if eq $p.Kind "hl"}}campaign{{else}}activity{{end}}-{{.ID}}">本期工作台</a>
+          {{if not $.Staff}}
+          <a href="/admin/team#{{$p.Kind}}-{{.ID}}">教师分工</a>
+          <a href="{{if eq $p.Kind "hl"}}/admin/hl/campaigns?campaign={{.ID}}{{else}}/admin/activities?activity={{.ID}}#activity-{{.ID}}{{end}}">设置与归档</a>
+          {{end}}
+        </div>
+      </article>
+    {{else}}<p>还没有开设期次。</p>{{end}}
+    </section>
+    {{if not $.Staff}}{{template "session-form" $}}{{end}}
+  </div>
+{{else}}
+  <h1>研学项目</h1>
+  <div class="project-layout">
+    <section><h2>选择项目</h2>
+    {{range .Projects.List}}
+      <a class="project-link" href="/admin/projects/{{.ID}}"><strong>{{.Title}}</strong><span>{{if eq .Kind "hl"}}小组研学{{else}}个人创作{{end}} · {{len .Sessions}} 期</span></a>
+    {{else}}<p>还没有可查看的研学项目。</p>{{end}}</section>
+    {{if not .Staff}}<section class="panel"><h2>创建新项目</h2>{{template "project-form" .}}</section>{{end}}
+  </div>
+{{end}}
+</section>
+{{end}}
+
+{{define "project-form"}}
+<form method="post" id="project-form">
+  <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="project">
+  <label>项目名称<input name="title" required maxlength="80" value="{{with .Projects.Current}}{{.Title}}{{end}}"></label>
+  {{if not .Projects.Current}}<label>征集方式<select name="kind"><option value="heart">个人创作</option><option value="hl">小组研学（十站九组）</option></select></label>{{end}}
+  <label>项目介绍<textarea name="description" maxlength="4000">{{with .Projects.Current}}{{.Description}}{{end}}</textarea></label>
+  <label>默认任务<textarea name="task" maxlength="2000">{{with .Projects.Current}}{{.Task}}{{end}}</textarea></label>
+  <p>任务显示在学生空间。修改默认任务不影响已经开设的期次。</p>
+  <button class="button">{{if .Projects.Current}}保存项目{{else}}创建项目{{end}}</button>
+</form>
+{{end}}
+
+{{define "session-form"}}
+<form method="post" class="panel" id="session-form">
+  <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="session">
+  {{with .Projects.Current}}
+  <input type="hidden" name="number" value="{{.Next}}">
+  <h2>开设第{{.Next}}期</h2>
+  <label>本期名称（可选）<input name="title" maxlength="80" placeholder="{{.Title}} · 第{{.Next}}期"></label>
+  <label>参加学校<input name="school" maxlength="80" required></label>
+  <label>举办日期<input type="date" name="held_on" required></label>
+  <label>预计人数<input type="number" name="capacity" min="1" max="100000" required></label>
+  <label>上传截止时间（北京时间）<input type="datetime-local" name="deadline" required></label>
+  {{if .Sessions}}
+  <label>任务与课程设置<select name="config_id"><option value="">使用项目默认设置</option>{{range .Sessions}}<option value="{{.ID}}">沿用第{{.Number}}期 · {{.School}} {{.HeldOn}}</option>{{end}}</select></label>
+  <label>学生名单<select name="roster_id"><option value="">不复制，稍后导入</option>{{range .Sessions}}{{if .Students}}<option value="{{.ID}}">复制第{{.Number}}期 · {{.School}}（{{.Students}}人）</option>{{end}}{{end}}</select></label>
+  {{end}}
+  <p>每期重新生成二维码，教师需另行分配。不会复制往期作品或发布记录。</p>
+  <button class="button">开设新一期</button>
+  {{end}}
+</form>
+{{end}}

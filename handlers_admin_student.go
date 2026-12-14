@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"path/filepath"
 	"strings"
 )
 
@@ -87,16 +86,7 @@ func (a *App) manageStudent(w http.ResponseWriter, r *http.Request) {
 			a.internal(w, r, err)
 			return
 		}
-		for _, pair := range files {
-			for _, file := range append(hlPreviewNames(pair[1]), pair[0]) {
-				if filepath.Base(file) == file && !strings.HasPrefix(file, ".") {
-					a.discardObject(workKey("heart", child.ActivityID, file))
-					if err = a.files.Remove(file); err != nil {
-						a.logger.Warn("deleted student file could not be removed", "student_id", child.ID, "error", err)
-					}
-				}
-			}
-		}
+		a.removeHeartFilesIfUnreferenced(child.ActivityID, files...)
 		notice = "学生及其作品已删除，原二维码已失效"
 	} else if action == "save" {
 		page.Student.ClassName = strings.TrimSpace(r.FormValue("class_name"))

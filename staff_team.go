@@ -252,9 +252,9 @@ func (a *App) changeTeamRole(ctx context.Context, kind string, id int64, name, a
 	if err != nil {
 		return "", err
 	}
-	label := "一纸千年"
+	label := "个人创作"
 	if kind == "hl" {
-		label = "红联"
+		label = "小组研学"
 	}
-	return fmt.Sprintf("%s第%d期「%s」%s", label, id, title, notice), tx.Commit()
+	return fmt.Sprintf("%s #%d「%s」%s", label, id, title, notice), tx.Commit()
 }

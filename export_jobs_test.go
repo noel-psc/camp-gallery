@@ -155,7 +155,7 @@ func TestQueuedExportOwnerAndRequester(t *testing.T) {
 		t.Fatal(err)
 	}
 	teacher.get(t, teacherURL, 404)
-	if strings.Contains(teacher.get(t, "/admin/exports", 200), "红联小组研学") {
+	if strings.Contains(teacher.get(t, "/admin/exports", 200), "小组研学 #") {
 		t.Fatal("handover did not remove previous owner's download")
 	}
 	var requester int64

@@ -1,0 +1,53 @@
+{{define "content"}}
+<link rel="stylesheet" href="{{asset "project_materials.css"}}">
+<section class="workbench materials">
+  <div class="wb-heading">
+    <h1>{{.ProjectTitle}} · 共享资料</h1>
+    <a href="/admin/projects">返回研学项目</a>
+  </div>
+  {{if not .Staff}}
+  <form class="materials-upload" method="post" action="{{.Path}}" enctype="multipart/form-data">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <p id="share-scope">本项目各期的负责人和助教都能下载。请勿上传学生名单、作品、二维码或教师个人信息。</p>
+    <div>
+      <label for="material-category">资料分类</label>
+      <select id="material-category" name="category">
+        <option value="teaching">教学资料</option>
+        <option value="map">地图资源</option>
+      </select>
+    </div>
+    <div>
+      <label for="material-file">选择文件</label>
+      <input id="material-file" name="file" type="file" required accept=".pdf,.docx,.pptx,.png,.jpg,.jpeg,.webp,.geojson" aria-describedby="share-scope material-limits">
+    </div>
+    <button class="button">上传资料</button>
+    <p id="material-limits">每次上传一份 PDF、DOCX、PPTX、PNG、JPG 或 WebP 文件，最大 {{.MaxUploadMB}} MB。GeoJSON 地图文件最大 {{if lt .MaxUploadMB 8}}{{.MaxUploadMB}}{{else}}8{{end}} MB。</p>
+  </form>
+  {{else}}
+  <p>本项目各期的负责人和助教都能下载。需要补充或更新资料时，请联系总管理员。</p>
+  {{end}}
+  {{range .Shelves}}
+  <section class="materials-shelf">
+    <h2>{{.Label}}</h2>
+    {{if .Files}}
+    <ul>
+      {{range .Files}}
+      <li id="material-{{.ID}}">
+        <div><strong>{{.Name}}</strong><span>{{.Size}}，{{.Created}} 上传</span></div>
+        <a class="button button-soft button-small" href="{{$.Path}}/{{.ID}}" aria-label="下载{{.Name}}">下载</a>
+        {{if not $.Staff}}
+        <form method="post" action="{{$.Path}}/{{.ID}}/remove">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}">
+          <button class="text-button" aria-label="撤下{{.Name}}" data-confirm="确认撤下“{{.Name}}”？本项目各期老师都将无法再下载这份资料。">撤下</button>
+        </form>
+        {{end}}
+      </li>
+      {{end}}
+    </ul>
+    {{else}}
+    <p>暂无{{.Label}}。</p>
+    {{end}}
+  </section>
+  {{end}}
+</section>
+{{end}}

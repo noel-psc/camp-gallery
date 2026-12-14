@@ -152,7 +152,7 @@ func (hlFailingExportWriter) Write([]byte) (int, error) { return 0, io.ErrClosed
 func TestHLExportWriteFailure(t *testing.T) {
 	app := newTestSite(t).app
 	archive := zip.NewWriter(hlFailingExportWriter{})
-	status, err := app.writeHLExportItem(t.Context(), archive, 1, "note.txt", "note", "标题", strings.Repeat("x", 65536), "", nil)
+	status, err := app.writeHLExportItem(t.Context(), archive, "", "note.txt", "note", "标题", strings.Repeat("x", 65536), "", nil)
 	if !errors.Is(err, io.ErrClosedPipe) || status == "已导出" {
 		t.Fatalf("failed write reported as %q, err=%v", status, err)
 	}

@@ -427,6 +427,7 @@ func (a *App) saveHLSubmission(w http.ResponseWriter, r *http.Request, target hl
 
 	created := started.In(shanghai).Format(time.RFC3339Nano)
 	var saved []HLAsset
+	var prefix workPrefix
 
 	// Avoid thumbnailing or publishing a file twice when a response was lost.
 	for i := range staged {
@@ -449,7 +450,14 @@ func (a *App) saveHLSubmission(w http.ResponseWriter, r *http.Request, target hl
 			return
 		}
 
-		published, err := a.publishHLStagedFile(ctx, stage, target, *item, assetTitle, batchID, created)
+		if a.objects != nil && prefix == "" {
+			prefix, err = a.workPrefix(ctx, "hl", target.Campaign.ID)
+			if err != nil {
+				a.internal(w, r, err)
+				return
+			}
+		}
+		published, err := a.publishHLStagedFile(ctx, stage, target, *item, assetTitle, batchID, created, prefix)
 		if err != nil {
 			a.hlSaveError(w, r, err)
 			return
@@ -547,7 +555,7 @@ func (q *hlBatchQuota) add(c HLCampaign, kind string, size int64) error {
 var errHLDuplicateHashMismatch = errors.New("上传标识与已提交内容不一致，请重新选择后再试")
 var errHLBatchTarget = errors.New("本批作品的提交对象已变更，请切回原来的学生或小组后重试")
 
-func (a *App) publishHLStagedFile(ctx context.Context, stage string, target hlUploadTarget, item hlStagedUpload, assetTitle, batchID, created string) (HLAsset, error) {
+func (a *App) publishHLStagedFile(ctx context.Context, stage string, target hlUploadTarget, item hlStagedUpload, assetTitle, batchID, created string, prefix workPrefix) (HLAsset, error) {
 	encoded, err := json.Marshal(uploadJournal{target.Campaign.ID, []string{item.Filename}})
 	if err != nil {
 		return HLAsset{}, err
@@ -560,7 +568,7 @@ func (a *App) publishHLStagedFile(ctx context.Context, stage string, target hlUp
 		return HLAsset{}, err
 	}
 	if a.objects != nil {
-		if err := a.objects.uploadFile(ctx, workKey("hl", target.Campaign.ID, item.Filename), filepath.Join(dstDir, item.Filename)); err != nil {
+		if err := a.objects.uploadFile(ctx, prefix.key(workFile{name: item.Filename}), filepath.Join(dstDir, item.Filename)); err != nil {
 			a.removeHLFileIfUnreferenced(target.Campaign.ID, item.Filename)
 			return HLAsset{}, err
 		}

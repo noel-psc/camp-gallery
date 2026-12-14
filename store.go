@@ -178,6 +178,14 @@ PRAGMA user_version=10;`); err != nil {
 			return fail(err)
 		}
 	}
+	if migrated < 11 {
+		if err := migrateProjects(tx); err != nil {
+			return fail(err)
+		}
+		if _, err := tx.Exec("PRAGMA user_version=11"); err != nil {
+			return fail(err)
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return fail(err)
 	}

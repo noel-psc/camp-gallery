@@ -81,6 +81,12 @@ func (o *workObjects) remove(ctx context.Context, key string) error {
 }
 func (o *workObjects) put(ctx context.Context, key string, src io.Reader, size int64) error {
 	h := sha256.New()
+	if err := o.upload(ctx, key, io.TeeReader(src, h), size); err != nil {
+		return err
+	}
+	return o.verify(ctx, key, size, h.Sum(nil))
+}
+func (o *workObjects) upload(ctx context.Context, key string, src io.Reader, size int64) error {
 	req := &oss.PutObjectRequest{Bucket: &o.bucket, Key: &key, CacheControl: oss.Ptr("private, no-store"), ContentType: oss.Ptr("application/octet-stream")}
 	if typ := mime.TypeByExtension(extension(key)); typ != "" {
 		req.ContentType = &typ
@@ -88,16 +94,16 @@ func (o *workObjects) put(ctx context.Context, key string, src io.Reader, size i
 	var err error
 	if size > 1<<30 {
 		uploader := o.internal.NewUploader(func(opts *oss.UploaderOptions) { opts.ParallelNum = 2; opts.PartSize = 16 << 20 })
-		_, err = uploader.UploadFrom(ctx, req, io.TeeReader(src, h))
+		_, err = uploader.UploadFrom(ctx, req, src)
 	} else {
 		req.ContentLength = &size
-		req.Body = io.TeeReader(src, h)
+		req.Body = src
 		_, err = o.internal.PutObject(ctx, req)
 	}
 	if err != nil {
 		return errObject
 	}
-	return o.verify(ctx, key, size, h.Sum(nil))
+	return nil
 }
 func (o *workObjects) verify(ctx context.Context, key string, size int64, want []byte) error {
 	r, err := o.get(ctx, key)
@@ -161,28 +167,75 @@ func (a *App) discardObject(key string) {
 		a.logger.Warn("private object cleanup failed")
 	}
 }
-func workKey(scope string, id int64, name string) string {
-	// The existing database scope is independent of the activity's public name.
-	if scope == "heart" {
-		scope = "a-thousand-years-on-paper"
+
+type workPrefix string
+
+func sessionWorkPrefix(projectID, sessionNo int64) workPrefix {
+	return workPrefix(fmt.Sprintf("projects/%06d/sessions/%06d/", projectID, sessionNo))
+}
+
+// Resolve once per batch, outside transactions and before any remote I/O.
+func (a *App) workPrefix(ctx context.Context, scope string, id int64) (workPrefix, error) {
+	if a.objects == nil {
+		return "", nil
 	}
-	kind := "originals"
-	if strings.HasSuffix(name, "-small.jpg") || strings.HasSuffix(name, "-large.jpg") {
-		kind = "previews"
+	var projectID, sessionNo int64
+	err := a.db.QueryRowContext(ctx, `SELECT project_id,session_no FROM project_sessions
+ WHERE kind=? AND activity_id=?`, scope, id).Scan(&projectID, &sessionNo)
+	if err != nil {
+		return "", fmt.Errorf("查询作品所属项目和期次失败：%w", err)
 	}
-	return fmt.Sprintf("activities/%s/%06d/%s/%s", scope, id, kind, name)
+	return sessionWorkPrefix(projectID, sessionNo), nil
+}
+
+// Originals and legacy single-size previews need not have distinctive suffixes.
+type workFile struct {
+	name    string
+	preview bool
+}
+
+func workFiles(original, preview string) [3]workFile {
+	return [3]workFile{{original, false}, {preview, true}, {hlPreviewLargeName(preview), true}}
+}
+
+func (p workPrefix) key(file workFile) string {
+	if file.preview {
+		return string(p) + "previews/" + file.name
+	}
+	return string(p) + "originals/" + file.name
+}
+
+func (a *App) cleanupWorkPrefix(scope string, id int64) workPrefix {
+	if id <= 0 { // Old staging journals have no activity ID.
+		return ""
+	}
+	prefix, err := a.workPrefix(context.Background(), scope, id)
+	if err != nil {
+		a.logger.Warn("private object cleanup skipped", "error", err)
+	}
+	return prefix
+}
+
+func (a *App) discardWork(prefix workPrefix, file workFile) {
+	if prefix != "" {
+		a.discardObject(prefix.key(file))
+	}
 }
 
 func (a *App) mirrorPreviews(ctx context.Context, scope string, id int64, names ...string) error {
 	if a.objects == nil {
 		return nil
 	}
+	prefix, err := a.workPrefix(ctx, scope, id)
+	if err != nil {
+		return err
+	}
 	for _, name := range names {
 		path := a.heartPreviewPath(name)
 		if scope == "hl" {
 			path = a.hlPreviewPath(name)
 		}
-		if err := a.objects.uploadFile(ctx, workKey(scope, id, name), path); err != nil {
+		if err := a.objects.uploadFile(ctx, prefix.key(workFile{name, true}), path); err != nil {
 			return err
 		}
 	}

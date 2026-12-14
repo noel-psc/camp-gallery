@@ -52,6 +52,7 @@ func TestHeartSignedMedia(t *testing.T) {
 	s := newTestSite(t)
 	s.app.objects = testWorkObjects(t)
 	s.seed(t, 2)
+	assignTestWorkSession(t, s.app, "heart", 1)
 	_, err := s.app.db.Exec(`INSERT INTO works(student_id,filename,original_name,preview_filename,title,created_at) VALUES
 		(1,'clip.mp4','录像.mp4','','录像',''), (1,'page.docx','报告.docx','','报告',''),
 		(1,'photo.png','照片.png','photo-small.jpg','照片','')`)
@@ -61,20 +62,20 @@ func TestHeartSignedMedia(t *testing.T) {
 	s.get(t, "/s/token-1/file/1", 404)
 	s.get(t, "/s/token-0/file/1?v=old.mp4", 404)
 	path := "/s/token-0/file/1?v=clip.mp4"
-	q := signedMediaLocation(t, s, "GET", path, "activities/a-thousand-years-on-paper/000001/originals/clip.mp4")
+	q := signedMediaLocation(t, s, "GET", path, testWorkRoot+"originals/clip.mp4")
 	if q.Get("response-content-type") != "video/mp4" || !strings.HasPrefix(q.Get("response-content-disposition"), "inline") {
 		t.Fatal("video should play inline")
 	}
-	head := signedMediaLocation(t, s, "HEAD", path, "activities/a-thousand-years-on-paper/000001/originals/clip.mp4")
+	head := signedMediaLocation(t, s, "HEAD", path, testWorkRoot+"originals/clip.mp4")
 	if head.Get("x-oss-signature") == q.Get("x-oss-signature") {
 		t.Fatal("HEAD reused the GET signature")
 	}
-	q = signedMediaLocation(t, s, "GET", "/s/token-0/file/2", "activities/a-thousand-years-on-paper/000001/originals/page.docx")
+	q = signedMediaLocation(t, s, "GET", "/s/token-0/file/2", testWorkRoot+"originals/page.docx")
 	if !strings.HasPrefix(q.Get("response-content-disposition"), "attachment") {
 		t.Fatal("documents must download")
 	}
-	signedMediaLocation(t, s, "GET", "/s/token-0/file/3?size=medium", "activities/a-thousand-years-on-paper/000001/previews/photo-large.jpg")
-	signedMediaLocation(t, s, "GET", "/s/token-0/file/3?size=medium&download=1", "activities/a-thousand-years-on-paper/000001/originals/photo.png")
+	signedMediaLocation(t, s, "GET", "/s/token-0/file/3?size=medium", testWorkRoot+"previews/photo-large.jpg")
+	signedMediaLocation(t, s, "GET", "/s/token-0/file/3?size=medium&download=1", testWorkRoot+"originals/photo.png")
 }
 
 func TestMediaSigningUnavailable(t *testing.T) {
@@ -104,6 +105,7 @@ func TestHLSignedMedia(t *testing.T) {
 	s := newTestSite(t)
 	s.app.objects = testWorkObjects(t)
 	camp := hlDefaultCampaign(t, s.app)
+	assignTestWorkSession(t, s.app, "hl", camp.ID)
 	students := hlSeedRoster(t, s, camp.ID, 2)
 	station, err := getHLStationByNo(t.Context(), s.app.db, camp.ID, 1)
 	if err != nil {
@@ -130,11 +132,11 @@ func TestHLSignedMedia(t *testing.T) {
 		fmt.Sprintf("/admin/hl/assets/1/file?campaign=%d&", camp.ID),
 		"/c/" + camp.ShareToken + "/media/" + publicID + "?",
 	} {
-		q := signedMediaLocation(t, s, "GET", path+"size=preview", "activities/hl/000001/previews/photo-small.jpg")
+		q := signedMediaLocation(t, s, "GET", path+"size=preview", testWorkRoot+"previews/photo-small.jpg")
 		if q.Get("response-content-type") != "image/jpeg" {
 			t.Fatal("preview must use its own MIME type")
 		}
-		q = signedMediaLocation(t, s, "GET", path+"size=preview&download=1", "activities/hl/000001/originals/photo.png")
+		q = signedMediaLocation(t, s, "GET", path+"size=preview&download=1", testWorkRoot+"originals/photo.png")
 		disposition, params, err := mime.ParseMediaType(q.Get("response-content-disposition"))
 		if err != nil || disposition != "attachment" || params["filename"] != "照片.png" || q.Get("response-content-type") != "image/png" {
 			t.Fatal("download must preserve the original name and type")

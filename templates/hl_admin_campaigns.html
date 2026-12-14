@@ -61,8 +61,8 @@
   </section>
 
   {{if not .Staff}}<section class="hl-panel">
-    <h2>新建一期研学营</h2>
-    <p class="hl-meta">用于彩排隔离或下一届活动：新建后自动初始化独立分享码、十站故事框架和 9 个小组，不覆盖或影响往期数据。</p>
+    <h2>创建独立小组研学项目</h2>
+    <p class="hl-meta">新项目从第一期开始，含十站和九个小组。再次举办已有项目，请到<a href="/admin/projects">研学项目</a>开设新一期。</p>
     <form class="hl-form" method="post" action="/admin/hl/campaigns?campaign={{.Campaign.ID}}">
       <input type="hidden" name="csrf" value="{{.CSRF}}">
       <input type="hidden" name="action" value="create">

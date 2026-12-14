@@ -5,7 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/binary"
-
+	"encoding/json"
 	"errors"
 	"fmt"
 	"image"
@@ -352,7 +352,7 @@ func (a *App) processHeartPreview(ctx context.Context, j backgroundJob) error {
 	committed := false
 	defer func() {
 		if !committed {
-			a.removeHeartFileIfUnreferenced(j.ActivityID, small, large)
+			a.removeHeartFilesIfUnreferenced(j.ActivityID, [2]string{"", small})
 		}
 	}()
 	if err := a.mirrorPreviews(ctx, "heart", j.ActivityID, small, large); err != nil {
@@ -376,7 +376,7 @@ func (a *App) processHeartPreview(ctx context.Context, j backgroundJob) error {
 	}
 	committed = true
 	if oldPreview != "" && oldPreview != small {
-		a.removeHeartFileIfUnreferenced(j.ActivityID, hlPreviewNames(oldPreview)...)
+		a.removeHeartFilesIfUnreferenced(j.ActivityID, [2]string{"", oldPreview})
 	}
 	return nil
 }
@@ -414,7 +414,7 @@ func (a *App) processHLPreview(ctx context.Context, j backgroundJob) error {
 	committed := false
 	defer func() {
 		if !committed {
-			a.removeHLFileIfUnreferenced(j.ActivityID, small, large)
+			a.removeHLFileIfUnreferenced(j.ActivityID, "", small)
 		}
 	}()
 	if err := a.mirrorPreviews(ctx, "hl", j.ActivityID, small, large); err != nil {
@@ -442,7 +442,7 @@ func (a *App) processHLPreview(ctx context.Context, j backgroundJob) error {
 	}
 	committed = true
 	if oldPreview != "" && oldPreview != small {
-		a.removeHLFileIfUnreferenced(j.ActivityID, oldPreview)
+		a.removeHLFileIfUnreferenced(j.ActivityID, "", oldPreview)
 	}
 	return nil
 }
@@ -453,22 +453,59 @@ func (a *App) syncHLPublishedPreview(ctx context.Context, campaignID, assetID in
 	return err
 }
 
-func (a *App) removeHeartFileIfUnreferenced(id int64, names ...string) {
-	for _, name := range names {
-		if !validPreviewName(name) {
-			continue
+// Local uploads share one directory, but another session's reference must not
+// keep this session's OSS object alive. Scan once even for a whole student.
+func (a *App) heartFileReferences(id int64, files [][2]string) (map[string]bool, error) {
+	encoded, err := json.Marshal(files)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := a.db.Query(`WITH names AS (
+ SELECT n.value FROM json_each(?) pair,json_each(pair.value) n WHERE n.value<>'')
+ SELECT s.activity_id,w.filename,w.preview_filename FROM works w JOIN students s ON s.id=w.student_id
+ WHERE w.filename IN (SELECT value FROM names) OR w.preview_filename IN (SELECT value FROM names)`, string(encoded))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	refs := make(map[string]bool)
+	for rows.Next() {
+		var activity int64
+		var original, preview string
+		if err := rows.Scan(&activity, &original, &preview); err != nil {
+			return nil, err
 		}
-		stored := name
-		if strings.HasSuffix(name, "-large.jpg") {
-			stored = strings.TrimSuffix(name, "-large.jpg") + "-small.jpg"
+		for _, file := range workFiles(original, preview) {
+			if file.name != "" {
+				refs[file.name] = refs[file.name] || activity == id
+			}
 		}
-		var count int
-		if err := a.db.QueryRow(`SELECT count(*) FROM works WHERE filename IN (?,?) OR preview_filename IN (?,?)`, name, stored, name, stored).Scan(&count); err != nil || count > 0 {
-			continue
-		}
-		a.discardObject(workKey("heart", id, name))
-		if err := a.files.Remove(name); err != nil && !os.IsNotExist(err) {
-			a.logger.Warn("orphan preview cleanup failed", "file", name, "error", err)
+	}
+	return refs, rows.Err()
+}
+
+func (a *App) removeHeartFilesIfUnreferenced(id int64, files ...[2]string) {
+	if len(files) == 0 {
+		return
+	}
+	refs, err := a.heartFileReferences(id, files)
+	if err != nil {
+		a.logger.Warn("work cleanup reference check failed", "error", err)
+		return
+	}
+	prefix := a.cleanupWorkPrefix("heart", id)
+	for _, pair := range files {
+		for _, file := range workFiles(pair[0], pair[1]) {
+			current, local := refs[file.name]
+			if current || !validPreviewName(file.name) {
+				continue
+			}
+			a.discardWork(prefix, file)
+			if !local {
+				if err := a.files.Remove(file.name); err != nil && !os.IsNotExist(err) {
+					a.logger.Warn("orphan work cleanup failed", "file", file.name, "error", err)
+				}
+			}
 		}
 	}
 }
@@ -579,40 +616,30 @@ func applyExifOrientation(img *image.NRGBA, orient int) *image.NRGBA {
 	return dst
 }
 
-func (a *App) hlFileReferenced(ctx context.Context, name string) (bool, error) {
-	if name == "" {
-		return false, nil
+func (a *App) removeHLFileIfUnreferenced(id int64, original string, previews ...string) {
+	prefix := a.cleanupWorkPrefix("hl", id)
+	remove := func(file workFile, stored string) {
+		var local, current bool
+		err := a.db.QueryRow(`SELECT count(*)>0,coalesce(max(campaign_id=?),0) FROM (
+ SELECT campaign_id FROM hl_assets WHERE filename IN (?,?) OR preview_filename IN (?,?)
+ UNION ALL SELECT campaign_id FROM hl_publish_items WHERE filename IN (?,?) OR preview_filename IN (?,?))`,
+			id, file.name, stored, file.name, stored, file.name, stored, file.name, stored).Scan(&local, &current)
+		if err != nil || current {
+			return
+		}
+		a.discardWork(prefix, file)
+		if !local {
+			if err := a.hlFiles.Remove(file.name); err != nil && !os.IsNotExist(err) {
+				a.logger.Warn("hl orphan cleanup failed", "file", file.name, "error", err)
+			}
+		}
 	}
-	stored := name
-	if strings.HasSuffix(name, "-large.jpg") {
-		stored = strings.TrimSuffix(name, "-large.jpg") + "-small.jpg"
+	if validPreviewName(original) {
+		remove(workFile{name: original}, original)
 	}
-	var count int
-	if err := a.db.QueryRowContext(ctx, `SELECT
-		(SELECT count(*) FROM hl_assets WHERE filename IN (?,?) OR preview_filename IN (?,?)) +
-		(SELECT count(*) FROM hl_publish_items WHERE filename IN (?,?) OR preview_filename IN (?,?))`,
-		name, stored, name, stored, name, stored, name, stored).Scan(&count); err != nil {
-		return true, err
-	}
-	return count > 0, nil
-}
-
-func (a *App) removeHLFileIfUnreferenced(id int64, names ...string) {
-	for _, name := range names {
-		for _, candidate := range hlPreviewNames(name) {
-			if candidate == "" || filepath.Base(candidate) != candidate || strings.HasPrefix(candidate, ".") {
-				continue
-			}
-			ref, err := a.hlFileReferenced(context.Background(), candidate)
-			if err != nil || ref {
-				continue
-			}
-			if id > 0 {
-				a.discardObject(workKey("hl", id, candidate))
-			}
-			if err := a.hlFiles.Remove(candidate); err != nil && !os.IsNotExist(err) {
-				a.logger.Warn("hl orphan cleanup failed", "file", candidate, "error", err)
-			}
+	for _, preview := range previews {
+		for _, name := range hlPreviewNames(preview) {
+			remove(workFile{name, true}, preview)
 		}
 	}
 }
@@ -648,7 +675,8 @@ func (a *App) cleanHLStaging() {
 	}
 }
 
-func (a *App) serveHLFile(w http.ResponseWriter, r *http.Request, id int64, filename, originalName, mimeType string, download bool, cacheHeader, etag string) {
+func (a *App) serveHLFile(w http.ResponseWriter, r *http.Request, id int64, target workFile, originalName, mimeType string, download bool, cacheHeader, etag string) {
+	filename := target.name
 	if filepath.Base(filename) != filename || strings.HasPrefix(filename, ".") {
 		a.fail(w, r, 404, "文件不存在")
 		return
@@ -663,7 +691,7 @@ func (a *App) serveHLFile(w http.ResponseWriter, r *http.Request, id int64, file
 	}
 	download = download || ext == ".docx"
 	if a.objects != nil {
-		a.redirectWorkMedia(w, r, workKey("hl", id, filename), originalName, contentType, download)
+		a.redirectWorkMedia(w, r, "hl", id, target, originalName, contentType, download)
 		return
 	}
 	file, err := a.hlFiles.Open(filename)

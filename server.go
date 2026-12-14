@@ -176,7 +176,7 @@ func NewApp(c Config, logger *slog.Logger) (*App, error) {
 	}
 	// Each page owns its content definition while sharing the same shell.
 	funcs["isOpen"] = func(activity Activity) bool { return activity.Editable(a.now()) }
-	for _, name := range []string{"home", "space", "admin", "activities", "workbench", "student", "login", "error", "team", "exports", "operations"} {
+	for _, name := range []string{"home", "space", "admin", "activities", "workbench", "projects", "student", "login", "error", "team", "exports", "operations"} {
 		t, err := template.New("base.html").Funcs(funcs).ParseFS(assets, "templates/base.html", "templates/"+name+".html")
 		if err != nil {
 			a.Close()
@@ -205,6 +205,14 @@ func NewApp(c Config, logger *slog.Logger) (*App, error) {
 	a.mux.HandleFunc("GET /admin/login", a.login)
 	a.mux.HandleFunc("POST /admin/login", a.login)
 	a.mux.HandleFunc("GET /admin/workbench", a.adminOnly(a.workbench))
+	for _, path := range []string{"/admin/projects", "/admin/projects/{project}"} {
+		a.mux.HandleFunc("GET "+path, a.adminOnly(a.projects))
+		a.mux.HandleFunc("POST "+path, a.adminOnly(a.projects))
+	}
+	if err := a.registerProjectMaterials(); err != nil {
+		a.Close()
+		return nil, err
+	}
 	a.mux.HandleFunc("GET /admin/team", a.adminOnly(a.staffTeam))
 	a.mux.HandleFunc("POST /admin/team", a.adminOnly(a.staffTeam))
 	a.mux.HandleFunc("GET /admin", a.adminOnly(a.admin))

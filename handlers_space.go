@@ -44,7 +44,12 @@ func (a *App) space(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	editing := canEdit && (len(works) == 0 || r.URL.Query().Get("edit") == "1")
-	a.render(w, r, "space", Page{Student: child, Activity: activity, Works: works, Editable: canEdit, Editing: editing, RequestID: randomID()}, 200)
+	task, err := a.sessionTask(r.Context(), "heart", activity.ID)
+	if err != nil {
+		a.internal(w, r, err)
+		return
+	}
+	a.render(w, r, "space", Page{SessionTask: task, Student: child, Activity: activity, Works: works, Editable: canEdit, Editing: editing, RequestID: randomID()}, 200)
 }
 func (a *App) media(w http.ResponseWriter, r *http.Request) {
 	child, _, ok := a.studentActivity(w, r)
@@ -90,7 +95,7 @@ func (a *App) media(w http.ResponseWriter, r *http.Request) {
 		contentType = "application/octet-stream"
 	}
 	if a.objects != nil {
-		a.redirectWorkMedia(w, r, workKey("heart", child.ActivityID, targetFile), work.OriginalName, contentType, download)
+		a.redirectWorkMedia(w, r, "heart", child.ActivityID, workFile{targetFile, targetFile != work.Filename}, work.OriginalName, contentType, download)
 		return
 	}
 	file, err := a.files.Open(targetFile)
@@ -175,12 +180,8 @@ func (a *App) editWork(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, r, err)
 		return
 	}
-	if action == "delete" && filepath.Base(filename) == filename && !strings.HasPrefix(filename, ".") {
-		a.discardObject(workKey("heart", child.ActivityID, filename))
-		if err := a.files.Remove(filename); err != nil {
-			a.logger.Warn("deleted work file could not be removed", "work_id", id, "error", err)
-		}
-		a.removeHeartFileIfUnreferenced(child.ActivityID, hlPreviewNames(previewFilename)...)
+	if action == "delete" {
+		a.removeHeartFilesIfUnreferenced(child.ActivityID, [2]string{filename, previewFilename})
 	}
 	a.auditHeartHelp(r, child, map[string]string{"delete": "教师删除作品", "save": "教师编辑作品"}[action])
 	http.Redirect(w, r, "/s/"+url.PathEscape(child.Token)+"?edit=1&notice="+url.QueryEscape("作品已更新"), 303)
