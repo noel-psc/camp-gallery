@@ -3,8 +3,12 @@
 package main
 
 import (
+	"errors"
+	"strings"
 	"testing"
 	"time"
+
+	cas "github.com/alibabacloud-go/cas-20200407/v2/client"
 )
 
 func TestRenewalDecision(t *testing.T) {
@@ -24,6 +28,37 @@ func TestRenewalDecision(t *testing.T) {
 		}
 	}
 }
+func TestNotifyUntilBothBound(t *testing.T) {
+	now := time.Now()
+	s := state{ID: 123, RenewAt: now.Add(time.Hour)}
+	if _, err := s.report("notify", s.decision(now, false, false)); err == nil || !strings.Contains(err.Error(), "123") {
+		t.Fatal("未绑定时应触发告警并指明证书")
+	}
+	if msg, err := s.report("notify", s.decision(now, true, false)); err != nil || !strings.HasPrefix(msg, "verified ") {
+		t.Fatal(msg, err)
+	}
+}
+
+func TestStartDeployment(t *testing.T) {
+	for _, tc := range []struct {
+		response *cas.UpdateDeploymentJobStatusResponse
+		err      error
+	}{
+		{nil, errors.New("denied")}, {nil, nil}, {&cas.UpdateDeploymentJobStatusResponse{}, nil},
+		{&cas.UpdateDeploymentJobStatusResponse{Body: &cas.UpdateDeploymentJobStatusResponseBody{RequestId: new("accepted")}}, nil},
+	} {
+		err := startDeployment(42, func(r *cas.UpdateDeploymentJobStatusRequest) (*cas.UpdateDeploymentJobStatusResponse, error) {
+			if *r.JobId != 42 || *r.Status != "pending" {
+				t.Fatal(r)
+			}
+			return tc.response, tc.err
+		})
+		if (err == nil) != (tc.response != nil && tc.response.Body != nil) {
+			t.Fatalf("错误的启动结果：%v", err)
+		}
+	}
+}
+
 func TestProductionRequiresConsent(t *testing.T) {
 	t.Setenv("CERT_MODE", "bootstrap")
 	t.Setenv("ACME_ACCEPT_TERMS", "")

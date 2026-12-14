@@ -139,9 +139,27 @@ func upload(api *cas.Client, s *state, chain [][]byte, key *rsa.PrivateKey) erro
 	*s = state{ID: *r.Body.CertId, Fingerprint: fp, Expires: leaf.NotAfter, RenewAt: leaf.NotAfter.Add(-leaf.NotAfter.Sub(leaf.NotBefore) / 3), Attempt: s.Attempt}
 	return nil
 }
+func startDeployment(id int64, update func(*cas.UpdateDeploymentJobStatusRequest) (*cas.UpdateDeploymentJobStatusResponse, error)) error {
+	res, err := update(&cas.UpdateDeploymentJobStatusRequest{JobId: &id, Status: new("pending")})
+	if err != nil || res == nil || res.Body == nil || res.Body.RequestId == nil || *res.Body.RequestId == "" {
+		return fmt.Errorf("CAS 任务 %d 未确认进入待执行状态，请检查任务记录和状态更新权限", id)
+	}
+	return nil
+}
+
+func (s state) report(mode, status string) (string, error) {
+	if mode == "notify" && status == "manual-bind" {
+		return "", fmt.Errorf("证书 %d 已上传，请在 OSS 为 %s 绑定并再次验证", s.ID, strings.Join(hosts, "、"))
+	}
+	if status == "pending" && time.Since(s.Submitted) > time.Hour {
+		return "", fmt.Errorf("部署超过一小时仍未通过双域名验证，请检查 CAS 任务 %d", s.Job)
+	}
+	return fmt.Sprintf("%s cert=%d expires=%s job=%d", status, s.ID, s.Expires.UTC().Format(time.RFC3339), s.Job), nil
+}
+
 func renew(ctx context.Context, _ json.RawMessage) (string, error) {
 	mode := os.Getenv("CERT_MODE")
-	if mode != "bootstrap" && mode != "auto" || os.Getenv("ACME_ACCEPT_TERMS") != "yes" {
+	if mode != "bootstrap" && mode != "auto" && mode != "notify" || os.Getenv("ACME_ACCEPT_TERMS") != "yes" {
 		return "", errors.New("未设置签发模式或未同意正式条款")
 	}
 	ids, contact := os.Getenv("CAS_RESOURCE_IDS"), os.Getenv("CAS_CONTACT_ID")
@@ -180,7 +198,7 @@ func renew(ctx context.Context, _ json.RawMessage) (string, error) {
 		return "", errors.New("签发冷却中，请检查上次失败")
 	}
 	if status == "issue" {
-		if mode == "auto" && s.ID == 0 {
+		if mode != "bootstrap" && s.ID == 0 {
 			return "", errors.New("缺少首次绑定状态，禁止自动签发")
 		}
 		d, err := dns.NewClient(config("alidns.aliyuncs.com"))
@@ -211,17 +229,17 @@ func renew(ctx context.Context, _ json.RawMessage) (string, error) {
 			return "", err
 		}
 		result, err := api.CreateDeploymentJob(&cas.CreateDeploymentJobRequest{Name: new(fmt.Sprintf("camp-%d-%d", s.ID, s.Submitted.Unix())), JobType: new("user"), CertIds: new(strconv.FormatInt(s.ID, 10)), ResourceIds: &ids, ContactIds: &contact})
-		if err != nil || result == nil || result.Body == nil || result.Body.JobId == nil {
+		if err != nil || result == nil || result.Body == nil || result.Body.JobId == nil || *result.Body.JobId <= 0 {
 			return "", errors.New("CAS 部署请求未确认，请检查任务记录与部署授权")
 		}
 		s.Job = *result.Body.JobId
 		if err = s.persist(ctx, o); err != nil {
 			return "", err
 		}
+		if err := startDeployment(s.Job, api.UpdateDeploymentJobStatus); err != nil {
+			return "", err
+		}
 		status = "pending"
 	}
-	if status == "pending" && time.Since(s.Submitted) > time.Hour {
-		return "", errors.New("部署超过一小时仍未通过双域名验证，请检查 CAS 任务")
-	}
-	return fmt.Sprintf("%s cert=%d expires=%s job=%d", status, s.ID, s.Expires.UTC().Format(time.RFC3339), s.Job), nil
+	return s.report(mode, status)
 }

@@ -51,7 +51,11 @@ podman login "$ACR_REGISTRY"
 
 首次确认正式条款后配置 `ACME_ACCEPT_TERMS=yes`、`CERT_MODE=bootstrap`，用 `{}` 手动调用。`manual-bind` 表示需在两个 OSS 域名分别绑定该证书。再次调用，只有 `verified` 表示两个域名通过公网 TLS 校验且指纹匹配。签发尝试间隔至少 36 小时；上传异常先查 CAS 列表，不要清空状态强制重签。
 
-自动部署是可选的独立授权，可能消耗部署次数。确认费用及账号级 `yundun-cert:CreateDeploymentJob` 风险后才授权，配置 `CAS_RESOURCE_IDS`（CAS 两个 OSS 资源数字 ID，逗号分隔）、`CAS_CONTACT_ID` 和 `CERT_MODE=auto`。设置每日定时触发及调用失败告警。证书有效期剩余三分之一时续签；`pending` 不代表部署成功，下一次调用核对两个域名。超过一小时仍不匹配会报错，48 小时后可重试，最多三次。失败时检查 CAS 任务及两个域名实际证书，必要时分别重新绑定原有效证书。停用自动部署时关闭定时器并恢复 bootstrap。
+首次验证通过后，设置每日定时触发和函数执行失败告警。剩余有效期降至三分之一时续签。选择一种方式：
+
+- `CERT_MODE=notify`：沿用首次签发权限，不创建付费部署任务。新证书上传后，任一域名未匹配就返回函数错误以触发告警。按告警里的编号手动绑定两个域名，再调用至 `verified`。未配置告警时不会主动通知你。
+- `CERT_MODE=auto`：确认部署费用及账号级 `yundun-cert:CreateDeploymentJob`、`yundun-cert:UpdateDeploymentJobStatus` 风险后才授权。配置 `CAS_RESOURCE_IDS`（CAS 两个 OSS 资源数字 ID，逗号分隔）、`CAS_CONTACT_ID`。创建任务后会请求进入待执行状态。`pending` 不代表部署成功，下一次调用核对两个域名。超过一小时仍不匹配会报错，48 小时后可重试，最多三次。失败时检查 CAS 任务及两个域名实际证书，必要时分别重新绑定原有效证书。停用自动部署时关闭定时器并恢复 bootstrap。
+
 ### 可选：作品迁移到私有 OSS
 
 先备份全卷，参考 [异地备份与恢复](OSS-BACKUP.md)。在上海创建两个私有桶，开启阻止公共访问与服务端加密。统一实例角色需有两桶 GetBucketAcl 和以下目录的 GetObject、PutObject、DeleteObject、AbortMultipartUpload、ListParts 权限：作品桶 `projects/*/sessions/*`、`staging/*`、`exports/*`，教学资源桶 `projects/*/shared/*`。地图瓦片单独授权只读。项目共用课件和地图文件位于教学资源桶  `projects/项目编号/shared/`。各期原件和预览分别位于 `projects/项目编号/sessions/期号/originals/` 和 `projects/项目编号/sessions/期号/previews/`。两个编号均至少六位，项目改名不改变路径。配置 CORS 仅允许正式站 HTTPS 来源的 PUT、GET、HEAD 和 Content-Type、Range 请求头。`staging/` 一天过期，`exports/` 两天过期兜底，清理未完成分片；不要给原件和预览设置过期时间。
