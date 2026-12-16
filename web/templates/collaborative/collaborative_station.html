@@ -17,7 +17,7 @@
   <h1>{{$st.Name}}</h1>
   <div class="collaborative-meta-strip">
     <strong>路线第{{$st.HistoryOrder}}站</strong>
-    <span>{{if $st.IsFinale}}全营共同终点{{else if .Current.Group}}{{.Current.Group.Name}}负责{{if ne $st.StationNo $st.HistoryOrder}} · 活动第{{$st.StationNo}}站{{end}}{{else}}教学站{{end}}</span>
+    <span>{{if $st.IsFinale}}全营共同终点{{else if .Current.Group}}{{.Current.Group.Name}}负责{{else}}教学站{{end}}</span>
     {{with $st.HistTime}}<span>{{.}}</span>{{end}}{{with $st.Location}}<span>{{.}}</span>{{end}}
   </div>
   <div class="collaborative-lesson">

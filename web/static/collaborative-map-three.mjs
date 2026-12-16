@@ -98,6 +98,7 @@ export function readStations(buttons) {
       detailDem: btn.dataset.detailDem,
       detailPhoto: btn.dataset.detailPhoto,
       historyOrder: Number(btn.dataset.historyOrder) || no,
+      groupNo: Number(btn.dataset.groupNo) || 0,
       name: btn.dataset.name || String(no),
       published: btn.dataset.published === 'true',
       finale: btn.dataset.finale === 'true',
@@ -686,9 +687,8 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     numSpan.className = 'collaborative-3d-num';
     numSpan.textContent = String(entry.st.historyOrder).padStart(2, '0');
     const nameSpan = document.createElement('span');
-    nameSpan.textContent = entry.st.stationNo !== entry.st.historyOrder
-      ? `${entry.st.name}(${entry.st.stationNo}组)`
-      : entry.st.name;
+    const { groupNo, name } = entry.st;
+    nameSpan.textContent = groupNo ? `${name}(${groupNo}组)` : name;
     btn.append(numSpan, nameSpan);
     btn.addEventListener('click', () => {
       applyActive(entry.st.stationNo, true);

@@ -83,7 +83,7 @@ type AssetFilter struct {
 const collaborativeAssetSQL = `SELECT a.id,a.campaign_id,a.scope,a.student_id,g.id,st.id,a.source,a.kind,a.title,a.body,
 	a.filename,a.preview_filename,a.original_name,a.mime_type,a.size_bytes,a.batch_id,a.request_id,a.content_hash,a.deleted_by_student,a.created_at,
 	COALESCE(s.name,''), COALESCE(s.class_name,''), COALESCE(s.student_code,''),
-	COALESCE(g.group_no,0), COALESCE(g.name,''), st.station_no, st.name,
+	COALESCE(g.group_no,0), COALESCE(g.name,''), st.station_no, st.name, st.history_order,
 	EXISTS (SELECT 1 FROM session_publish_items pi JOIN session_showcases sh ON sh.published_version_id=pi.version_id
 		WHERE pi.source_asset_id=a.id AND pi.campaign_id=a.campaign_id AND sh.campaign_id=a.campaign_id)
 	FROM group_assets a` + AssetLocationSQL
@@ -123,7 +123,7 @@ func scanCollaborativeAsset(row interface{ Scan(...any) error }) (Asset, error) 
 	err := row.Scan(
 		&a.ID, &a.CampaignID, &a.Scope, &sid, &gid, &a.StationID, &a.Source, &a.Kind, &a.Title, &a.Body,
 		&a.Filename, &a.PreviewFilename, &a.OriginalName, &a.MimeType, &a.SizeBytes, &a.BatchID, &a.RequestID, &a.ContentHash, &deleted, &a.CreatedAt,
-		&a.StudentName, &a.ClassName, &a.StudentCode, &a.GroupNo, &a.GroupName, &a.StationNo, &a.StationName, &pub)
+		&a.StudentName, &a.ClassName, &a.StudentCode, &a.GroupNo, &a.GroupName, &a.StationNo, &a.StationName, &a.HistoryOrder, &pub)
 	a.StudentID = sid.Int64
 	a.GroupID = gid.Int64
 	a.DeletedByStudent = deleted != 0

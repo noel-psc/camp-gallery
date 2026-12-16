@@ -240,11 +240,11 @@ Go 集成测试覆盖旧库迁移、二维码与 token 保留、多活动隔离�
 
 - `docs/MIGRATION.md`、`docs/VALIDATION.md`、`docs/COLLABORATIVE_GUIDE.md`：发布迁移、备份回退、红联十节点模块运营与交付说明。
 
-## 沪皖红联 · 少年长征记（可选课程模板）
+## 追寻长征烽火迹，AI激扬少年志（可选课程模板）
 
 以下以历史课程的十站九组为例。自定课程使用本期的分组、站点和任务，不加载长征沙盘。
 
 - **公开入口与只读展示**：`/collaborative`（跳转至当前默认期 `/c/<share_token>`）、`/c/<share_token>/station/<1..10>`、`/c/<share_token>/works`、`/c/<share_token>/about`、`/c/<share_token>/present`（教室只读投屏）。
 - **学生个人空间**：`/m/<student_token>`（独立于旧 `/s/<token>`，开放期逐文件上传与局部重试，截止后只读）。
 - **教师后台工作台**：从工作台进入小组研学期次，管理名单、下载学生二维码、代传素材、整理草稿、发布成果和导出资料。
-- 详细操作、印刷前注意事项、备份恢复与 7 项验收说明见 [沪皖红联十节点运营与技术交付说明](docs/COLLABORATIVE_GUIDE.md)。
+- 详细操作、印刷前注意事项、备份恢复与 7 项验收说明见[长征路线模板操作说明](docs/COLLABORATIVE_GUIDE.md)。

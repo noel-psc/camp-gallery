@@ -121,7 +121,7 @@ func (a *App) writeCollaborativeExport(ctx context.Context, dst io.Writer, camp 
 		if camp.GroupsOnly {
 			label = sv.groupExportName()
 		} else {
-			label = fmt.Sprintf("第%d站(%s)", sv.Station.StationNo, sv.Station.Name)
+			label = fmt.Sprintf("第%d站(%s)", sv.Station.HistoryOrder, sv.Station.Name)
 		}
 		for _, it := range sv.Version.Items {
 			id := it.SourceAssetID
@@ -156,7 +156,7 @@ func (a *App) writeCollaborativeExport(ctx context.Context, dst io.Writer, camp 
 		row[0], row[1], row[2] = export.Cell(st.ClassName), export.Cell(st.StudentCode), export.Cell(st.Name)
 		row[3], row[4] = fmt.Sprint(st.GroupNo), export.Cell(st.GroupName)
 		if !camp.GroupsOnly {
-			row[5], row[6] = fmt.Sprint(st.StationNo), export.Cell(st.StationName)
+			row[5], row[6] = fmt.Sprint(st.HistoryOrder), export.Cell(st.StationName)
 		}
 		row[len(row)-2], row[len(row)-1] = fmt.Sprint(st.AssetCount), "/m/"+st.Token
 		_ = rw.Write(row)
@@ -210,7 +210,7 @@ func (a *App) writeCollaborativeExport(ctx context.Context, dst io.Writer, camp 
 		}
 		var folder, location string
 		if !camp.GroupsOnly {
-			location = fmt.Sprintf("第%d站 %s", ast.StationNo, ast.StationName)
+			location = fmt.Sprintf("第%d站 %s", ast.HistoryOrder, ast.StationName)
 		} else if ast.GroupNo > 0 {
 			location = fmt.Sprint(ast.GroupNo)
 		}
@@ -284,8 +284,8 @@ func (a *App) writeCollaborativeExport(ctx context.Context, dst io.Writer, camp 
 				number = fmt.Sprint(sv.Group.GroupNo)
 			}
 		} else {
-			dir = fmt.Sprintf("已发布成果/史%02d_第%02d站_%s", sv.Station.HistoryOrder, sv.Station.StationNo, export.Component(sv.Station.Name))
-			number = fmt.Sprint(sv.Station.StationNo)
+			dir = fmt.Sprintf("已发布成果/第%02d站_%s", sv.Station.HistoryOrder, export.Component(sv.Station.Name))
+			number = fmt.Sprint(sv.Station.HistoryOrder)
 		}
 		summaryText := fmt.Sprintf("标题：%s\n版本：v%d\n发布时间：%s\n\n简短介绍：\n%s\n\n过程/收尾记录：\n%s\n\n感想记录：\n%s\n",
 			sv.Version.Title, sv.Version.VersionNo, sv.Version.PublishedAt, sv.Version.Summary, sv.Version.ProcessNote, sv.Version.ReflectionNote)

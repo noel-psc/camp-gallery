@@ -27,18 +27,22 @@ def view(page):
 
 def drag_map(page, touch):
     stage = page.locator('#collaborative-map-stage')
-    stage.scroll_into_view_if_needed()
-    box = stage.bounding_box()
-    x, y = box['x'] + box['width'] * 0.35, box['y'] + box['height'] * 0.87
+    def drag_origin():
+        # Selecting the touch mode can scroll the canvas below the toolbar.
+        stage.evaluate('el => el.scrollIntoView({block:"center", behavior:"instant"})')
+        box = stage.bounding_box()
+        return box['x'] + box['width'] * 0.35, box['y'] + box['height'] * 0.87
     start = view(page)
     if touch:
         session = page.context.new_cdp_session(page)
         def swipe():
+            x, y = drag_origin()
             for kind, dx in [('touchStart', 0), ('touchMove', 22), ('touchMove', 45), ('touchEnd', 45)]:
                 points = [] if kind == 'touchEnd' else [{'x': x + dx, 'y': y}]
                 session.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': points})
         swipe()
     else:
+        x, y = drag_origin()
         page.mouse.move(x, y)
         page.mouse.down()
         page.mouse.move(x + 45, y, steps=3)
@@ -218,11 +222,22 @@ def check_course(page, share):
         if output := os.getenv('SMOKE_SCREENSHOTS'):
             page.screenshot(path=Path(output) / f'course-{width}.png')
         page.locator('.collaborative-map-node-ring').nth(4).click()
-        expect(page.locator('.collaborative-order-btn.is-active')).to_contain_text('静宁')
-        expect(page.locator('[data-station-panel="6"]')).to_be_visible()
-        page.locator('.collaborative-order-btn').nth(5).click()
-        expect(page.locator('.collaborative-map-node.is-active')).to_contain_text('六盘山')
-        expect(page.locator('[data-station-panel="5"]')).to_be_visible()
+        for station, number, name in [(6, 5, '静宁'), (5, 6, '六盘山')]:
+            if station == 5:
+                page.locator('.collaborative-order-btn').nth(5).click()
+            button = page.locator('.collaborative-order-btn.is-active')
+            expect(button).to_have_attribute('data-station-no', str(station))
+            expect(button).to_have_attribute('data-history-order', str(number))
+            expect(button).to_have_attribute('data-group-no', str(number))
+            expect(button.locator('strong')).to_have_text(name)
+            node = page.locator('.collaborative-map-node.is-active')
+            expect(node.locator('.collaborative-map-node-name')).to_have_text(name)
+            expect(node.locator('.collaborative-map-node-num')).to_have_text(str(number))
+            panel = page.locator(f'[data-station-panel="{station}"]')
+            expect(panel).to_be_visible()
+            expect(panel.locator('.collaborative-badge')).to_contain_text(f'第{number}组')
+            expect(panel.locator('.collaborative-task-box')).to_contain_text(f'第{number}组')
+            assert panel.locator('a').evaluate('a => a.href') == f'{share}/station/{station}'
         page.click('#collaborative-course-zoom')
         expect(page.locator('.collaborative-map-node.is-active')).to_be_in_viewport()
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
@@ -230,6 +245,7 @@ def check_course(page, share):
         page.click('[aria-controls="collaborative-sandbox"]')
         expect(page.locator('#collaborative-map-stage canvas')).to_be_visible()
         expect(page.locator('.collaborative-order-btn.is-active')).to_contain_text('六盘山')
+        expect(page.locator('.collaborative-3d-label.is-active span')).to_have_text(['06', '六盘山(6组)'])
 
 
 def check_adjacent_tiles(page, share):

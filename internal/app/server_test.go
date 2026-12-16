@@ -39,7 +39,11 @@ func testConfig(dir string) config.Config {
 }
 func newTestSite(t *testing.T) *testSite {
 	t.Helper()
-	app, err := NewApp(testConfig(t.TempDir()), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	return newTestSiteAt(t, t.TempDir())
+}
+func newTestSiteAt(t *testing.T, dir string) *testSite {
+	t.Helper()
+	app, err := NewApp(testConfig(dir), slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}

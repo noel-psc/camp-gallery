@@ -16,9 +16,19 @@ from PIL import Image
 from playwright.sync_api import expect, sync_playwright
 
 
+THEME = '追寻长征烽火迹，AI激扬少年志'
+BACKGROUND = f'“{THEME}”以红二十五军等红色长征足迹为主线，结合四年级学生认知特点，用 10 个代表性节点串联起历史故事与线下科创挑战。'
+# Stable station link -> (route order and assigned group, place).
+STOPS = {4: (4, '两当'), 6: (5, '静宁'), 5: (6, '六盘山'), 7: (7, '四坡村')}
+
+
+def picture(name, size, color):
+    data = io.BytesIO()
+    Image.new('RGB', size, color).save(data, format='PNG')
+    return name, 'image/png', data.getvalue()
+
+
 def fixtures(page):
-    picture = io.BytesIO()
-    Image.new('RGB', (300, 460), '#86533b').save(picture, format='PNG')
     document = io.BytesIO()
     with ZipFile(document, 'w') as doc:
         doc.writestr('[Content_Types].xml', '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>')
@@ -36,7 +46,7 @@ def fixtures(page):
             if (++frame === 16) { clearInterval(timer); recorder.stop(); }
         }, 80);
     })''')
-    return [('手绘路线.png', 'image/png', picture.getvalue()), ('研学记录.webm', 'video/webm', bytes(video)),
+    return [picture('手绘路线.png', (300, 460), '#86533b'), ('研学记录.webm', 'video/webm', bytes(video)),
             ('活动记录.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', document.getvalue())]
 
 
@@ -45,16 +55,32 @@ def publish(page, base, station, files):
         page.goto(base + '/admin/collaborative/upload?campaign=1')
         form = page.locator('#teacher-group form')
         csrf = form.locator('[name=csrf]').input_value()
-        group = form.locator(f'[data-group-no="{station}"]').get_attribute('value')
+        number, place = STOPS[station]
+        target = form.locator(f'[data-group-no="{number}"]')
+        expect(target).to_have_text(f'第{number}组 · 第{number}站 {place}')
+        group = target.get_attribute('value')
         for name, mime, data in files:
             response = page.request.post(base + '/admin/collaborative/upload?campaign=1&mode=group', multipart={
                 'csrf': csrf, 'request_id': secrets.token_hex(16), 'group_id': group, 'auto_draft': '1',
                 'files': {'name': name, 'mimeType': mime, 'buffer': data},
             }, max_redirects=0)
             assert response.status == 303, (name, response.status)
+        page.goto(base + f'/admin/collaborative/inbox?campaign=1&group={group}&station={station}')
+        items = page.locator('.collaborative-media-item')
+        expect(items).to_have_count(len(files))
+        for name, _, _ in files:
+            item = items.filter(has_text=name)
+            expect(item).to_contain_text(f'第{number}站 {place}')
+            expect(item).to_contain_text(f'小组：第{number}组')
     page.goto(base + f'/admin/collaborative/publish?campaign=1&station={station}')
-    expect(page.locator('[data-draft-row]')).to_have_count(len(files))
-    page.fill('#d-title', '沿途见闻' * 24 if station == 6 else f'研学手记{station}')
+    rows = page.locator('[data-draft-row]')
+    expect(rows).to_have_count(len(files))
+    if files:
+        expect(page.locator('main h1')).to_have_text(f'第{number}站 · {place}')
+        expect(page.locator('.collaborative-toolbar')).to_contain_text(f'归属：第{number}组')
+        for index, (name, _, _) in enumerate(files):
+            expect(rows.nth(index)).to_contain_text(name)
+    page.fill('#d-title', '沿途见闻' * 24 if station == 6 else f'研学手记{number if files else station}')
     page.fill('#d-proc', '小组的制作记录。' * 120 if station == 6 else '研学活动记录。')
     page.click('[value=publish]')
     expect(page.locator('[value=withdraw]')).to_be_visible()
@@ -66,7 +92,110 @@ def fits(page):
 
 def capture(page, name):
     if output := os.getenv('SMOKE_SCREENSHOTS'):
-        page.screenshot(path=Path(output) / f'exhibit-{name}.png')
+        page.screenshot(path=Path(output) / f'exhibit-{name}.png', timeout=30000)
+
+
+def check_header(page):
+    fits(page)
+    expect(page.locator('.collaborative-brand-text strong')).to_have_text(THEME)
+    expect(page.locator('.collaborative-brand-text small')).to_have_text('十站红色足迹 · 九组科创共创')
+    expect(page.locator('.collaborative-hero h1')).to_have_text(THEME)
+    expect(page.locator('.collaborative-footer span').first).to_have_text(THEME)
+    # Full text in the DOM alone does not catch an ellipsis or an overlaid menu.
+    visible = page.locator('.collaborative-brand-text strong, .collaborative-hero h1, '
+                           '.collaborative-public-links a, .collaborative-public-tools:visible a, '
+                           '.collaborative-public-menu:visible summary')
+    assert visible.evaluate_all('''els => els.every(el => {
+        const r = el.getBoundingClientRect();
+        return el.scrollWidth <= el.clientWidth + 1 &&
+            (getComputedStyle(el).overflowY === 'visible' || el.scrollHeight <= el.clientHeight + 1) &&
+            r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight &&
+            [r.left + 2, r.right - 2].every(x => el.contains(document.elementFromPoint(x, r.y + r.height / 2)));
+    })'''), 'title or navigation clipped or covered'
+
+
+def check_theme_and_stations(page, share):
+    """Read-only checks for a historical session's public /c/… URL."""
+    for width, height in [(1360, 900), (390, 844)]:
+        page.set_viewport_size({'width': width, 'height': height})
+        page.goto(share)
+        expect(page).to_have_title(f'{THEME} · 长征路线')
+        check_header(page)
+        stage = page.locator('#collaborative-map-stage')
+        assert THEME in stage.get_attribute('aria-label')
+        expect(stage).to_have_attribute('data-mode', 'cloud', timeout=30000)
+        capture(page, f'home-{width}')
+
+        stage.evaluate('el => el.scrollIntoView({block:"center", behavior:"instant"})')
+        pins = stage.locator('.collaborative-3d-label[data-station-no="6"], .collaborative-3d-label[data-station-no="5"]')
+        assert pins.evaluate_all('''els => els.every(el => {
+            const r = el.getBoundingClientRect();
+            return [r.left + 5, r.right - 5].every(x => el.contains(document.elementFromPoint(x, r.y + r.height / 2)));
+        })'''), 'map labels clipped or overlapping'
+        for station in (6, 5):
+            number, name = STOPS[station]
+            label = stage.locator(f'.collaborative-3d-label[data-station-no="{station}"]')
+            expect(label.locator('span')).to_have_text([f'{number:02d}', f'{name}({number}组)'])
+            label.click(timeout=30000)
+            expect(stage).to_have_attribute('data-moving', 'false', timeout=30000)
+            panel = page.locator(f'[data-station-panel="{station}"]')
+            expect(panel).to_be_visible()
+            expect(panel.locator('h2')).to_have_text(name)
+            expect(panel.locator('.collaborative-badge')).to_contain_text(f'第{number}组')
+            assert panel.locator('a').evaluate('a => a.href') == f'{share}/station/{station}'
+            if station == 6 and os.getenv('SMOKE_SCREENSHOTS'):
+                # Frame the pair for the handoff, without changing the selected stop.
+                page.evaluate('''() => {
+                    const map = window.CollaborativeMap3D;
+                    map.zoomBy(4 / map.getView().distance);
+                }''')
+                if not stage.get_attribute('data-route-index'):
+                    expect(stage).to_have_attribute('data-detail', '6', timeout=30000)
+                    expect(stage).to_have_attribute('data-imagery', 'ready', timeout=30000)
+                capture(page, f'stations-05-06-{width}')
+        page.locator('.collaborative-public-links').get_by_text('关于课程').click(timeout=30000)
+        expect(page).to_have_title(f'关于课程 · {THEME}')
+        check_header(page)
+        background = page.locator('article section').filter(has_text='课程背景')
+        expect(background.locator('h2')).to_have_text('课程背景')
+        assert background.locator('.collaborative-prose').inner_text().splitlines()[0] == BACKGROUND
+        background.evaluate('el => el.scrollIntoView({block:"center", behavior:"instant"})')
+        capture(page, f'background-{width}')
+
+        page.goto(share + '/station/4')
+        expect(page.locator('h1')).to_have_text('两当')
+        for direction, stations in [('下一站', (6, 5, 7)), ('上一站', (5, 6, 4))]:
+            for station in stations:
+                number, name = STOPS[station]
+                page.get_by_role('link', name=f'{direction}：{name}').click()
+                expect(page.locator('h1')).to_have_text(name)
+                assert page.url == f'{share}/station/{station}'
+                expect(page).to_have_title(f'第{number}站 {name} · {THEME}')
+                meta = page.locator('.collaborative-meta-strip')
+                expect(meta).to_contain_text(f'路线第{number}站')
+                expect(meta).to_contain_text(f'第{number}组负责')
+                expect(page.locator('#works h2')).to_have_text(f'第{number}组 成果展示')
+                if station in (5, 6):
+                    expect(page.locator('.collaborative-task-box')).to_contain_text(f'第{number}组')
+                fits(page)
+
+
+def check_student_tasks(page, base):
+    roster = base + '/admin/collaborative/students?campaign=1'
+    page.goto(roster)
+    page.fill('#collaborative-roster-text', '测试班\t005\t小禾\t5\n测试班\t006\t小星\t6')
+    page.get_by_role('button', name='预览名单').click()
+    page.get_by_role('button', name='确认导入名单').click()
+    for station, student in [(6, '小禾'), (5, '小星')]:
+        number, name = STOPS[station]
+        row = page.locator('.students-table tbody tr').filter(has_text=student)
+        expect(row).to_contain_text(f'第{number}组 · 第{number}站 {name}')
+        page.goto(base + row.locator('a[href^="/m/"]').get_attribute('href'))
+        task = page.locator('.collaborative-space-task')
+        expect(task.locator('.collaborative-space-station span')).to_have_text(f'第{number}站')
+        expect(task.locator('h2')).to_have_text(name)
+        expect(task.locator('p').filter(has_text='任务：')).to_contain_text(f'第{number}组')
+        page.goto(roster)
 
 
 def check_navigation(page, share):
@@ -87,7 +216,7 @@ def check_navigation(page, share):
         nav.get_by_text('关于课程').click()
         expect(page.locator('article')).to_contain_text('全班分享码')
         expect(page.locator('article')).to_contain_text('个人码')
-        fits(page)
+        check_header(page)
         capture(page, width)
 
 
@@ -97,9 +226,14 @@ def check_map(page, share):
     expect(page.locator('#collaborative-map-stage')).to_have_attribute('data-mode', 'cloud', timeout=30000)
     page.locator('[aria-controls="collaborative-course"]').click(timeout=15000)
     expect(page.locator('[data-station-panel="10"]')).to_contain_text('全营成果正在整理')
-    page.locator('.collaborative-order-btn').nth(4).click()
-    expect(page.locator('[data-station-panel="6"]')).to_be_visible()
-    expect(page.locator('.collaborative-map-node.is-active')).to_contain_text('静宁')
+    for station in (6, 5):
+        number, name = STOPS[station]
+        page.locator('.collaborative-order-btn').nth(number - 1).click()
+        expect(page.locator(f'[data-station-panel="{station}"]')).to_be_visible()
+        node = page.locator('.collaborative-map-node.is-active')
+        expect(node).to_have_attribute('data-station-no', str(station))
+        expect(node.locator('.collaborative-map-node-name')).to_have_text(name)
+        expect(node.locator('.collaborative-map-node-num')).to_have_text(str(number))
     page.click('[aria-controls="collaborative-sandbox"]')
     expect(page.locator('#collaborative-map-stage canvas')).to_be_visible(timeout=15000)
     fits(page)
@@ -108,18 +242,23 @@ def check_map(page, share):
 def check_gallery(page, share, doc):
     page.set_viewport_size({'width': 390, 'height': 844})
     page.goto(share + '/works')
-    expect(page.locator('.collaborative-work-card')).to_have_count(2)
-    expect(page.locator('.collaborative-exhibit-progress li')).to_have_count(7)
+    expect(page).to_have_title(f'小组作品 · {THEME}')
+    cards = page.locator('.collaborative-work-card')
+    expect(cards.locator('.collaborative-meta')).to_have_text(['第1组 · 何家冲', '第5组 · 静宁', '第6组 · 六盘山'])
+    expect(page.locator('.collaborative-exhibit-progress li')).to_have_count(6)
     capture(page, 'gallery')
     filters = page.locator('.collaborative-exhibit-filter')
-    expect(filters.locator('form')).to_be_hidden()
-    filters.locator('summary').click()
-    filters.locator('[name=station]').select_option('6')
-    filters.locator('[name=group]').select_option('6')
-    filters.locator('[name=kind]').select_option('video')
-    filters.locator('button').click()
-    expect(page.locator('.collaborative-work-card')).to_have_count(1)
-    expect(page.locator('.collaborative-work-card')).to_contain_text('静宁')
+    for station, kind in [(5, 'image'), (6, 'video')]:
+        number, name = STOPS[station]
+        expect(filters.locator('form')).to_be_hidden()
+        filters.locator('summary').click()
+        filters.locator('[name=station]').select_option(str(station))
+        filters.locator('[name=group]').select_option(str(number))
+        filters.locator('[name=kind]').select_option(kind)
+        filters.locator('button').click()
+        expect(cards).to_have_count(1)
+        expect(cards.locator('.collaborative-meta')).to_have_text(f'第{number}组 · {name}')
+        assert cards.locator('.collaborative-link').evaluate('a => a.href') == f'{share}/station/{station}#works'
     page.locator('.collaborative-work-thumb').click()
     expect(page.locator('#collaborative-lightbox-img')).to_be_visible()
     page.keyboard.press('Escape')
@@ -140,6 +279,9 @@ def check_gallery(page, share, doc):
     expect(page.locator('.collaborative-public-tools').get_by_text('课堂投屏')).to_be_visible()
     expect(page.locator('.collaborative-public-tools').get_by_text('班级纪念册')).to_be_visible()
     fits(page)
+    page.goto(share + '/works?station=6&group=6')
+    expect(cards).to_have_count(0)
+    expect(page.locator('main')).to_contain_text('没有符合条件的公开作品')
 
 
 def check_group_projector(page, base):
@@ -197,9 +339,13 @@ def check_projector(page, share):
     page.wait_for_function('!!document.fullscreenElement')
     page.keyboard.press('PageDown')
     expect(page.locator('h1')).to_have_text('静宁')
+    expect(page).to_have_title(f'课堂展示 · 静宁 · {THEME}')
+    expect(page.locator('.collaborative-present-heading > span')).to_have_text('路线第5站 · 第5组')
+    assert page.url == share + '/present?station=6'
     assert page.evaluate('!!document.fullscreenElement')
     page.get_by_text('小组汇报', exact=True).click()
     expect(page.locator('[data-slide]:visible')).to_have_count(1)
+    expect(page.locator('[data-slide]:visible h3')).to_have_text('手绘路线.png')
     fits(page)
     capture(page, 'report')
     page.locator('.collaborative-media-item img').click()
@@ -221,6 +367,10 @@ def check_projector(page, share):
     fits(page)
     page.keyboard.press('ArrowDown')
     expect(page.locator('h1')).to_have_text('六盘山')
+    expect(page).to_have_title(f'课堂展示 · 六盘山 · {THEME}')
+    expect(page.locator('.collaborative-present-heading > span')).to_have_text('路线第6站 · 第6组')
+    expect(page.locator('[data-slide]:visible h3')).to_have_text('山路记录.png')
+    assert page.url == share + '/present?station=5'
     page.keyboard.press('f')
     page.wait_for_function('!document.fullscreenElement')
     page.set_viewport_size({'width': 1280, 'height': 720})
@@ -241,14 +391,17 @@ def check(base, password):
         page.on('pageerror', lambda e: errors.append(e.message))
         page.goto(base + '/collaborative', wait_until='domcontentloaded')
         share = page.url
+        check_theme_and_stations(page, share)
         check_navigation(page, share)
         page.goto(base + '/admin/login?next=/admin/collaborative')
         page.fill('#username', 'admin')
         page.fill('#password', password)
         page.click('form button')
+        check_student_tasks(page, base)
         files = fixtures(page)
         publish(page, base, 1, [])
         publish(page, base, 6, files)
+        publish(page, base, 5, [picture('山路记录.png', (440, 200), '#46674e')])
         check_gallery(page, share, files[-1][2])
         check_projector(page, share)
         publish(page, base, 10, [])
@@ -258,12 +411,12 @@ def check(base, password):
         expect(page.locator('#collaborative-present-history')).to_be_visible()
         page.get_by_text('全营总结').click()
         expect(page.locator('#collaborative-present-report')).to_be_visible()
-        for station in (6, 10):
+        for station, remaining in [(6, 2), (5, 1), (10, 1)]:
             page.goto(base + f'/admin/collaborative/publish?campaign=1&station={station}')
             page.once('dialog', lambda dialog: dialog.accept())
             page.click('[value=withdraw]')
             page.goto(share + '/works')
-            expect(page.locator('.collaborative-work-card')).to_have_count(1)
+            expect(page.locator('.collaborative-work-card')).to_have_count(remaining)
         expect(page.locator('main')).to_contain_text('全营成果正在整理')
         check_map(page, share)
         check_group_projector(page, base)

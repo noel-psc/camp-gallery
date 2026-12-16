@@ -94,7 +94,7 @@
         <select id="collaborative-target-group" name="group_id" data-collaborative-group-select required>
           <option value="">请选择目标小组（必选）</option>
           {{range .Groups}}
-            <option value="{{.ID}}" data-group-no="{{.GroupNo}}">{{.Name}}{{if not $.Campaign.GroupsOnly}} · 第{{.StationNo}}站 {{.StationName}}{{end}}</option>
+            <option value="{{.ID}}" data-group-no="{{.GroupNo}}">{{.Name}}{{if not $.Campaign.GroupsOnly}} · 第{{.HistoryOrder}}站 {{.StationName}}{{end}}</option>
           {{end}}
         </select>
       </div>

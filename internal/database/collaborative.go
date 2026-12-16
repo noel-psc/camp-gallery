@@ -250,7 +250,7 @@ CREATE TABLE IF NOT EXISTS session_publish_items (
 			deadline = "2026-12-31T23:59:59+08:00"
 		}
 		cfg := collaborative.NewCampaign(collaborative.Course{Historical: true, Map: true})
-		cfg.Slug, cfg.Title = "honglian-2026", "沪皖红联 · 少年长征记"
+		cfg.Slug = "honglian-2026"
 		cfg.ActivityDate, cfg.Deadline, cfg.IsDefault = "2026年12月", deadline, true
 		_, err := collaborative.SeedCampaignTx(tx, cfg)
 		return err

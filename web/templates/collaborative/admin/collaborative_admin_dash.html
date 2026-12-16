@@ -54,7 +54,7 @@
       <tbody>
         {{range .Stations}}
         <tr data-live-station="{{.Station.ID}}">
-          {{if not $.Campaign.GroupsOnly}}<td><strong>{{.Station.HistoryOrder}}. {{.Station.Name}}</strong> <span class="collaborative-meta">活动第{{.Station.StationNo}}站</span></td>{{end}}
+          {{if not $.Campaign.GroupsOnly}}<td><strong>第{{.Station.HistoryOrder}}站 {{.Station.Name}}</strong></td>{{end}}
           {{if or .Station.IsFinale .Group}}
           <td>{{if .Group}}{{.Group.Name}}{{else if $.Campaign.GroupsOnly}}全营成果{{else}}全营共同终点{{end}}</td>
             {{if .Station.IsFinale}}

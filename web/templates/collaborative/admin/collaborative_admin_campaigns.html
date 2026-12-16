@@ -63,7 +63,7 @@
 
   {{if not .Staff}}<section class="collaborative-panel">
     <h2>本期课程</h2>
-    <p>{{if .Campaign.Historical}}沪皖红联 · 少年长征记 · {{end}}{{.Campaign.GroupCount}} 个小组{{if .Campaign.GroupsOnly}}共用本期任务{{else}}，{{.Campaign.StationCount}} 个站点{{end}}{{if not .Campaign.NoFinale}}，另设全营成果{{end}}。</p>
+    <p>{{if .Campaign.Historical}}{{.Campaign.Title}} · {{end}}{{.Campaign.GroupCount}} 个小组{{if .Campaign.GroupsOnly}}共用本期任务{{else}}，{{.Campaign.StationCount}} 个站点{{end}}{{if not .Campaign.NoFinale}}，另设全营成果{{end}}。</p>
     <p>{{if not .Campaign.GroupsOnly}}<a class="collaborative-link" href="/admin/collaborative/stations?campaign={{.Campaign.ID}}">编辑站点与任务</a> · {{end}}<a class="collaborative-link" href="/admin/collaborative/groups?campaign={{.Campaign.ID}}">修改小组名称</a></p>
     <p class="collaborative-meta">可在开设新一期时调整课程安排。已有名单和作品会保留在原期次。</p>
     <a class="collaborative-btn collaborative-btn-soft collaborative-btn-sm" href="/admin/projects">新建项目或开设新一期</a>

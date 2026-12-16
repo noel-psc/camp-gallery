@@ -2,7 +2,7 @@
 <section class="collaborative-panel collaborative-mb">
   <div class="collaborative-toolbar">
     <div>
-      <h1>{{if not .Campaign.GroupsOnly}}第{{.Showcase.StationNo}}站 · {{end}}{{.Showcase.StationName}}</h1>
+      <h1>{{if not .Campaign.GroupsOnly}}第{{.Showcase.HistoryOrder}}站 · {{end}}{{.Showcase.StationName}}</h1>
       <p class="collaborative-meta">
         {{if not .Campaign.GroupsOnly}}归属：{{if .Showcase.IsFinale}}全营共同终点{{else}}{{.Showcase.GroupName}}{{end}} · {{end}}
         {{if .Current.Published}}<span class="collaborative-badge collaborative-badge-green">当前公开：第{{.Current.Version.VersionNo}}版</span>{{else}}<span class="collaborative-badge collaborative-badge-muted">尚未公开发布</span>{{end}}
@@ -13,7 +13,7 @@
       <select name="station" aria-label="切换编辑对象">
         {{range .Stations}}
           {{if not (or .Group .Station.IsFinale)}}{{continue}}{{end}}
-          <option value="{{.Station.ID}}" {{if eq .Station.ID $.Showcase.StationID}}selected{{end}}>{{if $.Campaign.GroupsOnly}}{{.Station.Name}}{{else}}{{.Station.HistoryOrder}}. {{.Station.Name}}（第{{.Station.StationNo}}站）{{end}}{{if .Published}} · 已发布{{end}}</option>
+          <option value="{{.Station.ID}}" {{if eq .Station.ID $.Showcase.StationID}}selected{{end}}>{{if not $.Campaign.GroupsOnly}}第{{.Station.HistoryOrder}}站 {{end}}{{.Station.Name}}{{if .Published}} · 已发布{{end}}</option>
         {{end}}
       </select>
       <button type="submit" class="collaborative-btn collaborative-btn-soft collaborative-btn-sm">切换</button>

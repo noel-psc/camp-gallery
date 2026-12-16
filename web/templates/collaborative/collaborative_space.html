@@ -8,7 +8,7 @@
     <p>{{.Student.ClassName}}　编号 {{.Student.StudentCode}}　<strong>{{.Group.Name}}</strong></p>
     {{if not .Campaign.GroupsOnly}}
     <div class="collaborative-space-station">
-      <span>第{{.Station.StationNo}}站</span>
+      <span>第{{.Station.HistoryOrder}}站</span>
       <h2>{{.Station.Name}}</h2>
     </div>
     {{if .Station.TaskSummary}}

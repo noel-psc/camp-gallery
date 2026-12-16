@@ -118,7 +118,7 @@
       <tr>
         <td><strong>{{.Name}}</strong> <small>编号 {{.StudentCode}}</small></td>
         <td>{{.ClassName}}</td>
-        <td>{{.GroupName}}{{if not $.Campaign.GroupsOnly}} · 第{{.StationNo}}站 {{.StationName}}{{end}}</td>
+        <td>{{.GroupName}}{{if not $.Campaign.GroupsOnly}} · 第{{.HistoryOrder}}站 {{.StationName}}{{end}}</td>
         <td>{{if .AssetCount}}已提交 {{.AssetCount}} 件{{else}}未提交{{end}}</td>
         <td class="roster-controls"><div class="roster-row">
           <a href="/m/{{.Token}}" target="_blank" rel="noopener">查看</a>

@@ -27,6 +27,15 @@ type collaborativeStationView struct {
 	Version    collaborative.PublishVersion
 }
 
+// Show the group explicitly where an old link or a reordered stop could
+// otherwise be mistaken for the group number.
+func (v *collaborativeStationView) MapGroupNo() int {
+	if g := v.Group; g != nil && (g.GroupNo != v.Station.HistoryOrder || g.GroupNo != v.Station.StationNo) {
+		return g.GroupNo
+	}
+	return 0
+}
+
 type collaborativeFinaleSection struct {
 	Role  string
 	Label string

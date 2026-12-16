@@ -150,6 +150,60 @@ func collaborativeExportManifest(t *testing.T, files map[string]string, name str
 	return rows
 }
 
+func TestCollaborativeExportRouteOrder(t *testing.T) {
+	s := newTestSite(t)
+	s.login(t)
+	camp := collaborativeDefaultCampaign(t, s.app)
+	ctx := t.Context()
+	if _, _, _, err := collaborative.CommitRoster(ctx, s.app.db, camp.ID, "一班,005,小林,5\n一班,006,小周,6", false); err != nil {
+		t.Fatal(err)
+	}
+	students, err := collaborative.ListStudents(ctx, s.app.db, camp.ID)
+	if err != nil || len(students) != 2 {
+		t.Fatalf("students: %d, err: %v", len(students), err)
+	}
+	for _, student := range students {
+		s.post(t, "/m/"+student.Token+"/upload", url.Values{
+			"title": {student.GroupName}, "body": {student.Name + "的记录"}, "request_id": {identity.Token()},
+		}, 303)
+		assets, err := collaborative.ListAssets(ctx, s.app.db, collaborative.AssetFilter{CampaignID: camp.ID, StudentID: student.ID})
+		if err != nil || len(assets) != 1 {
+			t.Fatalf("%s assets: %d, err: %v", student.GroupName, len(assets), err)
+		}
+		s.post(t, fmt.Sprintf("/admin/collaborative/publish?campaign=%d&station=%d", camp.ID, assets[0].StationID), url.Values{
+			"action": {"publish"}, "draft_title": {student.GroupName + "成果"}, "draft_version": {"1"}, "item_asset_id": {fmt.Sprint(assets[0].ID)},
+		}, 303)
+	}
+	data := s.get(t, fmt.Sprintf("/admin/collaborative/export?campaign=%d", camp.ID), 200)
+	files := exportContents(t, strings.NewReader(data), int64(len(data)))
+	roster := collaborativeExportManifest(t, files, "学生名单.csv")
+	assets := collaborativeExportManifest(t, files, "素材与成果关联清单.csv")
+	items := collaborativeExportManifest(t, files, "发布条目清单.csv")
+	if len(roster) != 2 || len(assets) != 2 || len(items) != 2 {
+		t.Fatalf("exported students, assets, items: %d, %d, %d", len(roster), len(assets), len(items))
+	}
+	byGroup := map[string]map[string]string{}
+	for _, asset := range assets {
+		byGroup[asset["小组"]] = asset
+	}
+	for i, station := range []string{"静宁", "六盘山"} {
+		no := fmt.Sprint(i + 5)
+		group := "第" + no + "组"
+		student, asset, item := roster[i], byGroup[group], items[i]
+		if student["小组号"] != no || student["对应站号"] != no || student["对应站点"] != station || student["个人访问路径"] != "/m/"+students[i].Token {
+			t.Errorf("%s roster: wrong station or personal link", group)
+		}
+		if asset["站点"] != "第"+no+"站 "+station || !strings.HasPrefix(asset["导出路径"], "原始素材/"+group+"-"+station+"/") ||
+			asset["已发布引用"] != "第"+no+"站("+station+")/v1/"+item["公开ID"] {
+			t.Errorf("%s asset: %v", group, asset)
+		}
+		if item["站号"] != no || item["站点"] != station || !strings.HasPrefix(item["导出路径"], "已发布成果/第0"+no+"站_"+station+"/") ||
+			files[item["导出路径"]] != group+"\n\n"+students[i].Name+"的记录" {
+			t.Errorf("%s publication: %v", group, item)
+		}
+	}
+}
+
 func TestCollaborativeExportAfterRosterTransfer(t *testing.T) {
 	s := newTestSite(t)
 	s.login(t)
@@ -206,9 +260,9 @@ func TestCollaborativeExportAfterRosterTransfer(t *testing.T) {
 		}
 	}
 	personal, shared, all := byScope["student"], byScope["group"], byScope["camp"]
-	if len(rows) != 3 || personal["小组"] != second.GroupName || personal["站点"] != fmt.Sprintf("第%d站 %s", second.StationNo, second.StationName) ||
+	if len(rows) != 3 || personal["小组"] != second.GroupName || personal["站点"] != fmt.Sprintf("第%d站 %s", second.HistoryOrder, second.StationName) ||
 		!strings.HasPrefix(personal["导出路径"], fmt.Sprintf("原始素材/第%d组-%s/%s_%s/", second.GroupNo, second.StationName, first.StudentCode, first.Name)) ||
-		!strings.HasPrefix(personal["已发布引用"], fmt.Sprintf("第%d站(%s)/v1/", first.StationNo, first.StationName)) {
+		!strings.HasPrefix(personal["已发布引用"], fmt.Sprintf("第%d站(%s)/v1/", first.HistoryOrder, first.StationName)) {
 		t.Fatalf("personal work must follow the current group but link to the original publication: %v", personal)
 	}
 	if shared["小组"] != first.GroupName || !strings.HasPrefix(shared["导出路径"], fmt.Sprintf("原始素材/第%d组-%s/小组直传/", first.GroupNo, first.StationName)) ||

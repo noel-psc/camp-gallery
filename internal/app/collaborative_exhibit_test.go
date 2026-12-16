@@ -297,16 +297,18 @@ func TestCollaborativeExhibitProgressAndFilters(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		query string
-		want  bool
+		want  string
 	}{
-		{"group=6&station=6&kind=note", true},
-		{"group=6&station=5", false},
-		{"station=6&kind=image", false},
-		{"group=6&kind=video", false},
-		{"station=6&kind=doc", false},
+		{"group=5&station=6&kind=note", "静宁"},
+		{"group=6&station=5&kind=note", "六盘山"},
+		{"group=5&station=5", ""},
+		{"group=6&station=6", ""},
+		{"station=6&kind=image", ""},
+		{"group=6&kind=video", ""},
+		{"station=6&kind=doc", ""},
 	} {
 		page := s.get(t, works+"?"+tc.query, 200)
-		if strings.Contains(page, "静宁小记") != tc.want || strings.Contains(page, "六盘山小记") {
+		if strings.Contains(page, "静宁小记") != (tc.want == "静宁") || strings.Contains(page, "六盘山小记") != (tc.want == "六盘山") {
 			t.Errorf("incorrect results for %q", tc.query)
 		}
 	}

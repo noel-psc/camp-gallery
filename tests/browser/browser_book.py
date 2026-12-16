@@ -1,11 +1,9 @@
-import io
 import os
 from pathlib import Path
 
-from PIL import Image
 from playwright.sync_api import expect
 
-from browser_exhibit import fits, publish
+from browser_exhibit import THEME, fits, picture, publish
 
 
 def check_book(page, base, password):
@@ -21,23 +19,25 @@ def check_book(page, base, password):
     page.click('form button')
     page.goto(base + '/admin/collaborative/stations')
     expect(page.locator('textarea[name=task_summary]').first).to_be_visible()
-    pictures = []
-    for width, height in [(180, 320), (640, 360)]:
-        data = io.BytesIO()
-        Image.new('RGB', (width, height), '#9b5448').save(data, format='PNG')
-        pictures.append((f'{width}.png', 'image/png', data.getvalue()))
-    publish(page, base, 5, pictures)
-    publish(page, base, 6, pictures[:1])
+    publish(page, base, 6, [picture('静宁手绘.png', (180, 320), '#9b5448')])
+    publish(page, base, 5, [picture('山口.png', (180, 320), '#46674e'),
+                            picture('山路.png', (640, 360), '#86533b')])
     page.goto(base + '/admin/collaborative/upload')
     page.fill('#teacher-camp textarea', '全班的最后一站')
     page.click('#teacher-camp button[type=submit]')
+    expect(page.locator('.collaborative-media-item').filter(has_text='全班的最后一站')).to_be_visible()
     page.goto(base + '/admin/collaborative/publish?campaign=1&station=10')
     page.fill('#d-title', '我们的合影与回忆')
     page.click('[name=add_asset_id]')
     page.click('[value=publish]')
     expect(page.locator('[value=withdraw]')).to_be_visible()
     page.goto(share + '/book')
-    expect(page.locator('article .heading strong')).to_have_text(['静宁 · 第6组', '六盘山 · 第5组', '永坪 · 全营共同终点'])
+    expect(page).to_have_title(f'{THEME} · 班级纪念册')
+    expect(page.locator('header h1')).to_have_text(THEME)
+    expect(page.locator('header ol b')).to_have_text(['05', '06', '10'])
+    expect(page.locator('header ol strong')).to_have_text(['静宁', '六盘山', '永坪'])
+    headings = ['静宁 · 第5组', '六盘山 · 第6组', '永坪 · 全营共同终点']
+    expect(page.locator('article .heading strong')).to_have_text(headings)
     expect(page.locator('main')).to_contain_text('全班的最后一站')
     expect(page.locator('nav button')).to_be_visible()
     assert page.locator('img').evaluate_all('(imgs) => imgs.length === 4 && imgs.every(i => i.naturalWidth > 0)')
@@ -50,6 +50,13 @@ def check_book(page, base, password):
             page.screenshot(path=Path(output) / f'book-{width}.png')
     page.emulate_media(media='print')
     expect(page.locator('nav')).to_be_hidden()
+    expect(page.locator('header h1')).to_be_visible()
+    expect(page.locator('article .heading b')).to_have_text(['05', '06', '10'])
+    expect(page.locator('article .heading strong:visible')).to_have_text(headings)
+    for station, captions in [(6, ['静宁手绘.png']), (5, ['山口.png', '山路.png'])]:
+        article = page.locator(f'#station-{station}')
+        expect(article.locator('figcaption:visible')).to_have_text(captions)
+        assert article.locator('.source a').first.evaluate('a => a.href') == f'{share}/station/{station}#works'
     assert page.locator('article').first.evaluate('e => getComputedStyle(e).breakBefore') == 'page'
     assert page.locator('article').evaluate_all('''els => els.every(e => {
         const source = e.querySelector('.source');

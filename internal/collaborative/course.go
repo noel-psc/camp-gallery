@@ -56,9 +56,10 @@ func NewCampaign(options ...Course) Campaign {
 		NoFinale:     settings.NoFinale,
 		GroupCount:   settings.Groups,
 		StationCount: settings.Stations,
+		Title:        MarchTitle,
 		Subtitle:     "十站红色足迹 · 九组科创共创",
 		Intro:        "沿着何家冲到永坪的十个历史节点，9个学习小组用照片、视频、制作记录和故事感想，把课内探究与课后回看留存在同一张长征路线图上。",
-		AboutBG:      "“沪皖红联 · 少年长征记”以红二十五军等红色长征足迹为主线，结合四年级学生认知特点，用 10 个代表性节点串联起历史故事与线下科创挑战。",
+		AboutBG:      "“" + MarchTitle + "”以红二十五军等红色长征足迹为主线，结合四年级学生认知特点，用 10 个代表性节点串联起历史故事与线下科创挑战。",
 		AboutSchool:  "本网站承接校本综合实践与跨学科课程记录：课堂上以小组协作、手工制作、游戏闯关和情景演绎为主，网站负责过程留存、教师精选发布与课后回看。",
 		AboutMethod:  "全营设置 10 个活动节点与 9 个学生小组（前 9 站每站对应 1 组，第 10 站永坪为全营共同终点）。每位同学拥有独立个人二维码，先由本人或老师上传素材，再经老师整理并发布到公开路线。",
 		AboutSources: "各站历史时间、地点和背景故事均由项目组审核后在后台维护，并保留可点击资料来源链接；路线连线仅作课程路线示意，不作为精确行军轨迹。",
@@ -184,23 +185,17 @@ func seedCollaborativeRoute(tx *sql.Tx, campaignID int64, cfg Campaign) error {
 				st.IsFinale, st.Name = true, "汇报交流"
 			}
 		}
-		sres, err := tx.Exec(`INSERT INTO session_stations (campaign_id,station_no,history_order,name,hist_time,location,map_x,map_y,story,source_label,source_url,task_summary,is_finale)
+		_, err := tx.Exec(`INSERT INTO session_stations (campaign_id,station_no,history_order,name,hist_time,location,map_x,map_y,story,source_label,source_url,task_summary,is_finale)
 			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 			campaignID, st.StationNo, st.HistoryOrder, st.Name, st.HistTime, st.Location, st.MapX, st.MapY, st.Story, st.SourceLabel, st.SourceURL, st.TaskSummary, session.Flag(st.IsFinale))
 		if err != nil {
 			return err
 		}
-		if no <= cfg.GroupCount {
-			sid, err := sres.LastInsertId()
-			if err != nil {
-				return err
-			}
-			if _, err := tx.Exec("INSERT INTO session_groups (campaign_id,group_no,name,station_id) VALUES (?,?,?,?)", campaignID, no, fmt.Sprintf("第%d组", no), sid); err != nil {
-				return err
-			}
-		}
 	}
-	return nil
+	_, err := tx.Exec(`INSERT INTO session_groups (campaign_id,group_no,name,station_id)
+		SELECT campaign_id,history_order,'第'||history_order||'组',id FROM session_stations
+		WHERE campaign_id=? AND history_order<=? ORDER BY history_order`, campaignID, cfg.GroupCount)
+	return err
 }
 
 func copyCollaborativeSessionRoute(tx *sql.Tx, source, target int64) error {

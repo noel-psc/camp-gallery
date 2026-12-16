@@ -13,7 +13,6 @@ import (
 	"sweet-camp/internal/access"
 	"sweet-camp/internal/collaborative"
 	"sweet-camp/internal/project"
-	"sweet-camp/internal/textutil"
 )
 
 func (a *App) projects(w http.ResponseWriter, r *http.Request) {
@@ -89,12 +88,13 @@ func (a *App) saveProject(r *http.Request, id int64) (string, error) {
 		return "", err
 	}
 	defer tx.Rollback()
-	var kind, projectTitle, task string
+	var current project.Project
 	if id > 0 {
-		if err := tx.QueryRowContext(ctx, `SELECT kind,title,task FROM projects WHERE id=?`, id).Scan(&kind, &projectTitle, &task); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT kind,title,task FROM projects WHERE id=?`, id).Scan(&current.Kind, &current.Title, &current.Task); err != nil {
 			return "", err
 		}
 	}
+	kind, task := current.Kind, current.Task
 	if access.From(ctx) != nil && field("action") != "task" {
 		return "", &uploadError{403, "仅总管理员可管理项目"}
 	}
@@ -224,7 +224,8 @@ func (a *App) saveProject(r *http.Request, id int64) (string, error) {
 		}
 		title := field("title")
 		if title == "" {
-			title = textutil.Truncate(projectTitle, 60) + fmt.Sprintf(" · 第%d期", number)
+			current.Kind = kind
+			title = current.SessionTitle(number)
 		}
 		if utf8.RuneCountInString(title) > 80 {
 			return invalid("本期名称不能超过 80 字")

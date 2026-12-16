@@ -248,7 +248,7 @@ func (a *App) collaborativeStationDetail(w http.ResponseWriter, r *http.Request)
 	}
 	title, active := current.Station.Name+" · "+camp.Title, "works"
 	if !camp.GroupsOnly {
-		title, active = fmt.Sprintf("第%d站 %s", no, title), "route"
+		title, active = fmt.Sprintf("第%d站 %s", current.Station.HistoryOrder, title), "route"
 	}
 	a.collaborativeRender(w, r, "collaborative_station", collaborativePage{
 		Title:          title,

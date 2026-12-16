@@ -100,7 +100,7 @@
   <label>本期任务（选填）<textarea name="task" rows="2" maxlength="2000" placeholder="留空则不显示任务">{{.Task}}</textarea></label>
   <details>
     <summary>自定义本期名称<span class="story-choice">与创作提示</span>（选填）</summary>
-    <label>本期名称<input name="title" maxlength="80" placeholder="{{.Title}} · 第{{.Next}}期"></label>
+    <label>本期名称<input name="title" maxlength="80" placeholder="{{.SessionTitle .Next}}"></label>
     {{template "story-choice" false}}
   </details>
   {{if .Sessions}}

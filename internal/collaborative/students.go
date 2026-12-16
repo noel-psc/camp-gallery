@@ -14,26 +14,26 @@ import (
 func GetStudentByToken(ctx context.Context, db *sql.DB, token string) (Student, error) {
 	var s Student
 	err := db.QueryRowContext(ctx, `SELECT s.id,s.campaign_id,s.class_name,s.student_code,s.name,s.group_id,s.token,s.token_reset_at,s.created_at,
-		g.group_no,g.name,st.station_no,st.name
+		g.group_no,g.name,st.station_no,st.name,st.history_order
 		FROM session_students s
 		JOIN session_groups g ON g.id=s.group_id AND g.campaign_id=s.campaign_id
 		JOIN session_stations st ON st.id=g.station_id AND st.campaign_id=g.campaign_id
 		WHERE s.token=?`, token).Scan(
 		&s.ID, &s.CampaignID, &s.ClassName, &s.StudentCode, &s.Name, &s.GroupID, &s.Token, &s.TokenResetAt, &s.CreatedAt,
-		&s.GroupNo, &s.GroupName, &s.StationNo, &s.StationName)
+		&s.GroupNo, &s.GroupName, &s.StationNo, &s.StationName, &s.HistoryOrder)
 	return s, err
 }
 
 func GetStudentByID(ctx context.Context, db *sql.DB, campaignID, studentID int64) (Student, error) {
 	var s Student
 	err := db.QueryRowContext(ctx, `SELECT s.id,s.campaign_id,s.class_name,s.student_code,s.name,s.group_id,s.token,s.token_reset_at,s.created_at,
-		g.group_no,g.name,st.station_no,st.name
+		g.group_no,g.name,st.station_no,st.name,st.history_order
 		FROM session_students s
 		JOIN session_groups g ON g.id=s.group_id AND g.campaign_id=s.campaign_id
 		JOIN session_stations st ON st.id=g.station_id AND st.campaign_id=g.campaign_id
 		WHERE s.campaign_id=? AND s.id=?`, campaignID, studentID).Scan(
 		&s.ID, &s.CampaignID, &s.ClassName, &s.StudentCode, &s.Name, &s.GroupID, &s.Token, &s.TokenResetAt, &s.CreatedAt,
-		&s.GroupNo, &s.GroupName, &s.StationNo, &s.StationName)
+		&s.GroupNo, &s.GroupName, &s.StationNo, &s.StationName, &s.HistoryOrder)
 	return s, err
 }
 
@@ -44,7 +44,7 @@ type collaborativeReader interface {
 
 func ListStudents(ctx context.Context, db collaborativeReader, campaignID int64) ([]Student, error) {
 	rows, err := db.QueryContext(ctx, `SELECT s.id,s.campaign_id,s.class_name,s.student_code,s.name,s.group_id,s.token,s.token_reset_at,s.created_at,
-		g.group_no,g.name,st.station_no,st.name,
+		g.group_no,g.name,st.station_no,st.name,st.history_order,
 		(SELECT count(*) FROM group_assets a WHERE a.student_id=s.id AND a.campaign_id=s.campaign_id AND a.deleted_by_student=0)
 		FROM session_students s
 		JOIN session_groups g ON g.id=s.group_id AND g.campaign_id=s.campaign_id
@@ -59,7 +59,7 @@ func ListStudents(ctx context.Context, db collaborativeReader, campaignID int64)
 	for rows.Next() {
 		var s Student
 		if err := rows.Scan(&s.ID, &s.CampaignID, &s.ClassName, &s.StudentCode, &s.Name, &s.GroupID, &s.Token, &s.TokenResetAt, &s.CreatedAt,
-			&s.GroupNo, &s.GroupName, &s.StationNo, &s.StationName, &s.AssetCount); err != nil {
+			&s.GroupNo, &s.GroupName, &s.StationNo, &s.StationName, &s.HistoryOrder, &s.AssetCount); err != nil {
 			return nil, err
 		}
 		list = append(list, s)

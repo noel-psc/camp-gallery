@@ -7,6 +7,7 @@ import (
 
 	"sweet-camp/internal/access"
 	"sweet-camp/internal/collaborative"
+	"sweet-camp/internal/textutil"
 )
 
 type Project struct {
@@ -88,6 +89,16 @@ func (p Project) Summary() string {
 	}
 	return fmt.Sprintf("共 %d 期，已登记 %d 所学校，%d 人次，%d 件作品", len(p.Sessions), len(schools), students, works)
 }
+
+// The march theme is printed verbatim. The period is already shown by the
+// project list and session picker, separately from the public title.
+func (p Project) SessionTitle(number int64) string {
+	if p.Kind == "collaborative" && p.Title == collaborative.MarchTitle {
+		return p.Title
+	}
+	return textutil.Truncate(p.Title, 60) + fmt.Sprintf(" · 第%d期", number)
+}
+
 func (p Project) Next() int64 {
 	if len(p.Sessions) == 0 {
 		return 1

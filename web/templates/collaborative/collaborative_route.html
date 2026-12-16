@@ -43,7 +43,7 @@
           <g class="collaborative-course-arrows" aria-hidden="true"></g>
           {{range .Stations}}
           <g role="button" tabindex="0" data-station-select="{{.Station.StationNo}}" data-station-no="{{.Station.StationNo}}"
-             aria-pressed="{{eq .Station.StationNo $.ActiveStationNo}}" aria-label="第{{.Station.HistoryOrder}}站 {{.Station.Name}}"
+             aria-pressed="{{eq .Station.StationNo $.ActiveStationNo}}" aria-label="第{{.Station.HistoryOrder}}站 {{.Station.Name}}{{with .Group}}，第{{.GroupNo}}组{{end}}"
              class="collaborative-map-node {{if .Published}}is-published{{end}} {{if eq .Station.StationNo $.ActiveStationNo}}is-active{{end}}">
             <circle class="collaborative-map-node-halo" cx="{{.PinX}}" cy="{{.PinY}}" r="25"/>
             {{if .Station.IsFinale}}<circle class="collaborative-map-node-finale-ring" cx="{{.PinX}}" cy="{{.PinY}}" r="21"/>{{end}}
@@ -82,7 +82,7 @@
            {{if useRouteTiles}}data-route-index="{{asset "map-route-v1.json"}}"{{end}}
            class="collaborative-map-stage"
            role="region"
-           aria-label="沪皖红联少年长征记十节点 3D 立体地形路线图"
+           aria-label="{{.Campaign.Title}} · 十节点 3D 立体地形路线图"
            data-geojson-url="{{asset "vendor/map-region.geo.json"}}"
            data-dem-url="{{asset "vendor/map-dem.bin"}}"
            data-terrain-url="{{asset "vendor/map-terrain.bin"}}"
@@ -163,13 +163,14 @@
               {{end}}
               data-station-select="{{.Station.StationNo}}"
               data-history-order="{{.Station.HistoryOrder}}"
+              {{with .MapGroupNo}}data-group-no="{{.}}"{{end}}
               data-map-x="{{.Station.MapX}}"
               data-map-y="{{.Station.MapY}}"
               data-name="{{.Station.Name}}"
               data-published="{{.Published}}"
               data-finale="{{.Station.IsFinale}}"
               aria-pressed="{{if eq .Station.StationNo $.ActiveStationNo}}true{{else}}false{{end}}">
-        <small>{{printf "%02d" .Station.HistoryOrder}}{{if and .Group (ne .Group.GroupNo .Station.HistoryOrder)}}·{{.Group.GroupNo}}组{{end}}</small>
+        <small>{{printf "%02d" .Station.HistoryOrder}}{{with .MapGroupNo}}·{{.}}组{{end}}</small>
         <strong>{{.Station.Name}}</strong>
       </button>
       {{end}}
@@ -206,7 +207,7 @@
          data-station-no="{{.Station.StationNo}}"
          href="{{$.SharePath}}/station/{{.Station.StationNo}}">
         <div>
-          <strong>{{.Station.HistoryOrder}}. {{.Station.Name}}</strong>
+          <strong>{{.Station.Name}}</strong>
           <div class="collaborative-meta">{{.Badge}}{{with .Station.HistTime}} · {{.}}{{end}}</div>
           {{if not $.Campaign.MapEnabled}}{{with .Station.TaskSummary}}<div>{{.}}</div>{{end}}{{end}}
         </div>

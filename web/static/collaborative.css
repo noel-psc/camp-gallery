@@ -89,7 +89,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
 .collaborative-public { overflow-wrap: anywhere; }
 .collaborative-public .collaborative-header-inner, .collaborative-public .collaborative-nav { flex-wrap: nowrap; }
 .collaborative-public .collaborative-brand, .collaborative-public .collaborative-brand-text { min-width: 0; }
-.collaborative-public .collaborative-brand-text > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.collaborative-brand-text, .collaborative-hero h1 { word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; }
 .collaborative-public-links, .collaborative-public-tools { display: flex; gap: 16px; white-space: nowrap; }
 .collaborative-public-tools { border-left: 1px solid var(--collaborative-border); padding-left: 16px; }
 .collaborative-public-menu { display: none; }

@@ -48,7 +48,7 @@
         <select id="collaborative-group-lock" data-campaign="{{.Campaign.ID}}">
           <option value="">不锁定（每次手动选）</option>
           {{range .Groups}}
-            <option value="{{.GroupNo}}">{{.Name}}{{if not $.Campaign.GroupsOnly}}（第{{.StationNo}}站 {{.StationName}}）{{end}}</option>
+            <option value="{{.GroupNo}}">{{.Name}}{{if not $.Campaign.GroupsOnly}}（第{{.HistoryOrder}}站 {{.StationName}}）{{end}}</option>
           {{end}}
         </select>
         <span class="collaborative-badge {{if .Campaign.Editable .Now}}collaborative-badge-green{{else}}collaborative-badge-muted{{end}}">{{.Campaign.StatusLabel .Now}}</span>

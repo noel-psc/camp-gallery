@@ -69,8 +69,8 @@ func (c Campaign) StatusLabel(now time.Time) string {
 type Station struct {
 	ID           int64
 	CampaignID   int64
-	StationNo    int
-	HistoryOrder int
+	StationNo    int // Stable key for links and map assets.
+	HistoryOrder int // Station number shown along the route.
 	Name         string
 	HistTime     string
 	Location     string
@@ -84,16 +84,13 @@ type Station struct {
 }
 
 func (s Station) DisplayBadge(group *Group) string {
+	label := "教学站"
 	if s.IsFinale {
-		return fmt.Sprintf("第%d站 · 全营共同终点", s.StationNo)
+		label = "全营共同终点"
+	} else if group != nil {
+		label = group.Name
 	}
-	if group != nil && s.StationNo == s.HistoryOrder {
-		return fmt.Sprintf("第%d站 · %s", s.StationNo, group.Name)
-	}
-	if group != nil {
-		return fmt.Sprintf("路线第%d站 · %s（活动第%d站）", s.HistoryOrder, group.Name, s.StationNo)
-	}
-	return fmt.Sprintf("第%d站 · 教学站", s.StationNo)
+	return fmt.Sprintf("第%d站 · %s", s.HistoryOrder, label)
 }
 
 type Group struct {
@@ -122,11 +119,12 @@ type Student struct {
 	TokenResetAt string
 	CreatedAt    string
 
-	GroupNo     int
-	GroupName   string
-	StationNo   int
-	StationName string
-	AssetCount  int
+	GroupNo      int
+	GroupName    string
+	StationNo    int
+	StationName  string
+	HistoryOrder int
+	AssetCount   int
 }
 
 type Asset struct {
@@ -151,14 +149,15 @@ type Asset struct {
 	DeletedByStudent bool
 	CreatedAt        string
 
-	StudentName string
-	ClassName   string
-	StudentCode string
-	GroupNo     int
-	GroupName   string
-	StationNo   int
-	StationName string
-	IsPublished bool
+	StudentName  string
+	ClassName    string
+	StudentCode  string
+	GroupNo      int
+	GroupName    string
+	StationNo    int
+	StationName  string
+	HistoryOrder int
+	IsPublished  bool
 }
 
 func (a Asset) SourceLabel() string {
@@ -213,12 +212,13 @@ type Showcase struct {
 	PublishedVersionID int64
 	UpdatedAt          string
 
-	StationNo   int
-	StationName string
-	GroupNo     int
-	GroupName   string
-	IsFinale    bool
-	GroupsOnly  bool
+	StationNo    int
+	StationName  string
+	HistoryOrder int
+	GroupNo      int
+	GroupName    string
+	IsFinale     bool
+	GroupsOnly   bool
 }
 
 type PublishVersion struct {

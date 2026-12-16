@@ -1,7 +1,7 @@
 {{define "content"}}
 <section class="collaborative-panel collaborative-mb">
   <h1>站点与任务</h1>
-  <p class="collaborative-meta">本期共 {{.Campaign.StationCount}} 站。修改课程排序会交换两个站点的展示顺序，不改变站号和分组。教学站只展示课程内容，不收取作品。</p>
+  <p class="collaborative-meta">本期共 {{.Campaign.StationCount}} 站。调整课程排序会交换两站的展示顺序，站点链接和分组不变。教学站只展示课程内容，不收取作品。</p>
   {{if .Campaign.MapEnabled}}
   <p class="collaborative-meta">{{if .Campaign.Historical}}地标经纬度固定，地理信息待核对。调整标签不会改变地标位置或路线。{{else}}坐标决定站点在课程示意图上的位置。{{end}}调大 X 向右移，调大 Y 向下移。</p>
   {{end}}
@@ -12,7 +12,7 @@
   {{$st := $sv.Station}}
   <details class="collaborative-station-fold" {{if eq $idx 0}}open{{end}}>
     <summary>
-      <span>{{$st.HistoryOrder}}. {{$st.Name}} · <span class="collaborative-meta">{{$sv.Badge}}</span></span>
+      <span>{{$st.Name}} · <span class="collaborative-meta">{{$sv.Badge}}</span></span>
       <span class="collaborative-meta">{{$st.HistTime}}{{if and $st.HistTime $st.Location}} · {{end}}{{$st.Location}}</span>
     </summary>
     <form class="collaborative-form" method="post" action="/admin/collaborative/stations?campaign={{$.Campaign.ID}}">
@@ -37,7 +37,7 @@
         <p class="collaborative-meta">写明本站需要准备的材料和活动步骤。{{if $sv.Group}}请说明本组要提交的作品。{{end}}学生和家长都能看到。</p>
         <textarea id="task-{{$st.ID}}" name="task_summary" rows="4">{{$st.TaskSummary}}</textarea>
       </div>
-      {{if not $.Staff}}<div><button type="submit" class="collaborative-btn collaborative-btn-sm">保存第{{$st.StationNo}}站</button></div>{{end}}
+      {{if not $.Staff}}<div><button type="submit" class="collaborative-btn collaborative-btn-sm">保存第{{$st.HistoryOrder}}站</button></div>{{end}}
     </form>
   </details>
   {{end}}

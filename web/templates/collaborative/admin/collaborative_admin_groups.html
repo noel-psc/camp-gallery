@@ -7,13 +7,13 @@
 <section class="collaborative-panel">
   <div class="collaborative-table-wrap">
     <table class="collaborative-table">
-      <thead><tr><th>组号</th><th>小组名称</th>{{if not .Campaign.GroupsOnly}}<th>对应活动站点</th>{{end}}<th>学生人数</th><th>成果状态</th><th>修改名称</th></tr></thead>
+      <thead><tr><th>组号</th><th>小组名称</th>{{if not .Campaign.GroupsOnly}}<th>对应站点</th>{{end}}<th>学生人数</th><th>成果状态</th><th>修改名称</th></tr></thead>
       <tbody>
         {{range .Groups}}
         <tr>
           <td><strong>{{.GroupNo}}</strong></td>
           <td>{{.Name}}</td>
-          {{if not $.Campaign.GroupsOnly}}<td>{{.StationName}}（活动第{{.StationNo}}站，课程顺序 {{.HistoryOrder}}）</td>{{end}}
+          {{if not $.Campaign.GroupsOnly}}<td>第{{.HistoryOrder}}站 {{.StationName}}</td>{{end}}
           <td>{{.StudentCount}} 人</td>
           <td>{{if .Published}}<span class="collaborative-badge collaborative-badge-green">已发布</span>{{else}}<span class="collaborative-badge collaborative-badge-muted">整理中</span>{{end}}</td>
           <td>

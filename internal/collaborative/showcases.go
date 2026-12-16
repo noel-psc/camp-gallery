@@ -15,7 +15,7 @@ func GetShowcaseByStation(ctx context.Context, db collaborativeReader, campaignI
 	var finale int
 	err := db.QueryRowContext(ctx, `SELECT sh.id,sh.campaign_id,sh.scope,sh.group_id,sh.station_id,
 		sh.draft_title,sh.draft_summary,sh.draft_process,sh.draft_reflection,sh.draft_cover_asset_id,sh.draft_items_json,sh.draft_version,sh.published_version_id,sh.updated_at,
-		st.station_no,st.name,COALESCE(g.group_no,0),COALESCE(g.name,''),st.is_finale,c.groups_only
+		st.station_no,st.name,st.history_order,COALESCE(g.group_no,0),COALESCE(g.name,''),st.is_finale,c.groups_only
 		FROM session_showcases sh
 		JOIN collaborative_sessions c ON c.id=sh.campaign_id
 		JOIN session_stations st ON st.id=sh.station_id AND st.campaign_id=sh.campaign_id
@@ -23,7 +23,7 @@ func GetShowcaseByStation(ctx context.Context, db collaborativeReader, campaignI
 		WHERE sh.campaign_id=? AND sh.station_id=?`, campaignID, stationID).Scan(
 		&sh.ID, &sh.CampaignID, &sh.Scope, &gid, &sh.StationID,
 		&sh.DraftTitle, &sh.DraftSummary, &sh.DraftProcess, &sh.DraftReflection, &sh.DraftCoverAssetID, &sh.DraftItemsJSON, &sh.DraftVersion, &pubID, &sh.UpdatedAt,
-		&sh.StationNo, &sh.StationName, &sh.GroupNo, &sh.GroupName, &finale, &sh.GroupsOnly)
+		&sh.StationNo, &sh.StationName, &sh.HistoryOrder, &sh.GroupNo, &sh.GroupName, &finale, &sh.GroupsOnly)
 	sh.GroupID = gid.Int64
 	sh.PublishedVersionID = pubID.Int64
 	sh.IsFinale = finale != 0
@@ -33,7 +33,7 @@ func GetShowcaseByStation(ctx context.Context, db collaborativeReader, campaignI
 func ListShowcases(ctx context.Context, db *sql.DB, campaignID int64) ([]Showcase, error) {
 	rows, err := db.QueryContext(ctx, `SELECT sh.id,sh.campaign_id,sh.scope,sh.group_id,sh.station_id,
 		sh.draft_title,sh.draft_summary,sh.draft_process,sh.draft_reflection,sh.draft_cover_asset_id,sh.draft_items_json,sh.draft_version,sh.published_version_id,sh.updated_at,
-		st.station_no,st.name,COALESCE(g.group_no,0),COALESCE(g.name,''),st.is_finale,c.groups_only
+		st.station_no,st.name,st.history_order,COALESCE(g.group_no,0),COALESCE(g.name,''),st.is_finale,c.groups_only
 		FROM session_showcases sh
 		JOIN collaborative_sessions c ON c.id=sh.campaign_id
 		JOIN session_stations st ON st.id=sh.station_id AND st.campaign_id=sh.campaign_id
@@ -51,7 +51,7 @@ func ListShowcases(ctx context.Context, db *sql.DB, campaignID int64) ([]Showcas
 		var finale int
 		if err := rows.Scan(&sh.ID, &sh.CampaignID, &sh.Scope, &gid, &sh.StationID,
 			&sh.DraftTitle, &sh.DraftSummary, &sh.DraftProcess, &sh.DraftReflection, &sh.DraftCoverAssetID, &sh.DraftItemsJSON, &sh.DraftVersion, &pubID, &sh.UpdatedAt,
-			&sh.StationNo, &sh.StationName, &sh.GroupNo, &sh.GroupName, &finale, &sh.GroupsOnly); err != nil {
+			&sh.StationNo, &sh.StationName, &sh.HistoryOrder, &sh.GroupNo, &sh.GroupName, &finale, &sh.GroupsOnly); err != nil {
 			return nil, err
 		}
 		sh.GroupID = gid.Int64
