@@ -27,7 +27,9 @@
 
 ## 本地启动
 
-安装 Go 1.27 或更新版本，在项目目录执行：
+安装 Go 1.27 或更新版本、Node.js 24 和 pnpm 12.21.0（可用 `npm install -g pnpm@12.21.0` 安装）。使用 Docker Compose 时无需在宿主机安装这些工具。
+
+首次启动，在项目目录执行：
 
 ```bash
 cp .env.example .env
@@ -38,9 +40,13 @@ chmod 600 .env
 ./run.sh
 ```
 
-打开 `http://127.0.0.1:8000`，管理入口为 `/admin`。程序自动读取当前目录的 `.env`，已设置的环境变量优先。`run.sh` 会先进入项目目录。也可以编译运行：
+打开 `http://127.0.0.1:8000`，管理入口为 `/admin`。程序自动读取当前目录的 `.env`，已设置的环境变量优先。
+
+`./run.sh` 在项目目录安装锁定的依赖、构建小组研学教师名单页，再启动 Go 服务。修改 `frontend/` 后重新运行脚本。要单独编译可执行文件，请按以下顺序构建，让 Go 将 `web/static/dist/roster.js` 嵌入程序：
 
 ```bash
+pnpm install --frozen-lockfile
+pnpm build
 go build -o camp ./cmd/camp
 ./camp
 ```
@@ -212,9 +218,12 @@ sudo bash ./update.sh
 ## 检查与容量验证
 
 ```bash
+pnpm install --frozen-lockfile
+pnpm typecheck
+pnpm build
 go test -race -v ./...
 go vet ./...
-node --test tests/js/test_upload.js
+node --test tests/js/test_*.js
 ```
 
 Go 集成测试覆盖旧库迁移、二维码与 token 保留、多活动隔离、名单重复导入、CSRF、文件类型和大小限制、上传幂等、超时清理、Range、ZIP、归档，以及慢上传时首页和健康检查仍可响应。并发用例在本机通过真实 HTTP 同时提交 81 个各 1 MiB 的测试图片，检查全部作品入库、文件完整及保存并发上限。
@@ -234,6 +243,7 @@ Go 集成测试覆盖旧库迁移、二维码与 token 保留、多活动隔离�
 - `internal/project/`、`session/`、`roster/`、`access/`：开期与课程复用、截止时间、名单、教师权限。
 - `internal/individual/`、`collaborative/`、`submission/`：个人空间、小组草稿与发布快照、提交统计。
 - `internal/database/`、`storage/`、`media/`、`jobs/`、`export/`：数据库升级、OSS、预览、后台任务和导出规则。
+- `frontend/roster.tsx`：小组研学教师名单的 React + TypeScript 入口。`pnpm build` 生成的 `web/static/dist/` 不提交到仓库。
 - `web/`：嵌入的模板与静态资源。`tests/` 下按 browser、js、ops 和 terrain 分类。
 
 普通 8 位 PNG 和基线 JPEG 可生成长边 480 和 1280 的预览，最大 4800 万像素，单边不超过 12000。渐进式 JPEG 等其他编码仍限制在 1600 万像素。升级前已失败的预览可由总管理员从「任务与记录」重试，不需要学生重新上传。

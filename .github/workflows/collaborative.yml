@@ -21,15 +21,19 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-      - uses: actions/setup-node@v5
+      - uses: pnpm/setup@fa36a5ef7dcdefc3a7cb25655c122e00cf6e636e # v3.1.2
         with:
-          node-version: 24
+          runtime: node@24
+          install: false
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm build
       - run: go vet ./...
       - name: Go regression including legacy HTTP
         run: go test -short ./...
       - run: node --test tests/js/test_*.js
       - name: Check teacher, upload, live progress and print clients
-        run: npx --yes --package=typescript@7.0.2 tsc --allowJs --checkJs --noEmit --target es2020 web/static/collaborative-upload.js web/static/collaborative-book.js web/static/live.js web/static/chunks.js web/static/teacher.js web/static/team.js web/static/projects.js
+        run: pnpm exec tsc --ignoreConfig --allowJs --checkJs --noEmit --target es2020 web/static/collaborative-upload.js web/static/collaborative-book.js web/static/live.js web/static/chunks.js web/static/teacher.js web/static/team.js web/static/projects.js
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
@@ -66,6 +70,12 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
+      - uses: pnpm/setup@fa36a5ef7dcdefc3a7cb25655c122e00cf6e636e # v3.1.2
+        with:
+          runtime: node@24
+          install: false
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
       - run: go test -count=1 -v -run '^(TestEightyOneConcurrentUploads|TestCollaborativeScenario06LimitsThumbnailsAnd81Concurrency|TestCollaborativeRouteTileConcurrency|TestMixedTeacherClassroom)$' ./internal/app
   browser:
     if: github.event_name == 'workflow_dispatch' && inputs.suite == 'browser'
@@ -76,6 +86,12 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
+      - uses: pnpm/setup@fa36a5ef7dcdefc3a7cb25655c122e00cf6e636e # v3.1.2
+        with:
+          runtime: node@24
+          install: false
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'

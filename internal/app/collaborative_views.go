@@ -76,15 +76,12 @@ type collaborativePage struct {
 	CurrentAdminPath string
 	FreeSpace        string
 	PublicShareURL   string
+	Roster           *collaborativeRoster
 	RosterText       string
 	RosterSources    []individual.Activity
 	RosterSourceID   int64
 	Preview          *roster.Preview
 	Students         []collaborative.Student
-	Search           string
-	ClassFilter      string
-	Classes          []string
-	Submission       string
 	Progress         map[int64]submission.Progress
 	Inbox            collaborativeInboxPager
 	StationIDFilter  int64

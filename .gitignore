@@ -8,6 +8,8 @@ data/
 /camp-gallery
 *.test
 coverage.out
+node_modules/
+/web/static/dist/
 
 # Local agent instructions
 /AGENTS.md

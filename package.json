@@ -1,0 +1,19 @@
+{
+  "name": "camp-gallery",
+  "private": true,
+  "packageManager": "pnpm@12.21.0",
+  "scripts": {
+    "build": "esbuild frontend/roster.tsx --bundle --minify --platform=browser --target=es2020 --jsx=automatic --outfile=web/static/dist/roster.js",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2"
+  }
+}

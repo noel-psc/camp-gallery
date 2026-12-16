@@ -1,11 +1,15 @@
 // @ts-check
 (() => {
   'use strict';
-  if (!window.EventSource) return;
   const status = /** @type {HTMLElement} */ (document.getElementById('live-status'));
+  if (!window.EventSource) {
+    status.textContent = '刷新页面查看最新进度';
+    return;
+  }
+  const roster = status.hasAttribute('data-live-roster');
   const campaign = status.dataset.liveCampaign;
   const activity = status.dataset.liveActivity;
-  const url = campaign ? `/admin/live?campaign=${campaign}` : activity ? `/admin/live?activity=${activity}` : '/admin/live';
+  const url = campaign ? `/admin/live?campaign=${campaign}${roster ? '&view=roster' : ''}` : activity ? `/admin/live?activity=${activity}` : '/admin/live';
   const desk = document.querySelector('.session-desk');
   const rows = document.querySelectorAll('.wb-row, .session-desk');
 
@@ -119,10 +123,16 @@
     source = new EventSource(url);
     watchdog();
     source.addEventListener('progress', (event) => {
-      const periods = JSON.parse(/** @type {MessageEvent} */ (event).data);
-      if (campaign && !desk) dashboard(periods[`campaign-${campaign}`]);
-      else workbench(periods);
-      if (status.textContent !== '进度实时更新。') status.textContent = '进度实时更新。';
+      if (roster) {
+        status.dataset.connected = 'true';
+        status.dispatchEvent(new Event('rosterchange'));
+      } else {
+        const periods = JSON.parse(/** @type {MessageEvent} */ (event).data);
+        if (campaign && !desk) dashboard(periods[`campaign-${campaign}`]);
+        else workbench(periods);
+      }
+      const message = roster ? '实时更新' : '进度实时更新。';
+      if (status.textContent !== message) status.textContent = message;
       delay = 1000;
       watchdog();
     });

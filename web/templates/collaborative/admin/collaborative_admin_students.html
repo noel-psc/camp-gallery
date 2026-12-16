@@ -30,7 +30,13 @@
     </div>
   </form>
   {{else}}
-  <h1>学生名单</h1>
+  <header class="classroom-heading" id="roster">
+    <div>
+      <h1>学生名单</h1>
+      <p>{{with .Roster.School}}{{.}} · {{end}}第{{.Roster.Period}}期{{with .Campaign.ActivityDate}} · {{.}}{{end}}</p>
+    </div>
+    <span id="live-status" role="status" data-live-campaign="{{.Campaign.ID}}" data-live-roster>正在连接…</span>
+  </header>
   {{if and .CanManage (not .Campaign.Archived)}}
   <div class="roster-imports">
     <details class="roster-import" {{if or (not .StatsStudents) .RosterText .Error}}open{{end}}>
@@ -81,72 +87,12 @@
   </div>
   {{end}}
 
-  <form method="get" action="/admin/collaborative/students#roster" id="roster">
-    <input type="hidden" name="campaign" value="{{.Campaign.ID}}">
-    <div class="roster-filters">
-      <input id="search" type="search" name="q" value="{{.Search}}" maxlength="80" placeholder="姓名、编号或班级" aria-label="搜索姓名、编号或班级" enterkeyhint="search">
-      <select name="class" aria-label="班级">
-        <option value="">全部班级</option>
-        {{range .Classes}}<option value="{{.}}" {{if eq . $.ClassFilter}}selected{{end}}>{{.}}</option>{{end}}
-      </select>
-      <select name="group" aria-label="按小组筛选">
-        <option value="">全部小组</option>
-        {{range .Groups}}<option value="{{.GroupNo}}" {{if eq $.GroupFilter .GroupNo}}selected{{end}}>{{.Name}}</option>{{end}}
-      </select>
-      <select name="submission" aria-label="提交状态">
-        <option value="">全部状态</option>
-        <option value="missing" {{if eq .Submission "missing"}}selected{{end}}>未提交</option>
-        <option value="submitted" {{if eq .Submission "submitted"}}selected{{end}}>已提交</option>
-      </select>
-      <button class="roster-primary">筛选</button>
-      {{if or .Search .ClassFilter .GroupFilter .Submission}}<a href="/admin/collaborative/students?campaign={{.Campaign.ID}}#roster">清除筛选</a>{{end}}
-    </div>
-    <div class="roster-row">
-      <strong>共 {{len .Students}} 人</strong>
-      {{if and .CanManage .StatsStudents}}
-      <button formaction="/admin/collaborative/qr-zip">下载学生二维码 ZIP</button>
-      <button name="format" value="csv">导出筛选名单</button>
-      <small>按筛选条件打包，每人一张 PNG，文件名为学号和姓名，如 001小禾.png。</small>
-      {{end}}
-    </div>
-  </form>
-  {{if .Students}}
-  <table class="roster-table students-table" aria-label="学生名单">
-    <thead><tr><th>学生</th><th>班级</th><th>小组{{if not .Campaign.GroupsOnly}}与站点{{end}}</th><th>提交状态</th><th>操作</th></tr></thead>
-    <tbody>{{range .Students}}
-      {{$st := .}}
-      <tr>
-        <td><strong>{{.Name}}</strong> <small>编号 {{.StudentCode}}</small></td>
-        <td>{{.ClassName}}</td>
-        <td>{{.GroupName}}{{if not $.Campaign.GroupsOnly}} · 第{{.HistoryOrder}}站 {{.StationName}}{{end}}</td>
-        <td>{{if .AssetCount}}已提交 {{.AssetCount}} 件{{else}}未提交{{end}}</td>
-        <td class="roster-controls"><div class="roster-row">
-          <a href="/m/{{.Token}}" target="_blank" rel="noopener">查看</a>
-          <a class="roster-upload" href="/admin/collaborative/upload?campaign={{$.Campaign.ID}}&amp;student={{.ID}}#teacher-student">{{if $.Campaign.Archived}}补录{{else}}代传{{end}}</a>
-          {{if $.CanManage}}
-          <a href="/admin/collaborative/qr-zip?campaign={{$.Campaign.ID}}&amp;student={{.ID}}">下载二维码</a>
-          {{if not $.Campaign.Archived}}
-          <details>
-            <summary>修改信息</summary>
-            <form method="post" action="/admin/collaborative/students?campaign={{$.Campaign.ID}}">
-              <input type="hidden" name="csrf" value="{{$.CSRF}}">
-              <input type="hidden" name="student_id" value="{{.ID}}">
-              <input type="text" name="name" value="{{.Name}}" maxlength="80" required aria-label="姓名">
-              <select name="group_no" aria-label="小组">
-                {{range $.Groups}}<option value="{{.GroupNo}}" {{if eq .GroupNo $st.GroupNo}}selected{{end}}>{{.Name}}</option>{{end}}
-              </select>
-              <button class="roster-primary" name="action" value="update_student">保存</button>
-              <button class="roster-error" name="action" value="reset_token" data-confirm="重置后原二维码立即失效，原作品保留，需重新下载并发送新二维码。确定重置吗？">重置访问码</button>
-            </form>
-          </details>
-          {{end}}
-          {{end}}
-        </div></td>
-      </tr>
-    {{end}}</tbody>
-  </table>
-  {{else if .StatsStudents}}<p>没有符合条件的学生。请核对姓名、编号或清除筛选。</p>
-  {{else}}<p>本期还没有学生。{{if not .CanManage}}请联系本期负责人导入名单。{{end}}</p>{{end}}
+  <script type="application/json" id="roster-data">{{.Roster}}</script>
+  <div id="classroom-list" data-csrf="{{.CSRF}}">
+    <noscript>请启用 JavaScript 查看名单和提交进度。</noscript>
+  </div>
+  <script src="{{asset "dist/roster.js"}}" defer></script>
+  <script src="{{asset "live.js"}}" defer></script>
   {{if .CanManage}}<div class="roster-row roster-footer">
     <a href="/admin/collaborative/qr/share?campaign={{.Campaign.ID}}" download="全班公开分享码.png">下载全班公开分享码</a>
   </div>{{end}}

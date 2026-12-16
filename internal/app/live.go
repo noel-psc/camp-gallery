@@ -224,6 +224,7 @@ func (a *App) liveProgress(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	roster := campaign != 0 && r.URL.Query().Get("view") == "roster"
 	if r.Method == http.MethodHead {
 		return // EventSource doesn't expose the HTTP status on a rejected reconnect.
 	}
@@ -252,7 +253,21 @@ func (a *App) liveProgress(w http.ResponseWriter, r *http.Request) {
 		var data []byte
 		var err error
 		if !heartbeat {
-			data, err = a.liveSnapshot(r.Context(), campaign, activity)
+			if roster {
+				// Two students can swap submission states in one notification window.
+				// Compare individual counts locally; never send the comparison key.
+				var state string
+				err = a.db.QueryRowContext(r.Context(), `SELECT json_group_array(json_array(
+					c.archived,g.id,g.name,st.name,st.history_order,s.id,s.name,s.token_reset_at,
+					(SELECT count(*) FROM group_assets a WHERE a.student_id=s.id AND a.campaign_id=c.id AND a.deleted_by_student=0)
+				) ORDER BY g.id,s.id) FROM collaborative_sessions c
+				JOIN session_groups g ON g.campaign_id=c.id JOIN session_stations st ON st.id=g.station_id
+				LEFT JOIN session_students s ON s.group_id=g.id AND s.campaign_id=c.id WHERE c.id=?`, campaign).Scan(&state)
+				signature := sha256.Sum256([]byte(state))
+				data = signature[:]
+			} else {
+				data, err = a.liveSnapshot(r.Context(), campaign, activity)
+			}
 		}
 		// Check again *after* reading the counts. A role may have been removed
 		// while this reader waited for the single SQLite connection.
@@ -287,7 +302,11 @@ func (a *App) liveProgress(w http.ResponseWriter, r *http.Request) {
 		if bytes.Equal(data, last) {
 			return true
 		}
-		if !send("progress", data) {
+		payload := data
+		if roster {
+			payload = []byte("{}")
+		}
+		if !send("progress", payload) {
 			return false
 		}
 		last = data

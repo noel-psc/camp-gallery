@@ -85,9 +85,15 @@ def check_staff(browser, base, password):
     owner.click('[value=withdraw]')
     expect(owner.locator('[value=withdraw]')).to_have_count(0)
     owner.goto(base + '/admin/team')
+    first.goto(base + '/admin/collaborative/students?campaign=1')
+    expect(first.locator('#live-status')).to_have_text('实时更新')
+    expect(first.locator('.empty-roster')).to_contain_text('请联系负责人导入名单')
+    expect(first.locator('.roster-imports, .downloads')).to_have_count(0)
     member = owner.locator('#collaborative-1 .team-member').filter(has_text='east')
     member.locator('button').click()
     expect(member).to_have_count(0)
+    expect(first.get_by_role('alert')).to_contain_text('登录状态或活动权限已变更')
+    expect(first.locator('#classroom-list')).to_have_count(0)
     assert first.request.get(draft, max_redirects=0).status == 403
     assert teachers[-1].request.get(draft).status == 200
     admin.set_viewport_size({'width': 390, 'height': 844})

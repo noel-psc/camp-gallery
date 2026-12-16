@@ -21,6 +21,47 @@ import (
 	"sweet-camp/internal/textutil"
 )
 
+// Only the fields needed by the roster, shared by the initial page and refreshes.
+type collaborativeRoster struct {
+	Campaign   int64           `json:"campaign"`
+	School     string          `json:"school"`
+	Period     int             `json:"period"`
+	Archived   bool            `json:"archived"`
+	CanManage  bool            `json:"canManage"`
+	GroupsOnly bool            `json:"groupsOnly"`
+	Classes    []string        `json:"classes"`
+	Groups     []rosterGroup   `json:"groups"`
+	Students   []rosterStudent `json:"students"`
+	Total      int             `json:"total"`
+	Submitted  int             `json:"submitted"`
+	Filters    rosterFilters   `json:"filters"`
+	QRURL      string          `json:"qrURL"`
+}
+
+type rosterGroup struct {
+	No      int    `json:"no"`
+	Name    string `json:"name"`
+	Station string `json:"station"`
+	Order   int    `json:"order"`
+}
+
+type rosterStudent struct {
+	ID        int64  `json:"id"`
+	Name      string `json:"name"`
+	Code      string `json:"code"`
+	ClassName string `json:"className"`
+	Group     int    `json:"group"`
+	Works     int    `json:"works"`
+	Href      string `json:"href"`
+}
+
+type rosterFilters struct {
+	Q          string `json:"q"`
+	Class      string `json:"class"`
+	Group      string `json:"group"`
+	Submission string `json:"submission"`
+}
+
 func (a *App) collaborativeAdminStudentTemplate(w http.ResponseWriter, r *http.Request) {
 	camp, ok := a.collaborativeAdminCampaignFromQuery(w, r)
 	if !ok {
@@ -36,13 +77,28 @@ func (a *App) collaborativeAdminStudents(w http.ResponseWriter, r *http.Request)
 	if !ok {
 		return
 	}
-	page, err := a.collaborativeAdminBasePage(r.Context(), camp, "students", "/admin/collaborative/students", "学生名单 · "+camp.Title)
+	q := r.URL.Query()
+	exportCSV := r.Method == http.MethodGet && q.Get("format") == "csv"
+	refresh := r.Method == http.MethodGet && q.Get("view") == "roster"
+	var page collaborativePage
+	var err error
+	switch {
+	case exportCSV:
+		if !a.collaborativeAdminRequireManage(w, r, camp.ID) {
+			return
+		}
+	case refresh:
+		page.CanManage = access.CanManage(r.Context(), "collaborative", camp.ID)
+		page.Groups, err = collaborative.ListGroups(r.Context(), a.db, camp.ID)
+	default:
+		page, err = a.collaborativeAdminBasePage(r.Context(), camp, "students", "/admin/collaborative/students", "学生名单 · "+camp.Title)
+	}
 	if err != nil {
 		a.internal(w, r, err)
 		return
 	}
-	if !camp.Archived && page.CanManage {
-		if raw := r.URL.Query().Get("from_period"); raw != "" && r.Method == http.MethodGet {
+	if !refresh && !exportCSV && !camp.Archived && page.CanManage {
+		if raw := q.Get("from_period"); raw != "" && r.Method == http.MethodGet {
 			period, parseErr := parseID(raw)
 			if parseErr != nil {
 				a.fail(w, r, 400, "请选择有效的来源期次")
@@ -219,16 +275,34 @@ func (a *App) collaborativeAdminStudents(w http.ResponseWriter, r *http.Request)
 			a.internal(w, r, err)
 			return
 		}
-		page.filterRoster(r.URL.Query(), students)
-	}
-	if r.Method == http.MethodGet && r.URL.Query().Get("format") == "csv" {
-		if !a.collaborativeAdminRequireManage(w, r, camp.ID) {
+		if exportCSV {
+			page.filterRoster(q, students)
+			if err := writeSubmissions(w, camp.Title, nil, page.Students); err != nil {
+				a.logger.Error("export submissions", "error", err)
+			}
 			return
 		}
-		if err := writeSubmissions(w, camp.Title, nil, page.Students); err != nil {
-			a.logger.Error("export submissions", "error", err)
+		page.StatsStudents = len(students)
+		view := &collaborativeRoster{
+			Campaign: camp.ID, Archived: camp.Archived, CanManage: page.CanManage, GroupsOnly: camp.GroupsOnly,
+			Groups: make([]rosterGroup, len(page.Groups)), Classes: []string{}, Students: make([]rosterStudent, 0, len(students)),
 		}
-		return
+		if err := a.db.QueryRowContext(r.Context(), `SELECT school,session_no FROM project_sessions WHERE kind='collaborative' AND activity_id=?`, camp.ID).Scan(&view.School, &view.Period); err != nil {
+			a.internal(w, r, err)
+			return
+		}
+		for i, g := range page.Groups {
+			view.Groups[i] = rosterGroup{No: g.GroupNo, Name: g.Name, Station: g.StationName, Order: g.HistoryOrder}
+		}
+		if page.CanManage && len(students) > 0 {
+			view.QRURL = "/admin/collaborative/qr-zip"
+		}
+		page.Roster = view
+		page.filterRoster(q, students)
+		if refresh {
+			writeJSON(w, http.StatusOK, view)
+			return
+		}
 	}
 	code := 200
 	if page.Error != "" {
@@ -237,29 +311,52 @@ func (a *App) collaborativeAdminStudents(w http.ResponseWriter, r *http.Request)
 	a.collaborativeRender(w, r, "collaborative_admin_students", page, code)
 }
 
+// The page and refresh use the same selection as CSV and QR downloads. Only
+// the roster view needs class options and counts before the status filter.
 func (page *collaborativePage) filterRoster(q url.Values, students []collaborative.Student) {
-	page.StatsStudents = len(students)
-	page.GroupFilter, _ = strconv.Atoi(q.Get("group"))
-	page.Search = textutil.Truncate(q.Get("q"), 80)
-	page.Submission = q.Get("submission")
-	page.ClassFilter = strings.TrimSpace(q.Get("class"))
-	terms := strings.Fields(strings.ToLower(page.Search))
-	classes := make(map[string]bool)
-	page.Students = students[:0]
-	for _, st := range students {
-		if !classes[st.ClassName] {
-			classes[st.ClassName] = true
-			page.Classes = append(page.Classes, st.ClassName)
-		}
-		if page.StudentIDFilter != 0 && st.ID != page.StudentIDFilter || page.GroupFilter > 0 && st.GroupNo != page.GroupFilter {
-			continue
-		}
-		if page.ClassFilter != "" && page.ClassFilter != st.ClassName {
-			continue
-		}
-		if submission.Matches(page.Submission, st.AssetCount) && matchesRoster(terms, st.ClassName, st.StudentCode, st.Name) {
-			page.Students = append(page.Students, st)
-		}
+	filters := rosterFilters{
+		Q: textutil.Truncate(q.Get("q"), 80), Class: strings.TrimSpace(q.Get("class")),
+		Group: q.Get("group"), Submission: q.Get("submission"),
 	}
-	slices.Sort(page.Classes)
+	group, _ := strconv.Atoi(filters.Group)
+	terms := strings.Fields(strings.ToLower(filters.Q))
+	view := page.Roster
+	classes := make(map[string]bool)
+	if view == nil {
+		page.Students = students[:0]
+	}
+	for i := range students {
+		st := &students[i]
+		if view != nil && !classes[st.ClassName] {
+			classes[st.ClassName] = true
+			view.Classes = append(view.Classes, st.ClassName)
+		}
+		if page.StudentIDFilter != 0 && st.ID != page.StudentIDFilter || group > 0 && st.GroupNo != group {
+			continue
+		}
+		if filters.Class != "" && filters.Class != st.ClassName || !matchesRoster(terms, st.ClassName, st.StudentCode, st.Name) {
+			continue
+		}
+		if view != nil {
+			view.Total++
+			if st.AssetCount > 0 {
+				view.Submitted++
+			}
+		}
+		if !submission.Matches(filters.Submission, st.AssetCount) {
+			continue
+		}
+		if view == nil {
+			page.Students = append(page.Students, *st)
+			continue
+		}
+		view.Students = append(view.Students, rosterStudent{
+			ID: st.ID, Name: st.Name, Code: st.StudentCode, ClassName: st.ClassName,
+			Group: st.GroupNo, Works: st.AssetCount, Href: "/m/" + url.PathEscape(st.Token),
+		})
+	}
+	if view != nil {
+		view.Filters = filters
+		slices.Sort(view.Classes)
+	}
 }

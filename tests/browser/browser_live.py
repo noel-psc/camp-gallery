@@ -57,6 +57,13 @@ def check_live(browser, base, password):
     teacher.select_option('#s-grp', '1')
     teacher.get_by_role('button', name='新增学生').click()
     expect(group.locator('a[title="查看本组未交名单"]')).to_have_text('0 / 1')
+    roster = context.new_page()
+    roster.goto(base + group.locator('a[title="查看本组未交名单"]').get_attribute('href'))
+    expect(roster.locator('#live-status')).to_have_text('实时更新')
+    expect(roster.locator('.state-tabs [aria-pressed=true]')).to_have_text('未交 1')
+    roster.on('framenavigated', lambda _: navigations.append(True))
+    teacher.locator('.student-actions summary').click()
+    teacher.locator('.student-edit [name=name]').fill('小禾同学')
     student.goto(base + teacher.locator('a[href^="/m/"]').first.get_attribute('href'))
     student.get_by_role('button', name='写感想').click()
     student.fill('#collaborative-work-body', '从第一站出发。')
@@ -65,6 +72,14 @@ def check_live(browser, base, password):
     expect(group.locator('a[title="查看本组未交名单"]')).to_have_text('1 / 1')
     expect(group.locator('[data-live-assets]')).to_have_text('1')
     expect(red.locator('dd')).to_have_text(['1 人', '1 人', '0 人', '1 件'])
+    expect(teacher.locator('.students-table tbody')).to_contain_text('已交 1 件')
+    expect(teacher.locator('.student-edit [name=name]')).to_have_value('小禾同学')
+    expect(roster.locator('.state-tabs [aria-pressed=true]')).to_have_text('未交 0')
+    expect(roster.locator('.students-table tbody')).to_contain_text('小禾')
+    expect(roster.locator('[name=format]')).to_be_disabled()
+    roster.get_by_role('button', name='更新名单').click()
+    expect(roster.locator('.students-table')).to_have_count(0)
+    expect(roster.locator('.empty-roster')).to_be_visible()
     teacher.goto(base + '/admin/collaborative/upload?campaign=1')
     teacher.fill('#teacher-camp textarea', '全营合影说明')
     teacher.click('#teacher-camp button[type=submit]')
@@ -92,9 +107,9 @@ def check_live(browser, base, password):
 
     teacher.click('#teacher-menu-toggle')
     teacher.get_by_role('button', name='退出', exact=True).click()
-    for page in (board, dashboard):
+    for page in (board, dashboard, roster):
         expect(page.get_by_role('alert')).to_contain_text('登录状态或活动权限已变更')
-        expect(page.locator('.wb-progress, .collaborative-kpi-row')).to_have_count(0)
+        expect(page.locator('.wb-progress, .collaborative-kpi-row, #classroom-list')).to_have_count(0)
     assert not navigations, 'the classroom counters must update without reloading either teacher page'
     assert not errors, errors
     student.close()

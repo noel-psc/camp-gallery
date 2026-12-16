@@ -231,6 +231,22 @@ func TestLiveCountsAndGroupProgress(t *testing.T) {
 	}
 }
 
+func TestLiveRosterChangeWithoutCountChange(t *testing.T) {
+	s := newTestSite(t)
+	s.login(t)
+	student := collaborativeSeedRoster(t, s, 1, 1)[0]
+	stream := openLive(t, s, "/admin/live?campaign=1&view=roster")
+	if stream.event(t, "progress") != "{}" {
+		t.Fatal("initial roster signal must contain no student data")
+	}
+	s.post(t, "/admin/collaborative/students?campaign=1", url.Values{
+		"action": {"update_student"}, "student_id": {fmt.Sprint(student.ID)}, "name": {"新名字"}, "group_no": {"1"},
+	}, 303)
+	if stream.event(t, "progress") != "{}" {
+		t.Fatal("roster signal should invalidate matching rows without sending the name")
+	}
+}
+
 func TestLiveExpiryRejectsNextUpdate(t *testing.T) {
 	s := newTestSite(t)
 	start := time.Now()
