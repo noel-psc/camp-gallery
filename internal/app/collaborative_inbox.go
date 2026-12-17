@@ -23,7 +23,7 @@ func (a *App) loadCollaborativeEditorStations(ctx context.Context, page *collabo
 	if err != nil {
 		return err
 	}
-	page.GroupPublished = progress.GroupPublished
+	page.Live = progress
 	page.Progress = make(map[int64]liveStation, len(progress.Stations))
 	for _, station := range progress.Stations {
 		page.Progress[station.ID] = station

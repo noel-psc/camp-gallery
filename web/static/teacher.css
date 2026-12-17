@@ -1,48 +1,91 @@
 body.teacher-site {
-  --green: #17634f; --muted: #566c64; --line: #dce5e0; --surface: #fff; --ink: #192f2b;
-  --collaborative-crimson: var(--green); --collaborative-crimson-deep: #164d40;
-  --collaborative-cream: #f7f9f8; --collaborative-border: var(--line); --collaborative-border-soft: #e4ece7;
-  --collaborative-ink: var(--ink); --collaborative-muted: var(--muted); --collaborative-radius: 8px;
+  --ink: #28312d; --muted: #625e56; --line: #e5dcd0; --surface: #fff; --sage: #dde7d9;
+  --teacher-red: #bc3834; --teacher-deep: #7f2526; --teacher-edge: #a18e80;
+  --green: var(--teacher-red); --danger: var(--teacher-deep);
+  --collaborative-crimson: var(--teacher-red); --collaborative-crimson-deep: var(--teacher-deep);
+  --collaborative-cream: #fbf6ee; --collaborative-border: var(--line); --collaborative-border-soft: #efe7db;
+  --collaborative-ink: var(--ink); --collaborative-muted: var(--muted); --collaborative-radius: 12px;
   background: var(--collaborative-cream); color: var(--ink);
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-family: 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif;
 }
-.teacher-header { background: white; border-bottom: 1px solid var(--line); font-size: 15px; }
-.teacher-bar, #teacher-menu form { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.teacher-bar { max-width: 1184px; margin: auto; padding-inline: 32px; min-height: 52px; }
-.teacher-home, .teacher-back { color: var(--green); text-decoration: none; font-weight: 650; }
-.teacher-header :is(a, button, summary), .teacher-back { padding-block: 10px; min-height: 44px; cursor: pointer; }
-.teacher-header button { color: var(--green); border: 0; background: none; padding-inline: 8px; white-space: nowrap; }
-.teacher-more { position: relative; font-size: 14px; }
-.teacher-more summary { color: var(--muted); }
-#teacher-menu { position: absolute; z-index: 20; top: 100%; right: 0; width: min(260px, 85vw); padding: 6px 14px; background: white; border: 1px solid var(--line); border-radius: 6px; }
-#teacher-menu form { margin: 0; overflow-wrap: anywhere; }
-.teacher-back { display: inline-block; font-size: 14px; margin-bottom: 8px; }
-.teacher-back::before { content: '‹'; margin-right: 7px; }
-.teacher-header :is(a, button, summary):hover, .teacher-back:hover, .period-links a:hover, .period-tabs a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.teacher-site [hidden] { display: none !important; }
+.teacher-site .flash-success { background: var(--sage); color: #3f5947; }
 .teacher-site :is(.collaborative-main, .admin-page) { max-width: 1184px; padding: 24px 32px 72px; margin-inline: auto; }
+.teacher-site :is(a, button, summary, input, select, textarea):focus-visible,
+.teacher-login :is(a, button, input):focus-visible { outline: 3px solid #7f2526; outline-offset: 3px; }
+
+/* Navigation, disclosure controls and secondary actions have the same hit area. */
+body.teacher-site :where(
+  .teacher-action, .teacher-back, .period-tabs a, .teacher-more button, .teacher-more summary, .group-settings summary, .locked-group button,
+  .roster button, .roster summary, .roster-row > a, .roster-filters > a, .student-actions a,
+  .editor summary, .editor .collaborative-text-btn, .editor .collaborative-btn-soft,
+  .editor-asset > div > a, .editor :where(a[download]:not(.editor-share-qr)),
+  .course-book summary, .course-book .collaborative-btn-soft, .course-book .button-soft,
+  .course-links a, .settings-revert, :where(#station-selector) a,
+  .workbench .button-soft, .workbench .text-button, .workbench summary,
+  .team-period .wb-period a, .wb-filters a, .ops .wb-heading a, .ops > a, :where(#download-refresh)
+) {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  max-width: 100%; min-width: 44px; min-height: 44px; padding: 9px 12px;
+  color: var(--teacher-deep); background: white; border: 1px solid var(--teacher-edge); border-radius: 7px;
+  font-size: 14px; font-weight: 600; line-height: 1.45; text-decoration: none; text-align: center;
+  overflow-wrap: anywhere; cursor: pointer;
+}
+.teacher-site :where(.teacher-more, .group-settings, .roster details, .editor details, .workbench details, .course-book details) > summary {
+  display: list-item; width: fit-content; text-align: left; padding-block: 10px;
+}
+.teacher-site :where(.teacher-more, .group-settings, .roster details, .editor details, .workbench details, .course-book details)[open] > summary {
+  border-color: var(--teacher-deep); color: var(--teacher-deep);
+}
+.teacher-site :is(.roster, .materials) input::file-selector-button {
+  min-height: 44px; padding: 8px 12px; margin-right: 10px; font: inherit; font-weight: 600;
+  background: white; border: 1px solid var(--teacher-edge); border-radius: 7px; color: var(--teacher-deep); cursor: pointer;
+}
+.teacher-site :is(.roster, .materials) input:active::file-selector-button { background: var(--collaborative-cream); border-color: var(--teacher-deep); }
+.teacher-site :is(.button, .collaborative-btn, .roster button):disabled { cursor: not-allowed; opacity: .6; }
+.teacher-site :is(.roster .roster-primary, .roster button[aria-pressed=true], .period-tabs a[aria-current], .wb-filters a[aria-current]) {
+  color: white; background: var(--teacher-red); border-color: var(--teacher-red); font-weight: 700;
+}
+.teacher-site :is(.roster .roster-primary, .roster button[aria-pressed=true], .period-tabs a[aria-current], .wb-filters a[aria-current]):hover {
+  background: var(--teacher-deep); border-color: var(--teacher-deep);
+}
+.teacher-site :is(.roster button.roster-error, .editor .editor-danger, .workbench .danger.text-button, .materials-shelf .text-button) {
+  color: var(--teacher-red); border-color: #cb8982;
+}
+.teacher-site :where(.teacher-header, .period-tabs, .roster, .editor, .course-book, .workbench, .exports) :is(button:enabled, summary, a:not(.period-course)):hover,
+.teacher-site :is(.teacher-action, .teacher-back):hover { border-color: var(--teacher-deep); text-underline-offset: 4px; }
+.teacher-site :is(button:enabled, a, summary):active, .teacher-login button:enabled:active {
+  translate: 0 1px; box-shadow: inset 0 0 0 2px currentColor;
+}
+
+.teacher-header { background: white; border-bottom: 1px solid var(--line); font-size: 15px; }
+.teacher-bar, #teacher-menu form { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.teacher-bar { max-width: 1184px; margin: auto; padding-inline: 32px; min-height: 64px; }
+.teacher-home { display: inline-flex; align-items: center; min-height: 44px; color: var(--teacher-deep); text-decoration: none; font-size: 18px; font-weight: 700; }
+.teacher-more { position: relative; font-size: 14px; }
+#teacher-menu { position: absolute; z-index: 20; top: calc(100% + 6px); right: 0; width: min(260px, 85vw); padding: 12px; background: white; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 4px 12px #493a2614; }
+#teacher-menu form { margin: 0; overflow-wrap: anywhere; }
+#teacher-menu button { flex: none; }
+.teacher-back { margin-bottom: 12px; }
+.teacher-back::before { content: '‹'; }
 .period-context { color: var(--muted); overflow-wrap: anywhere; font-size: 14px; }
-.period-links { display: flex; align-items: center; gap: 8px 18px; }
-.period-links a { display: flex; align-items: center; min-height: 44px; padding-block: 6px; text-decoration: none; }
-.period-course { color: var(--ink); font-size: clamp(18px, 2vw, 23px); line-height: 1.35; font-weight: 650; }
-.period-project { flex: none; font-size: 14px; font-weight: 500; color: var(--green); }
-.period-project::after { content: ' ›'; margin-inline-start: 4px; }
-.period-tabs { display: flex; gap: 36px; margin-block: 10px 24px; border-bottom: 1px solid var(--line); }
-.period-tabs a { font-size: 16px; text-align: center; text-decoration: none; min-width: 44px; color: var(--muted); padding-block: 10px; border-bottom: 3px solid transparent; }
-.period-tabs a[aria-current] { color: var(--green); font-weight: 700; border-color: currentColor; }
+.period-links { display: flex; align-items: center; gap: 8px 18px; margin-bottom: 4px; }
+.period-course { display: flex; align-items: center; min-height: 44px; min-width: 0; padding-block: 6px; color: var(--ink); font-size: clamp(18px, 2vw, 23px); line-height: 1.35; font-weight: 650; text-underline-offset: 5px; text-decoration-color: var(--teacher-edge); }
+.period-project { flex: none; }
+.period-tabs { display: flex; gap: 8px; margin-block: 16px 24px; flex-wrap: wrap; }
+.teacher-site .period-tabs a { padding-inline: 22px; font-size: 15px; }
 .group-settings, .locked-group { color: var(--muted); font-size: 14px; margin-bottom: 10px; }
-.group-settings summary { width: fit-content; padding-block: 10px; cursor: pointer; color: var(--green); }
 #group-preference-picker, .locked-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 #group-preference-picker select { max-width: 100%; min-height: 44px; }
-.locked-group button { min-height: 44px; background: none; border: 0; color: var(--green); text-decoration: underline; text-underline-offset: 4px; }
 .teacher-login { max-width: 360px; margin: 8vh auto; }
 .teacher-login h1 { font-size: 28px; margin-bottom: 32px; }
 .teacher-login label, .teacher-login button { font-size: 16px; }
 .teacher-login p { padding-top: 20px; font-size: 14px; }
 @media (max-width: 820px) {
-  .teacher-bar { padding-inline: 16px; min-height: 46px; }
-  .teacher-site :is(.collaborative-main, .admin-page) { padding: 12px 16px 48px; }
+  .teacher-bar { padding-inline: 16px; min-height: 60px; }
+  .teacher-site :is(.collaborative-main, .admin-page) { padding: 14px 16px 48px; }
   .period-links { justify-content: space-between; column-gap: 12px; }
-  .period-tabs { margin-block: 5px 16px; gap: 0; }
-  .period-tabs a { flex: 1; }
+  .period-tabs { margin-block: 12px 20px; gap: 6px; }
+  .teacher-site .period-tabs a { padding-inline: 6px; flex: 1; }
 }
-@media print { .teacher-header, .teacher-back, .period-context, .period-tabs, .group-settings { display: none; } }
+@media print { .teacher-header, .teacher-site .teacher-back, .period-context, .period-tabs, .group-settings { display: none !important; } }

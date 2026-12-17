@@ -2,12 +2,16 @@ import { createRoot } from 'react-dom/client';
 import { listFilter } from './workspace/filter';
 import { listen, type Period } from './workspace/stream';
 
-function individualCounts(status: HTMLElement, period: Period) {
-  const { students, submitted, works, rosterRevision } = status.dataset;
+function periodCounts(period: Period) {
   for (const key of ['students', 'submitted', 'works'] as const) {
     const count = document.querySelector(`[data-live-${key}]`);
     if (count) count.textContent = String(period[key]);
   }
+}
+
+function individualCounts(status: HTMLElement, period: Period) {
+  const { students, submitted, works, rosterRevision } = status.dataset;
+  periodCounts(period);
   // Rows and download selections describe the HTML snapshot, not the counters.
   if (!status.dataset.stale && (period.students !== Number(students) || period.submitted !== Number(submitted) ||
     period.works !== Number(works) || (rosterRevision && period.rosterRevision !== rosterRevision))) {
@@ -25,9 +29,19 @@ function stationCounts(status: HTMLElement, period: Period) {
     return;
   }
   // Do not touch the selected station, draft fields or version used to save it.
+  periodCounts(period);
   const groups = document.querySelector('[data-live-groups]');
   if (groups) groups.textContent = `${period.groupPublished} / ${period.groupCount} 组已发布`;
-  for (const { id, assets, version } of stations) {
+  for (const { id, camp, submitted, students, assets, version } of stations) {
+    if (camp) {
+      const count = document.querySelector('[data-live-camp-assets]');
+      if (count) count.textContent = String(assets);
+    }
+    const row = document.querySelector(`[data-live-station="${id}"]`);
+    if (row) {
+      row.querySelector('[data-station-count]')!.textContent = `${camp ? '全营上传 ' : `已交 ${submitted} / ${students} 人 · `}${assets} 件`;
+      row.querySelector('[data-station-edition]')!.textContent = version ? `已发布第${version}版` : '未发布';
+    }
     const option = document.querySelector<HTMLOptionElement>(`option[data-live-label][value="${id}"]`);
     if (!option) continue;
     const label = `${option.dataset.liveLabel} · ${assets} 件 · ${version ? `第${version}版` : '未发布'}`;

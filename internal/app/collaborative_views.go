@@ -79,7 +79,7 @@ type collaborativePage struct {
 	RosterSourceID  int64
 	Preview         *roster.Preview
 	Students        []collaborative.Student
-	GroupPublished  int
+	Live            livePeriod
 	Progress        map[int64]liveStation
 	Inbox           collaborativeInboxPager
 	StationIDFilter int64

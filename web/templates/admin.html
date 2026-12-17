@@ -25,6 +25,7 @@
   </form>
   {{else}}
   <header class="roster-heading">
+    <h1>{{if $works}}学生作品{{else}}学生名单{{end}}</h1>
     <div class="roster-status">
       {{if $works}}
       <span>本期收到 <strong data-live-works>{{.Activity.Works}}</strong> 件作品</span>
@@ -35,7 +36,7 @@
       <span id="live-status" role="status" data-live-activity="{{.Activity.ID}}" data-students="{{.Activity.Students}}" data-submitted="{{.Activity.Submitted}}" data-works="{{.Activity.Works}}"{{if not $works}} data-roster-revision="{{.RosterRevision}}"{{end}}>刷新查看进度</span>
       <button class="roster-refresh" form="students" formaction="/admin">{{if $works}}更新作品{{else}}更新名单{{end}}</button>
     </div>
-    {{if and $works .CanManage}}<a href="{{activityURL "/admin/exports" .Activity.ID}}">下载记录</a>{{end}}
+    {{if and $works .CanManage}}<a class="teacher-action" href="{{activityURL "/admin/exports" .Activity.ID}}">下载记录</a>{{end}}
   </header>
   {{if and (not $works) .CanManage (not .Activity.Archived)}}
     <details class="roster-import" {{if or (not .Activity.Students) .FormNames .Error}}open{{end}}>

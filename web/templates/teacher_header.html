@@ -2,7 +2,8 @@
 <script type="module" src="{{asset "dist/teacher.js"}}"></script>
 <header class="teacher-header">
   <nav class="teacher-bar" aria-label="教师导航">
-    <a class="teacher-home" href="/admin/projects">{{if and (eq .ActiveNav "projects") (not .Projects.Current)}}SWEET少年{{else}}研学项目{{end}}</a>
+    {{$home := and (eq .ActiveNav "projects") (not .Projects.Current)}}
+    <a class="teacher-home{{if not $home}} teacher-action{{end}}" href="/admin/projects">{{if $home}}SWEET少年{{else}}研学项目{{end}}</a>
     <details class="teacher-more">
       <summary id="teacher-menu-toggle">我的账号</summary>
       <div id="teacher-menu">
@@ -44,7 +45,7 @@
   <div class="period-context">
     <div class="period-links">
       <a class="period-course" href="{{courseURL .Kind .ID}}">{{.Project}}</a>
-      <a class="period-project" href="/admin/projects/{{.ProjectID}}">期次与资料</a>
+      <a class="period-project teacher-action" href="/admin/projects/{{.ProjectID}}">期次与资料</a>
     </div>
     <div>{{with .Title}}{{.}} · {{end}}{{with .School}}{{.}} · {{end}}第{{.Number}}期{{with .HeldOn}} · {{.}}{{end}}</div>
   </div>

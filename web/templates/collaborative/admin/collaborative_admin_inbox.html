@@ -17,12 +17,12 @@
   <header class="editor-line">
     <div class="collaborative-flex-row">
       <h1>{{if $filtered}}筛选结果{{else}}全部作品{{end}} <span class="editor-detail">{{.Inbox.Total}} 件</span></h1>
-      <span id="live-status" class="editor-detail" role="status" data-live-campaign="{{.Campaign.ID}}"></span>
-      <a id="editor-refresh" href="{{.Inbox.CurrentURL}}" hidden>作品有变化，刷新查看</a>
+      <span id="live-status" class="editor-detail" role="status" data-live-campaign="{{.Campaign.ID}}">刷新查看进度</span>
+      <a id="editor-refresh" class="teacher-action" href="{{.Inbox.CurrentURL}}" hidden>作品有变化，刷新查看</a>
     </div>
     {{template "inboxPager" .Inbox}}
     <div class="collaborative-flex-row">
-      {{if .CanManage}}<a href="/admin/exports?campaign={{.Campaign.ID}}">下载记录</a>{{end}}
+      {{if .CanManage}}<a class="teacher-action" href="/admin/exports?campaign={{.Campaign.ID}}">下载记录</a>{{end}}
       <a class="collaborative-btn" href="/admin/collaborative/upload?campaign={{.Campaign.ID}}">{{if .Campaign.Archived}}补录素材{{else}}教师代传{{end}}</a>
     </div>
   </header>
@@ -64,7 +64,7 @@
       {{if not .Campaign.NoFinale}}<option value="teacher_camp" {{if eq .SourceFilter "teacher_camp"}}selected{{end}}>全营上传</option>{{end}}
     </select>
     <button type="submit" class="collaborative-btn collaborative-btn-soft">筛选</button>
-    {{if $filtered}}<a href="/admin/collaborative/inbox?campaign={{.Campaign.ID}}">清空筛选</a>{{end}}
+    {{if $filtered}}<a class="teacher-action" href="/admin/collaborative/inbox?campaign={{.Campaign.ID}}">清空筛选</a>{{end}}
   </form>
   </details>
   {{if and .Assets (not .Campaign.Archived)}}
@@ -86,9 +86,9 @@
         </a>
       {{else if eq .Kind "video"}}
         <video controls preload="none" playsinline data-collaborative-video src="{{$file}}" aria-label="{{.Title}}"></video>
-        <div class="video-fallback-tip" hidden>无法播放，<a href="{{$file}}&amp;download=1">下载原视频</a></div>
+        <div class="video-fallback-tip" hidden>无法播放，<a class="teacher-action" href="{{$file}}&amp;download=1">下载原视频</a></div>
       {{else if eq .Kind "doc"}}
-        <a href="{{$file}}&amp;download=1">下载 Word 文档：{{.OriginalName}}</a>
+        <a class="teacher-action" href="{{$file}}&amp;download=1">下载 Word 文档 {{.OriginalName}}</a>
       {{else}}
         <div class="collaborative-note-card">{{.Body}}</div>
       {{end}}
@@ -97,7 +97,7 @@
         {{if .StudentName}}<br>学生：{{.ClassName}} {{.StudentCode}} {{.StudentName}}（{{.GroupName}}）{{else if .GroupName}}<br>小组：{{.GroupName}}{{else}}<br>全营素材{{end}}
         {{if .IsPublished}}<br><strong>已在公开版展示</strong>{{end}}
       </div>
-      <a href="/admin/collaborative/publish?campaign={{$.Campaign.ID}}&amp;station={{.StationID}}" target="_blank" rel="noopener">查看{{if eq .Scope "camp"}}全营{{else}}{{.GroupName}}{{end}}草稿</a>
+      <a class="teacher-action" href="/admin/collaborative/publish?campaign={{$.Campaign.ID}}&amp;station={{.StationID}}" target="_blank" rel="noopener">查看{{if eq .Scope "camp"}}全营{{else}}{{.GroupName}}{{end}}草稿</a>
       {{if not $.Campaign.Archived}}
       <fieldset class="editor-single" aria-label="单条素材操作">
         <form method="post" action="/admin/collaborative/inbox/add-to-draft?campaign={{$.Campaign.ID}}">

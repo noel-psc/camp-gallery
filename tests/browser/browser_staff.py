@@ -140,6 +140,55 @@ def check_staff(browser, base, password):
     print('Teacher classroom: owner, five assistants, stale draft, publish, withdraw, revocation and roster conflicts passed')
 
 
+def check_source_draft(owner, roster):
+    owner.goto(roster)
+    source = owner.locator('#collaborative-source')
+    expect(source).to_be_visible()
+    expect(source).to_have_value('')
+    source.select_option('1')
+    owner.get_by_role('button', name='带入名单草稿').click()
+    draft = owner.locator('#collaborative-roster-text')
+    rows = draft.input_value().splitlines()
+    assert len(rows) == 10 and all(row.endswith('\t') for row in rows)
+    assert rows[0] == '一班\t000\t小川\t' and rows[-1] == '二班\tA-101\t小叶新名\t'
+    boxes = owner.locator('#roster-groups input')
+    expect(boxes).to_have_count(10)
+    expect(boxes.first).to_have_value('')
+    assert owner.evaluate('document.documentElement.scrollWidth <= innerWidth')
+
+    def paste(column):
+        boxes.first.evaluate('''(input, text) => {
+            const data = new DataTransfer();
+            data.setData('text/plain', text);
+            input.dispatchEvent(new ClipboardEvent('paste', {clipboardData: data, bubbles: true, cancelable: true}));
+        }''', column)
+
+    paste('1\n2')
+    expect(owner.locator('#roster-groups [role=alert]')).to_contain_text('未改动')
+    paste('1\n0\n' + '2\n' * 8)
+    expect(owner.locator('#roster-groups [role=alert]')).to_contain_text('第 2 行')
+    assert draft.input_value().splitlines() == rows
+    groups = ['2', '', '1', '2', '2', '1', '1', '2', '1', '2']
+    paste('\r\n'.join(groups) + '\r\n')
+    expect(boxes.first).to_have_value('2')
+    expect(boxes.nth(1)).to_have_value('')
+    expect(boxes.nth(2)).to_have_value('1')
+    boxes.nth(1).fill('1')
+    boxes.nth(1).press('Enter')
+    expect(boxes.nth(2)).to_be_focused()
+    groups[1] = '1'
+    filled = [row + group for row, group in zip(rows, groups)]
+    assert draft.input_value().splitlines() == filled
+    expect(owner.locator('.students-table')).to_have_count(0)
+    owner.get_by_role('button', name='预览名单').click()
+    expect(owner.locator('.roster-preview tbody tr').first).to_contain_text('第2组')
+    owner.get_by_role('button', name='返回修改').click()
+    expect(boxes.nth(1)).to_have_value('1')
+    assert draft.input_value().splitlines() == filled
+    owner.get_by_role('link', name='放弃草稿').click()
+    expect(owner.locator('.empty-roster')).to_be_visible()
+
+
 def check_roster_conflicts(admin, owner, base, roster):
     individual = base + '/admin?activity=1'
     admin.goto(individual)
@@ -196,6 +245,7 @@ def check_roster_conflicts(admin, owner, base, roster):
     expect(owner.locator('.students-table tbody tr')).to_have_count(8)
     expect(owner.locator('.students-table')).not_to_contain_text('001')
 
+    check_source_draft(owner, roster)
     admin.goto(roster)
     admin.get_by_text('单独添加学生', exact=True).click()
     admin.fill('#s-cls', '一班')

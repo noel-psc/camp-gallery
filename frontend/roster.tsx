@@ -250,11 +250,15 @@ function Classroom({ initial, entered, csrf }: { initial: Roster; entered: strin
   </>;
 }
 
-mountImport();
 mountIndividual();
 const root = document.getElementById('classroom-list');
 if (root) {
   const initial: Roster = JSON.parse(document.getElementById('roster-data')!.textContent!);
+  if (initial.canManage && !initial.archived) {
+    mountImport(initial.groups.map(group => initial.groupsOnly ? group.name : `${group.name} · ${group.station}`));
+  }
   const entered = root.querySelector<HTMLInputElement>('[name=q]')?.value ?? initial.filters.q;
   createRoot(root).render(<Classroom initial={initial} csrf={root.dataset.csrf!} entered={entered} />);
+} else {
+  mountImport();
 }

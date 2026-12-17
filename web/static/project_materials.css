@@ -8,12 +8,14 @@
   gap: 14px 24px;
   padding: 20px;
   background: var(--surface);
-  border-block: 1px solid var(--line);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  margin-top: 12px;
 }
 .materials-upload p { grid-column: 1 / -1; }
 .materials-upload p:first-of-type { color: var(--ink); }
 .materials-upload label { font-size: inherit; }
-.materials-upload select, .materials-upload input, #materials-filter input[type=search] { font-size: 16px; }
+.materials-upload select, .materials-upload input, #materials-filter input[type=search] { min-height: 44px; border-color: var(--teacher-edge); font-size: 16px; }
 .material-transfer { display: contents; }
 .material-transfer p { overflow-wrap: anywhere; color: var(--green); }
 .material-transfer p.danger { color: var(--danger); }
@@ -23,17 +25,7 @@
 #materials-filter span { display: block; margin-top: 6px; }
 .materials-upload select { margin: 0; }
 .materials-upload input[type=file] { width: 100%; min-width: 0; }
-.materials-upload input::file-selector-button {
-  background: var(--sage);
-  color: var(--green);
-  font: inherit;
-  border: 0;
-  border-radius: 8px;
-  padding-inline: 16px;
-  margin-right: 10px;
-  min-height: 44px;
-  cursor: pointer;
-}
+.materials-upload > div { min-width: 0; }
 .materials-shelf { margin-top: 24px; }
 .materials-shelf h2 { font-size: 21px; }
 .materials-shelf ul { padding: 0; margin: 0; border-top: 1px solid var(--line); }
@@ -47,7 +39,6 @@
 }
 .materials-shelf li:target { background: var(--sage); scroll-margin-top: 24px; }
 .materials-shelf strong { display: block; font-size: 17px; margin-bottom: 4px; }
-.materials-shelf .text-button { color: var(--danger); padding-block: 10px; }
 .materials .button, .materials-shelf .text-button { min-height: 44px; font-size: inherit; }
 @media (prefers-reduced-motion: reduce) { .materials .button { transition: none; } }
 @container workbench (max-width: 40rem) {

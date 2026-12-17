@@ -1,5 +1,5 @@
 .workbench {
-  --wb-text: #536357;
+  --wb-text: var(--muted);
   --wb-gap: 16px;
   --wb-small: 14px;
   container: workbench / inline-size;
@@ -8,16 +8,14 @@
 .wb-heading, .wb-filters, .wb-lookup { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
 .wb-heading { justify-content: space-between; gap: var(--wb-gap); margin-bottom: 24px; }
 .wb-heading h1 { font-size: clamp(24px, 3vw, 32px); margin: 0; }
-.wb-filters { border-bottom: 1px solid var(--line); gap: 0 var(--wb-gap); }
-.wb-filters a { padding-block: 12px; text-decoration: none; font-size: var(--wb-small); color: var(--wb-text); border-bottom: 3px solid transparent; }
-.wb-filters a[aria-current] { color: var(--green); border-color: currentColor; }
-.wb-filters a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.wb-filters { gap: 8px; }
 .wb-lookup { font-size: 14px; color: var(--wb-text); }
-.wb-lookup input[type=search], .wb-lookup select { width: auto; margin: 0; min-height: 44px; padding: 7px 10px; font-size: 15px; }
+.wb-lookup input[type=search], .wb-lookup select { width: auto; min-width: 0; max-width: 100%; margin: 0; min-height: 44px; padding: 7px 10px; font-size: 16px; border-color: var(--teacher-edge); }
 .wb-lookup input[type=search] { flex: 1 1 12rem; max-width: 22rem; }
 .wb-lookup button { font-size: 14px; }
 @container workbench (max-width: 32rem) {
-  .wb-filters { gap: 0 10px; justify-content: space-between; }
+  .wb-filters { gap: 6px; }
+  .workbench .wb-filters a { flex: auto; padding-inline: 6px; }
   .wb-lookup input[type=search] { max-width: none; }
 }
 @media (prefers-reduced-motion: reduce) {

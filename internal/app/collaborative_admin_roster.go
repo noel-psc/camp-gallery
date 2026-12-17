@@ -174,10 +174,11 @@ func (a *App) collaborativeAdminStudents(w http.ResponseWriter, r *http.Request)
 				if draft.Len() != 0 {
 					draft.WriteByte('\n')
 				}
-				fmt.Fprintf(&draft, "%s\t%s\t%s\t", strings.Join(strings.Fields(student.ClassName), " "), student.StudentNumber, student.Name)
+				fmt.Fprintf(&draft, "%s\t%s\t%s\t", strings.Join(strings.Fields(student.ClassName), " "), student.StudentNumber, strings.Join(strings.Fields(student.Name), " "))
 			}
 			page.RosterText = draft.String()
-			page.Notice = fmt.Sprintf("已从「%s」#%d 带入 %d 人，尚未导入。请补齐编号和组号，再预览检查冲突。", page.RosterSources[i].Title, id, len(students))
+			source := page.RosterSources[i]
+			page.Notice = fmt.Sprintf("已从「%s」第%d期（#%d）带入 %d 人，尚未导入。请补齐编号和组号，再预览核对。", source.Title, source.SessionNo, id, len(students))
 		case "edit":
 			page.RosterText = rosterText
 		case "preview":

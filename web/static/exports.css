@@ -1,21 +1,22 @@
 .exports { font-size: 15px; font-variant-numeric: tabular-nums; }
 .exports .page-heading h1 { margin: 0; }
 .exports p { margin-bottom: 8px; }
-.exports ol { list-style: none; margin: 0 0 20px; padding: 0; border-top: 1px solid var(--line); }
+.exports ol { list-style: none; margin: 0 0 20px; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: white; }
 .exports li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(18rem, 1fr) 6rem;
+  grid-template-columns: minmax(0, 1fr) minmax(16rem, 1fr) auto;
   align-items: center;
   gap: 8px;
-  padding: 16px 8px;
-  border-bottom: 1px solid var(--line);
+  padding: 16px;
+  overflow-wrap: anywhere;
 }
+.exports li + li { border-top: 1px solid var(--line); }
 .exports li:target { background: var(--sage); scroll-margin-top: 20px; }
 .exports li > div { color: var(--muted); }
 .exports li > div strong { margin-right: 8px; color: var(--ink); }
-.exports .button { white-space: nowrap; }
+.exports .button { white-space: nowrap; min-height: 44px; }
 @media (max-width: 640px) {
-  .exports li { grid-template-columns: minmax(0, 1fr) auto; padding-inline: 4px; }
+  .exports li { grid-template-columns: minmax(0, 1fr) auto; padding: 12px 10px; }
   .exports li > :not(a) { grid-column: 1; }
   .exports li > a { grid-column: 2; grid-row: 1 / 3; }
   .exports li > div strong { display: block; }

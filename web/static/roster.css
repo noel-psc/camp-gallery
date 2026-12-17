@@ -1,18 +1,15 @@
 .roster {
-  --roster-green: #17634f;
-  --roster-line: #dce5e0;
-  --roster-muted: #566c64;
-  color: #192f2b;
+  --roster-line: var(--line);
+  --roster-muted: var(--muted);
+  color: var(--ink);
   font-size: 15px;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
-.roster h1 { font-size: 30px; margin: 0 0 16px; line-height: 1.3; letter-spacing: normal; }
+.roster h1 { font-size: clamp(22px, 2.4vw, 28px); margin: 0 0 16px; line-height: 1.3; letter-spacing: normal; }
 .roster p, .roster small { color: var(--roster-muted); font-size: 14px; }
 .roster p { margin: 8px 0 14px; }
-.roster a, .roster summary { color: var(--roster-green); cursor: pointer; }
-.roster a:hover, .roster summary:hover { text-decoration: underline; }
-.roster :is(a, button, input, select, textarea, summary):focus-visible { outline: 2px solid var(--roster-green); outline-offset: 3px; }
+.roster a { color: var(--teacher-deep); text-underline-offset: 4px; }
 .roster :is(#search, #roster, #students) { scroll-margin-top: 80px; }
 .roster-heading, .roster-row, .roster-filters, .roster-status {
   display: flex;
@@ -26,14 +23,13 @@
 .roster-status { gap: 4px 16px; }
 .roster #live-status { color: var(--roster-muted); font-size: 13px; }
 .roster #live-status:not([data-stale]) + .roster-refresh { display: none; }
-.roster .roster-refresh { border: 0; background: transparent; padding-inline: 0; text-decoration: underline; }
 .roster label { display: block; font-size: 14px; font-weight: 600; margin: 14px 0 6px; }
 .roster input:not([type=hidden]):not([type=checkbox]), .roster textarea, .roster select {
   display: block;
   margin: 0;
   padding: 9px 10px;
-  border: 1px solid #b8c5ba;
-  border-radius: 8px;
+  border: 1px solid var(--teacher-edge);
+  border-radius: 7px;
   background: #fff;
   color: inherit;
   min-width: 0;
@@ -43,32 +39,15 @@
   line-height: 1.5;
 }
 .roster textarea { resize: vertical; tab-size: 8; }
-.roster textarea[readonly] { background: #eef3f0; }
-.roster :is(input, textarea)::placeholder { color: #657567; }
-.roster .roster-check { display: flex; align-items: baseline; gap: 10px; padding: 8px 0; }
-.roster .roster-check input[type=checkbox] { width: 18px; height: 18px; flex: none; margin: 0; align-self: center; accent-color: var(--roster-green); }
-.roster button {
-  border: 1px solid var(--roster-line);
-  color: var(--roster-green);
-  background: #fff;
-  border-radius: 8px;
-  padding: 8px 14px;
-  min-height: 44px;
-  font-size: 14px;
-  font-weight: 600;
-  white-space: nowrap;
-  text-decoration: none;
-}
-.roster button:disabled, .roster button[aria-disabled=true] { opacity: .6; cursor: not-allowed; }
-.roster button:hover:not(:disabled) { background: #e8eee2; }
-.roster .roster-primary { color: white; background: var(--roster-green); border-color: transparent; }
-.roster .roster-primary:hover:not(:disabled) { background: #234b3d; }
+.roster textarea[readonly] { background: #f6f0e4; }
+.roster :is(input, textarea)::placeholder { color: var(--roster-muted); }
+.roster .roster-check { display: flex; align-items: baseline; gap: 10px; min-height: 44px; padding: 8px 0; cursor: pointer; }
+.roster .roster-check input[type=checkbox] { width: 18px; height: 18px; flex: none; margin: 0; align-self: center; accent-color: var(--teacher-red); }
+.roster button[aria-disabled=true] { opacity: .6; cursor: wait; }
 .roster .roster-error, .roster-delete summary { color: #8f3425; }
 .roster .outstanding { color: #935314; font-weight: 650; }
 .roster-review-filter { display: flex; gap: 6px 12px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
 .roster-review-filter span { color: var(--roster-muted); font-size: 14px; }
-.roster-review-filter button { border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: transparent; padding: 8px 4px; }
-.roster-review-filter button[aria-pressed=true] { border-color: currentColor; font-weight: 700; }
 .roster-preview tr[data-result=error], .roster-preview tr[data-result=update_conflict] { background: #fff6e5; }
 .roster-preview .roster-error { font-weight: 600; }
 .student-record { max-width: 36em; margin: 12px auto 40px; }
@@ -76,38 +55,39 @@
 .student-record dd { margin: 0; font-weight: 600; }
 .roster-identity label input:not([type=hidden]):not([type=checkbox]), .roster-identity label select { margin-top: 6px; font-weight: 400; }
 .roster-delete { border-top: 1px solid var(--roster-line); margin: 24px 0; }
-.roster-delete summary { padding: 12px 0; width: fit-content; }
-.roster-row a { display: inline-flex; align-items: center; min-height: 44px; }
-.roster-import { border-block: 1px solid var(--roster-line); }
-.roster-import summary { padding: 12px 0; font-weight: 650; }
-.roster-import form { max-width: 42em; margin: 0 0 20px; }
+.roster-delete summary { margin-top: 12px; }
+.roster-import { min-width: 0; }
+.roster-import[open] { background: white; border: 1px solid var(--roster-line); border-radius: 12px; padding: clamp(12px, 2vw, 20px); }
+.roster-import form { max-width: 46rem; margin: 0; }
 .roster-import form > button { margin-top: 12px; }
 .roster-filters { gap: 10px; margin-top: 14px; }
 .roster-filters input[type=search] { flex: 2 1 220px; }
 .roster-filters select { flex: 1 1 128px; }
-.roster-filters a { min-height: 44px; display: grid; align-items: center; }
 .roster-filters .roster-results { flex-basis: 100%; }
 .roster-row > strong, .roster-row > small { margin-right: auto; }
 .roster-results:empty { display: none; }
-.roster .downloads summary { padding-block: 10px; min-height: 44px; font-size: 14px; }
 .roster .downloads[open] { flex-basis: 100%; min-width: 0; }
-.roster .downloads .roster-row { margin-top: 0; }
-.roster-table { width: 100%; border-collapse: collapse; white-space: normal; }
+.roster .downloads .roster-row { margin: 10px 0 0; }
+.roster-table { width: 100%; border-spacing: 0; border-collapse: separate; white-space: normal; background: white; border: 1px solid var(--roster-line); border-radius: 12px; }
 .roster-table th, .roster-table td {
   text-align: left;
   padding: 12px 12px 12px 0;
-  border-block: 1px solid var(--roster-line);
+  border-bottom: 1px solid var(--roster-line);
   font-size: 15px;
   vertical-align: middle;
 }
 .roster-table th { color: var(--roster-muted); font-weight: 600; font-size: 14px; white-space: nowrap; }
 .roster-table td strong { font-size: 16px; }
 .roster-table small { margin-left: 8px; }
-.roster-table th { background: #eef3f0; }
+.roster-table th { background: var(--sage); color: #3f5947; }
+.roster-table th:first-child { border-top-left-radius: 11px; }
+.roster-table th:last-child { border-top-right-radius: 11px; }
 .roster-table :is(th, td):first-child { padding-left: 12px; }
-.roster-table:not(.roster-preview) tr:is(:hover, :focus-within) { background: #f3f8f5; }
-.roster-controls { width: 30%; }
-.roster-controls .roster-row { margin: 0; gap: 4px 16px; font-size: 14px; }
+.roster-table tbody tr:last-child td { border-bottom: 0; }
+.roster-table:not(.roster-preview) tr:is(:hover, :focus-within) { background: var(--collaborative-cream); }
+.roster-controls { width: 19rem; }
+.roster-controls .roster-row { margin: 0; gap: 6px; font-size: 14px; }
+.roster-controls .roster-row a { padding-inline: 10px; }
 .submitted-works { width: 56%; }
 .submitted-works a { display: flex; align-items: baseline; justify-content: space-between; gap: 6px 16px; flex-wrap: wrap; padding-block: 10px; }
 .submitted-works a + a { border-top: 1px solid var(--roster-line); }
@@ -117,23 +97,24 @@
   .roster-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .roster-filters input[type=search], .roster-filters .roster-results { grid-column: 1 / -1; }
   .roster-filters a { text-align: center; }
-  .roster-row { gap: 4px 10px; }
+  .roster-row { gap: 8px; }
   .roster .downloads small { flex-basis: 100%; }
   .roster .downloads button { flex: 1 1 auto; padding-inline: 6px; }
   .roster-table, .roster-table tbody { display: block; }
   .roster-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .roster-table tr { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; border-top: 1px solid var(--roster-line); padding: 14px 0; }
+  .roster-table tr { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 14px; padding: 14px 10px; }
+  .roster-table tr + tr { border-top: 1px solid var(--roster-line); }
   .roster-table td { font-size: 14px; padding: 0; border: 0; max-width: 100%; }
   .roster-table td:first-child { padding-left: 0; }
   .roster-table.roster-preview tr { padding-inline: 8px; }
   .roster-controls, .submitted-works, .roster-table.students-table td:first-child { width: 100%; }
   .roster-table td:first-child small { margin-left: 6px; }
   .roster-controls .roster-row { margin-top: 6px; }
+  .roster-controls .roster-row a { flex: 1 1 auto; padding-inline: 6px; }
   .roster-preview td[data-label]::before { content: attr(data-label) ' '; color: var(--roster-muted); }
   .roster-preview td:last-child { width: 100%; }
 }
 @media screen and (max-width: 480px) {
-  .roster-heading h1, .roster h1 { font-size: 26px; }
   .roster button { padding-inline: 10px; }
   .roster-row > strong { width: 100%; }
 }
