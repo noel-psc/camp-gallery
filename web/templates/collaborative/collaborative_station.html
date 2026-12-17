@@ -104,7 +104,12 @@
             {{if ne .Title $.WorkTitle}}<strong>{{.Title}}</strong>{{end}}
             {{if ne .Kind "note"}}
               {{$download := "下载原图"}}{{if eq .Kind "doc"}}{{$download = "下载 DOCX"}}{{else if eq .Kind "video"}}{{$download = "下载视频"}}{{end}}
-              <a href="{{$.SharePath}}/media/{{.PublicID}}?download=1" aria-label="{{$download}}：{{.Title}}">{{$download}}</a>
+              <a class="collaborative-btn gallery-download" href="{{$.SharePath}}/media/{{.PublicID}}?download=1" aria-label="{{$download}}：{{.Title}}">
+                <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>
+                </svg>
+                {{$download}}
+              </a>
             {{end}}
           </div>
         {{end}}
