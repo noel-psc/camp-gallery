@@ -15,7 +15,7 @@ class SurfaceTest(unittest.TestCase):
         rgb[6:54, 6:54] = [44, 78, 201]
         rgb[24:36, 24:36] = [215, 228, 255]
         image = Image.fromarray(rgb)
-        for side in [60, 20]:
+        for side in [60, 20, 12]:
             raw = np.asarray(image.resize((side, side), Image.Resampling.LANCZOS))
             classes = np.full((60, 60), 5, dtype=np.uint8)
             changed = np.asarray(surface(image, classes, side))
@@ -30,9 +30,11 @@ class SurfaceTest(unittest.TestCase):
         image = Image.new('RGB', (90, 90), (55, 75, 222))
         classes = np.full((90, 90), 5, dtype=np.uint8)
         classes[:, :45] = 11
-        out = np.asarray(surface(image, classes, 30))
-        np.testing.assert_array_equal(out[:, :15], np.asarray(image.resize((30, 30)))[:, :15])
-        self.assertLess(out[15, 22, 2], 140)
+        for side in (30, 18):
+            out = np.asarray(surface(image, classes, side))
+            ref = np.asarray(image.resize((side, side), Image.Resampling.LANCZOS))
+            np.testing.assert_array_equal(out[:, :side//2], ref[:, :side//2])
+            self.assertLess(out[side//2, 3*side//4, 2], 140)
 
     def test_date_boundary_preserves_snow_and_land_detail(self):
         rgb = np.full((100, 100, 3), [55, 80, 40], dtype=np.uint8)

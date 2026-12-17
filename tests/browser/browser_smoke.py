@@ -503,18 +503,22 @@ def check_pyramid(page, share, root):
         expect(stage).to_have_attribute('data-level', '3', timeout=90000)
         # L3 at the focus can be drawn before its neighbours arrive.
         expect(stage).to_have_attribute('data-settled', 'true', timeout=45000)
+        expect(page.locator('#collaborative-detail-status')).to_contain_text('影像约 50 米/像素 · 高程约 30 米/格')
+        expect(page.locator('#collaborative-quality option[value="2"]')).to_contain_text('影像 50 米 / 高程 90 米')
         assert not errors, errors
-        # The village sits north of the tile centre. Only the wider desktop
-        # frustum reaches the south-west and north-east neighbours.
+        # At Hejiachong the mobile frustum can include the south-west tile
+        # until the camera follows the finer DEM down to the valley floor.
         visible = {'3/132/98.webp', '3/132/97.webp', '3/131/97.webp'}
         if width == 1360:
             visible.update({'3/131/98.webp', '3/133/97.webp'})
-        assert visible <= set(downloaded), downloaded
-        print(f'{width}px: {len(downloaded)} tile responses, '
+        photos = {k for k in downloaded if k.endswith('.webp')}
+        assert visible <= photos <= visible | {'3/131/98.webp'}, downloaded
+        assert all(manifest[k]['width'] == 174 for k in photos), 'unexpected fine imagery resolution'
+        assert {k[:-4] for k in downloaded if k.endswith('.bin')} == {k[:-5] for k in photos}, downloaded
+        assert len(downloaded) == 2 * len(photos), 'duplicate transfer on first zoom'
+        expect(stage).to_have_attribute('data-resident', str(len(visible)))
+        print(f'{width}px: {len(downloaded)} tile responses, {len(visible)} resident tiles, '
               f'{sum(manifest[k]["bytes"] for k in downloaded):,} payload bytes to first fine view', flush=True)
-        assert {k[:-4] for k in downloaded if k.endswith('.bin')} == {
-            k[:-5] for k in downloaded if k.endswith('.webp')}, downloaded
-        assert len({k for k in downloaded if k.endswith('.webp')}) == int(stage.get_attribute('data-resident'))
         if output := os.getenv('SMOKE_SCREENSHOTS'):
             page.screenshot(path=Path(output) / f'route-{width}.png')
         check_low_angle(page, width == 390)

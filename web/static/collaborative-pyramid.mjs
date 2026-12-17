@@ -1,8 +1,8 @@
 import * as THREE from './vendor/three.module.min.mjs';
 import { WORLD_W, WORLD_D, HEIGHT_SCALE, parseDemBinary, sampleHypsometricRGB } from './collaborative-terrain.mjs?v=4';
-import { across, down, atCell, region } from './collaborative-grid.mjs?v=2';
+import { across, down, atCell, region } from './collaborative-grid.mjs?v=3';
 import { readElevation, storeElevation } from './collaborative-elevation-cache.mjs?v=1';
-import { assemble, tileAt, orbitMesh } from './collaborative-lod.mjs?v=6';
+import { assemble, tileAt, orbitMesh } from './collaborative-lod.mjs?v=7';
 
 const routeVersion = 'route-v1';
 const stepX = WORLD_W / across, stepZ = WORLD_D / down;
@@ -10,8 +10,8 @@ const cutoffs = [0, 3.2, 0.95, 0.32];
 const levels = [
   {name:'底图', image:430, elevation:2100},
   {name:'概览', image:100, elevation:200},
-  {name:'沿线', image:30, elevation:90},
-  {name:'精细', image:30, elevation:30},
+  {name:'沿线', image:50, elevation:90},
+  {name:'精细', image:50, elevation:30},
 ];
 
 export function hierarchy(ids) {

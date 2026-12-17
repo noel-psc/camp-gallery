@@ -109,13 +109,13 @@
 
 缩小时不会删除已下载的高程。浏览器可在本机按地图版本保留最近使用的高程块，重新打开同一站点时优先复用。卫星影像另用独立的内存缓存。清理网站数据、浏览器限制存储或缓存满后，再次查看可能需要重新下载。
 
-开启沿线分级地图后，全图概览约 100 米/像素、高程约 200 米/格。课程连线两侧各 20 公里内，地表影像约 30 米/像素；进入两侧各 5 公里和十站周边的近景，影像仍为约 30 米，高程从约 90 米/格细化到约 30 米/格。分级地形直接使用 Copernicus 地表高程网格，包含建筑及植被。地图下方标注视野中心的精度。斜看时优先保留近处的细节，远处或暂时缺图的区域单独使用较粗的图块。
+开启沿线分级地图后，全图概览约 100 米/像素、高程约 200 米/格。课程连线两侧各 20 公里内，地表影像约 50 米/像素；进入两侧各 5 公里和十站周边的近景，影像仍为约 50 米，高程从约 90 米/格细化到约 30 米/格。分级地形直接使用 Copernicus 地表高程网格，包含建筑及植被。地图下方标注视野中心的精度。斜看时优先保留近处的细节，远处或暂时缺图的区域单独使用较粗的图块。
 
 概览以 2016 年 EOxCloudless 为底图，在沿线渐变过渡到 2025 年 Sentinel-2 影像。地表仅减弱部分裸地上的蓝色屋顶，保留高亮与积雪区。不同季节仍可能有色差。路线是课程示意，现代影像不是历史复原。
 
 “地形起伏”默认 3 倍，可调至 1–11 倍。1 倍表示水平和垂直等比例。改变起伏不改变真实海拔和采样间距。“重置”恢复初始全图、3 倍起伏和自动精度。
 
-“精度上限”默认自动。手动选档时，依次列出影像的米/像素与高程的米/格。分级地图可选底图（约 430 / 2100）、概览（100 / 200）、沿线（30 / 90）、精细（30 / 30）。全图只用底图；放大后按所选档位优先细化中心，远处和缺图处可使用较粗的档位。以菜单下方的实际读数为准。未启用分级地图时，只提供底图和站点档（约 43 / 210）。
+“精度上限”默认自动。手动选档时，依次列出影像的米/像素与高程的米/格。分级地图可选底图（约 430 / 2100）、概览（100 / 200）、沿线（50 / 90）、精细（50 / 30）。全图只用底图；放大后按所选档位优先细化中心，远处和缺图处可使用较粗的档位。以菜单下方的实际读数为准。未启用分级地图时，只提供底图和站点档（约 43 / 210）。
 
 站点高清资源随网站提供。迁至教学资源桶时将 `MAP_OSS_BUCKET`、`MAP_OSS_DOMAIN` 和可选 `MAP_OSS_PREFIX` 配成目标位置，使用下方发布器加 `-stations` 同时处理 20 个站点文件和分级地图。应用读取角色只需访问地图前缀，不承担发布写入。先核验目标 HTTPS、跨域和读回校验，再切换 `COLLABORATIVE_OSS_TILES=1`。不可删除旧桶或覆盖原件。
 
@@ -123,16 +123,16 @@
 
 站点坐标调整后，联网运行 `uv run --with pillow python scripts/sample-collaborative-detail.py` 和 `uv run --python 3.13 --with rasterio --with pillow python scripts/sample-collaborative-imagery.py` 更新局部数据。
 
-**分级地图发布。** 离线制作需要保留 `~/.cache/camp-gallery/route-geo/source/` 中的原始 `tiles/route-v1/`、`image/tiles.jsonl` 和对应的 `image/*_SCL.tif`。既有图块沿用 10 米源影像制作的素材，新增范围采用同年度 Sentinel-2 真彩色影像的 20 米概览层，沿线统一输出约 30 米地表。源影像不随网站发布。缺少这些文件时先恢复该批次缓存，不要用旧版影像替代。
+**分级地图发布。** 离线制作需要保留 `~/.cache/camp-gallery/route-geo/source/` 中的原始 `tiles/route-v1/`、`image/tiles.jsonl` 和对应的 `image/*_SCL.tif`。既有图块沿用 10 米源影像制作的素材，新增范围采用同年度 Sentinel-2 真彩色影像的 20 米概览层，沿线统一输出约 50 米地表。成品写入独立的 `route-geo-50m/`，旧版 `route-geo/` 仍保留原始影像和高程。源影像不随网站发布。缺少这些文件时先恢复该批次缓存，不要用旧版影像替代。
 
 ```bash
-node scripts/collaborative_plan.mjs ~/.cache/camp-gallery/route-geo
+node scripts/collaborative_plan.mjs ~/.cache/camp-gallery/route-geo-50m
 uv run --python 3.13 --with requests --with rasterio --with pillow python -B scripts/collaborative_surface.py
 uv run --with pillow python scripts/collaborative_pack.py
 go run ./scripts/collaborative_publish
 ```
 
-最后两步检查文件、公共边和 SHA-256，不写入云端。新影像发布到 `tiles/route-v1/surface-2025-geo/`，高程沿用 `tiles/route-v1/` 原路径。不要直接上传本地目录。经批准后，使用限定该目录的独立发布身份运行 `go run ./scripts/collaborative_publish -mode upload`；只新建、不覆盖，遇到同名文件会读回比对。可加 `-level 1`、`-level 2` 或 `-level 3` 分层处理。`-mode verify` 只读校验。远端读回会产生流量费用。不要上传源缓存、学生资料或清单。
+最后两步检查文件、公共边和 SHA-256，不写入云端。新影像发布到 `tiles/route-v1/surface-2025-geo-50m/`，高程沿用 `tiles/route-v1/` 原路径。切换网站前，先核对新目录中的全部影像和原路径中的高程。旧版清单不能用于本次发布。不要直接上传本地目录。经批准后，使用限定该目录的独立发布身份运行 `go run ./scripts/collaborative_publish -mode upload`；只新建、不覆盖，遇到同名文件会读回比对。可加 `-level 1`、`-level 2` 或 `-level 3` 分层处理。`-mode verify` 只读校验。远端读回会产生流量费用。不要上传源缓存、学生资料或清单。
 
 上海地域的两个私有桶之间迁移时，不必从电脑重新上传图块。先运行 `go run ./scripts/collaborative_publish -stations -manifest tiles.json`。将编译后的发布器、清单和 `static/map-route-v1.json` 放到同地域 ECS，设置 `MAP_OSS_ROLE`、`MAP_OSS_BUCKET`（目标桶），保持 `MAP_OSS_PREFIX` 为空。使用 `-mode plan -manifest tiles.json -source-bucket 旧桶名` 核对已有对象和缺件，确认后改为 `-mode copy`。工具只复制清单中的同名对象，校验长度、SHA-256 和源版本，跳过内容一致的目标。目标桶须为私有，且迁移期间不要并行写入；启用或暂停版本控制会使禁止覆盖请求头失效。需目标桶 GetBucketAcl、两端地图目录 GetObject 及复制时的目标地图目录 PutObject。迁完应收回临时权限。缺件、内容冲突或回读异常时不要启用。
 确认全部文件通过后，保持 `COLLABORATIVE_OSS_TILES=1`，再设置 `COLLABORATIVE_ROUTE_TILES=1` 并重新创建服务。停用沿线图块时只需将第二个开关恢复为 `0`，网站回到十站地图。已经发布的目录不替换内容；更换线路或数据时使用新版本目录。

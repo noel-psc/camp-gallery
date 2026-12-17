@@ -16,7 +16,7 @@ import (
 )
 
 func info(data []byte) fileInfo {
-	return fileInfo{int64(len(data)), fmt.Sprintf("%x", sha256.Sum256(data))}
+	return fileInfo{Bytes: int64(len(data)), SHA256: fmt.Sprintf("%x", sha256.Sum256(data))}
 }
 
 func TestLocalReleaseRejectsChangedFile(t *testing.T) {
@@ -36,11 +36,21 @@ func TestLocalReleaseRejectsChangedFile(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	buf, _ := json.Marshal(files)
-	if err := root.WriteFile("manifest.json", buf, 0600); err != nil {
-		t.Fatal(err)
-	}
 	ids := []string{"1/0/0"}
+	for _, width := range []int{0, 544} {
+		photo := files["1/0/0.webp"]
+		photo.Width = width
+		files["1/0/0.webp"] = photo
+		buf, _ := json.Marshal(files)
+		if err := root.WriteFile("manifest.json", buf, 0600); err != nil {
+			t.Fatal(err)
+		}
+		if width == 0 {
+			if _, _, err := inventory(root, ids); err == nil {
+				t.Fatal("accepted a legacy release under a new surface key")
+			}
+		}
+	}
 	if _, size, err := inventory(root, ids); err != nil || size != 7 {
 		t.Fatalf("unexpected inventory: %d %v", size, err)
 	}
@@ -92,7 +102,7 @@ func TestRemoteOnlyCreatesAndCompares(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// The SDK addresses IP endpoints by path. The production CNAME is
 		// covered separately by TestCollaborativeRouteTileCoverage.
-		if r.URL.Path != "/noel-camp-maps/tiles/route-v1/surface-2025-geo/2/0/0.webp" {
+		if r.URL.Path != "/noel-camp-maps/tiles/route-v1/surface-2025-geo-50m/2/0/0.webp" {
 			t.Errorf("wrong destination: %s", r.URL.Path)
 		}
 		if r.Method == "PUT" {

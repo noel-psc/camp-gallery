@@ -30,7 +30,11 @@ test('all nine course legs and ten stations retain native fine coverage and pare
   for (const b of index.values()) {
     const [w,s,e,n] = b.bbox;
     const metres = Math.max((e-w)*Math.cos(s*Math.PI/180),n-s)*111320;
-    assert.ok(metres / b.pixels <= [0,100,30,30][b.level]);
+    if (b.level === 1) assert.ok(metres / b.pixels <= 100);
+    else {
+      const spacing = metres / b.pixels;
+      assert.ok(spacing >= 47 && spacing <= 50, `${b.id}: imagery ${spacing} m/px`);
+    }
     if (b.level === 3) assert.equal(b.pixels * 2, index.get(b.parentId).pixels);
     assert.ok(metres / (b.samples-1) <= [0,200,90,30][b.level]);
     if (!b.parentId) continue;

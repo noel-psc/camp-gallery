@@ -2,7 +2,7 @@ import * as THREE from './vendor/three.module.min.mjs';
 import terrainLegs from './collaborative-path.mjs?v=1';
 import { OrbitControls } from './vendor/OrbitControls.mjs';
 import { streamTerrain, reliefScale } from './collaborative-detail.mjs?v=8';
-import { streamPyramid } from './collaborative-pyramid.mjs?v=11';
+import { streamPyramid } from './collaborative-pyramid.mjs?v=12';
 import { BBOX, WORLD_W, WORLD_D, clamp, parseDemBinary, resolveTerrain, sampleFloatGrid } from './collaborative-terrain.mjs?v=4';
 
 // WGS84 locality references, not historic building or crossing coordinates.

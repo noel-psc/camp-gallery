@@ -6,7 +6,7 @@ import struct
 
 from PIL import Image
 
-ROOT = Path.home() / '.cache/camp-gallery/route-geo'
+ROOT = Path.home() / '.cache/camp-gallery/route-geo-50m'
 INDEX = Path(__file__).resolve().parents[1] / 'web/static/map-route-v1.json'
 
 
@@ -42,6 +42,8 @@ def main():
                     if image.format != 'WEBP' or image.size != (t['pixels'],)*2:
                         raise ValueError(f'{key}: wrong image format or dimensions')
             files[key] = {'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
+            if ext == 'webp':
+                files[key]['width'] = t['pixels']
     joins = 0
     for (z, x, y), (north, south, west, east) in edges.items():
         for shared, neighbor, idx in [(east, (z, x+1, y), 2), (south, (z, x, y+1), 0)]:

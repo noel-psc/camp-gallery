@@ -29,7 +29,7 @@ func checkManifest(files map[string]fileInfo, ids []string) error {
 		for _, ext := range []string{".bin", ".webp"} {
 			f := files[id+ext]
 			hash, err := hex.DecodeString(f.SHA256)
-			if f.Bytes <= 0 || f.Bytes > 1<<30 || err != nil || len(hash) != sha256.Size {
+			if !f.validSurface(id+ext) || f.Bytes <= 0 || f.Bytes > 1<<30 || err != nil || len(hash) != sha256.Size {
 				return fmt.Errorf("invalid tile inventory: %s%s", id, ext)
 			}
 		}

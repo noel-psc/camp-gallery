@@ -59,7 +59,7 @@ func TestCollaborativeRouteTileCoverage(t *testing.T) {
 			u, err := w.Result().Location()
 			prefix := "/tiles/route-v1/"
 			if strings.HasSuffix(file, ".webp") {
-				prefix += "surface-2025-geo/"
+				prefix += "surface-2025-geo-50m/"
 			}
 			if err != nil || u.Host != "maps.noel-psc.cn" || u.Path != prefix+file {
 				t.Fatalf("missing map object %s", file)

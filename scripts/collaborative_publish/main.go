@@ -28,6 +28,24 @@ const prefix = "tiles/route-v1/"
 type fileInfo struct {
 	Bytes  int64
 	SHA256 string
+	Width  int `json:"width,omitempty"`
+}
+
+// The 30 m survey shares the same tile IDs and heights. Its checksums alone
+// cannot tell us whether it belongs under the new immutable surface prefix.
+func (f fileInfo) validSurface(name string) bool {
+	if !strings.HasSuffix(name, ".webp") || !strings.Contains(name, "/") {
+		return true
+	}
+	switch name[0] {
+	case '1':
+		return f.Width == 544
+	case '2':
+		return f.Width == 348
+	case '3':
+		return f.Width == 174
+	}
+	return false
 }
 
 func (f fileInfo) matches(data []byte) bool {
@@ -51,6 +69,9 @@ func inventory(root *os.Root, ids []string) (map[string]fileInfo, int64, error) 
 		for _, ext := range []string{".bin", ".webp"} {
 			name := id + ext
 			f := files[name]
+			if !f.validSurface(name) {
+				return nil, 0, fmt.Errorf("expected 50 m surface manifest, check image width: %s", name)
+			}
 			buf, err := root.ReadFile(prefix + name)
 			if err != nil || f.Bytes <= 0 || !f.matches(buf) {
 				return nil, 0, fmt.Errorf("local checksum failed: %s", name)
@@ -113,7 +134,7 @@ func stationInventory(dir string) (map[string]fileInfo, int64, error) {
 				return nil, 0, fmt.Errorf("missing station detail: %s", name)
 			}
 			total += int64(len(b))
-			files[name] = fileInfo{int64(len(b)), fmt.Sprintf("%x", sha256.Sum256(b))}
+			files[name] = fileInfo{Bytes: int64(len(b)), SHA256: fmt.Sprintf("%x", sha256.Sum256(b))}
 		}
 	}
 	return files, total, nil
@@ -124,7 +145,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	folder := flag.String("dir", filepath.Join(home, ".cache/camp-gallery/route-geo"), "local release directory")
+	folder := flag.String("dir", filepath.Join(home, ".cache/camp-gallery/route-geo-50m"), "local release directory")
 	mode := flag.String("mode", "local", "local, upload, verify, plan (read only), or copy (OSS to OSS)")
 	manifest := flag.String("manifest", "", "write verified inventory in local mode; required input for plan and copy")
 	source := flag.String("source-bucket", "", "source for same-region OSS copy")

@@ -1,4 +1,4 @@
-import { across, down } from './collaborative-grid.mjs?v=2';
+import { across, down } from './collaborative-grid.mjs?v=3';
 import { WORLD_W, WORLD_D, HEIGHT_SCALE, sampleHypsometricRGB, sampleFloatGrid } from './collaborative-terrain.mjs?v=4';
 import { coverPatch } from './collaborative-detail.mjs?v=8';
 import { BufferAttribute, BufferGeometry, Color } from './vendor/three.module.min.mjs';

@@ -1,4 +1,4 @@
-"""Build the 30 m release offline from the retained 2025 survey and its SCL masks."""
+"""Build the 50 m release offline from the retained 2025 survey and its SCL masks."""
 from contextlib import ExitStack
 import json
 from pathlib import Path
@@ -13,7 +13,8 @@ import collaborative_imagery as imagery
 import collaborative_overview as overview
 from collaborative_pack import ROOT
 
-SOURCE = ROOT / 'source'
+SOURCE = ROOT.parent / 'route-geo' / 'source'
+SURFACE_METRES = 50
 TILES = 'tiles/route-v1'
 CREDIT = imagery.sample.CREDIT.replace(b'2024', b'2025')
 MIXED = overview.CREDIT.replace(b'cropped,', b'combined with modified Copernicus Sentinel data 2025, cropped,')
@@ -28,7 +29,8 @@ def surface(image, classes, side):
     size = (side, side)
     if not weight.any():
         return image.resize(size, Image.Resampling.LANCZOS)
-    local = image.filter(ImageFilter.GaussianBlur(13 * image.width / (side * 3)))
+    # The roof colour neighbourhood spans about 130 m at either source scale.
+    local = image.filter(ImageFilter.GaussianBlur(130 * image.width / (side * SURFACE_METRES)))
     neutral = np.minimum(np.asarray(local), [120, 114, 95])
     adjusted = Image.fromarray(np.uint8(np.clip(rgb + (neutral-rgb)*weight[..., None]*.94, 0, 255)))
     if image.size == size:
@@ -83,7 +85,7 @@ def survey(tile, row, masks):
         days = [s.split('_')[2] for s in row['sources']]
         if len(set(days)) > 1:
             dates = np.array([0, *map(int, days)])[owners]
-            image = harmonize(image, classes, dates, round(2800 * image.width / (30 * tile['pixels'])))
+            image = harmonize(image, classes, dates, round(2800 * image.width / (SURFACE_METRES * tile['pixels'])))
         return surface(image, classes, tile['pixels'])
 
 

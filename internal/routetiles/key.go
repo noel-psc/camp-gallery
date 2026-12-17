@@ -28,7 +28,7 @@ func Prefix() string {
 
 func Key(name string) string {
 	if strings.HasSuffix(name, ".webp") {
-		return Prefix() + "tiles/route-v1/surface-2025-geo/" + name
+		return Prefix() + "tiles/route-v1/surface-2025-geo-50m/" + name
 	}
 	return Prefix() + "tiles/route-v1/" + name
 }
