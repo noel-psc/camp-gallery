@@ -1,4 +1,5 @@
 import type { Transfer } from './camp-upload-queue';
+import { fingerprint, partHashes } from './chunks.ts';
 
 export type Limits = { formats: string[]; maxFiles: number; maxChars: number; maxUploadMB: number; timeoutMs: number };
 type Source = 'work-files' | 'work-camera' | 'work-documents';
@@ -15,7 +16,7 @@ export type Submission = {
   retryAt: number;
   complete: boolean;
 };
-type Destination = { url: string; csrf: string; requestId: string };
+type Destination = { url: string; csrf: string; requestId: string; registeredNumber?: string };
 type Fields = { title: string; number: string };
 export type PersonalQueue = {
   choose(source: Source, files: FileList | File[]): void;
@@ -78,6 +79,7 @@ export function createSubmission(destination: Destination, limits: Limits, trans
   let next = 0;
   const listeners = new Set<() => void>();
   const receipts = new Map<number, Fields & { id: string }>();
+  let batch: { storage: Storage; key: string; until: number; fields: Fields } | undefined;
   const locked = () => !!state.progress || state.complete;
   const item = (): Item => ({ key: ++next, state: 'pending', error: '' });
 
@@ -86,8 +88,62 @@ export function createSubmission(destination: Destination, limits: Limits, trans
     listeners.forEach(notify => notify());
   }
 
+  function forgetBatch() {
+    if (!batch) return;
+    try { batch.storage.removeItem(batch.key); } catch { /* Storage may have been disabled. */ }
+    batch = undefined;
+  }
+
+  // Keep only opaque request IDs until the whole batch is acknowledged.
+  // null means confirmed, an empty string means the work hasn't been sent yet.
+  function checkpoint() {
+    if (!batch) return;
+    const { fields } = batch;
+    const id = (work: Work) => {
+      if (work.state === 'saved') return null;
+      const receipt = receipts.get(work.key);
+      return receipt?.title === fields.title && receipt.number === fields.number ? receipt.id : '';
+    };
+    const ids = state.files.map(id);
+    if (state.article) ids.push(id(state.article));
+    if (ids.every(value => value === null)) return forgetBatch();
+    try {
+      batch.storage.setItem(batch.key, JSON.stringify({ until: batch.until, ids }));
+    } catch { forgetBatch(); }
+  }
+
+  async function resume(storage: Storage, fields: Fields) {
+    const { files, article } = state;
+    const total = files.length + Number(!!article);
+    const manifest = [];
+    for (const [index, { file }] of files.entries()) {
+      const hashes = await partHashes(file, (_, __, detail) => {
+        update({ progress: { index: index + 1, total, label: file.name, percent: null, detail } });
+      });
+      manifest.push([file.name, file.size, hashes]);
+    }
+    const number = fields.number || destination.registeredNumber || '';
+    const key = 'camp-personal:' + await fingerprint([destination.url, number, fields.title, manifest, article?.body]);
+    if (batch?.key !== key) forgetBatch();
+    batch = { storage, key, fields, until: Date.now() + 86400000 };
+    let previous: { until: number; ids: (string | null)[] } | null;
+    try { previous = JSON.parse(storage.getItem(key) || 'null'); } catch { return; }
+    if (!previous || previous.until <= Date.now() || !Array.isArray(previous.ids) || previous.ids.length !== total) return;
+    batch.until = previous.until;
+    const { ids } = previous;
+    function restore<T extends Work>(work: T, index: number): T {
+      if (work.state === 'saved') return work;
+      const id = ids[index];
+      if (id === null) return { ...work, state: 'saved', error: '' };
+      if (id) receipts.set(work.key, { ...fields, id });
+      return work;
+    }
+    update({ files: files.map(restore), article: article && restore(article, files.length) });
+  }
+
   function edit(files: Selection[], article: Article | null) {
     update({ files, article, error: validate(limits, files, article) });
+    if (batch && !summary(state).remaining) forgetBatch();
   }
 
   function choose(source: Source, files: FileList | File[]) {
@@ -155,12 +211,25 @@ export function createSubmission(destination: Destination, limits: Limits, trans
   async function submit(fields: Fields, only?: number) {
     if (locked() || state.retryAt > Date.now()) return;
     const include = (work: Work) => work.state !== 'saved' && (only === undefined || work.key === only);
-    const files = state.files.filter(include);
-    const article = state.article && include(state.article) ? state.article : null;
+    let files = state.files.filter(include);
+    let article = state.article && include(state.article) ? state.article : null;
     const error = validate(limits, files, article);
     if (error || (!files.length && !article)) {
       update({ error: error || '请先选文件或写文章。' });
       return;
+    }
+    if (typeof window !== 'undefined' && window.crypto?.subtle && typeof window.Blob?.prototype.arrayBuffer === 'function') {
+      const label = files[0]?.file.name || '文章正文';
+      update({ error: '', progress: { label, index: 1, total: files.length + Number(!!article), percent: null, detail: '正在核对作品…' } });
+      try {
+        await resume(window.localStorage, fields);
+      } catch {
+        // Storage may be blocked or a selected file unavailable. The normal
+        // transfer still reports failures per work and keeps same-page retries.
+        forgetBatch();
+      }
+      files = state.files.filter(include);
+      article = state.article && include(state.article) ? state.article : null;
     }
     const works: Work[] = files;
     if (article) works.push(article);
@@ -175,11 +244,14 @@ export function createSubmission(destination: Destination, limits: Limits, trans
       update({ error: '', progress: { ...progress, percent: null, detail: '正在连接…' } });
       mark(work, 'sending');
       try {
-        await transfer(destination.url, payload(work, fields), limits.timeoutMs, (percent, detail) => {
+        const data = payload(work, fields);
+        checkpoint();
+        await transfer(destination.url, data, limits.timeoutMs, (percent, detail) => {
           update({ progress: { ...progress, percent, detail } });
         });
         receipts.delete(work.key);
         mark(work, 'saved');
+        checkpoint();
       } catch (err) {
         if (err instanceof Error && 'retryAfter' in err && typeof err.retryAfter === 'number') {
           retryAt = Date.now() + err.retryAfter * 1000;
@@ -202,4 +274,3 @@ export function createSubmission(destination: Destination, limits: Limits, trans
     },
   };
 }
-

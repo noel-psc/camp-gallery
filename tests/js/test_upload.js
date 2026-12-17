@@ -14,9 +14,9 @@ const success = { ok: true, redirect: 'https://untrusted.example' };
 const photo = name => new File(['image'], name);
 const lost = new Error('没有收到保存结果，请重试。');
 
-function setup(reply, overrides = {}) {
+function setup(reply, overrides = {}, destination = student) {
   const calls = [];
-  const queue = createSubmission(student, { ...limits, ...overrides }, async (url, data, timeout, progress) => {
+  const queue = createSubmission(destination, { ...limits, ...overrides }, async (url, data, timeout, progress) => {
     const name = data.get('files')?.name || '正文';
     const call = { url, timeout, data, name, id: data.get('request_id') };
     calls.push(call);
@@ -74,6 +74,87 @@ test('a lost receipt in the middle of three photos retries exactly that photo wi
   assert.equal(await queue.submit(fields), student.url);
   assert.deepEqual(calls.map(call => call.name), ['1.jpg', '2.png', '3.jpg', '2.png']);
   assert.equal(calls[1].id, calls[3].id);
+});
+
+function browserStorage(t) {
+  const original = globalThis.window;
+  t.after(() => {
+    if (original === undefined) delete globalThis.window; else globalThis.window = original;
+  });
+  const entries = new Map();
+  globalThis.window = { crypto: globalThis.crypto, Blob, localStorage: {
+    getItem: key => entries.get(key) ?? null,
+    setItem: (key, value) => entries.set(key, value),
+    removeItem: key => entries.delete(key),
+  } };
+  return entries;
+}
+
+test('reselecting the interrupted batch after reload skips confirmed works and reuses the lost receipt only until completion', async t => {
+  const entries = browserStorage(t);
+  const body = '私人的参观感想';
+  const select = queue => {
+    queue.choose('work-files', [new File(['private-image'], '合影.png'), photo('日记.jpg')]);
+    queue.write(body);
+  };
+  const original = setup((_, i) => { if (i === 2) throw lost; return success; });
+  select(original.queue);
+  await original.queue.submit(fields);
+  assert.deepEqual(original.calls.map(c => c.name), ['合影.png', '日记.jpg', '正文']);
+  const stored = JSON.stringify([...entries]);
+  for (const value of [student.url, student.csrf, fields.title, 'private-image', '合影.png', '日记.jpg', body]) {
+    assert.ok(!stored.includes(value));
+  }
+
+  const next = setup(() => success, {}, { ...student, requestId: 'reloaded-form', csrf: 'fresh', registeredNumber: fields.number });
+  select(next.queue);
+  assert.equal(await next.queue.submit({ ...fields, number: '' }), student.url);
+  assert.deepEqual(next.calls.map(c => c.name), ['日记.jpg']);
+  assert.equal(next.calls[0].id, original.calls[1].id);
+  assert.equal(next.calls[0].data.get('csrf'), 'fresh');
+  assert.equal(entries.size, 0);
+
+  const again = setup(() => success, {}, { ...student, requestId: 'intentional-repeat' });
+  select(again.queue);
+  await again.queue.submit(fields);
+  assert.deepEqual(again.calls.map(c => c.name), ['合影.png', '日记.jpg', '正文']);
+  assert.ok(again.calls.every(c => !original.calls.some(previous => c.id === previous.id)));
+});
+
+test('unfinished receipts are scoped to the student, fields and ordered file bytes and expire after one day', async t => {
+  browserStorage(t);
+  const files = () => ['1.png', '2.png'].map(photo);
+  const first = setup((_, i) => { if (i === 2) throw lost; return success; });
+  first.queue.drop(files());
+  await first.queue.submit(fields);
+  async function fresh(target, values, selection) {
+    const next = setup(() => success, {}, { ...target, requestId: 'other-form' });
+    next.queue.drop(selection);
+    await next.queue.submit(values);
+    assert.deepEqual(next.calls.map(c => c.name), selection.map(f => f.name));
+    assert.ok(next.calls.every(c => !first.calls.some(previous => c.id === previous.id)));
+  }
+  await fresh({ ...student, url: '/s/second' }, fields, files());
+  await fresh(student, { ...fields, number: '004' }, files());
+  await fresh(student, { ...fields, title: '新名称' }, files());
+  await fresh(student, fields, files().reverse());
+  await fresh(student, fields, [new File(['other'], '1.png'), photo('2.png')]);
+
+  const now = Date.now;
+  t.after(() => { Date.now = now; });
+  Date.now = () => now() + 86400001;
+  await fresh(student, fields, files());
+});
+
+test('blocked browser storage keeps the current page retryable without resending an acknowledged file', async t => {
+  browserStorage(t);
+  globalThis.window.localStorage.setItem = () => { throw new DOMException('QuotaExceededError'); };
+  const { queue, calls } = setup((_, i) => { if (i === 2) throw lost; return success; });
+  queue.drop(['1.png', '2.png'].map(photo));
+  await queue.submit(fields);
+  assert.equal(await queue.submit(fields), student.url);
+  assert.deepEqual(calls.map(c => c.name), ['1.png', '2.png', '2.png']);
+  assert.equal(calls[1].id, calls[2].id);
 });
 
 test('selective retry of DOCX and article keeps both original receipts separate from each other and from saved media', async () => {

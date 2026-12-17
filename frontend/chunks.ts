@@ -14,6 +14,25 @@ async function digest(data: ArrayBuffer | Uint8Array<ArrayBuffer>) {
   return Array.from(hash, b => b.toString(16).padStart(2, '0')).join('');
 }
 
+export function fingerprint(value: unknown) {
+  return digest(new TextEncoder().encode(JSON.stringify(value)));
+}
+
+// The personal queue checks the whole selection before sending. Reuse those
+// hashes in the chunk manifest without retaining files after the queue closes.
+const checked = new WeakMap<Blob, string[]>();
+export async function partHashes(content: Blob, progress: Progress) {
+  const previous = checked.get(content);
+  if (previous) return previous;
+  const hashes: string[] = [];
+  for (let offset = 0; offset < content.size; offset += partSize) {
+    progress(0, content.size, `正在核对文件（${hashes.length + 1}/${Math.ceil(content.size / partSize)}）…`);
+    hashes.push(await digest(await content.slice(offset, offset + partSize).arrayBuffer()));
+  }
+  checked.set(content, hashes);
+  return hashes;
+}
+
 // Store only the pending receipt ID. The server matches bytes by full chunk hashes.
 function receiptID(key: string, current: string): string {
   try {
@@ -33,7 +52,7 @@ export function transfer(url: string, data: FormData, timeout: number, progress:
 }
 
 async function send(url: string, data: FormData, files: File[], timeout: number, progress: Progress) {
-  const content = new Blob(files);
+  const content = files.length === 1 ? files[0] : new Blob(files);
   const fields: Record<string, string> = {};
   const endpoint = new URL(url, location.href);
   for (const [name, value] of data) {
@@ -109,12 +128,7 @@ async function send(url: string, data: FormData, files: File[], timeout: number,
     throw new Error('分片传输中断。请检查网络，或在 24 小时内重新选择相同文件续传。');
   }
 
-  // Hash one slice at a time so a mobile video never needs to fit in the JS heap.
-  const hashes: string[] = [];
-  for (let offset = 0; offset < content.size; offset += partSize) {
-    progress(0, content.size, `正在核对文件（${hashes.length + 1}/${Math.ceil(content.size / partSize)}）…`);
-    hashes.push(await digest(await content.slice(offset, offset + partSize).arrayBuffer()));
-  }
+  const hashes = await partHashes(content, progress);
   const manifest = { files: files.map(({ name, size }) => ({ name, size })), hashes };
   const status = await post('status', JSON.stringify(manifest));
   headers['X-Upload-Key'] = status.key;
@@ -130,7 +144,7 @@ async function send(url: string, data: FormData, files: File[], timeout: number,
   }
   progress(content.size, content.size, '传输完成，正在保存…');
   const { batch_id, ...values } = fields;
-  const key = 'camp-upload:' + await digest(new TextEncoder().encode(JSON.stringify([status.session, values])));
+  const key = 'camp-upload:' + await fingerprint([status.session, values]);
   headers['X-Upload-ID'] = receiptID(key, String(data.get('request_id')));
   const receipt = await post('finish', JSON.stringify(fields));
   try { localStorage.removeItem(key); } catch { /* Storage may be disabled. */ }

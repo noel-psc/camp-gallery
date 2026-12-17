@@ -10,6 +10,9 @@ PART = 2 * 1024 * 1024
 picture = BytesIO()
 Image.new('RGB', (1600, 800), '#9b5448').save(picture, format='PNG', compress_level=0)
 PHOTO = {'name': '研学合影.png', 'mimeType': 'image/png', 'buffer': picture.getvalue()}
+thumbnail = BytesIO()
+Image.new('RGB', (64, 32), '#7b6151').save(thumbnail, format='PNG')
+FIRST = {'name': '第一张.png', 'mimeType': 'image/png', 'buffer': thumbnail.getvalue()}
 
 
 def check_previews(page, base, image):
@@ -29,8 +32,9 @@ def check_previews(page, base, image):
         assert Image.open(BytesIO(response.body())).size == (width, width // 2)
 
 
-def interrupted_upload(page, picker, submit, failed, *, reselect):
+def interrupted_upload(page, picker, submit, failed, *, reselect, first=None):
     offsets = []
+    files = [first, PHOTO] if first else PHOTO
 
     def drop_second(route):
         offsets.append(int(route.request.headers['x-upload-offset']))
@@ -40,14 +44,18 @@ def interrupted_upload(page, picker, submit, failed, *, reselect):
             route.continue_()
 
     page.route('**/chunks/part*', drop_second)
-    page.set_input_files(picker, PHOTO)
+    page.set_input_files(picker, files)
     page.click(submit)
     expect(page.locator(failed)).to_contain_text('网络连接中断')
     assert offsets == [0, PART], offsets
     if reselect:
         page.once('dialog', lambda dialog: dialog.accept())
         page.reload()
-        page.set_input_files(picker, PHOTO)
+        if first:
+            expect(page.locator('.gallery .work h3')).to_have_text(first['name'])
+            page.get_by_role('link', name='再交作品').click()
+            expect(page.locator('#upload-form[data-enhanced]')).to_be_visible()
+        page.set_input_files(picker, files)
     with page.expect_response(lambda r: '/chunks/finish' in r.url) as receipt:
         page.click(submit if reselect else '[data-collaborative-retry-failed]')
     assert receipt.value.status == 200, receipt.value.text()
@@ -71,8 +79,10 @@ def check_chunks(browser, base, password):
     space = teacher.locator('tbody a[href^="/s/"]').first.get_attribute('href')
     student = browser.new_page(has_touch=True, is_mobile=True, viewport={'width': 390, 'height': 844})
     student.goto(base + space)
-    interrupted_upload(student, '#work-files', '.upload-submit', '#upload-details', reselect=True)
-    original = student.locator('.gallery .work a[aria-label^="查看原图"]')
+    interrupted_upload(student, '#work-files', '.upload-submit', '#upload-details', reselect=True, first=FIRST)
+    expect(student.locator('.gallery .work')).to_have_count(2)
+    expect(student.get_by_role('heading', name=FIRST['name'], exact=True)).to_have_count(1)
+    original = student.get_by_role('link', name='查看原图：' + PHOTO['name'], exact=True)
     expect(original).to_have_count(1)
     assert student.request.get(base + original.get_attribute('href')).body() == PHOTO['buffer']
     check_previews(student, base, original.locator('img'))

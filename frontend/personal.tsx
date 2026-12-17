@@ -226,6 +226,8 @@ if (form && 'XMLHttpRequest' in window && 'FormData' in window) {
   const queue = createSubmission({
     url: form.action, csrf: form.querySelector<HTMLInputElement>('[name=csrf]')!.value,
     requestId: form.querySelector<HTMLInputElement>('[name=request_id]')!.value,
+    // The number input disappears as soon as the first work registers it.
+    registeredNumber: data.studentNumber,
   }, {
     formats: data.formats!.split(','), maxFiles: Number(data.maxFiles), maxChars: Number(data.maxChars),
     maxUploadMB: Number(data.maxUploadMb), timeoutMs: Number(data.timeoutMs),

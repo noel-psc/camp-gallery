@@ -25,6 +25,7 @@
         {{if .Works}}<a href="#gallery">改名或删除已交作品</a>{{end}}
       </div>
       <form id="upload-form" method="post" action="{{spaceURL .Student}}" enctype="multipart/form-data"
+            data-student-number="{{.Student.StudentNumber}}"
             data-max-upload-mb="{{.MaxUploadMB}}" data-timeout-ms="{{.UploadTimeoutMS}}" data-max-files="{{fileLimit}}"
             data-max-chars="{{articleLimit}}" data-formats="{{fileFormats}}">
         <input type="hidden" name="csrf" value="{{.CSRF}}">
