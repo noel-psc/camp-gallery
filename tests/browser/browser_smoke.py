@@ -66,6 +66,30 @@ def open_sandbox(page, share):
     expect(page.locator('#collaborative-course')).to_be_hidden()
 
 
+def watch_resolution(stage):
+    # Check the backing buffer throughout the transition. Measuring only the
+    # last frame misses a full-canvas drop in resolution while tiles settle.
+    stage.evaluate('''el => {
+        const canvas = el.querySelector('canvas');
+        window.mapSizes = [[canvas.width, canvas.height]];
+        window.detailFrames = [];
+        const observer = new MutationObserver(() => {
+            window.mapSizes.push([canvas.width, canvas.height]);
+            if (el.dataset.level === '3' && el.dataset.moving === 'false' && el.dataset.orbit === 'false') {
+                window.detailFrames.push(Number(el.dataset.triangles));
+            }
+        });
+        observer.observe(canvas, {attributes: true, attributeFilter: ['width', 'height']});
+        observer.observe(el, {attributes: true, attributeFilter: ['data-triangles']});
+    }''')
+
+
+def check_resolution(stage):
+    sizes = stage.evaluate('''() => new Promise(resolve => requestAnimationFrame(() =>
+        requestAnimationFrame(() => resolve(window.mapSizes))))''')
+    assert all(size == sizes[0] for size in sizes), ('map resolution changed during loading', sizes)
+
+
 def check_lighting(page, share):
     from io import BytesIO
     from PIL import Image
@@ -121,6 +145,7 @@ def check_lighting(page, share):
         # The renderer suspends when scrolling to the selector hides the map.
         stage.scroll_into_view_if_needed()
         view(page)
+        watch_resolution(stage)
         page.click('#collaborative-detail')
         view(page)
         if stage.get_attribute('data-route-index'):
@@ -128,6 +153,7 @@ def check_lighting(page, share):
             expect(stage).to_have_attribute('data-level', '3')
         else:
             expect(stage).to_have_attribute('data-imagery', 'ready', timeout=30000)
+        check_resolution(stage)
         for angle in (0, 180):
             if angle:
                 page.evaluate('window.CollaborativeMap3D.rotateBy(180)')
@@ -504,6 +530,7 @@ def check_pyramid(page, share, root):
         expect(stage).to_have_attribute('data-level', '0')
         assert not downloaded, 'full overview should not request any route tiles'
         before = view(page)
+        watch_resolution(stage)
         page.click('#collaborative-detail')
         expect(stage).to_have_attribute('data-level', '3', timeout=90000)
         # L3 at the focus can be drawn before its neighbours arrive.
@@ -526,7 +553,15 @@ def check_pyramid(page, share, root):
               f'{sum(manifest[k]["bytes"] for k in downloaded):,} payload bytes to first fine view', flush=True)
         if output := os.getenv('SMOKE_SCREENSHOTS'):
             page.screenshot(path=Path(output) / f'route-{width}.png')
+        check_resolution(stage)
+        # A late neighbour may change coverage, but it must not simplify the
+        # entire stationary view below even one complete fine tile.
+        triangles = page.evaluate('window.detailFrames')
+        with (root / 'tiles/route-v1/3/132/98.bin').open('rb') as dem:
+            posts = int.from_bytes(dem.read(2), 'little')
+        assert triangles and min(triangles) >= 2 * (posts - 1)**2, triangles
         check_low_angle(page, width == 390)
+        check_resolution(stage)
         page.click('#collaborative-mode-model')
         expect(stage).to_have_attribute('data-mode', 'model')
         page.click('#collaborative-mode-cloud')
@@ -663,7 +698,8 @@ def check(password):
             check_operations(browser, BASE, password)
             browser.close()
             return
-        page = browser.new_context(has_touch=True).new_page()
+        high_dpi = '--lighting' in sys.argv or bool(os.getenv('COLLABORATIVE_TEST_ROUTE_DIR'))
+        page = browser.new_context(has_touch=True, device_scale_factor=1.5 if high_dpi else 1).new_page()
         if '--editor' in sys.argv:
             from browser_editor import check_editor
             check_editor(page, BASE, password)

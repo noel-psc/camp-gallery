@@ -241,8 +241,9 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-  const pixelRatio = Math.min(window.devicePixelRatio || 1, isTouchDevice() ? 1.5 : 2);
-  renderer.setPixelRatio(pixelRatio);
+  // Keep the drawing buffer stable. Resizing it to accelerate one frame
+  // also changes the sharpness of every already-loaded tile.
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouchDevice() ? 1.5 : 2));
   renderer.setSize(width, height);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -727,7 +728,8 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
   });
 
   let rafId = 0, disposed = false, inViewport = true, contextLost = false;
-  let redraw = true, cameraChanged = false, simplified = false;
+  let redraw = true, simplified = false;
+  let cameraChanged = false, previousInput = false;
   function invalidate() {
     redraw = true;
     scheduleRAF();
@@ -1231,7 +1233,6 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     if (disposed || contextLost || document.hidden || !inViewport) return;
     const dt = Math.min(clock.getDelta(), 0.08);
     const input = cameraChanged;
-    cameraChanged = false;
 
     if (tour && !tour.paused && !tween) followTour(dt);
     if (tween && !tour?.paused) {
@@ -1262,15 +1263,19 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     }
     camera.position.add(target).sub(tmpVec);
     controls.update();
+    // OrbitControls also emits change when a newly loaded DEM lifts the
+    // camera. Only changes between frames count as navigation input.
+    cameraChanged = false;
     if (routeIndex && interacting && !rotating && gestureDirection.angleTo(camera.quaternion)>.001) {
       rotating = true;
       tiles.setOrbit(true);
     }
     const changed = tiles.update(camera, target, distance, dt, cloudMode, contourGroup.visible, interacting);
-    // A gesture, a flight or consecutive keyboard rotations may reuse the
-    // lighter index. Always schedule the final full-resolution frame.
-    const fast = input || interacting || moving === 'true';
-    if (fast || following || changed || tiles.needsFrame) scheduleRAF();
+    // Keep a lighter mesh through a drag or flight. A tap or an isolated
+    // wheel/button step can draw the final geometry directly.
+    const fast = moving === 'true' || (interacting && (input || simplified)) || (input && previousInput);
+    previousInput = input;
+    if (input || fast || following || changed || tiles.needsFrame) scheduleRAF();
     if (tiles.waitingForCoverage) return;
     if (fast !== simplified) {
       simplified = fast;
@@ -1286,10 +1291,6 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     if (!redraw && !renderer.shadowMap.needsUpdate) return;
     redraw = false;
 
-    // Change the drawing buffer only when a replacement frame can be drawn.
-    // DOM labels, touch coordinates and the satellite textures stay unchanged.
-    const ratio = fast ? Math.min(1, pixelRatio) : pixelRatio;
-    if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
     if (arrowsDirty) updateRouteRange();
     renderer.render(scene, camera);
     if (routeIndex && (changed || container.dataset.orbit !== String(rotating) || container.dataset.motion !== String(fast))) {
