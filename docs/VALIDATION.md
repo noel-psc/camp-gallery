@@ -19,10 +19,10 @@ Push 和 PR 检查覆盖区域、父级匹配、缓存淘汰、私有读取和�
 
 ```bash
 COLLABORATIVE_TEST_ROUTE_DIR="$HOME/.cache/camp-gallery/route-geo-50m" node --test tests/js/test_pyramid.js
-COLLABORATIVE_TEST_ROUTE_DIR="$HOME/.cache/camp-gallery/route-geo-50m" uv run --with playwright==1.56.0 python tests/browser/browser_smoke.py
+COLLABORATIVE_TEST_ROUTE_DIR="$HOME/.cache/camp-gallery/route-geo-50m" uv run --with playwright==1.56.0 --with pillow python tests/browser/browser_smoke.py
 ```
 
-首项验证九段中点的真实地形、同级接缝、跨区选档和延迟加载时的画面保留。第二项在临时站点读取本地成品，检查桌面和手机视口、连续平移多屏时是否闪回底图、首次放大传输量、缩小与刷新后高程复用，以及单块缺失时是否只在缺图处退档。读到的字节数不含网络协议开销，不代表校园网络延迟。云端发布后仍要核实地图页跳转后的响应、跨域下载和实际浏览器显示。
+首项验证九段中点的真实地形、同级接缝、跨区选档和延迟加载时的画面保留。第二项在临时站点读取本地成品，检查桌面和手机视口、连续平移多屏时是否闪回底图、首次放大传输量、缩小与刷新后高程复用，单块缺失时是否只在缺图处退档，以及从精细档退回沿线档后地形是否出现黑块。读到的字节数不含网络协议开销，不代表校园网络延迟。云端发布后仍要核实地图页跳转后的响应、跨域下载和实际浏览器显示。
 ## 历史验证记录
 
 日期：2026 年 11 月 14 日。所有操作在开发机、本地临时数据目录及专用测试容器完成，未访问生产数据或部署服务器。

@@ -224,9 +224,19 @@ def check_navigation(page, share):
 
 
 def check_map(page, share):
-    page.set_viewport_size({'width': 844, 'height': 390})
+    page.set_viewport_size({'width': 320, 'height': 680})
     page.goto(share + '?station=10')
-    expect(page.locator('#collaborative-map-stage')).to_have_attribute('data-mode', 'cloud', timeout=30000)
+    stage = page.locator('#collaborative-map-stage')
+    expect(stage).to_have_attribute('data-mode', 'cloud', timeout=30000)
+    labels = stage.locator('.collaborative-3d-label:visible')
+    expect(labels).to_have_count(10)
+    assert labels.evaluate_all('''items => {
+        const boxes = items.map(el => el.getBoundingClientRect());
+        return boxes.every((a,i) => boxes.slice(i+1).every(b =>
+            a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top));
+    }'''), 'overlapping station labels on narrow phones'
+    fits(page)
+    page.set_viewport_size({'width': 844, 'height': 390})
     page.locator('[aria-controls="collaborative-course"]').click(timeout=15000)
     expect(page.locator('[data-station-panel="10"]')).to_contain_text('全营成果正在整理')
     for station in (6, 5):
@@ -337,6 +347,12 @@ def check_teaching_route(page, base, share):
                 el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
         })'''), 'course navigation clipped or obscured'
         capture(page, f'class-{width}')
+    page.locator('.collaborative-order-btn[data-station-no="6"]').click()
+    page.get_by_role('link', name='查看静宁的课堂任务').click()
+    page.wait_for_url(course + '/station/6#task')
+    expect(page.locator('#task')).to_be_in_viewport()
+    expect(page.locator('#task')).to_contain_text('第5组')
+    page.go_back()
     page.locator('.route-list summary').click(timeout=30000)
     page.locator('.collaborative-station-row-link').filter(has_text='静宁').click(timeout=30000)
     page.wait_for_url(course + '/station/6')

@@ -1,6 +1,11 @@
 {{define "content"}}
 
 <link rel="stylesheet" href="{{asset "route.css"}}">
+{{if and .Campaign.Historical .Campaign.MapEnabled}}
+<link rel="modulepreload" href="{{asset "collaborative-map-three.mjs"}}">
+<link rel="preload" as="image" crossorigin="anonymous" href="{{asset "vendor/map-satellite.webp"}}">
+<link rel="preload" as="image" crossorigin="anonymous" href="{{asset "vendor/map-normal.webp"}}">
+{{end}}
 <header class="collaborative-hero route-heading">
   <h1>{{.Campaign.Title}}</h1>
   <div class="collaborative-hero-meta">
@@ -19,7 +24,18 @@
 {{if .Campaign.MapEnabled}}
 <section id="collaborative-map-workspace" class="collaborative-route-grid" aria-label="课程路线与站点">
   <div class="collaborative-map-card">
-    <div id="route-tools"></div>
+    <div class="route-toolbar">
+      <div id="route-tools"></div>
+      {{if .Campaign.Historical}}
+      <div class="route-layers" data-route-terrain hidden inert>
+        <div role="group" aria-label="地图底图">
+          <button type="button" id="collaborative-mode-cloud" class="is-active" aria-pressed="true" title="云图：Sentinel-2 卫星影像">云图</button>
+          <button type="button" id="collaborative-mode-model" aria-pressed="false" title="模型图：按海拔分层设色">模型图</button>
+        </div>
+        <button type="button" id="collaborative-zoom-reset" title="重置视角、地形起伏和精度">重置</button>
+      </div>
+      {{end}}
+    </div>
     {{if .Campaign.Historical}}
     <div id="route-feedback" hidden>
       <div id="collaborative-map-status" role="status">正在加载三维沙盘，可先选站。</div>
@@ -63,64 +79,74 @@
       </div>
     </div>
     {{if .Campaign.Historical}}
-    <div id="collaborative-sandbox" hidden inert>
-    <div id="collaborative-map-viewport" class="collaborative-map-viewport">
-      <div class="collaborative-zoom-controls" role="group" aria-label="三维沙盘视角">
-        <button type="button" id="collaborative-mode-cloud" class="is-active" aria-pressed="true" title="云图：Sentinel-2 卫星影像">云图</button>
-        <button type="button" id="collaborative-mode-model" aria-pressed="false" title="模型图：按海拔分层设色">模型图</button>
-        <button type="button" id="collaborative-toggle-contours" aria-pressed="false" title="显示或隐藏地形等高线（250m / 1000m）">等高线</button>
-        <button type="button" id="collaborative-view-3d" class="collaborative-desktop-only">立体</button>
-        <button type="button" id="collaborative-view-top" class="collaborative-desktop-only">俯视</button>
-        <button type="button" id="collaborative-rot-left" class="collaborative-desktop-only" aria-label="向左旋转">左转</button>
-        <button type="button" id="collaborative-rot-right" class="collaborative-desktop-only" aria-label="向右旋转">右转</button>
-        <button type="button" id="collaborative-zoom-in" class="collaborative-desktop-only" aria-label="放大地图">放大</button>
-        <button type="button" id="collaborative-zoom-out" class="collaborative-desktop-only" aria-label="缩小地图">缩小</button>
-        <button type="button" id="collaborative-touch-orbit" class="collaborative-touch-only" aria-pressed="false">旋转视角</button>
-        <button type="button" id="collaborative-zoom-reset">重置</button>
+    <div id="collaborative-sandbox" data-route-terrain hidden inert>
+      <div id="collaborative-map-viewport" class="collaborative-map-viewport">
+        <div id="collaborative-map-stage"
+             data-module-url="{{asset "collaborative-map-three.mjs"}}"
+             {{if useOSSTiles}}data-oss-tiles="1"{{end}}
+             {{if useRouteTiles}}data-route-index="{{asset "map-route-v1.json"}}"{{end}}
+             class="collaborative-map-stage"
+             role="region"
+             aria-label="{{.Campaign.Title}} · 十节点 3D 立体地形路线图"
+             data-geojson-url="{{asset "vendor/map-region.geo.json"}}"
+             data-dem-url="{{asset "vendor/map-dem.bin"}}"
+             data-terrain-url="{{asset "vendor/map-terrain.bin"}}"
+             data-satellite-url="{{asset "vendor/map-satellite.webp"}}"
+             data-normal-url="{{asset "vendor/map-normal.webp"}}">
+          <svg class="collaborative-route-arrows" aria-hidden="true"><path/><path class="collaborative-tour-head" d="M12 0L-10 -9L-6 0L-10 9Z" visibility="hidden"/></svg>
+        </div>
       </div>
-      <div id="collaborative-map-stage"
-           data-module-url="{{asset "collaborative-map-three.mjs"}}"
-           {{if useOSSTiles}}data-oss-tiles="1"{{end}}
-           {{if useRouteTiles}}data-route-index="{{asset "map-route-v1.json"}}"{{end}}
-           class="collaborative-map-stage"
-           role="region"
-           aria-label="{{.Campaign.Title}} · 十节点 3D 立体地形路线图"
-           data-geojson-url="{{asset "vendor/map-region.geo.json"}}"
-           data-dem-url="{{asset "vendor/map-dem.bin"}}"
-           data-terrain-url="{{asset "vendor/map-terrain.bin"}}"
-           data-satellite-url="{{asset "vendor/map-satellite.webp"}}"
-           data-normal-url="{{asset "vendor/map-normal.webp"}}">
-        <svg class="collaborative-route-arrows" aria-hidden="true"><path/><path class="collaborative-tour-head" d="M12 0L-10 -9L-6 0L-10 9Z" visibility="hidden"/></svg>
+    </div>
+    {{end}}
+    <div id="route-current"></div>
+    {{if .Campaign.Historical}}
+    <div class="route-instruments" data-route-terrain hidden inert>
+      <div class="route-actions">
+        <div class="collaborative-tour" role="group" aria-label="十站路线导览">
+          <button type="button" id="collaborative-play" disabled>播放导览</button>
+          <span id="collaborative-leg" role="status">地形推演 · 非行军实录</span>
+          <button type="button" id="collaborative-stop" hidden>结束</button>
+        </div>
+        <div class="collaborative-zoom-controls" role="group" aria-label="三维沙盘视角">
+          <button type="button" id="collaborative-touch-orbit" class="collaborative-touch-only" aria-pressed="false">旋转视角</button>
+          <button id="collaborative-detail" type="button" disabled>放大本站</button>
+        </div>
       </div>
-      <div id="collaborative-map-hint" class="collaborative-map-hint" aria-hidden="true">左键平移 · 右键旋转 · 滚轮缩放</div>
-    </div>
-
-    <div class="collaborative-tour" role="group" aria-label="十站路线导览">
-      <button type="button" class="collaborative-btn collaborative-btn-sm" id="collaborative-play" disabled>播放导览</button>
-      <span id="collaborative-leg" role="status">地形推演 · 非行军实录</span>
-      <button type="button" class="collaborative-btn collaborative-btn-soft collaborative-btn-sm" id="collaborative-stop" hidden>结束</button>
-    </div>
-    <div class="collaborative-relief-bar">
-      <label for="collaborative-relief">地形起伏</label>
-      <input id="collaborative-relief" type="range" min="1" max="11" step="1" value="3" aria-describedby="collaborative-relief-note">
-      <output for="collaborative-relief" id="collaborative-relief-value">3 倍</output>
-      <button id="collaborative-detail" class="collaborative-btn collaborative-btn-soft collaborative-btn-sm" type="button" disabled>放大本站</button>
-    </div>
-    <div class="collaborative-quality-bar">
-      <label for="collaborative-quality">精度上限</label>
-      <select id="collaborative-quality" disabled aria-describedby="collaborative-detail-status">
-        <option value="auto">自动 · 按远近分区</option>
-      </select>
-    </div>
-    <div id="collaborative-detail-status" role="status" class="collaborative-meta"></div>
-    <div class="collaborative-map-caption">
-      <span id="collaborative-contour-note" class="collaborative-legend-item" hidden>等高距 250m</span>
-      <div class="collaborative-map-textures">
-        <span id="collaborative-texture-status" role="status"></span>
-        <button type="button" id="collaborative-texture-retry" hidden>重试加载</button>
+      <div class="route-guide">
+        <details id="route-settings">
+          <summary>地图设置</summary>
+          <div class="route-camera" role="group" aria-label="视角与等高线">
+            <button type="button" id="collaborative-view-3d">立体</button>
+            <button type="button" id="collaborative-view-top">俯视</button>
+            <button type="button" id="collaborative-rot-left" aria-label="向左旋转">左转</button>
+            <button type="button" id="collaborative-rot-right" aria-label="向右旋转">右转</button>
+            <button type="button" id="collaborative-zoom-in" aria-label="放大地图">放大</button>
+            <button type="button" id="collaborative-zoom-out" aria-label="缩小地图">缩小</button>
+            <button type="button" id="collaborative-toggle-contours" aria-pressed="false" title="显示或隐藏地形等高线（250m / 1000m）">等高线</button>
+          </div>
+          <div class="collaborative-relief-bar">
+            <label for="collaborative-relief">地形起伏</label>
+            <input id="collaborative-relief" type="range" min="1" max="11" step="1" value="3" aria-describedby="collaborative-relief-note">
+            <output for="collaborative-relief" id="collaborative-relief-value">3 倍</output>
+          </div>
+          <p id="collaborative-relief-note">调到 1 倍可看实际坡度。改变起伏不影响海拔读数。</p>
+          <div class="collaborative-quality-bar">
+            <label for="collaborative-quality">精度上限</label>
+            <select id="collaborative-quality" disabled aria-describedby="collaborative-detail-status">
+              <option value="auto">自动 · 按远近分区</option>
+            </select>
+          </div>
+        </details>
+        <div id="collaborative-map-hint" class="collaborative-map-hint" aria-hidden="true">左键平移 · 右键旋转 · 滚轮缩放</div>
       </div>
-      <span id="collaborative-relief-note">调到 1 倍可看实际坡度。改变起伏不影响海拔读数。</span>
-    </div>
+      <div class="collaborative-map-caption">
+        <span id="collaborative-contour-note" class="collaborative-legend-item" hidden>等高距 250m</span>
+        <div class="collaborative-map-textures">
+          <span id="collaborative-texture-status" role="status"></span>
+          <button type="button" id="collaborative-texture-retry" hidden>重试加载</button>
+        </div>
+        <div id="collaborative-detail-status" role="status" class="collaborative-meta"></div>
+      </div>
     </div>
     {{end}}
     <div id="route-stations" class="collaborative-order-bar" role="group" aria-label="按课程顺序选站"></div>
@@ -140,17 +166,26 @@
   <aside id="route-station" class="collaborative-panel collaborative-station-card" aria-label="所选站点">
     {{range .Stations}}
     <div data-station-panel="{{.Station.StationNo}}" {{if ne .Station.StationNo $.ActiveStationNo}}hidden{{end}}>
-      <span class="collaborative-badge">{{.Badge}}</span>
-      <h2>{{.Station.Name}}</h2>
-      {{if or .Station.HistTime .Station.Location}}<p class="collaborative-meta">{{.Station.HistTime}}{{if and .Station.HistTime .Station.Location}} · {{end}}{{.Station.Location}}</p>{{end}}
-      {{with .Station.Story}}<div class="collaborative-prose">{{.}}</div>{{end}}
-      {{with .Station.TaskSummary}}<div class="collaborative-task-box"><strong>课堂任务：</strong>{{.}}</div>{{end}}
-      {{if .Published}}
-      <p><strong>已发布成果：</strong>{{.Version.Title}}</p>
-      {{else if or .Station.IsFinale .Group}}
-      <p class="collaborative-meta">{{if .Station.IsFinale}}全营{{else}}本组{{end}}成果正在整理</p>
+      <div class="route-place">
+        <h2>{{.Station.Name}}</h2>
+        <span class="collaborative-badge">{{.Badge}}</span>
+      </div>
+      {{if or .Station.HistTime .Station.Location}}
+      <p class="route-place-meta collaborative-meta">
+        {{with .Station.HistTime}}<span>{{.}}</span>{{end}}
+        {{with .Station.Location}}<span>{{.}}</span>{{end}}
+      </p>
       {{end}}
-      <a class="collaborative-btn collaborative-btn-full" href="{{$.CoursePath}}/station/{{.Station.StationNo}}">{{if .Station.IsFinale}}查看全营成果{{else if .Published}}查看本站作品{{else}}查看本站详情{{end}}</a>
+      {{with .Station.Story}}<div class="collaborative-prose">{{.}}</div>{{end}}
+      {{with .Station.TaskSummary}}<div class="collaborative-task-box"><h3>课堂任务</h3>{{.}}</div>{{end}}
+      <div class="route-outcome">
+        {{if .Published}}
+        <p><strong>已发布成果</strong> {{.Version.Title}}</p>
+        {{else if or .Station.IsFinale .Group}}
+        <p class="collaborative-meta">{{if .Station.IsFinale}}全营{{else}}本组{{end}}成果正在整理</p>
+        {{end}}
+        <a class="collaborative-btn" href="{{$.CoursePath}}/station/{{.Station.StationNo}}">{{if .Station.IsFinale}}查看全营成果{{else if .Published}}查看本站作品{{else}}查看本站详情{{end}}</a>
+      </div>
     </div>
     {{end}}
   </aside>
@@ -185,6 +220,7 @@
   "active":{{.ActiveStationNo}},"share":{{.CoursePath}},
   "stations":[{{range $i, $item := .Stations}}{{if $i}},{{end}}{
     "no":{{.Station.StationNo}},"order":{{.Station.HistoryOrder}},"name":{{.Station.Name}},
+    {{if .Station.TaskSummary}}"hasTask":true,{{end}}
     "published":{{.Published}},"finale":{{.Station.IsFinale}},"x":{{.PinX}},"y":{{.PinY}},
     {{with .Group}}"group":{{.GroupNo}},{{end}}{{with .MapGroupNo}}"mapGroup":{{.}},{{end}}
     {{if $.Campaign.Historical}}

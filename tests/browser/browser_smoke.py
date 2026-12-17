@@ -156,6 +156,7 @@ def check_lighting(page, share):
             assert sum(hist[:30]) < n*.35, (width, angle, 'blocked shadows')
             assert sum(hist[240:]) < n*.10, (width, angle, 'clipped highlights')
             assert max(sum(hist[i:i+16]) for i in range(241)) < n*.85, (width, angle, 'flat terrain')
+        page.click('#route-settings > summary')
         button.click()
         expect(legend).to_be_visible()
         page.click('#collaborative-mode-model')
@@ -252,6 +253,7 @@ def check_adjacent_tiles(page, share):
     selected = page.locator('.collaborative-order-btn[data-station-no="6"]')
     selected.click()
     view(page)
+    page.click('#route-settings > summary')
     page.click('#collaborative-view-top')
     view(page)
     page.click('#collaborative-detail')
@@ -301,6 +303,7 @@ def check_map(page, share):
         expect(stage).to_have_attribute('data-mode', 'cloud')
         slider = page.locator('#collaborative-relief')
         expect(slider).to_have_value('3')
+        page.click('#route-settings > summary')
         slider.press('Home')
         expect(stage).to_have_attribute('data-relief', '1')
         before = drag_map(page, width == 390)
@@ -374,6 +377,7 @@ def check_map(page, share):
 
 def focus_snow(page):
     stage = page.locator('#collaborative-map-stage')
+    page.click('#route-settings > summary')
     page.click('#collaborative-view-top')
     view(page)
     stage.scroll_into_view_if_needed()
@@ -595,6 +599,33 @@ def check_pyramid(page, share, root):
     expect(stage).to_have_attribute('data-level', '3', timeout=30000)
     assert any(key.startswith('3/') and key.endswith('.bin') for key in rejected), rejected
     assert not errors, errors
+
+    # A missing neighbour leaves the centre surrounded by coarser terrain.
+    # Lowering the limit must restore the covered quadrant with valid lighting.
+    page.close()
+    blocked.clear()
+    blocked.update(k for k in manifest if k.split('.')[0] not in ('2/66/49', '3/132/98'))
+    page = browser.new_page(has_touch=True, reduced_motion='reduce', viewport={'width':390,'height':844})
+    page.route('**/collaborative-tiles/route-v1/**', serve)
+    open_sandbox(page, share)
+    stage = page.locator('#collaborative-map-stage')
+    expect(stage).to_have_attribute('data-mode', 'cloud', timeout=30000)
+    page.click('#route-settings > summary')
+    quality = page.locator('#collaborative-quality')
+    quality.select_option('3')
+    page.click('#collaborative-detail')
+    expect(stage).to_have_attribute('data-level', '3', timeout=45000)
+    expect(stage).to_have_attribute('data-settled', 'true', timeout=45000)
+    page.evaluate('window.CollaborativeMap3D.zoomBy(.60 / window.CollaborativeMap3D.getView().distance)')
+    expect(stage).to_have_attribute('data-levels', '0,2,3', timeout=45000)
+    expect(stage).to_have_attribute('data-settled', 'true', timeout=45000)
+    quality.select_option('2')
+    expect(stage).to_have_attribute('data-level', '2', timeout=45000)
+    expect(stage).to_have_attribute('data-settled', 'true', timeout=45000)
+    from io import BytesIO
+    from PIL import Image
+    image = Image.open(BytesIO(stage.locator('canvas').screenshot())).convert('L')
+    assert sum(image.histogram()[:10]) < image.width*image.height*.001, 'black patch after zooming out'
 
 
 def check(password):

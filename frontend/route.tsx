@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 
 type Station = {
   no: number; order: number; name: string; group?: number; mapGroup?: number;
-  published: boolean; finale: boolean;
+  published: boolean; finale: boolean; hasTask?: boolean;
   x: number; y: number; label: [number, number, 'start' | 'end' | 'middle', string];
   mapX?: number; mapY?: number; detailDem?: string; detailPhoto?: string;
 };
@@ -21,11 +21,13 @@ declare global {
 
 const route: Route = JSON.parse(document.getElementById('route-data')!.textContent!);
 const tools = document.getElementById('route-tools')!;
+const current = document.getElementById('route-current')!;
 const strip = document.getElementById('route-stations')!;
 const course = document.getElementById('collaborative-course')!;
 const scroll = course.querySelector<HTMLElement>('.collaborative-course-scroll')!;
 const pins = course.querySelector<SVGGElement>('#route-pins')!;
 const sandbox = document.getElementById('collaborative-sandbox');
+const terrain = document.querySelectorAll<HTMLElement>('[data-route-terrain]');
 const feedback = document.getElementById('route-feedback');
 
 // The renderer owns the canvas, floating labels, tour and terrain controls. It reads
@@ -48,7 +50,7 @@ function useTerrain(onSelect: (no: number) => void, setView: (view: View) => voi
     import(stage.dataset.moduleUrl!).then(() => {
       // WebGL and terrain download failures are handled inside the module.
       if (viewport.classList.contains('is-failed')) fallback();
-      else sandbox.removeAttribute('inert');
+      else terrain.forEach(el => el.removeAttribute('inert'));
     }, fallback);
     return () => { delete window.__collaborativeOnStationSelect; };
   }, [onSelect, setView]);
@@ -120,6 +122,7 @@ function RouteWorkspace() {
   const [view, setView] = useState<View>(sandbox ? 'sandbox' : 'course');
   const [enlarged, setEnlarged] = useState(false);
   const selected = route.stations.find(station => station.no === active)!;
+  const stationURL = `${route.share}/station/${active}`;
   const three = view === 'sandbox';
   useTerrain(setActive, setView);
 
@@ -138,12 +141,15 @@ function RouteWorkspace() {
   }, [active]);
 
   useLayoutEffect(() => {
-    if (sandbox) sandbox.hidden = !three;
+    terrain.forEach(el => { el.hidden = !three; });
     if (feedback) feedback.hidden = view === 'course';
     course.hidden = three;
+  }, [three, view]);
+
+  useLayoutEffect(() => {
     course.classList.toggle('is-enlarged', enlarged);
     if (!three && enlarged) centerPin();
-  }, [active, enlarged, three, view]);
+  }, [active, enlarged, three]);
 
   function choose(no: number) {
     if (no === active && enlarged && !three) centerPin();
@@ -170,8 +176,13 @@ function RouteWorkspace() {
         {enlarged ? '查看全图' : '放大路线'}
       </button>}
       <span className="collaborative-sr-only" role="status">已选{label(selected)}</span>
-      {(three || !sandbox) && <a className="route-current-link" href={`${route.share}/station/${active}`}>查看{selected.name}</a>}
     </>, tools)}
+    {createPortal(<>
+      <a className="route-current-link" href={stationURL}>
+        <span>第{selected.order}站</span> {selected.name}
+      </a>
+      {selected.hasTask && <a href={`${stationURL}#task`} aria-label={`查看${selected.name}的课堂任务`}>查看任务</a>}
+    </>, current)}
   </>;
 }
 
