@@ -123,6 +123,9 @@ def check_theme_and_stations(page, share):
         page.goto(share)
         expect(page).to_have_title(f'{THEME} · 长征路线')
         check_header(page)
+        expect(page.locator('.course-intro')).to_be_in_viewport()
+        expect(page.locator('.route-heading .collaborative-hero-meta')).to_contain_text('9 组')
+        expect(page.locator('.route-heading .collaborative-hero-meta')).to_contain_text('10 站')
         stage = page.locator('#collaborative-map-stage')
         assert THEME in stage.get_attribute('aria-label')
         expect(stage).to_have_attribute('data-mode', 'cloud', timeout=30000)
@@ -137,7 +140,7 @@ def check_theme_and_stations(page, share):
         for station in (6, 5):
             number, name = STOPS[station]
             label = stage.locator(f'.collaborative-3d-label[data-station-no="{station}"]')
-            expect(label.locator('span')).to_have_text([f'{number:02d}', name])
+            expect(label.locator('span')).to_have_text([f'{number:02d}', f'{name}({number}组)'])
             expect(label).to_have_accessible_name(f'第{number}站 {name}，第{number}组')
             label.click(timeout=30000)
             expect(stage).to_have_attribute('data-moving', 'false', timeout=30000)
@@ -236,6 +239,24 @@ def check_map(page, share):
             a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top));
     }'''), 'overlapping station labels on narrow phones'
     fits(page)
+    settings = page.locator('#route-settings')
+    settings.locator('summary').click()
+    for width in (320, 390, 1360):
+        page.set_viewport_size({'width': width, 'height': 844})
+        settings.evaluate('el => el.scrollIntoView({block:"center", behavior:"instant"})')
+        assert settings.evaluate('''el => {
+            const slider = el.querySelector('input[type=range]').getBoundingClientRect();
+            return [...el.querySelectorAll('button')].every(button => {
+                const rect = button.getBoundingClientRect(), css = getComputedStyle(button);
+                return rect.bottom < slider.top && rect.width >= 44 && rect.height >= 44 &&
+                    button.scrollWidth <= button.clientWidth + 1 && css.borderTopStyle === 'solid' &&
+                    css.borderTopColor !== 'rgba(0, 0, 0, 0)' &&
+                    css.borderTopColor !== getComputedStyle(document.body).backgroundColor &&
+                    button.contains(document.elementFromPoint(rect.x + rect.width/2, rect.y + rect.height/2));
+            });
+        }'''), 'camera controls need visible edges and usable targets above the slider'
+        fits(page)
+    settings.locator('summary').click()
     page.set_viewport_size({'width': 844, 'height': 390})
     page.locator('[aria-controls="collaborative-course"]').click(timeout=15000)
     expect(page.locator('[data-station-panel="10"]')).to_contain_text('全营成果正在整理')
@@ -247,6 +268,7 @@ def check_map(page, share):
         expect(node).to_have_attribute('data-station-no', str(station))
         expect(node.locator('.collaborative-map-node-name')).to_have_text(name)
         expect(node.locator('.collaborative-map-node-num')).to_have_text(str(number))
+        expect(node.locator('.route-pin-group')).to_have_text(f'第{number}组')
     page.click('[aria-controls="collaborative-sandbox"]')
     expect(page.locator('#collaborative-map-stage canvas')).to_be_visible(timeout=15000)
     fits(page)
@@ -303,9 +325,10 @@ def check_gallery(page, share, doc):
 
 def check_route_fallback(browser, share):
     native = browser.new_page(java_script_enabled=False)
-    native.goto(share)
-    native.locator('#route-pins a[href$="/station/6"]').click()
-    expect(native.locator('main h1')).to_have_text('静宁')
+    for station, name in [(6, '静宁'), (5, '六盘山')]:
+        native.goto(share)
+        native.locator(f'#route-pins a[href$="/station/{station}"]').click()
+        expect(native.locator('main h1')).to_have_text(name)
     native.close()
     page = browser.new_page(reduced_motion='reduce', viewport={'width': 390, 'height': 844})
     page.route('**/collaborative-map-three.mjs*', lambda route: route.abort())
@@ -377,8 +400,7 @@ def check_teaching_route(page, base, share):
     page.wait_for_url(base + '/admin/collaborative/students?campaign=1')
     page.locator('.period-course').click()
     page.wait_for_url(course)
-    page.locator('.route-intro summary').click()
-    expect(page.locator('.course-intro')).to_be_visible()
+    expect(page.locator('.course-intro')).to_be_in_viewport()
 
 
 def check_group_projector(page, base):

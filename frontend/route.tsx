@@ -91,6 +91,8 @@ function CoursePins({ active, choose }: Selection) {
       <circle className="collaborative-map-node-ring" cx={x} cy={y} r={16} />
       <text className="collaborative-map-node-num" x={x} y={y}>{order}</text>
       <text className="collaborative-map-node-name" x={tx} y={ty} textAnchor={anchor}>{name}</text>
+      {station.mapGroup && sandbox && <text className="route-pin-group" x={tx} y={ty} textAnchor={anchor}
+        dy={no === 5 ? '-1.8em' : '1.8em'}>第{station.mapGroup}组</text>}
     </g>;
   })}</>;
 }
@@ -180,6 +182,7 @@ function RouteWorkspace() {
     {createPortal(<>
       <a className="route-current-link" href={stationURL}>
         <span>第{selected.order}站</span> {selected.name}{selected.group && <span>第{selected.group}组</span>}
+        {selected.finale && <span>全营终点</span>}
       </a>
       {selected.hasTask && <a href={`${stationURL}#task`} aria-label={`查看${selected.name}的课堂任务`}>查看任务</a>}
     </>, current)}

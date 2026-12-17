@@ -267,7 +267,7 @@ def check_course(page, share):
         page.click('[aria-controls="collaborative-sandbox"]')
         expect(page.locator('#collaborative-map-stage canvas')).to_be_visible()
         expect(page.locator('.collaborative-order-btn.is-active')).to_contain_text('六盘山')
-        expect(page.locator('.collaborative-3d-label.is-active span')).to_have_text(['06', '六盘山'])
+        expect(page.locator('.collaborative-3d-label.is-active span')).to_have_text(['06', '六盘山(6组)'])
         expect(page.locator('.collaborative-3d-label.is-active')).to_have_accessible_name('第6站 六盘山，第6组')
 
 
@@ -331,6 +331,15 @@ def check_map(page, share):
         slider = page.locator('#collaborative-relief')
         expect(slider).to_have_value('3')
         page.click('#route-settings > summary')
+        top = page.locator('#collaborative-view-top')
+        angled = page.locator('#collaborative-view-3d')
+        top.press('Enter')
+        expect(top).to_have_attribute('aria-pressed', 'true')
+        expect(angled).to_have_attribute('aria-pressed', 'false')
+        assert view(page)['direction'][1] > .98
+        page.click('#collaborative-zoom-reset')
+        expect(angled).to_have_attribute('aria-pressed', 'true')
+        expect(top).to_have_attribute('aria-pressed', 'false')
         slider.press('Home')
         expect(stage).to_have_attribute('data-relief', '1')
         before = drag_map(page, width == 390)

@@ -6,28 +6,24 @@
 <link rel="preload" as="image" crossorigin="anonymous" href="{{asset "vendor/map-satellite.webp"}}">
 <link rel="preload" as="image" crossorigin="anonymous" href="{{asset "vendor/map-normal.webp"}}">
 {{end}}
-<header class="collaborative-hero route-heading">
+<header class="collaborative-hero route-heading{{if .Campaign.Historical}} route-history{{end}}">
   <h1>{{.Campaign.Title}}</h1>
+  {{if .Campaign.Historical}}<img src="{{asset "march-hills.svg"}}" alt="" width="480" height="146">{{end}}
   <div class="collaborative-hero-meta">
     {{if .Period}}{{template "course-info" .Period}}{{else}}{{with .Campaign.ActivityDate}}<span>{{.}}</span>{{end}}{{end}}
-    {{if not .Campaign.Historical}}
+    {{if .Campaign.Historical}}
+      <span>{{.StatsStations}} 站</span>
+      <span>{{.StatsGroups}} 组</span>
+    {{else}}
       <span>{{.StatsStations}} 个站点</span>
       <span>{{.StatsGroups}} 个学习小组</span>
-      {{if gt .StatsStudents 0}}<span>{{.StatsStudents}} 位同学参加</span>{{end}}
     {{end}}
+    {{if gt .StatsStudents 0}}<span>{{.StatsStudents}} 位同学参加</span>{{end}}
   </div>
-  {{if .Campaign.Historical}}
-    <details class="route-intro">
-      <summary>课程介绍</summary>
-      <p class="collaborative-meta">{{.StatsStations}} 处历史节点，{{.StatsGroups}} 个学习小组{{if gt .StatsStudents 0}}，{{.StatsStudents}} 位同学参加{{end}}</p>
-      {{$intro := .Campaign.Intro}}{{if .Period}}{{$intro = or $intro .Period.Description}}{{end}}
-      {{with $intro}}<p class="course-intro">{{.}}</p>{{end}}
-    </details>
-    {{if .Period}}{{with .Period.Task}}<p class="class-task"><strong>本期任务</strong>{{.}}</p>{{end}}{{end}}
-  {{else if .Period}}
+  {{if .Period}}
     {{template "class-intro" .}}
   {{else}}
-    {{with .Campaign.Intro}}<details><summary>活动介绍</summary><p class="collaborative-hero-intro">{{.}}</p></details>{{end}}
+    {{with .Campaign.Intro}}<p class="course-intro">{{.}}</p>{{end}}
   {{end}}
 </header>
 
@@ -79,6 +75,7 @@
               <text class="collaborative-map-node-num" x="{{.PinX}}" y="{{.PinY}}">{{.Station.HistoryOrder}}</text>
               {{if $.Campaign.Historical}}
               <text class="collaborative-map-node-name" x="{{mapLabelX .Station}}" y="{{mapLabelY .Station}}" text-anchor="{{mapLabelAnchor .Station}}">{{.Station.Name}}</text>
+              {{if .MapGroupNo}}<text class="route-pin-group" x="{{mapLabelX .Station}}" y="{{mapLabelY .Station}}" dy="{{if eq .Station.StationNo 5}}-1.8em{{else}}1.8em{{end}}" text-anchor="{{mapLabelAnchor .Station}}">第{{.MapGroupNo}}组</text>{{end}}
               {{else}}
               <text class="collaborative-map-node-name" x="{{.PinX}}" y="{{addInt .PinY 42}}" text-anchor="middle">{{printf "%.5s" .Station.Name}}</text>
               {{end}}
@@ -125,21 +122,33 @@
       <div class="route-guide">
         <details id="route-settings">
           <summary>地图设置</summary>
-          <div class="route-camera" role="group" aria-label="视角与等高线">
-            <button type="button" id="collaborative-view-3d">立体</button>
-            <button type="button" id="collaborative-view-top">俯视</button>
-            <button type="button" id="collaborative-rot-left" aria-label="向左旋转">左转</button>
-            <button type="button" id="collaborative-rot-right" aria-label="向右旋转">右转</button>
-            <button type="button" id="collaborative-zoom-in" aria-label="放大地图">放大</button>
-            <button type="button" id="collaborative-zoom-out" aria-label="缩小地图">缩小</button>
-            <button type="button" id="collaborative-toggle-contours" aria-pressed="false" title="显示或隐藏地形等高线（250m / 1000m）">等高线</button>
+          <div class="route-camera">
+            <div role="group" aria-labelledby="view-label">
+              <span id="view-label">视角</span>
+              <button type="button" id="collaborative-view-3d" aria-pressed="true">立体</button>
+              <button type="button" id="collaborative-view-top" aria-pressed="false">俯视</button>
+            </div>
+            <div role="group" aria-labelledby="turn-label">
+              <span id="turn-label">旋转</span>
+              <button type="button" id="collaborative-rot-left" aria-label="向左旋转"><span aria-hidden="true">↶</span>左转</button>
+              <button type="button" id="collaborative-rot-right" aria-label="向右旋转"><span aria-hidden="true">↷</span>右转</button>
+            </div>
+            <div role="group" aria-labelledby="zoom-label">
+              <span id="zoom-label">缩放</span>
+              <button type="button" id="collaborative-zoom-in" aria-label="放大地图"><span aria-hidden="true">+</span>放大</button>
+              <button type="button" id="collaborative-zoom-out" aria-label="缩小地图"><span aria-hidden="true">−</span>缩小</button>
+            </div>
+            <div role="group" aria-labelledby="layer-label">
+              <span id="layer-label">图层</span>
+              <button type="button" id="collaborative-toggle-contours" aria-pressed="false" title="显示或隐藏地形等高线（250m / 1000m）">等高线<span class="contour-switch" aria-hidden="true"></span></button>
+            </div>
           </div>
           <div class="collaborative-relief-bar">
             <label for="collaborative-relief">地形起伏</label>
             <input id="collaborative-relief" type="range" min="1" max="11" step="1" value="3" aria-describedby="collaborative-relief-note">
             <output for="collaborative-relief" id="collaborative-relief-value">3 倍</output>
           </div>
-          <p id="collaborative-relief-note">调到 1 倍可看实际坡度。改变起伏不影响海拔读数。</p>
+          <p id="collaborative-relief-note">调到 1 倍可看实际坡度。改变起伏不影响海拔读数。<span id="collaborative-contour-note" hidden>等高距 250m</span></p>
           <div class="collaborative-quality-bar">
             <label for="collaborative-quality">精度上限</label>
             <select id="collaborative-quality" disabled aria-describedby="collaborative-detail-status">
@@ -150,7 +159,6 @@
         </details>
         <div id="collaborative-map-hint" class="collaborative-map-hint" aria-hidden="true">左键平移 · 右键旋转 · 滚轮缩放</div>
       </div>
-      <span id="collaborative-contour-note" class="collaborative-legend-item" hidden>等高距 250m</span>
       <div class="collaborative-map-textures">
         <span id="collaborative-texture-status" role="status"></span>
         <button type="button" id="collaborative-texture-retry" hidden>重试加载</button>

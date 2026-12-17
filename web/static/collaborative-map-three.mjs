@@ -709,7 +709,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     numSpan.textContent = String(entry.st.historyOrder).padStart(2, '0');
     const nameSpan = document.createElement('span');
     const { groupNo, name } = entry.st;
-    nameSpan.textContent = name;
+    nameSpan.textContent = groupNo ? `${name}(${groupNo}组)` : name;
     btn.setAttribute('aria-label', `第${entry.st.historyOrder}站 ${name}${groupNo ? `，第${groupNo}组` : ''}`);
     btn.append(numSpan, nameSpan);
     btn.addEventListener('click', () => {
@@ -1125,6 +1125,10 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
 
   controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN };
 
+  const view3D = document.getElementById('collaborative-view-3d');
+  const viewTop = document.getElementById('collaborative-view-top');
+  const topCosine = Math.cos(controls.minPolarAngle);
+  let overhead = false;
   controls.addEventListener('change', () => {
     arrowsDirty = true;
     invalidate();
@@ -1254,6 +1258,13 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     }
     const target = controls.target;
     const distance = camera.position.distanceTo(target);
+    // Dragging, reset and the tour can all change the angle without a button click.
+    const top = camera.position.y - target.y >= (topCosine - 1e-6) * distance;
+    if (overhead !== top) {
+      overhead = top;
+      syncToggleBtn(view3D, !top);
+      syncToggleBtn(viewTop, top);
+    }
     const moving = (tour ? !tour.paused : !!tween) ? 'true' : 'false';
     if (container.dataset.moving !== moving) container.dataset.moving = moving;
     // Clamp the focus, not the camera: users can pan to any edge without
