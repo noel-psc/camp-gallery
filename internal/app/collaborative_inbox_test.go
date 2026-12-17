@@ -144,8 +144,9 @@ func TestCollaborativeReassignmentDraftAndPublication(t *testing.T) {
 	add := fmt.Sprintf("/admin/collaborative/inbox/add-to-draft?campaign=%d", camp.ID)
 	publish := fmt.Sprintf("/admin/collaborative/publish?campaign=%d&station=", camp.ID)
 	oldPage, newPage := publish+fmt.Sprint(oldID), publish+fmt.Sprint(newID)
+	sh := selectStudentAsset(t, s, camp.ID, oldID, photo)
 	s.post(t, oldPage, url.Values{
-		"action": {"publish"}, "draft_version": {"1"}, "draft_title": {"原组成果"}, "item_asset_id": {photo},
+		"action": {"publish"}, "draft_version": {fmt.Sprint(sh.DraftVersion)}, "draft_title": {"原组成果"}, "item_asset_id": {photo},
 	}, 303)
 	s.post(t, add, url.Values{"asset_id": {unpublished}}, 303)
 	s.post(t, add, url.Values{"asset_id": {photo}, "station_id": {fmt.Sprint(camp.FinaleID)}, "role": {"greeting_card"}}, 303)

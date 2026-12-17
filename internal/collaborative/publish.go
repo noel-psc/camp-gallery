@@ -34,8 +34,9 @@ func cleanSelection(items []DraftItem, cover int64) ([]DraftItem, int64) {
 	return cleaned, cover
 }
 
-var ErrOptimisticLock = errors.New("草稿已被其他老师更新，请刷新页面后重新确认")
+var ErrOptimisticLock = errors.New("草稿或所选素材已更新，请刷新页面后重新核对")
 var ErrAssetMissing = errors.New("所选素材已移除或不再属于本组，请刷新后核对草稿")
+var ErrAssetNotReviewed = errors.New("请先将新选的学生作品加入草稿并保存，核对内容后再发布")
 
 // A group can only use its current students' work. A camp showcase can
 // intentionally collect personal work from any group in the same session.
@@ -46,9 +47,9 @@ const collaborativeDraftAssetSQL = AssetLocationSQL + `
 
 func collaborativePublishAsset(ctx context.Context, tx *sql.Tx, showcaseID, campaignID, assetID int64) (Asset, error) {
 	var a Asset
-	err := tx.QueryRowContext(ctx, `SELECT a.id,a.kind,a.title,a.body,a.filename,a.preview_filename,a.original_name,a.mime_type
+	err := tx.QueryRowContext(ctx, `SELECT a.id,COALESCE(a.student_id,0),a.kind,a.title,a.body,a.filename,a.preview_filename,a.original_name,a.mime_type
 		FROM group_assets a`+collaborativeDraftAssetSQL+` AND a.id=?`, showcaseID, campaignID, assetID).Scan(
-		&a.ID, &a.Kind, &a.Title, &a.Body, &a.Filename, &a.PreviewFilename, &a.OriginalName, &a.MimeType)
+		&a.ID, &a.StudentID, &a.Kind, &a.Title, &a.Body, &a.Filename, &a.PreviewFilename, &a.OriginalName, &a.MimeType)
 	if errors.Is(err, sql.ErrNoRows) {
 		return a, ErrAssetMissing
 	}
@@ -101,7 +102,7 @@ func SaveShowcaseDraftTx(ctx context.Context, tx *sql.Tx, showcase Showcase, exp
 	return nil
 }
 
-// saveAndPublishCollaborativeShowcase validates publish constraints BEFORE saving/bumping draft_version in a single atomic transaction.
+// SaveAndPublishShowcase validates the reviewed selection and writes the draft and public snapshot atomically.
 func SaveAndPublishShowcase(ctx context.Context, db *sql.DB, camp Campaign, showcase Showcase, expectedVersion int64, items []DraftItem, now time.Time) (int64, error) {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
@@ -109,9 +110,9 @@ func SaveAndPublishShowcase(ctx context.Context, db *sql.DB, camp Campaign, show
 	}
 	defer tx.Rollback()
 
-	var scope string
+	var scope, savedItems string
 	var curVer int64
-	if err := tx.QueryRowContext(ctx, `SELECT scope,draft_version FROM session_showcases WHERE id=? AND campaign_id=?`, showcase.ID, camp.ID).Scan(&scope, &curVer); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT scope,draft_version,draft_items_json FROM session_showcases WHERE id=? AND campaign_id=?`, showcase.ID, camp.ID).Scan(&scope, &curVer, &savedItems); err != nil {
 		return 0, err
 	}
 	if curVer != expectedVersion {
@@ -129,10 +130,25 @@ func SaveAndPublishShowcase(ctx context.Context, db *sql.DB, camp Campaign, show
 	}
 	resolved := make([]resolvedItem, 0, len(cleaned))
 	var imgCount, vidCount int
+	var reviewed map[int64]bool
 	for _, cleanItem := range cleaned {
 		a, err := collaborativePublishAsset(ctx, tx, showcase.ID, camp.ID, cleanItem.AssetID)
 		if err != nil {
 			return 0, err
+		}
+		// The draft revision only protects student work already selected when
+		// the teacher opened it. Candidates must go through a save first.
+		if a.StudentID != 0 {
+			if reviewed == nil {
+				saved := DecodeDraftItems(savedItems)
+				reviewed = make(map[int64]bool, len(saved))
+				for _, item := range saved {
+					reviewed[item.AssetID] = true
+				}
+			}
+			if !reviewed[a.ID] {
+				return 0, ErrAssetNotReviewed
+			}
 		}
 		if a.Kind == "image" {
 			imgCount++

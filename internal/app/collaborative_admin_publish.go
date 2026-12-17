@@ -174,7 +174,7 @@ func (a *App) collaborativeAdminPublish(w http.ResponseWriter, r *http.Request) 
 		}
 		if action == "publish" {
 			if _, err := collaborative.SaveAndPublishShowcase(r.Context(), a.db, camp, sh, expectedVer, items, a.now()); err != nil {
-				if errors.Is(err, collaborative.ErrOptimisticLock) || errors.Is(err, collaborative.ErrAssetMissing) {
+				if errors.Is(err, collaborative.ErrOptimisticLock) || errors.Is(err, collaborative.ErrAssetMissing) || errors.Is(err, collaborative.ErrAssetNotReviewed) {
 					a.fail(w, r, 409, err.Error())
 					return
 				}

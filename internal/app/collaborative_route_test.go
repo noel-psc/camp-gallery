@@ -222,6 +222,7 @@ func checkMarchStudentWork(t *testing.T, s *testSite, student collaborative.Stud
 	if err != nil || len(assets) != 1 || assets[0].StudentID != student.ID {
 		t.Fatalf("misdirected %s upload: %v", st.Name, err)
 	}
+	sh = selectStudentAsset(t, s, sh.CampaignID, sh.StationID, fmt.Sprint(assets[0].ID))
 	s.post(t, fmt.Sprintf("/admin/collaborative/publish?campaign=%d&station=%d", st.CampaignID, st.ID), url.Values{
 		"action": {"publish"}, "draft_title": {note}, "draft_version": {fmt.Sprint(sh.DraftVersion)}, "item_asset_id": {fmt.Sprint(assets[0].ID)},
 	}, 303)

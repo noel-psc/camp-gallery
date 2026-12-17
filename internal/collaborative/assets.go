@@ -4,6 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"time"
+
+	"sweet-camp/internal/session"
 )
 
 // Upload locations stay immutable. Personal work follows the student's current
@@ -129,6 +132,37 @@ func scanCollaborativeAsset(row interface{ Scan(...any) error }) (Asset, error) 
 	a.DeletedByStudent = deleted != 0
 	a.IsPublished = pub != 0
 	return a, err
+}
+
+// UpdateStudentAsset invalidates every review of the changed work, including
+// selections in other groups and the camp finale. Published items are snapshots.
+func UpdateStudentAsset(ctx context.Context, db *sql.DB, student Student, original Asset, title, body string, now time.Time) error {
+	if original.Title == title && original.Body == body {
+		return nil
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `UPDATE group_assets SET title=?, body=?
+		WHERE id=? AND student_id=? AND campaign_id=? AND deleted_by_student=0
+		AND filename=? AND title=? AND body=?
+		AND EXISTS (SELECT 1 FROM session_students WHERE id=? AND token=?)`,
+		title, body, original.ID, student.ID, student.CampaignID, original.Filename, original.Title, original.Body, student.ID, student.Token)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return sql.ErrNoRows
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE session_showcases SET draft_version=draft_version+1, updated_at=?
+		WHERE campaign_id=? AND (draft_cover_asset_id=? OR EXISTS (
+			SELECT 1 FROM json_each(session_showcases.draft_items_json) item WHERE json_extract(item.value,'$.asset_id')=?
+		))`, now.In(session.Shanghai).Format(time.RFC3339), student.CampaignID, original.ID, original.ID); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func DeleteStudentAsset(ctx context.Context, db *sql.DB, student Student, assetID int64, versionFilename string) (softDeleted bool, removedFiles []string, err error) {

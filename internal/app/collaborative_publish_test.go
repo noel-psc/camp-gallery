@@ -133,6 +133,146 @@ func TestCollaborativeEditorsSkipTeachingOnlyFirstStop(t *testing.T) {
 	}
 }
 
+func selectStudentAsset(t *testing.T, s *testSite, campaignID, stationID int64, assetID string) collaborative.Showcase {
+	t.Helper()
+	s.post(t, fmt.Sprintf("/admin/collaborative/inbox/add-to-draft?campaign=%d", campaignID), url.Values{
+		"station_id": {fmt.Sprint(stationID)}, "asset_id": {assetID},
+	}, 303)
+	sh, err := collaborative.GetShowcaseByStation(t.Context(), s.app.db, campaignID, stationID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sh
+}
+
+func TestCollaborativeStudentEditsRequireFreshReview(t *testing.T) {
+	s := newTestSite(t)
+	s.login(t)
+	camp := collaborativeDefaultCampaign(t, s.app)
+	students := collaborativeSeedRoster(t, s, camp.ID, 2)
+	student := students[0]
+	space := "/m/" + student.Token
+	s.post(t, space+"/upload", url.Values{"request_id": {identity.Token()}, "title": {"初稿"}, "body": {"原感想"}}, 303)
+	code, _, body := collaborativeUploadMultipart(t, s.client, s.server.URL+space+"/upload", map[string]string{
+		"csrf": s.csrf, "request_id": identity.Token(), "title": "原图名",
+	}, "files", "photo.png", tinyPNG)
+	if code != 200 {
+		t.Fatalf("upload: %d %s", code, body)
+	}
+	assets, err := collaborative.ListAssets(t.Context(), s.app.db, collaborative.AssetFilter{CampaignID: camp.ID, StudentID: student.ID})
+	if err != nil || len(assets) != 2 {
+		t.Fatalf("assets: %v, %v", assets, err)
+	}
+	photo, note := fmt.Sprint(assets[0].ID), fmt.Sprint(assets[1].ID)
+	group, other := assets[0].StationID, inboxStationID(t, s, students[1])
+	draft := func(station int64) collaborative.Showcase {
+		t.Helper()
+		sh, err := collaborative.GetShowcaseByStation(t.Context(), s.app.db, camp.ID, station)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sh
+	}
+	path := func(station int64, suffix string) string {
+		return fmt.Sprintf("/admin/collaborative/publish%s?campaign=%d&station=%d", suffix, camp.ID, station)
+	}
+	form := func(sh collaborative.Showcase, action string) url.Values {
+		return url.Values{
+			"action": {action}, "showcase_id": {fmt.Sprint(sh.ID)}, "draft_version": {fmt.Sprint(sh.DraftVersion)},
+			"draft_title": {"课堂笔记"}, "draft_summary": {"老师的介绍"}, "item_asset_id": {note, photo},
+			"cover_asset_id": {photo}, "item_caption_" + note: {"老师的说明"},
+		}
+	}
+	for _, station := range []int64{group, camp.FinaleID} {
+		s.post(t, path(station, ""), form(draft(station), "save_and_preview"), 303)
+	}
+	s.post(t, path(group, ""), form(draft(group), "publish"), 303)
+	published, unrelated := draft(group), draft(other)
+	editNote := url.Values{"action": {"save"}, "asset_version": {"note"}, "title": {" 初稿 "}, "body": {"原感想\r\n"}}
+	editFile := url.Values{"action": {"save"}, "asset_version": {assets[0].Filename}, "title": {"原图名"}}
+	s.post(t, space+"/assets/"+note, editNote, 303)
+	s.post(t, space+"/assets/"+photo, editFile, 303)
+	if draft(group) != published {
+		t.Fatal("saving unchanged text invalidated the review")
+	}
+	for _, change := range []struct {
+		asset, field, before, after string
+		edit                        url.Values
+	}{
+		{note, "title", "初稿", "新标题", editNote},
+		{note, "body", "原感想", "新感想", editNote},
+		{photo, "title", "原图名", "新图名", editFile},
+	} {
+		reviewed := []collaborative.Showcase{draft(group), draft(camp.FinaleID)}
+		for _, sh := range reviewed {
+			preview := s.get(t, path(sh.StationID, "/preview"), 200)
+			if !strings.Contains(preview, change.before) || !strings.Contains(preview, `name="draft_version" value="`+fmt.Sprint(sh.DraftVersion)+`"`) {
+				t.Fatalf("%s preview missing reviewed text or revision", sh.Scope)
+			}
+		}
+		change.edit.Set(change.field, change.after)
+		s.post(t, space+"/assets/"+change.asset, change.edit, 303)
+		for _, sh := range reviewed {
+			s.post(t, path(sh.StationID, ""), form(sh, "publish"), 409)
+			s.post(t, path(sh.StationID, ""), form(sh, "save_draft"), 409)
+			fresh := draft(sh.StationID)
+			if fresh.DraftVersion <= sh.DraftVersion || fresh.DraftItemsJSON != sh.DraftItemsJSON || fresh.DraftSummary != sh.DraftSummary ||
+				fresh.DraftCoverAssetID != sh.DraftCoverAssetID || fresh.PublishedVersionID != sh.PublishedVersionID {
+				t.Fatalf("%s edit should invalidate review and retain the draft and publication", sh.Scope)
+			}
+			if !strings.Contains(s.get(t, path(sh.StationID, "/preview"), 200), change.after) {
+				t.Fatalf("%s preview did not show the updated work", sh.Scope)
+			}
+		}
+	}
+	if draft(other) != unrelated {
+		t.Fatal("an unrelated group lost its review")
+	}
+	public := "/c/" + camp.ShareToken + "/station/1"
+	page := s.get(t, public, 200)
+	if !strings.Contains(page, "原感想") || !strings.Contains(page, "原图名") || strings.Contains(page, "新感想") || strings.Contains(page, "新图名") {
+		t.Fatal("a student edit changed the visible publication")
+	}
+	s.post(t, path(group, ""), form(draft(group), "publish"), 303)
+	page = s.get(t, public, 200)
+	if !strings.Contains(page, "新标题") || !strings.Contains(page, "新感想") || !strings.Contains(page, "新图名") {
+		t.Fatal("freshly reviewed changes missing from the new publication")
+	}
+}
+
+func TestCollaborativeUnselectedStudentWorkNeedsReview(t *testing.T) {
+	s := newTestSite(t)
+	s.login(t)
+	camp := collaborativeDefaultCampaign(t, s.app)
+	student := collaborativeSeedRoster(t, s, camp.ID, 1)[0]
+	space := "/m/" + student.Token
+	s.post(t, space+"/upload", url.Values{"request_id": {identity.Token()}, "title": {"观察"}, "body": {"旧文字"}}, 303)
+	assets, err := collaborative.ListAssets(t.Context(), s.app.db, collaborative.AssetFilter{CampaignID: camp.ID, StudentID: student.ID})
+	if err != nil || len(assets) != 1 {
+		t.Fatalf("assets: %v, %v", assets, err)
+	}
+	id := fmt.Sprint(assets[0].ID)
+	sh, err := collaborative.GetShowcaseByStation(t.Context(), s.app.db, camp.ID, assets[0].StationID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := fmt.Sprintf("/admin/collaborative/publish?campaign=%d&station=%d", camp.ID, sh.StationID)
+	if !strings.Contains(s.get(t, path, 200), "旧文字") {
+		t.Fatal("candidate missing in editor")
+	}
+	s.post(t, space+"/assets/"+id, url.Values{"action": {"save"}, "asset_version": {"note"}, "title": {"观察"}, "body": {"未审核文字"}}, 303)
+	s.post(t, path, url.Values{
+		"action": {"publish"}, "draft_version": {fmt.Sprint(sh.DraftVersion)}, "draft_title": {"新成果"}, "item_asset_id": {id},
+	}, 409)
+	if after, err := collaborative.GetShowcaseByStation(t.Context(), s.app.db, camp.ID, sh.StationID); err != nil || after != sh {
+		t.Fatalf("editing a candidate or refusing publication changed the draft: %v", err)
+	}
+	s.post(t, path, url.Values{"add_asset_id": {id}, "draft_version": {fmt.Sprint(sh.DraftVersion)}, "draft_title": {"新成果"}}, 303)
+	if !strings.Contains(s.get(t, fmt.Sprintf("/admin/collaborative/publish/preview?campaign=%d&station=%d", camp.ID, sh.StationID), 200), "未审核文字") {
+		t.Fatal("selecting a candidate did not let the teacher review the changed text")
+	}
+}
+
 func TestCollaborativeScenario04DraftPublishWithdrawAndSnapshots(t *testing.T) {
 	s := newTestSite(t)
 	s.login(t)
@@ -145,7 +285,7 @@ func TestCollaborativeScenario04DraftPublishWithdrawAndSnapshots(t *testing.T) {
 	assetID := int64(res["assets"].([]any)[0].(map[string]any)["ID"].(float64))
 
 	st1, _ := collaborative.GetStationByNo(context.Background(), s.app.db, camp.ID, 1)
-	sh, _ := collaborative.GetShowcaseByStation(context.Background(), s.app.db, camp.ID, st1.ID)
+	sh := selectStudentAsset(t, s, camp.ID, st1.ID, fmt.Sprint(assetID))
 
 	// Publish v1
 	s.post(t, fmt.Sprintf("/admin/collaborative/publish?campaign=%d&station=%d", camp.ID, st1.ID), url.Values{

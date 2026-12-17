@@ -172,41 +172,30 @@ func (a *App) collaborativeStudentEditAsset(w http.ResponseWriter, r *http.Reque
 			a.fail(w, r, 400, "作品名称不能为空")
 			return
 		}
+		expected := ast.Filename
 		if ast.Kind == "note" {
-			if version != "note" {
-				a.fail(w, r, 409, "作品已更新，请刷新后重试")
-				return
-			}
-			body := strings.TrimSpace(strings.ReplaceAll(r.FormValue("body"), "\r\n", "\n"))
+			expected = "note"
+		}
+		if version != expected {
+			a.fail(w, r, 409, "作品已更新，请刷新后重试")
+			return
+		}
+		body := ast.Body
+		if ast.Kind == "note" {
+			body = strings.TrimSpace(strings.ReplaceAll(r.FormValue("body"), "\r\n", "\n"))
 			if body == "" || !utf8.ValidString(body) || utf8.RuneCountInString(body) > camp.MaxTextChars {
 				a.fail(w, r, 400, "感想文字不能为空且不能超过限制字数")
 				return
 			}
-			res, err := a.db.ExecContext(r.Context(), `UPDATE group_assets SET title=?, body=?
-				WHERE id=? AND student_id=? AND campaign_id=? AND deleted_by_student=0
-				AND EXISTS (SELECT 1 FROM session_students WHERE id=? AND token=?)`,
-				title, body, assetID, student.ID, camp.ID, student.ID, student.Token)
-			if err != nil {
-				a.internal(w, r, err)
-				return
-			}
-			if n, _ := res.RowsAffected(); n == 0 {
-				a.fail(w, r, 409, "作品已更新或删除，请刷新页面")
-				return
-			}
-		} else {
-			res, err := a.db.ExecContext(r.Context(), `UPDATE group_assets SET title=?
-				WHERE id=? AND student_id=? AND campaign_id=? AND filename=? AND deleted_by_student=0
-				AND EXISTS (SELECT 1 FROM session_students WHERE id=? AND token=?)`,
-				title, assetID, student.ID, camp.ID, version, student.ID, student.Token)
-			if err != nil {
-				a.internal(w, r, err)
-				return
-			}
-			if n, _ := res.RowsAffected(); n == 0 {
-				a.fail(w, r, 409, "作品已更新或删除，请刷新页面")
-				return
-			}
+		}
+		err = collaborative.UpdateStudentAsset(r.Context(), a.db, student, ast, title, body, a.now())
+		if errors.Is(err, sql.ErrNoRows) {
+			a.fail(w, r, 409, "作品已更新或删除，请刷新页面")
+			return
+		}
+		if err != nil {
+			a.internal(w, r, err)
+			return
 		}
 		notice = "个人作品信息已保存"
 	default:

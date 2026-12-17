@@ -133,7 +133,7 @@ func TestCollaborativeFailedPublishDoesNotBumpDraftVersion(t *testing.T) {
 	assetID := int64(res["assets"].([]any)[0].(map[string]any)["ID"].(float64))
 
 	st1, _ := collaborative.GetStationByNo(context.Background(), s.app.db, camp.ID, 1)
-	sh, _ := collaborative.GetShowcaseByStation(context.Background(), s.app.db, camp.ID, st1.ID)
+	sh := selectStudentAsset(t, s, camp.ID, st1.ID, fmt.Sprint(assetID))
 
 	path := fmt.Sprintf("/admin/collaborative/publish?campaign=%d&station=%d", camp.ID, st1.ID)
 	for _, form := range []url.Values{

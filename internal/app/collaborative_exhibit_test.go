@@ -164,8 +164,9 @@ func TestCollaborativeGroupsOnlyExhibit(t *testing.T) {
 				if err != nil || len(assets) != 1 || assets[0].GroupID != student.GroupID {
 					t.Fatalf("%s: wrong upload target: %v, %v", student.GroupName, assets, err)
 				}
+				sh := selectStudentAsset(t, s, camp.ID, assets[0].StationID, fmt.Sprint(assets[0].ID))
 				s.post(t, fmt.Sprintf("/admin/collaborative/publish?campaign=%d&station=%d", camp.ID, assets[0].StationID), url.Values{
-					"action": {"publish"}, "draft_title": {student.GroupName + "的发现"}, "draft_version": {"1"}, "item_asset_id": {fmt.Sprint(assets[0].ID)},
+					"action": {"publish"}, "draft_title": {student.GroupName + "的发现"}, "draft_version": {fmt.Sprint(sh.DraftVersion)}, "item_asset_id": {fmt.Sprint(assets[0].ID)},
 				}, 303)
 				check(space, note, "已入选公开成果")
 			}

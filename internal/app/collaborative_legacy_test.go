@@ -44,7 +44,7 @@ func TestCollaborativeScenario07ExportAndLegacyZeroRegression(t *testing.T) {
 	}
 
 	st1, _ := collaborative.GetStationByNo(context.Background(), s.app.db, camp.ID, 1)
-	sh, _ := collaborative.GetShowcaseByStation(context.Background(), s.app.db, camp.ID, st1.ID)
+	sh := selectStudentAsset(t, s, camp.ID, st1.ID, fmt.Sprint(assetID))
 	s.post(t, fmt.Sprintf("/admin/collaborative/publish?campaign=%d&station=%d", camp.ID, st1.ID), url.Values{
 		"showcase_id":   {fmt.Sprintf("%d", sh.ID)},
 		"draft_version": {fmt.Sprintf("%d", sh.DraftVersion)},

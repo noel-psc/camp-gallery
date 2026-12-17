@@ -123,8 +123,9 @@ func TestCollaborativeSignedMedia(t *testing.T) {
 	s.get(t, "/m/"+students[1].Token+"/media/1", 404)
 	s.get(t, "/m/"+students[0].Token+"/media/1?v=old.png", 404)
 	s.login(t)
+	sh := selectStudentAsset(t, s, camp.ID, station.ID, "1")
 	s.post(t, fmt.Sprintf("/admin/collaborative/publish?campaign=%d&station=%d", camp.ID, station.ID), url.Values{
-		"action": {"publish"}, "draft_title": {"精选"}, "draft_version": {"1"}, "item_asset_id": {"1"},
+		"action": {"publish"}, "draft_title": {"精选"}, "draft_version": {fmt.Sprint(sh.DraftVersion)}, "item_asset_id": {"1"},
 	}, 303)
 	var publicID string
 	if err := s.app.db.QueryRow(`SELECT public_id FROM session_publish_items WHERE source_asset_id=1`).Scan(&publicID); err != nil {

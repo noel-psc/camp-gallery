@@ -139,7 +139,7 @@
     "/admin/collaborative/publish": {
       "post": {
         "summary": "教师保存、预览、发布或撤回指定站点成果",
-        "description": "需要已登录的教师管理会话。station 为站点数据库 ID，不是历史顺序。",
+        "description": "需要已登录的教师管理会话。station 为站点数据库 ID。发布学生素材前先将其选入草稿并保存。若学生修改素材，旧草稿版本无法发布，需重新核对。",
         "parameters": [
           {"name": "campaign", "in": "query", "schema": {"type": "integer", "minimum": 1}},
           {"name": "station", "in": "query", "schema": {"type": "integer", "minimum": 1}}
