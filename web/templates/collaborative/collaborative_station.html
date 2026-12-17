@@ -1,6 +1,6 @@
 {{define "content"}}
 {{$st := .Current.Station}}
-<div class="gallery-station{{if not .Campaign.Historical}} gallery-field{{end}}">
+<div class="gallery-station">
   <nav class="gallery-neighbors" aria-label="{{if .Campaign.GroupsOnly}}小组导航{{else}}站点导航{{end}}">
     {{if .Campaign.GroupsOnly}}
       <a href="{{.CoursePath}}/works">返回小组作品</a>

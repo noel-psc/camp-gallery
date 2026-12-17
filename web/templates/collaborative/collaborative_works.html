@@ -1,7 +1,7 @@
 {{define "content"}}
 {{$ex := .Exhibit}}
 {{$filtered := or .GroupFilter .StationFilter .KindFilter}}
-<div class="gallery-exhibit{{if not .Campaign.Historical}} gallery-field{{end}}">
+<div class="gallery-exhibit">
 <header class="collaborative-hero">
   {{if .Campaign.GroupsOnly}}
     <h1>{{.Campaign.Title}}</h1>
@@ -16,7 +16,7 @@
   {{else if $ex.Published}}
     <p class="gallery-count">{{len .Groups}} 个小组，{{$ex.Published}} 组已发布</p>
   {{else if $ex.Pending}}
-    <p class="gallery-count">各组作品正在整理。{{if .Campaign.Historical}}选一站，读读长征路上的故事。{{else if not .Campaign.GroupsOnly}}<a href="{{.CoursePath}}">查看课程站点</a>{{end}}</p>
+    <p class="gallery-count">{{len $ex.Pending}} 个小组的作品正在整理。{{if .Campaign.Historical}}选一站，读读长征路上的故事。{{else if .Campaign.GroupsOnly}}老师发布后，就能在这里看到。{{else}}<a href="{{.CoursePath}}">查看课程站点</a>{{end}}</p>
   {{else}}
     <p class="gallery-count">还没有公开的小组作品。</p>
   {{end}}
@@ -64,8 +64,8 @@
         </a>
       {{end}}
       <div class="collaborative-work-card-body">
-        <h2 id="group-title-{{.Group.GroupNo}}"><a class="collaborative-link" href="{{$.DetailURL .Station.StationNo}}#works" aria-describedby="group-meta-{{.Group.GroupNo}}">{{.Version.Title}}</a></h2>
         <span class="collaborative-meta" id="group-meta-{{.Group.GroupNo}}">{{.Group.Name}}{{if not $.Campaign.GroupsOnly}} · {{.Station.Name}}{{end}}</span>
+        <h2 id="group-title-{{.Group.GroupNo}}"><a class="collaborative-link" href="{{$.DetailURL .Station.StationNo}}#works" aria-describedby="group-meta-{{.Group.GroupNo}}"><span>{{.Version.Title}}</span><span class="gallery-open" aria-hidden="true">查看作品</span></a></h2>
         {{$highlight := .Highlight}}
         {{if and .Version.CoverPublicID .Version.Items (eq $highlight (index .Version.Items 0).OriginalName)}}{{$highlight = ""}}{{end}}
         {{if and $highlight (ne $highlight .Version.Title)}}<p>{{$highlight}}</p>{{end}}
@@ -80,7 +80,7 @@
 <section class="collaborative-exhibit-progress">
   <h2>{{if $ex.Published}}正在整理的 {{len .}} 个小组{{else if $.Campaign.Historical}}站点故事{{else if $.Campaign.GroupsOnly}}小组列表{{else}}小组分工{{end}}</h2>
   <ul>{{range .}}
-    <li><a href="{{$.DetailURL .Station.StationNo}}">{{if $.Campaign.GroupsOnly}}{{.Group.Name}}{{else}}<span><small>第{{.Station.HistoryOrder}}站</small>{{.Station.Name}}</span><span>{{.Group.Name}}</span>{{end}}</a></li>
+    <li><a href="{{$.DetailURL .Station.StationNo}}">{{if $.Campaign.GroupsOnly}}{{.Group.Name}}{{else}}<small>第{{.Station.HistoryOrder}}站</small><strong>{{.Station.Name}}</strong><span>{{.Group.Name}}</span>{{end}}</a></li>
   {{end}}</ul>
 </section>
 {{end}}

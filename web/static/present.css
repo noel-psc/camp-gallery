@@ -1,90 +1,112 @@
 body.collaborative-present-body {
-  background: var(--collaborative-card);
+  --present-control: clamp(16px, 1.55vw, 26px);
+  background: var(--collaborative-cream);
   color: var(--collaborative-ink);
-  font-size: clamp(16px, 1.35vw, 21px);
+  font-size: var(--present-control);
   line-height: 1.5;
 }
 
 .collaborative-present-shell {
-  max-width: 1660px;
+  max-width: 1760px;
   margin: auto;
-  padding: 8px clamp(14px, 3vw, 56px) 24px;
+  padding: clamp(12px, 1.4vw, 24px) clamp(12px, 3vw, 48px) 24px;
   overflow-wrap: anywhere;
 }
-
 .collaborative-present-bar, .present-tools, .collaborative-present-heading, .report-heading {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px 20px;
+  gap: 12px 20px;
 }
 .collaborative-present-bar {
   justify-content: space-between;
-  padding-bottom: 8px;
+  padding-bottom: 14px;
   border-bottom: 1px solid var(--collaborative-border);
 }
-.present-tools { gap: 6px clamp(6px, 1vw, 18px); }
-.present-tools :is(a, button), .present-status button {
+.present-tools { min-width: 0; max-width: 100%; gap: 8px clamp(8px, 1vw, 16px); }
+.present-tools:empty { display: none; }
+.collaborative-present-shell :is(a:not([data-lightbox-src]), button) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 44px;
-  padding: 6px 12px;
-  border: 1px solid var(--collaborative-border);
-  border-radius: 6px;
+  min-height: 46px;
+  max-width: 100%;
+  padding: .45em .75em;
+  border: 1px solid #a06f69;
+  border-radius: 8px;
   background: var(--collaborative-card);
-  color: inherit;
-  text-decoration: none;
-  font-weight: 600;
-}
-.present-tools [data-mode] {
-  font-size: clamp(16px, 1.55vw, 24px);
-  padding: 8px 2px;
-  border: 0;
-  border-radius: 0;
-  box-shadow: inset 0 -3px transparent;
-}
-.present-tools [data-mode][aria-current] {
   color: var(--collaborative-crimson-deep);
-  box-shadow: inset 0 -3px var(--collaborative-crimson);
+  font-size: var(--present-control);
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: center;
+  text-decoration: none;
 }
-.present-tools :is(a, button:enabled):hover, .present-status button:hover,
-#collaborative-present-map a:hover { background: var(--collaborative-cream); }
-.present-tools button:disabled { cursor: default; opacity: .55; }
-#collaborative-slide-next:enabled, .present-tools [aria-expanded="true"] {
-  background: var(--collaborative-crimson-deep);
+.collaborative-present-shell :is(a:not([data-lightbox-src]), button:enabled):hover {
+  background: #f8e5df;
   border-color: var(--collaborative-crimson-deep);
+}
+.present-tools button:disabled {
+  opacity: 1;
+  color: #646b66;
+  background: #f1f2ef;
+  border-color: #cbd0ca;
+  cursor: default;
+}
+.collaborative-present-shell .present-tools :is([data-mode][aria-current], [aria-expanded="true"]),
+#collaborative-slide-next:enabled {
+  background: var(--collaborative-crimson);
+  border-color: var(--collaborative-crimson);
   color: #fff;
 }
+.collaborative-present-shell .present-tools :is([data-mode][aria-current], [aria-expanded="true"]):hover,
+#collaborative-slide-next:enabled:hover { background: var(--collaborative-crimson-deep); }
+.collaborative-present-shell :is(a, button:enabled):active {
+  box-shadow: inset 0 0 0 3px currentColor;
+}
+.collaborative-present-shell :focus-visible { outline: 3px solid var(--collaborative-crimson-deep); outline-offset: 3px; }
 #collaborative-present-map {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(8em, 100%), 1fr));
-  gap: .5em;
+  grid-template-columns: repeat(auto-fit, minmax(min(9em, 100%), 1fr));
+  gap: .6em;
   padding-block: .8em;
   border-bottom: 1px solid var(--collaborative-border);
 }
-#collaborative-present-map a { color: inherit; text-decoration: none; padding: .5em; }
-#collaborative-present-map [aria-current] { outline: 2px solid var(--collaborative-crimson-deep); }
-#collaborative-present-map small { display: block; color: var(--collaborative-green-deep); }
-.collaborative-present-heading { margin: 1em 0; }
-.collaborative-present-heading > span { flex: 1 1 10em; color: var(--collaborative-green-deep); font-size: 1.12em; }
-.collaborative-present-title { font-size: clamp(28px, 3.1vw, 50px); line-height: 1.2; margin: 0; }
+#collaborative-present-map a { display: block; text-align: left; }
+#collaborative-present-map [aria-current] {
+  background: var(--collaborative-green);
+  border-color: var(--collaborative-green-deep);
+  box-shadow: inset 0 0 0 1px var(--collaborative-green-deep);
+}
+#collaborative-present-map [aria-current]:active { box-shadow: inset 0 0 0 3px var(--collaborative-green-deep); }
+#collaborative-present-map small { display: block; margin-top: .2em; font-size: .9em; color: var(--collaborative-green-deep); }
+.collaborative-present-heading { margin: .85em 0; }
+.collaborative-present-heading > span { flex: 1 1 10em; color: var(--collaborative-green-deep); font-size: 1.15em; font-weight: 600; }
+.collaborative-present-title {
+  margin: 0;
+  font: bold clamp(28px, 3.2vw, 56px)/1.3 "Songti SC", STSong, SimSun, "Noto Serif CJK SC", serif;
+  color: var(--collaborative-crimson-deep);
+  text-wrap: balance;
+}
 .present-status:not(:empty) { margin: .7em 0; color: var(--collaborative-crimson-deep); }
 
+/* Use the same page surface for a live slide and the server-rendered lesson. */
 .collaborative-present-stage {
-  font-size: clamp(20px, 2.15vw, 36px);
-  line-height: 1.7;
+  padding: clamp(14px, 2.1vw, 36px);
+  background: var(--collaborative-card);
+  border: 1px solid var(--collaborative-border);
+  border-radius: var(--collaborative-radius);
+  font-size: clamp(21px, 2.4vw, 42px);
+  line-height: 1.65;
 }
-.collaborative-present-stage :is(h2, h3) { font-size: 1.08em; line-height: 1.38; margin: 0 0 .55em; }
+.collaborative-present-stage :is(h2, h3) { font-size: 1.08em; line-height: 1.38; margin: 0 0 .55em; text-wrap: balance; }
 .collaborative-present-stage strong { color: var(--collaborative-crimson-deep); }
-.collaborative-present-stage p { margin: .8em 0; }
+.collaborative-present-stage p { margin: .8em 0 0; }
 .collaborative-present-story { white-space: pre-wrap; }
-.collaborative-present-story:focus-visible { outline: 2px solid var(--collaborative-crimson); outline-offset: 4px; }
-#collaborative-present-history { padding-block: .6em; }
-.present-pending { color: var(--collaborative-green-deep); }
-.report-heading { margin: .5em 0 .9em; }
-.report-heading h2 { flex: 1 1 60%; font-size: 1em; margin: 0; }
-#collaborative-slide-controls { font-size: clamp(16px, 1.35vw, 21px); font-variant-numeric: tabular-nums; }
+.present-pending { color: var(--collaborative-green-deep); font-weight: 600; }
+.report-heading { margin-bottom: .65em; }
+.report-heading h2 { flex: 1 1 55%; font-size: 1em; margin: 0; }
+#collaborative-slide-controls { font-size: var(--present-control); font-variant-numeric: tabular-nums; }
 #collaborative-slide-count { white-space: nowrap; }
 .collaborative-present-stage .collaborative-media-item {
   display: grid;
@@ -99,13 +121,12 @@ body.collaborative-present-body {
   width: 100%;
   aspect-ratio: auto;
   object-fit: contain;
-  border-radius: 0;
   max-height: 60vh;
 }
 .collaborative-present-stage .collaborative-media-item video { aspect-ratio: 16/9; }
-.collaborative-present-stage .collaborative-btn { font-size: 1em; }
+.collaborative-present-stage [data-lightbox-src]:active img { opacity: .85; }
 .collaborative-present-stage .video-fallback-tip { margin-top: .5em; }
-.collaborative-present-help { color: var(--collaborative-green-deep); margin-top: 1.2em; text-align: center; }
+.collaborative-present-help { color: var(--collaborative-green-deep); margin-top: 1em; text-align: center; }
 
 @media (min-width: 900px) {
   .collaborative-present-stage :is([data-kind="image"], [data-kind="video"]) {
@@ -114,10 +135,9 @@ body.collaborative-present-body {
   }
 }
 @media (max-width: 760px) {
-  .collaborative-present-bar, .collaborative-present-heading { gap: 6px 12px; }
+  .collaborative-present-bar, .collaborative-present-heading { gap: 10px 12px; }
   .collaborative-present-heading > span { font-size: 1em; }
-  .present-tools { max-width: 100%; }
-  .present-tools :is(a, button):not([data-mode]) { padding-inline: 9px; }
+  .collaborative-present-shell .present-tools :is(a, button) { padding-inline: 9px; }
   .report-heading h2 { flex-basis: 100%; }
   .collaborative-present-help { display: none; }
 }
