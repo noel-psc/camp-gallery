@@ -63,16 +63,21 @@ func migrateMarchCourse(tx *sql.Tx) error {
 			return err
 		}
 	}
+	// A leading group label assigns the task. Other mentions can refer to
+	// classmates, for example “第6组采访第5组”, and must stay intact.
 	for _, task := range []struct {
-		key int
-		old string
+		key                  int
+		old, label, oldLabel string
 	}{
-		{6, "记录第6组在历史第5站节点的研究创作与体会。"},
-		{5, "围绕翻越难关主题提交第5组作品、视频或感想。"},
+		{6, "记录第6组在历史第5站节点的研究创作与体会。", "第5组", "第6组"},
+		{5, "围绕翻越难关主题提交第5组作品、视频或感想。", "第6组", "第5组"},
 	} {
-		if _, err := tx.Exec(`UPDATE session_stations SET task_summary=replace(task_summary,?1,?2)
-			WHERE station_no=?3 AND instr(task_summary,?1)>0 AND campaign_id IN (SELECT id FROM collaborative_sessions WHERE historical=1)`,
-			task.old, collaborative.DefaultStations[task.key-1].TaskSummary, task.key); err != nil {
+		if _, err := tx.Exec(`UPDATE session_stations SET task_summary=CASE
+			WHEN instr(task_summary,?1)>0 THEN replace(task_summary,?1,?2)
+			ELSE ?4 || substr(task_summary,length(?5)+1) END
+			WHERE station_no=?3 AND (instr(task_summary,?1)>0 OR instr(task_summary,?5)=1)
+			AND campaign_id IN (SELECT id FROM collaborative_sessions WHERE historical=1)`,
+			task.old, collaborative.DefaultStations[task.key-1].TaskSummary, task.key, task.label, task.oldLabel); err != nil {
 			return err
 		}
 	}
@@ -99,8 +104,7 @@ func migrateMarchTitle(tx *sql.Tx) error {
 			`UPDATE project_sessions SET task=replace(task,?1,?2) WHERE kind='collaborative'
 			 AND activity_id IN (SELECT id FROM collaborative_sessions WHERE historical=1) AND instr(task,?1)>0`,
 			`UPDATE projects SET title=replace(title,?1,?2),description=replace(description,?1,?2),task=replace(task,?1,?2)
-			 WHERE id IN (SELECT project_id FROM course_defaults WHERE historical=1 UNION
-			 SELECT ps.project_id FROM project_sessions ps JOIN collaborative_sessions c ON ps.activity_id=c.id WHERE ps.kind='collaborative' AND c.historical=1)
+			 WHERE kind='collaborative' AND id IN (SELECT project_id FROM course_defaults WHERE historical=1)
 			 AND instr(title||description||task,?1)>0`,
 		} {
 			if _, err := tx.Exec(query, old, collaborative.MarchTitle); err != nil {

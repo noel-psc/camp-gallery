@@ -227,6 +227,49 @@ func checkMarchStudentWork(t *testing.T, s *testSite, student collaborative.Stud
 	}, 303)
 }
 
+func TestCollaborativeMarchUpgradeKeepsRepurposedProject(t *testing.T) {
+	for _, kind := range []string{"individual", "collaborative"} {
+		t.Run(kind, func(t *testing.T) {
+			cfg := testConfig(t.TempDir())
+			db, _, err := openStore(cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer db.Close()
+			if _, err := db.Exec(legacyMarchRoute + `
+				UPDATE session_stations SET task_summary='第6组制作研究卡，和第6组以外的同学交流。' WHERE station_no=6;
+				UPDATE session_stations SET task_summary='第5组制作地形图。' WHERE station_no=5;
+				UPDATE projects SET title='少年长征记读书会',description='阅读少年长征记',task='讲述少年长征记';`); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := db.Exec(`UPDATE projects SET kind=? WHERE kind='collaborative'`, kind); err != nil {
+				t.Fatal(err)
+			}
+			if kind == "collaborative" {
+				if _, err := db.Exec(`UPDATE course_defaults SET historical=0`); err != nil {
+					t.Fatal(err)
+				}
+			}
+			db.Close()
+			db, _, err = openStore(cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer db.Close()
+			var intact bool
+			if err := db.QueryRow(`SELECT NOT EXISTS(SELECT 1 FROM projects WHERE title<>'少年长征记读书会' OR description<>'阅读少年长征记' OR task<>'讲述少年长征记')`).Scan(&intact); err != nil || !intact {
+				t.Fatal("historical period renamed a different current project", err)
+			}
+			for no, want := range map[int]string{6: "第5组制作研究卡，和第6组以外的同学交流。", 5: "第6组制作地形图。"} {
+				station, err := collaborative.GetStationByNo(t.Context(), db, 1, no)
+				if err != nil || station.TaskSummary != want {
+					t.Fatalf("station %d task = %q, want %q: %v", no, station.TaskSummary, want, err)
+				}
+			}
+		})
+	}
+}
+
 func TestCollaborativeMarchUpgradeConflicts(t *testing.T) {
 	cfg := testConfig(t.TempDir())
 	db, _, err := openStore(cfg)
