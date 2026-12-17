@@ -32,13 +32,13 @@
         {{range .FinaleSections}}
           {{if .Items}}
             <h3 class="gallery-role">{{.Label}}</h3>
-            {{template "collaborative_public_media" (dict "SharePath" $.SharePath "Items" .Items)}}
+            {{template "collaborative_public_media" (dict "SharePath" $.SharePath "Items" .Items "WorkTitle" $ver.Title)}}
           {{end}}
         {{end}}
       {{else if $ver.Items}}
-        {{template "collaborative_public_media" (dict "SharePath" .SharePath "Items" $ver.Items)}}
+        {{template "collaborative_public_media" (dict "SharePath" .SharePath "Items" $ver.Items "WorkTitle" $ver.Title)}}
       {{end}}
-      {{with $ver.Summary}}<p class="collaborative-prose">{{.}}</p>{{end}}
+      {{if and $ver.Summary (ne $ver.Summary $ver.Title)}}<p class="collaborative-prose">{{$ver.Summary}}</p>{{end}}
       {{with $ver.ProcessNote}}
         <section id="process" data-gallery-chapter="{{if $st.IsFinale}}共同收尾说明{{else}}制作过程{{end}}" tabindex="-1">
           <h3>{{if $st.IsFinale}}共同收尾说明{{else}}制作过程{{end}}</h3>
@@ -88,29 +88,33 @@
 
 {{define "collaborative_public_media"}}
   <div class="collaborative-media-grid">
+    {{$showDocHint := true}}
     {{range .Items}}
       <article class="collaborative-media-item" data-kind="{{.Kind}}">
         {{if eq .Kind "image"}}
           <a href="{{$.SharePath}}/media/{{.PublicID}}" data-lightbox-src="{{$.SharePath}}/media/{{.PublicID}}" data-lightbox-caption="{{.Title}}" aria-label="放大图片：{{.Title}}">
-            <img src="{{$.SharePath}}/media/{{.PublicID}}?size=preview" srcset="{{$.SharePath}}/media/{{.PublicID}}?size=preview 480w, {{$.SharePath}}/media/{{.PublicID}}?size=medium 1280w" sizes="auto, {{if eq (len $.Items) 1}}(min-width: 1160px) 1112px, calc(100vw - 32px){{else}}(max-width: 695px) calc(100vw - 32px), {{if gt (len $.Items) 2}}(min-width: 1056px) 355px, {{end}}(min-width: 1160px) 544px, calc(50vw - 28px){{end}}" alt="{{.Title}}" loading="lazy" decoding="async">
+            <img src="{{$.SharePath}}/media/{{.PublicID}}?size=preview" srcset="{{$.SharePath}}/media/{{.PublicID}}?size=preview 480w, {{$.SharePath}}/media/{{.PublicID}}?size=medium 1280w" sizes="auto, (max-width: 900px) calc(100vw - 32px), (min-width: 1160px) 1112px, calc(100vw - 48px)" alt="{{.Title}}" loading="lazy" decoding="async">
           </a>
         {{else if eq .Kind "video"}}
           <video controls preload="none" playsinline data-collaborative-video src="{{$.SharePath}}/media/{{.PublicID}}" aria-label="{{.Title}}"></video>
           <div class="collaborative-flash collaborative-flash-warn video-fallback-tip" hidden>视频没能播放，请下载后再看。微信里无法下载时，请从右上角菜单选择在浏览器中打开。</div>
         {{end}}
-        <div class="gallery-media-caption">
-          <strong>{{.Title}}</strong>
-          {{if ne .Kind "note"}}
-            {{$download := "下载原图"}}{{if eq .Kind "doc"}}{{$download = "下载 DOCX"}}{{else if eq .Kind "video"}}{{$download = "下载视频"}}{{end}}
-            <a href="{{$.SharePath}}/media/{{.PublicID}}?download=1" aria-label="{{$download}}：{{.Title}}">{{$download}}</a>
-          {{end}}
-        </div>
+        {{if or (ne .Title $.WorkTitle) (ne .Kind "note")}}
+          <div class="gallery-media-caption">
+            {{if ne .Title $.WorkTitle}}<strong>{{.Title}}</strong>{{end}}
+            {{if ne .Kind "note"}}
+              {{$download := "下载原图"}}{{if eq .Kind "doc"}}{{$download = "下载 DOCX"}}{{else if eq .Kind "video"}}{{$download = "下载视频"}}{{end}}
+              <a href="{{$.SharePath}}/media/{{.PublicID}}?download=1" aria-label="{{$download}}：{{.Title}}">{{$download}}</a>
+            {{end}}
+          </div>
+        {{end}}
         {{if eq .Kind "doc"}}
-          <p class="collaborative-meta">{{if ne .OriginalName .Title}}{{.OriginalName}}<br>{{end}}微信里无法下载时，请从右上角菜单选择在浏览器中打开。</p>
+          {{if and .OriginalName (ne .OriginalName .Title)}}<p class="collaborative-meta">{{.OriginalName}}</p>{{end}}
+          {{if $showDocHint}}<p class="collaborative-meta">微信里无法下载时，请从右上角菜单选择在浏览器中打开。</p>{{$showDocHint = false}}{{end}}
         {{else if eq .Kind "note"}}
           <div class="collaborative-prose">{{.Body}}</div>
         {{end}}
-        {{with .Caption}}<p class="collaborative-meta">{{.}}</p>{{end}}
+        {{if and .Caption (ne .Caption .Title) (ne .Caption .Body)}}<p class="collaborative-meta">{{.Caption}}</p>{{end}}
       </article>
     {{end}}
   </div>

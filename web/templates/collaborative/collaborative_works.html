@@ -60,13 +60,15 @@
     <article class="collaborative-work-card">
       {{if .Version.CoverPublicID}}
         <a href="{{$.SharePath}}/media/{{.Version.CoverPublicID}}" data-lightbox-src="{{$.SharePath}}/media/{{.Version.CoverPublicID}}" data-lightbox-caption="{{.Version.Title}}">
-          <img class="collaborative-work-thumb" src="{{$.SharePath}}/media/{{.Version.CoverPublicID}}?size=preview" srcset="{{$.SharePath}}/media/{{.Version.CoverPublicID}}?size=preview 480w, {{$.SharePath}}/media/{{.Version.CoverPublicID}}?size=medium 1280w" sizes="auto, (max-width: 655px) calc(100vw - 32px), {{if gt (len $ex.Shown) 2}}(min-width: 996px) 355px, {{end}}(min-width: 1160px) 544px, calc(50vw - 28px)" alt="放大《{{.Version.Title}}》封面" loading="lazy" decoding="async">
+          <img class="collaborative-work-thumb" src="{{$.SharePath}}/media/{{.Version.CoverPublicID}}?size=preview" srcset="{{$.SharePath}}/media/{{.Version.CoverPublicID}}?size=preview 480w, {{$.SharePath}}/media/{{.Version.CoverPublicID}}?size=medium 1280w" sizes="auto, (max-width: 760px) calc(100vw - 32px), (max-width: 900px) calc(50vw - 36px), (min-width: 1160px) 536px, calc(50vw - 44px)" alt="放大《{{.Version.Title}}》封面" loading="lazy" decoding="async">
         </a>
       {{end}}
       <div class="collaborative-work-card-body">
-        <span class="collaborative-meta" id="group-meta-{{.Group.GroupNo}}">{{.Group.Name}}{{if not $.Campaign.GroupsOnly}} · {{.Station.Name}}{{end}}</span>
         <h2 id="group-title-{{.Group.GroupNo}}"><a class="collaborative-link" href="{{$.DetailURL .Station.StationNo}}#works" aria-describedby="group-meta-{{.Group.GroupNo}}">{{.Version.Title}}</a></h2>
-        {{$highlight := .Highlight}}{{if and $highlight (ne $highlight .Version.Title)}}<p>{{$highlight}}</p>{{end}}
+        <span class="collaborative-meta" id="group-meta-{{.Group.GroupNo}}">{{.Group.Name}}{{if not $.Campaign.GroupsOnly}} · {{.Station.Name}}{{end}}</span>
+        {{$highlight := .Highlight}}
+        {{if and .Version.CoverPublicID .Version.Items (eq $highlight (index .Version.Items 0).OriginalName)}}{{$highlight = ""}}{{end}}
+        {{if and $highlight (ne $highlight .Version.Title)}}<p>{{$highlight}}</p>{{end}}
       </div>
     </article>
   {{end}}
