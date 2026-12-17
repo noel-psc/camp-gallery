@@ -12,28 +12,33 @@
   {{else}}
     <div class="wb-heading">
       <h1>研学项目</h1>
-      {{if not .Staff}}<a class="project-add" href="/admin/projects?new=project"><span aria-hidden="true">＋</span>新建项目</a>{{end}}
+      {{if not .Staff}}<a class="project-add" href="/admin/projects?new=project">新建项目</a>{{end}}
     </div>
     {{if gt (len .Projects.List) 3}}<div class="project-search" id="project-filter"></div>{{end}}
     <div class="project-shelf">
-      {{range .Projects.List}}
+      {{range $project := .Projects.List}}
         {{$single := eq (len .Sessions) 1}}
         <a class="project-link" href="{{if $single}}{{with index .Sessions 0}}{{courseURL .Kind .ID}}{{end}}{{else}}/admin/projects/{{.ID}}{{end}}" aria-labelledby="project-{{.ID}}" aria-describedby="project-info-{{.ID}}">
           {{if .Course.Historical}}{{template "route-cover"}}{{else if eq .Title "一纸千年"}}{{template "paper-cover"}}{{end}}
           <h2 id="project-{{.ID}}">{{.Title}}</h2>
           <div class="project-meta" id="project-info-{{.ID}}">
             {{if .Sessions}}
-              {{if not $single}}<span>共{{len .Sessions}}期</span>{{end}}
               {{with index .Sessions 0}}
-                <span>{{if $single}}第{{.Number}}期{{else}}最近一期{{end}}{{if .Archived}}（已归档）{{end}}</span>
-                {{if $single}}<span>{{if eq .Kind "collaborative"}}小组研学{{else}}个人创作{{end}}</span>{{end}}
-                {{with .School}}<span>{{.}}</span>{{end}}{{with .HeldOn}}<time datetime="{{.}}">{{.}}</time>{{end}}
+                {{if and $single (ne .Title $project.Title) (ne .Title ($project.SessionTitle .Number))}}<span class="period-name">{{.Title}}</span>{{end}}
+                <div>
+                  {{if not $single}}<span>共{{len $project.Sessions}}期</span>{{end}}
+                  <span>{{if not $single}}最近开设{{end}}第{{.Number}}期{{if .Archived}}（已归档）{{end}}</span>
+                  {{if $single}}<span>{{if eq .Kind "collaborative"}}小组研学{{else}}个人创作{{end}}</span>{{end}}
+                </div>
+                {{if or .School .HeldOn}}
+                <div>{{with .School}}<strong>{{.}}</strong>{{end}}{{with .HeldOn}}<time datetime="{{.}}">{{.}}</time>{{end}}</div>
+                {{end}}
               {{end}}
             {{else}}还没有开期{{end}}
           </div>
         </a>
       {{else}}
-        <p>{{if .Staff}}还没有分配给你的项目，请联系本期负责人。{{else}}还没有研学项目。请先新建项目。{{end}}</p>
+        <p>{{if .Staff}}还没有分配给你的项目，请联系本期负责人。{{else}}还没有研学项目。{{end}}</p>
       {{end}}
     </div>
   {{end}}
@@ -51,7 +56,7 @@
   <div class="project-menu">
     <h2>活动期次</h2>
     <a href="/admin/projects/{{.ID}}/materials">项目资料</a>
-    {{if not $.Staff}}<a class="project-add" href="/admin/projects/{{.ID}}?new=session"><span aria-hidden="true">＋</span>开设新一期</a>{{end}}
+    {{if not $.Staff}}<a class="project-add" href="/admin/projects/{{.ID}}?new=session">开设新一期</a>{{end}}
   </div>
   {{if gt (len .Sessions) 3}}<div class="project-search" id="period-filter"></div>{{end}}
   {{range .Sessions}}
@@ -62,8 +67,10 @@
           {{with .School}}<strong>{{.}}</strong>{{end}}
           {{if and (ne .Title $project.Title) (ne .Title ($project.SessionTitle .Number))}}<span class="period-name">{{.Title}}</span>{{end}}
         </div>
-        {{with .HeldOn}}<time datetime="{{.}}">{{.}}</time>{{end}}
-        <span>{{if eq .Kind "collaborative"}}小组研学{{else}}个人创作{{end}}{{if .Archived}}（已归档）{{end}}</span>
+        <div class="period-facts">
+          {{with .HeldOn}}<time datetime="{{.}}">{{.}}</time>{{end}}
+          <span>{{if eq .Kind "collaborative"}}小组研学{{else}}个人创作{{end}}{{if .Archived}}（已归档）{{end}}</span>
+        </div>
       </a>
       {{if and .CanManage (not .Archived)}}
       <details class="period-task">
@@ -81,7 +88,7 @@
       {{end}}
     </article>
   {{else}}
-    <p class="project-empty">还没有开期。开设后就可以导入学生名单。</p>
+    <p class="project-empty">开设第一期后，就可以导入学生名单。</p>
   {{end}}
 {{end}}
 {{end}}
@@ -135,13 +142,13 @@
 
 {{define "route-cover"}}
 <svg class="project-cover" viewBox="0 0 480 126" role="img" aria-label="穿过群山的长征路线插画">
-  <path fill="#e7f0eb" d="M0 0H480V126H0Z"/>
-  <path fill="#c9dfd3" d="M0 62 58 30 93 49 117 43 154 64 206 40 226 43 282 13 305 30 320 29 380 65 438 35 480 55V126H0Z"/>
-  <path fill="#96bdab" d="M0 88 72 58 105 71 166 36 200 61 211 60 260 83 319 51 337 58 370 39 391 48 401 46 480 84V126H0Z"/>
-  <path fill="#649985" d="M0 60 29 71 39 68 94 99 153 78 184 85 225 69 282 92 310 84 365 102 447 60 480 70V126H0Z"/>
-  <path fill="#316b59" d="M0 91 35 95 98 113 161 101 199 113 241 103 290 116 327 106 385 111 434 91 480 87V126H0Z"/>
-  <path d="M50 91Q80 74 110 86T174 71C202 44 218 82 263 56S311 36 328 60 399 78 435 53" fill="none" stroke="#9a4736" stroke-width="2.5" stroke-dasharray="5 4"/>
-  <g fill="#9a4736" stroke="#fff" stroke-width="2"><circle cx="50" cy="91" r="4"/><circle cx="174" cy="71" r="4"/><circle cx="328" cy="60" r="4"/><circle cx="435" cy="53" r="4"/></g>
+  <path fill="#f6efe4" d="M0 0H480V126H0Z"/>
+  <path fill="#e8d1bc" d="M0 62 58 30 93 49 117 43 154 64 206 40 226 43 282 13 305 30 320 29 380 65 438 35 480 55V126H0Z"/>
+  <path fill="#d9ad99" d="M0 88 72 58 105 71 166 36 200 61 211 60 260 83 319 51 337 58 370 39 391 48 401 46 480 84V126H0Z"/>
+  <path fill="#bf7565" d="M0 60 29 71 39 68 94 99 153 78 184 85 225 69 282 92 310 84 365 102 447 60 480 70V126H0Z"/>
+  <path fill="#7f2526" d="M0 91 35 95 98 113 161 101 199 113 241 103 290 116 327 106 385 111 434 91 480 87V126H0Z"/>
+  <path d="M50 91Q80 74 110 86T174 71C202 44 218 82 263 56S311 36 328 60 399 78 435 53" fill="none" stroke="#7f2526" stroke-width="2.5" stroke-dasharray="5 4"/>
+  <g fill="#bc3834" stroke="#fff" stroke-width="2"><circle cx="50" cy="91" r="4"/><circle cx="174" cy="71" r="4"/><circle cx="328" cy="60" r="4"/><circle cx="435" cy="53" r="4"/></g>
 </svg>
 {{end}}
 

@@ -2,50 +2,49 @@
 {{$paper := eq .Period.Project "一纸千年"}}
 <article class="creation">
   <header class="creation-title">
-    <div>
-      {{template "course-info" .Period}}
-      <h1>{{.Activity.Title}}</h1>
-      {{if .Period.Description}}
-        <p class="course-intro">{{.Period.Description}}</p>
-      {{else if $paper}}
-        <p class="course-intro">把一张纸举到光下。你能看见交错的纤维吗？摸一摸纸的两面，想想这张纸可以留住怎样的故事。</p>
-      {{end}}
-    </div>
-    {{if $paper}}<img src="{{asset "paper-lesson.svg"}}" alt="手工纸上的山、树与一叶小舟" width="520" height="330">{{end}}
+    {{template "course-info" .Period}}
+    <h1>{{or .Period.Title .Period.Project}}</h1>
   </header>
-  <div class="creation-body">
-    <section class="creation-brief">
-      {{if .Period.Task}}
-        <h2>本期任务</h2>
-        <p class="creation-task">{{.Period.Task}}</p>
-      {{else if $paper}}
+  {{if $paper}}<img src="{{asset "paper-lesson.svg"}}" alt="手工纸上的山、树与一叶小舟" width="520" height="330">{{end}}
+  <section class="creation-brief">
+    {{if .Period.Task}}
+      <h2>本期任务</h2>
+      <p class="creation-task">{{.Period.Task}}</p>
+    {{end}}
+    {{if .Period.Description}}
+      <p class="course-intro">{{.Period.Description}}</p>
+    {{else if $paper}}
+      <p class="course-intro">把一张纸举到光下。你能看见交错的纤维吗？摸一摸纸的两面，想想这张纸可以留住怎样的故事。</p>
+    {{end}}
+    {{if not .Period.Task}}
+      {{if $paper}}
         <h2>从一张纸开始</h2>
         <p>试着选一张有纹理的纸。顺着纸上的纤维画一条河，或把纸上的斑点想象成一座小岛。谁会经过这里？把这段经历画下来，或写成一个短故事。</p>
       {{else}}
         <h2>创作提示</h2>
         <p>今天你发现了什么？选一个印象最深的细节，拍下它，或用自己的话记下来。</p>
       {{end}}
-      {{if .Period.StoryPrompts}}
-      <details id="prompt-tools" class="student-space">
-        <summary>古风故事创作提示词</summary>
-        <p>先写下你的故事，再选一步试试。请勿把个人码发给 AI 工具。</p>
-        <div id="personal-prompts"></div>
-        <noscript><p>请启用 JavaScript 后复制提示词。</p></noscript>
-      </details>
-      <script type="module" src="{{asset "dist/personal.js"}}"></script>
-      {{end}}
-    </section>
-    <section class="creation-handoff">
-      {{if isOpen .Activity}}
-        <h2>交作品</h2>
-        <p>扫描自己的个人码，核对姓名后，上传照片、视频或 Word 文档，也可以直接写文章。</p>
-        <p>请在北京时间 <time datetime="{{.Activity.Deadline}}">{{.Activity.DeadlineLabel}}</time> 前提交。</p>
-      {{else}}
-        <h2>回看作品</h2>
-        <p>{{if .Activity.Archived}}本期已归档。{{else}}本期提交已截止。{{end}}用原来的个人码，仍能查看和下载自己的作品。</p>
-      {{end}}
-      <p>个人码只给自己和家长使用。</p>
-    </section>
-  </div>
+    {{end}}
+    {{if .Period.StoryPrompts}}
+    <details id="prompt-tools" class="student-space">
+      <summary>古风故事创作提示词</summary>
+      <p>先写下你的故事，再选一步试试。请勿把个人码发给 AI 工具。</p>
+      <div id="personal-prompts"></div>
+      <noscript><p>请启用 JavaScript 后复制提示词。</p></noscript>
+    </details>
+    <script type="module" src="{{asset "dist/personal.js"}}"></script>
+    {{end}}
+  </section>
+  <section class="creation-handoff">
+    {{if isOpen .Activity}}
+      <h2>交作品</h2>
+      <p class="creation-deadline">截止时间（北京时间）<time datetime="{{.Activity.Deadline}}">{{.Activity.DeadlineLabel}}</time></p>
+      <p>扫个人码，核对姓名后上传照片、视频或 Word 文档，也可以直接写文章。</p>
+    {{else}}
+      <h2>回看作品</h2>
+      <p>{{if .Activity.Archived}}本期已归档。{{else}}本期提交已截止。{{end}}扫原来的个人码，仍能查看和下载自己的作品。</p>
+    {{end}}
+    <p>个人码只给你和家长用，别发到群里。</p>
+  </section>
 </article>
 {{end}}

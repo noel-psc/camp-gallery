@@ -30,23 +30,26 @@
 .class-task strong { margin-right: 1em; color: var(--collaborative-crimson-deep); }
 .creation-course { min-height: 100vh; overflow-wrap: anywhere; }
 .creation-course .course-nav { max-width: 1184px; padding-inline: 32px; border-bottom: 1px solid var(--line); }
-.creation-course .page { padding-block: clamp(30px, 6vw, 88px); }
-.creation { max-width: 56rem; margin: 0 auto; }
-.creation-title h1 { font-size: clamp(32px, 5vw, 64px); margin: 12px 0 20px; text-wrap: balance; }
-.creation-title .course-intro { font-size: clamp(18px, 2vw, 22px); color: var(--ink); max-width: 36em; margin-bottom: 0; }
-.creation-body { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(14em, 1fr); gap: clamp(32px, 7vw, 100px); margin-top: clamp(32px, 4vw, 60px); border-top: 1px solid var(--line); padding-block: 32px; }
-.creation-body h2 { color: var(--green); font-size: 21px; }
-.creation-body p { margin-bottom: 10px; line-height: 1.8; }
-.creation-brief > p { font-size: 18px; color: var(--ink); }
-.creation-handoff time { font-weight: 600; }
-.creation #prompt-tools { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 8px; }
+.creation-course .page { padding-block: clamp(24px, 4vw, 60px); }
+.creation { max-width: 48rem; margin: 0 auto; }
+.creation-title h1 { font-size: clamp(32px, 4vw, 48px); margin: 8px 0 22px; text-wrap: balance; }
+.creation h2 { font-size: clamp(20px, 2vw, 24px); margin-bottom: 8px; color: var(--green); }
+.creation-brief > p { margin-bottom: 0; font-size: clamp(18px, 1.6vw, 20px); color: var(--ink); line-height: 1.8; }
+.creation-brief .course-intro + h2 { margin-top: 20px; }
+.creation-task + .course-intro { margin-top: 16px; font-size: 1rem; color: var(--muted); }
+.creation #prompt-tools { margin-top: 14px; }
 .creation #prompt-tools summary { width: fit-content; }
-.paper-course { background: #f6f3e8; --line: #d7d6c2; --green: #275d49; --ink: #243f35; --muted: #526154; }
-.paper-course .creation { max-width: none; }
-.paper-course .creation-title { display: grid; grid-template-columns: minmax(0, 1fr) 46%; align-items: center; gap: 3%; }
-.paper-course .creation-title img { width: 100%; height: auto; }
-.paper-course .creation-title h1, .paper-course .creation-title .course-intro, .paper-course .creation-body h2 { font-family: 'Songti SC', STSong, SimSun, 'Noto Serif CJK SC', serif; }
-.paper-course .creation-title h1 { font-size: clamp(36px, 5.8vw, 76px); line-height: 1.24; }
+.creation-handoff { margin-top: clamp(24px, 4vw, 48px); padding-top: 24px; border-top: 1px solid var(--line); }
+.creation-handoff p { margin-bottom: 6px; color: var(--ink); line-height: 1.75; }
+.creation-handoff p:last-child { color: var(--muted); }
+.creation-deadline { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 12px; }
+.creation-deadline time { font-size: 18px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.paper-course { background: #f6f3e8; --line: #d7d6c2; --ink: #28312d; --muted: #526154; color: var(--ink); }
+.paper-course .creation { display: grid; grid-template-columns: minmax(0, 1fr) 46%; column-gap: 5%; max-width: none; }
+.paper-course .creation > img { width: 100%; height: auto; grid-area: 1 / 2 / 3; }
+.paper-course .creation-handoff { grid-column: 1 / -1; }
+.paper-course .creation-title h1, .paper-course .creation h2, .paper-course .course-intro:first-child { font-family: 'Songti SC', STSong, SimSun, 'Noto Serif CJK SC', serif; }
+.paper-course .creation-title h1 { font-size: clamp(36px, 5.5vw, 72px); line-height: 1.24; }
 @media (max-width: 960px) {
   .class-header .collaborative-header-inner { padding-block: 0; }
   .class-header .collaborative-nav { justify-content: flex-end; }
@@ -56,11 +59,9 @@
 @media (max-width: 760px) {
   .course-nav, .creation-course .course-nav { padding-inline: 16px; font-size: 14px; }
   .creation-course .page { padding-inline: 20px; }
-  .creation-body, .paper-course .creation-title { grid-template-columns: minmax(0, 1fr); gap: 20px; }
-  .paper-course .creation-title img { width: min(88%, 22rem); margin: auto; }
-  .paper-course .creation-title h1 { font-size: clamp(36px, 11vw, 54px); margin: 8px 0 16px; }
-  .creation-body { margin-top: 24px; padding-top: 24px; }
-  .creation-body h2 { font-size: 20px; }
-  .creation-handoff { border-top: 1px solid var(--line); padding-top: 22px; }
+  .paper-course .creation { display: block; }
+  .paper-course .creation-title h1 { font-size: clamp(36px, 10vw, 48px); margin-bottom: 0; }
+  .paper-course .creation > img { display: block; width: min(68%, 15rem); margin: 8px auto 16px; }
+  .creation-handoff { padding-top: 18px; }
 }
 @media print { .course-nav { display: none; } }

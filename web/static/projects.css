@@ -9,13 +9,12 @@
 .project-book :is(summary, a:not(.project-link, .period-link)):hover { text-decoration: underline; }
 .project-book p, .project-meta, .project-search { color: var(--wb-text); font-size: var(--wb-small); }
 .project-add { font-weight: 600; white-space: nowrap; }
-.project-add span { margin-right: 4px; }
-.project-shelf { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+.project-shelf { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .project-link {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  color: var(--ink);
+  color: #28312d;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -24,10 +23,13 @@
 }
 .project-link:has(.project-cover) { justify-content: flex-start; }
 .project-cover { display: block; width: 100%; height: auto; }
-.project-link h2 { margin: 18px 20px 6px; font-size: 19px; text-wrap: pretty; }
-.project-meta { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 0 20px 20px; }
-.project-link:hover { border-color: var(--green); }
-.project-link:hover h2, .period-link:hover h3 { color: var(--green); text-decoration: underline; }
+.project-link h2 { margin: 16px 18px 6px; font-size: 20px; text-wrap: balance; }
+.project-meta { margin: 0 18px 16px; }
+.project-meta > div, .period-facts { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; }
+.project-meta > div + div { margin-top: 4px; }
+.project-meta strong { font-size: 15px; color: var(--ink); }
+.project-link:is(:hover, :focus-visible) { border-color: var(--green); }
+.project-link:is(:hover, :focus-visible) h2, .period-link:is(:hover, :focus-visible) h3 { color: var(--green); text-decoration: underline; }
 .project-search { margin-bottom: 20px; max-width: 30rem; }
 .project-search input[type=search] { margin-bottom: 4px; }
 .project-menu {
@@ -38,7 +40,7 @@
   margin-bottom: 6px;
   border-bottom: 1px solid var(--line);
 }
-.project-menu h2 { margin: 0 0 -1px; padding-bottom: 12px; font-size: 16px; border-bottom: 2px solid var(--green); }
+.project-menu h2 { margin: 0; padding-block: 10px; font-size: 18px; }
 .project-menu .project-add { margin-left: auto; }
 .project-empty { margin-block: 24px; }
 #period-filter { margin-top: 18px; }
@@ -48,8 +50,8 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: baseline;
-  gap: 6px 18px;
-  padding-block: 10px;
+  gap: 4px 16px;
+  padding-block: 8px;
   text-decoration: none;
   color: var(--wb-text);
   font-size: 14px;
@@ -57,6 +59,8 @@
 .period-link h3 { margin: 0; color: var(--green); font-size: 18px; }
 .period-link strong { color: var(--ink); font-size: 17px; }
 .period-name { display: block; }
+.period-facts { grid-column: 1 / -1; }
+.period-task summary { color: var(--wb-text); }
 .period-task, .period-task form { min-width: 0; }
 .period-task form, .period-task p, .project-book .project-intro { margin: 6px 0 16px; max-width: 46rem; }
 .period-task p, .project-book .project-intro { white-space: pre-line; color: var(--ink); font-size: 16px; }
@@ -88,11 +92,12 @@
 .session-fields, .course-numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: 0 12px; }
 @container workbench (min-width: 46rem) {
   .project-shelf { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
-  .project-link h2 { font-size: 22px; margin: 22px 24px 8px; }
-  .project-meta { margin: 0 24px 24px; }
-  .period-line { display: grid; grid-template-columns: minmax(0, 1fr) 7rem; align-items: baseline; padding-block: 16px; }
-  .period-link { grid-template-columns: 5rem minmax(0, 1fr) 8rem 10rem; font-size: 15px; }
-  .period-link > span { grid-column: 4; }
+  .project-link h2 { font-size: 24px; margin: 22px 24px 8px; }
+  .project-meta { margin: 0 24px 22px; font-size: 15px; }
+  .period-line { display: grid; grid-template-columns: minmax(0, 1fr) 7rem; align-items: baseline; padding-block: 12px; }
+  .period-link { grid-template-columns: 5rem minmax(0, 1fr) 18rem; font-size: 15px; }
+  .period-facts { display: grid; grid-column: 3; grid-template-columns: 7rem 1fr; }
+  .period-facts span { grid-column: 2; }
   .period-task[open] { grid-column: 1 / -1; }
 }
 @container workbench (max-width: 28rem) {

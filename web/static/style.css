@@ -29,14 +29,22 @@ p { color: var(--muted); }
 .brand small { display: block; font-weight: 500; font-size: 12px; color: var(--muted); }
 .nav-secondary { display: inline-block; padding-block: 11px; text-decoration: none; font-size: 14px; }
 .page { padding-block: 32px 72px; }
-.entry { max-width: 640px; margin: 6vh auto; font-size: 17px; }
-.entry h1 { font-size: clamp(28px, 4vw, 40px); margin-bottom: 8px; }
-.entry dl { margin: 36px 0 12px; display: grid; grid-template-columns: 7em 1fr; }
-.entry :is(dt, dd) { border-block-start: 1px solid var(--line); padding: 24px 0; }
-.entry dt { font-weight: 700; color: var(--green); }
-.entry dd { margin: 0; line-height: 1.85; }
-.entry summary { padding-block: 12px; color: var(--green); }
-.entry details p { margin: 0; }
+.entry { max-width: 52rem; margin: clamp(12px, 6vh, 72px) auto; color: #28312d; }
+.entry h1 { font-size: clamp(28px, 4vw, 40px); margin: 0; }
+.entry dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  column-gap: clamp(32px, 6vw, 80px);
+  margin: clamp(24px, 4vw, 40px) 0 4px;
+}
+.entry dl > div { border-top: 1px solid var(--line); padding-block: clamp(18px, 3vw, 28px); }
+.entry dt { font-size: clamp(20px, 2.5vw, 24px); font-weight: 700; color: var(--green); }
+.entry dd { margin: 8px 0 0; line-height: 1.8; font-size: clamp(16px, 1.6vw, 18px); }
+.entry summary { width: fit-content; padding-block: 12px; color: var(--green); }
+.entry details p { max-width: 36em; line-height: 1.8; margin: 0; }
+.teacher-login a { display: inline-block; padding-block: 11px; }
+.flash:has(+ .teacher-login) { max-width: 360px; margin: 8vh auto 24px; }
+.flash + .teacher-login { margin-top: 0; }
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 24px; }
 .panel-heading, .section-heading, .page-heading, .button-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
 .panel-heading { margin-bottom: 14px; }
@@ -81,11 +89,5 @@ th { font-size: 14px; color: var(--muted); font-weight: 500; }
   .brand-mark { width: 32px; height: 32px; }
   .page { padding-block: 22px 56px; }
   .panel { padding: 18px; }
-}
-@media (max-width: 540px) {
-  .entry { font-size: 16px; margin: 20px 0; }
-  .entry dl { grid-template-columns: 1fr; margin-top: 24px; }
-  .entry dt { padding: 18px 0 5px; }
-  .entry dd { border: 0; padding: 0 0 18px; }
 }
 @media print { html { background: white; } }
