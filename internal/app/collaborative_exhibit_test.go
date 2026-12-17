@@ -266,7 +266,7 @@ func TestCollaborativeExhibitProgressAndFilters(t *testing.T) {
 		}
 	}
 	page := s.get(t, works, 200)
-	if !strings.Contains(page, "站点故事") || strings.Contains(page, "查看完整成果") {
+	if !strings.Contains(page, "站点故事") || strings.Contains(page, `#works"`) {
 		t.Error("no published groups: direct readers to station stories")
 	}
 	ctx := context.Background()
@@ -291,7 +291,7 @@ func TestCollaborativeExhibitProgressAndFilters(t *testing.T) {
 	publish(5)
 	publish(6)
 	page = s.get(t, works, 200)
-	if strings.Count(page, "查看完整成果") != 2 || !strings.Contains(page, "正在整理的 7 个小组") ||
+	if strings.Count(page, `#works"`) != 2 || !strings.Contains(page, "正在整理的 7 个小组") ||
 		!strings.Contains(page, "静宁创作心得") || strings.Index(page, "静宁小记") >= strings.Index(page, "六盘山小记") {
 		t.Error("missing highlights, progress or historical order")
 	}
@@ -316,7 +316,7 @@ func TestCollaborativeExhibitProgressAndFilters(t *testing.T) {
 		publish(no)
 	}
 	page = s.get(t, works, 200)
-	if strings.Count(page, "查看完整成果") != 9 || strings.Contains(page, "正在整理") || !strings.Contains(page, "全营成果：永坪小记") {
+	if strings.Count(page, `#works"`) != 9 || strings.Contains(page, "正在整理") || !strings.Contains(page, "全营成果：永坪小记") {
 		t.Error("completed gallery should separate the finale and omit the progress list")
 	}
 }

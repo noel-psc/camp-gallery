@@ -1,6 +1,6 @@
 {{define "content"}}
 {{$st := .Current.Station}}
-<div class="gallery-station">
+<div class="gallery-station{{if not .Campaign.Historical}} gallery-field{{end}}">
   <nav class="gallery-neighbors" aria-label="{{if .Campaign.GroupsOnly}}小组导航{{else}}站点导航{{end}}">
     {{if .Campaign.GroupsOnly}}
       <a href="{{.CoursePath}}/works">返回小组作品</a>
@@ -8,8 +8,8 @@
       <a href="{{.CoursePath}}?station={{$st.StationNo}}">{{if .Campaign.MapEnabled}}返回路线图{{else}}返回站点列表{{end}}</a>
     {{end}}
     <div>
-      {{with .PrevStation}}<a rel="prev" href="{{$.DetailURL .StationNo}}"><span aria-hidden="true">← </span>{{if not $.Campaign.GroupsOnly}}上一站：{{end}}{{.Name}}</a>{{end}}
-      {{with .NextStation}}<a rel="next" href="{{$.DetailURL .StationNo}}">{{if not $.Campaign.GroupsOnly}}下一站：{{end}}{{.Name}}<span aria-hidden="true"> →</span></a>{{end}}
+      {{with .PrevStation}}<a rel="prev" href="{{$.DetailURL .StationNo}}">{{if $.Campaign.GroupsOnly}}<span aria-hidden="true">←</span>{{else}}上一站：{{end}}{{.Name}}</a>{{end}}
+      {{with .NextStation}}<a rel="next" href="{{$.DetailURL .StationNo}}">{{if not $.Campaign.GroupsOnly}}下一站：{{end}}{{.Name}}{{if $.Campaign.GroupsOnly}}<span aria-hidden="true">→</span>{{end}}</a>{{end}}
     </div>
   </nav>
   <header class="gallery-heading">
@@ -26,12 +26,8 @@
 
   {{if and .Current.Published (or .Current.Group $st.IsFinale)}}
     {{$ver := .Current.Version}}
-    <section id="works" data-gallery-chapter="{{if $st.IsFinale}}全营成果{{else}}小组作品{{end}}" tabindex="-1">
-      <div class="gallery-published">
-        {{if not .Campaign.GroupsOnly}}<h2>{{if $st.IsFinale}}全营成果{{else}}{{.Current.Group.Name}} 成果展示{{end}}</h2>{{end}}
-        <span class="collaborative-meta">{{dateLabel $ver.PublishedAt}} 发布 · 第{{$ver.VersionNo}}版</span>
-      </div>
-      {{if .Campaign.GroupsOnly}}<h2 class="gallery-work-title">{{$ver.Title}}</h2>{{else}}<h3 class="gallery-work-title">{{$ver.Title}}</h3>{{end}}
+    <section id="works" data-gallery-chapter="{{if $st.IsFinale}}全营成果{{else}}小组作品{{end}}" aria-labelledby="work-title" tabindex="-1">
+      <h2 id="work-title" class="gallery-work-title">{{$ver.Title}}</h2>
       {{if .FinaleSections}}
         {{range .FinaleSections}}
           {{if .Items}}
@@ -55,6 +51,7 @@
           <div class="collaborative-prose">{{.}}</div>
         </section>
       {{end}}
+      <p class="collaborative-meta gallery-published">{{dateLabel $ver.PublishedAt}} 发布 · 第{{$ver.VersionNo}}版</p>
     </section>
   {{end}}
 
@@ -66,7 +63,7 @@
             <h2>{{if .Campaign.Historical}}长征故事{{else}}站点介绍{{end}}</h2>
             {{with $st.Story}}
               <div class="collaborative-prose">{{.}}</div>
-              {{with $.Current.Question $.Campaign}}<p><strong>想一想：</strong>{{.}}</p>{{end}}
+              {{with $.Current.Question $.Campaign}}<p class="gallery-question"><strong>想一想</strong>{{.}}</p>{{end}}
             {{end}}
             {{if or $st.SourceLabel $st.SourceURL}}
               <p class="collaborative-meta">资料来源：{{if $st.SourceURL}}<a href="{{$st.SourceURL}}" target="_blank" rel="noopener noreferrer">{{or $st.SourceLabel $st.SourceURL}}</a>{{else}}{{$st.SourceLabel}}{{end}}</p>
@@ -84,10 +81,7 @@
   {{end}}
 
   {{if and (not .Current.Published) (or .Current.Group $st.IsFinale)}}
-    <section id="works" class="gallery-pending">
-      {{if not .Campaign.GroupsOnly}}<h2>{{if $st.IsFinale}}全营成果{{else}}{{.Current.Group.Name}} 成果展示{{end}}</h2>{{end}}
-      <p>{{if $st.IsFinale}}全营{{else}}本组{{end}}成果正在整理。<a href="{{.CoursePath}}/works">查看其他小组作品</a></p>
-    </section>
+    <p id="works" class="gallery-pending" tabindex="-1">{{if $st.IsFinale}}全营{{else}}本组{{end}}成果正在整理。{{if not .Campaign.GroupsOnly}}<a href="{{.CoursePath}}/works">查看小组作品</a>{{end}}</p>
   {{end}}
 </div>
 {{end}}
@@ -98,7 +92,7 @@
       <article class="collaborative-media-item" data-kind="{{.Kind}}">
         {{if eq .Kind "image"}}
           <a href="{{$.SharePath}}/media/{{.PublicID}}" data-lightbox-src="{{$.SharePath}}/media/{{.PublicID}}" data-lightbox-caption="{{.Title}}" aria-label="放大图片：{{.Title}}">
-            <img src="{{$.SharePath}}/media/{{.PublicID}}?size=preview" srcset="{{$.SharePath}}/media/{{.PublicID}}?size=preview 480w, {{$.SharePath}}/media/{{.PublicID}}?size=medium 1280w" sizes="(max-width: 720px) 100vw, 540px" alt="{{.Title}}" loading="lazy" decoding="async">
+            <img src="{{$.SharePath}}/media/{{.PublicID}}?size=preview" srcset="{{$.SharePath}}/media/{{.PublicID}}?size=preview 480w, {{$.SharePath}}/media/{{.PublicID}}?size=medium 1280w" sizes="auto, {{if eq (len $.Items) 1}}(min-width: 1160px) 1112px, calc(100vw - 32px){{else}}(max-width: 695px) calc(100vw - 32px), {{if gt (len $.Items) 2}}(min-width: 1056px) 355px, {{end}}(min-width: 1160px) 544px, calc(50vw - 28px){{end}}" alt="{{.Title}}" loading="lazy" decoding="async">
           </a>
         {{else if eq .Kind "video"}}
           <video controls preload="none" playsinline data-collaborative-video src="{{$.SharePath}}/media/{{.PublicID}}" aria-label="{{.Title}}"></video>

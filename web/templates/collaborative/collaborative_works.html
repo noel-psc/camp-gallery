@@ -1,21 +1,24 @@
 {{define "content"}}
 {{$ex := .Exhibit}}
 {{$filtered := or .GroupFilter .StationFilter .KindFilter}}
-<div class="gallery-exhibit">
+<div class="gallery-exhibit{{if not .Campaign.Historical}} gallery-field{{end}}">
 <header class="collaborative-hero">
   {{if .Campaign.GroupsOnly}}
     <h1>{{.Campaign.Title}}</h1>
-    {{if not .Period}}{{with .Campaign.Intro}}<p class="collaborative-hero-intro">{{.}}</p>{{end}}{{end}}
     <div class="collaborative-hero-meta">
       {{if .Period}}{{template "course-info" .Period}}{{else}}{{with .Campaign.ActivityDate}}<span>{{.}}</span>{{end}}{{end}}
-      {{if gt .StatsStudents 0}}<span>{{.StatsStudents}} 位同学共同创作</span>{{end}}
+      {{if gt .StatsStudents 0}}<span>{{.StatsStudents}} 位同学参加</span>{{end}}
     </div>
-    {{if .Period}}{{template "class-intro" .}}{{end}}
+    {{if .Period}}{{template "class-intro" .}}{{else}}{{with .Campaign.Intro}}<p class="collaborative-hero-intro">{{.}}</p>{{end}}{{end}}
   {{else}}<h1>小组作品</h1>{{end}}
-  {{if $ex.Published}}
-    <p class="gallery-count">{{if $filtered}}找到 {{len $ex.Shown}} 组作品{{else}}{{len .Groups}} 个小组，{{$ex.Published}} 组已发布{{end}}</p>
+  {{if $filtered}}
+    {{with $ex.Shown}}<p class="gallery-count">找到 {{len .}} 组作品</p>{{end}}
+  {{else if $ex.Published}}
+    <p class="gallery-count">{{len .Groups}} 个小组，{{$ex.Published}} 组已发布</p>
+  {{else if $ex.Pending}}
+    <p class="gallery-count">各组作品正在整理。{{if .Campaign.Historical}}选一站，读读长征路上的故事。{{else if not .Campaign.GroupsOnly}}<a href="{{.CoursePath}}">查看课程站点</a>{{end}}</p>
   {{else}}
-    <p class="gallery-count">各组作品正在整理。{{if .Campaign.Historical}}选一站，读读长征路上的故事。{{else if not .Campaign.GroupsOnly}}可以先看看<a href="{{.CoursePath}}">各站的任务</a>。{{end}}</p>
+    <p class="gallery-count">还没有公开的小组作品。</p>
   {{end}}
 </header>
 {{if or $ex.Published $filtered}}
@@ -57,27 +60,25 @@
     <article class="collaborative-work-card">
       {{if .Version.CoverPublicID}}
         <a href="{{$.SharePath}}/media/{{.Version.CoverPublicID}}" data-lightbox-src="{{$.SharePath}}/media/{{.Version.CoverPublicID}}" data-lightbox-caption="{{.Version.Title}}">
-          <img class="collaborative-work-thumb" src="{{$.SharePath}}/media/{{.Version.CoverPublicID}}?size=preview" srcset="{{$.SharePath}}/media/{{.Version.CoverPublicID}}?size=preview 480w, {{$.SharePath}}/media/{{.Version.CoverPublicID}}?size=medium 1280w" sizes="(max-width: 720px) 100vw, 480px" alt="放大《{{.Version.Title}}》封面" loading="lazy" decoding="async">
+          <img class="collaborative-work-thumb" src="{{$.SharePath}}/media/{{.Version.CoverPublicID}}?size=preview" srcset="{{$.SharePath}}/media/{{.Version.CoverPublicID}}?size=preview 480w, {{$.SharePath}}/media/{{.Version.CoverPublicID}}?size=medium 1280w" sizes="auto, (max-width: 655px) calc(100vw - 32px), {{if gt (len $ex.Shown) 2}}(min-width: 996px) 355px, {{end}}(min-width: 1160px) 544px, calc(50vw - 28px)" alt="放大《{{.Version.Title}}》封面" loading="lazy" decoding="async">
         </a>
       {{end}}
       <div class="collaborative-work-card-body">
-        {{$detail := $.DetailURL .Station.StationNo}}
-        <span class="collaborative-meta">{{.Group.Name}}{{if not $.Campaign.GroupsOnly}} · {{.Station.Name}}{{end}}</span>
-        <h2 id="group-title-{{.Group.GroupNo}}"><a href="{{$detail}}#works">{{.Version.Title}}</a></h2>
-        {{with .Highlight}}<p>{{.}}</p>{{end}}
-        <a class="collaborative-link" href="{{$detail}}#works" aria-describedby="group-title-{{.Group.GroupNo}}">查看完整成果</a>
+        <span class="collaborative-meta" id="group-meta-{{.Group.GroupNo}}">{{.Group.Name}}{{if not $.Campaign.GroupsOnly}} · {{.Station.Name}}{{end}}</span>
+        <h2 id="group-title-{{.Group.GroupNo}}"><a class="collaborative-link" href="{{$.DetailURL .Station.StationNo}}#works" aria-describedby="group-meta-{{.Group.GroupNo}}">{{.Version.Title}}</a></h2>
+        {{$highlight := .Highlight}}{{if and $highlight (ne $highlight .Version.Title)}}<p>{{$highlight}}</p>{{end}}
       </div>
     </article>
   {{end}}
 </section>
 {{else if $filtered}}
-<p>没有符合条件的公开作品。换一个小组或作品类型试试。</p>
+<p>没有符合条件的公开作品。请换个筛选条件。</p>
 {{end}}
 {{with $ex.Pending}}
 <section class="collaborative-exhibit-progress">
   <h2>{{if $ex.Published}}正在整理的 {{len .}} 个小组{{else if $.Campaign.Historical}}站点故事{{else if $.Campaign.GroupsOnly}}小组列表{{else}}小组分工{{end}}</h2>
   <ul>{{range .}}
-    <li><a href="{{$.DetailURL .Station.StationNo}}">{{if $.Campaign.GroupsOnly}}{{.Group.Name}}{{else}}<span>{{.Station.HistoryOrder}}. {{.Station.Name}}</span><span>{{.Group.Name}}</span>{{end}}</a></li>
+    <li><a href="{{$.DetailURL .Station.StationNo}}">{{if $.Campaign.GroupsOnly}}{{.Group.Name}}{{else}}<span><small>第{{.Station.HistoryOrder}}站</small>{{.Station.Name}}</span><span>{{.Group.Name}}</span>{{end}}</a></li>
   {{end}}</ul>
 </section>
 {{end}}

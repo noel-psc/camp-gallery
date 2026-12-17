@@ -1,20 +1,20 @@
 {{define "content"}}
-<div class="collaborative-reading-wrap gallery-course">
+<div class="collaborative-reading-wrap gallery-course{{if not .Campaign.Historical}} gallery-field{{end}}">
   <header class="collaborative-hero">
     <h1>{{.Campaign.Title}}</h1>
-    {{with .Campaign.Intro}}<p class="collaborative-hero-intro">{{.}}</p>{{end}}
     <div class="gallery-heading">
-      {{with .Campaign.ActivityDate}}<span class="collaborative-meta">{{.}}</span>{{end}}
+      {{if .Period}}{{template "course-info" .Period}}{{else}}{{with .Campaign.ActivityDate}}<span class="collaborative-meta">{{.}}</span>{{end}}{{end}}
       <div id="gallery-contents"></div>
     </div>
+    {{with .Campaign.Intro}}<p class="collaborative-hero-intro">{{.}}</p>{{end}}
   </header>
   <article>
     <section id="course" data-gallery-chapter="课程安排" tabindex="-1">
       <h2>{{.Campaign.GroupCount}} 个小组{{if not .Campaign.GroupsOnly}}，{{.Campaign.StationCount}} 个站点{{end}}</h2>
       {{with .Campaign.AboutMethod}}<div class="collaborative-prose">{{.}}</div>{{end}}
       <nav class="gallery-course-links" aria-label="查看课程和作品">
-        <a href="{{.CoursePath}}/works">按小组看作品</a>
         {{if not .Campaign.GroupsOnly}}<a href="{{.CoursePath}}">{{if .Campaign.Historical}}沿长征路线读故事{{else}}查看课程站点{{end}}</a>{{end}}
+        <a href="{{.CoursePath}}/works">按小组看作品</a>
         {{with .Campaign.FinaleNo}}<a href="{{$.DetailURL .}}">查看全营成果</a>{{end}}
       </nav>
     </section>
@@ -22,9 +22,9 @@
       <h2>该扫哪个码？</h2>
       <dl>
         <dt>全班分享码</dt>
-        <dd>家人扫码就能看老师已经发布的作品。这里不能交作品，也看不到孩子的个人空间。</dd>
+        <dd>家人扫码看老师发布的作品。这里不能交作品，也看不到孩子的个人空间。</dd>
         <dt>个人码</dt>
-        <dd>{{if .Campaign.Editable .Now}}孩子扫码进入个人空间交作品，也能回看和下载。{{else}}本期{{if .Campaign.Archived}}已归档{{else}}已截止{{end}}，孩子仍能扫码回看和下载自己的作品。{{end}}<strong>个人码只给孩子和家长用，请勿转发到群里。</strong></dd>
+        <dd>{{if .Campaign.Editable .Now}}孩子扫码进入个人空间，可以交作品、回看和下载。{{else}}本期{{if .Campaign.Archived}}已归档{{else}}已截止{{end}}，孩子仍能扫码回看和下载自己的作品。{{end}}<strong>个人码只给孩子和家长用，请勿转发到群里。</strong></dd>
       </dl>
     </section>
     {{with .Campaign.AboutBG}}<section id="background" data-gallery-chapter="课程背景" tabindex="-1"><h2>课程背景</h2><div class="collaborative-prose">{{.}}</div></section>{{end}}

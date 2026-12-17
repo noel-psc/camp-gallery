@@ -1,20 +1,67 @@
-/* Public exhibition: covers, then captions, without a frame around every work. */
-.gallery-exhibit .collaborative-hero,
-.gallery-course .collaborative-hero { padding: 0 0 12px; margin-bottom: 12px; }
-.gallery-exhibit .gallery-count { margin: 6px 0 0; }
+/* Exhibition, station and course pages only. Keep the route and editor independent. */
+:is(.gallery-exhibit, .gallery-station, .gallery-course) {
+  --reading-size: clamp(17px, 1.6vw, 20px);
+  --caption-size: clamp(15px, 1.3vw, 17px);
+  --section-space: clamp(24px, 3.5vw, 44px);
+  font-size: var(--reading-size);
+  overflow-wrap: anywhere;
+}
+.gallery-field {
+  --collaborative-crimson: #17634f;
+  --collaborative-crimson-deep: #17634f;
+}
+:is(.gallery-exhibit, .gallery-course) .collaborative-hero { padding: 0; margin: 0; border: 0; }
+:is(.gallery-exhibit, .gallery-course) .collaborative-hero h1, .gallery-heading h1 {
+  margin: 0;
+  font-size: clamp(28px, 3.6vw, 42px);
+  line-height: 1.3;
+  word-break: normal;
+  color: var(--collaborative-crimson-deep);
+}
+:is(.gallery-exhibit, .gallery-course) .collaborative-hero-intro,
+:is(.gallery-station, .gallery-course) .collaborative-prose {
+  margin: 10px 0 0;
+  max-width: 38em;
+  font-size: var(--reading-size);
+  line-height: 1.85;
+  white-space: pre-line;
+}
+:is(.gallery-exhibit, .gallery-station, .gallery-course) .collaborative-meta,
+.gallery-exhibit .collaborative-hero-meta { font-size: var(--caption-size); }
+.gallery-station :is(h2, h3), .gallery-course h2, .gallery-exhibit .collaborative-exhibit-progress h2 {
+  margin: 0;
+  font-size: clamp(21px, 2vw, 26px);
+  line-height: 1.45;
+}
+.gallery-finale a, .gallery-neighbors a, .gallery-course-links a,
+.gallery-media-caption a, .gallery-pending a, .gallery-count a, .gallery-mismatch a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: var(--caption-size);
+}
+
+/* The cover opens the image. The title leads to all of the group's work. */
+.gallery-exhibit .collaborative-hero-meta, .gallery-exhibit .gallery-count { margin: 8px 0 0; }
 .gallery-exhibit .collaborative-exhibit-filter {
   display: flex;
   align-items: start;
-  gap: 14px;
+  gap: 12px;
+  margin: 10px 0 18px;
+  font-size: var(--caption-size);
 }
 .gallery-exhibit .collaborative-exhibit-filter details { flex: 1; min-width: 0; }
 .gallery-exhibit .collaborative-exhibit-filter summary { padding-block: 10px; min-height: 44px; }
-.gallery-exhibit .collaborative-exhibit-filter label { min-width: 0; }
-.gallery-exhibit .collaborative-exhibit-filter .collaborative-link { padding-block: 11px; }
+.gallery-exhibit .collaborative-exhibit-filter label { min-width: 0; font-size: inherit; }
+.gallery-exhibit .collaborative-exhibit-filter .collaborative-link { padding-block: 10px; font-size: inherit; }
 .gallery-exhibit .gallery-applied { margin-left: 12px; color: var(--collaborative-ink); font-weight: 400; }
 .gallery-exhibit details[open] .gallery-applied { display: none; }
 .gallery-exhibit .gallery-mismatch { margin: 8px 0; }
-.gallery-exhibit .collaborative-works-grid { gap: 32px 24px; }
+.gallery-exhibit .collaborative-works-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 32px 24px;
+  align-items: start;
+}
 .gallery-exhibit .collaborative-work-card {
   min-width: 0;
   border: 0;
@@ -27,26 +74,50 @@
   cursor: zoom-in;
   border-radius: var(--collaborative-radius-sm);
 }
-.gallery-exhibit .collaborative-work-card-body { padding: 12px 0 0; gap: 6px; }
-.gallery-exhibit .collaborative-work-card-body:only-child {
-  background: var(--collaborative-card);
-  padding: 22px;
-  border-radius: var(--collaborative-radius-sm);
-}
-.gallery-exhibit .collaborative-work-card-body:only-child p { -webkit-line-clamp: 8; }
-.gallery-exhibit .collaborative-work-card-body .collaborative-link,
-.gallery-finale a, .gallery-neighbors a, .gallery-course-links a, .gallery-media-caption a {
-  display: inline-flex;
+.gallery-exhibit .collaborative-work-card-body { min-width: 0; padding: 12px 0 0; gap: 0; }
+.gallery-exhibit .collaborative-work-card-body h2 { font-size: clamp(21px, 2vw, 26px); }
+.gallery-exhibit .collaborative-work-card-body h2 a {
+  display: flex;
   align-items: center;
   min-height: 44px;
-  font-size: 15px;
+  padding: 4px 0;
+  margin: 0;
+  color: var(--collaborative-crimson-deep);
+  font: inherit;
   text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
 }
-.gallery-exhibit .collaborative-work-card-body .collaborative-link { padding: 0; align-self: flex-start; }
+.gallery-exhibit .collaborative-work-card-body h2 a:is(:hover, :focus-visible) { text-decoration-thickness: 2px; }
+.gallery-exhibit .collaborative-work-card-body p { margin-top: 4px; line-height: 1.75; white-space: pre-line; }
+.gallery-exhibit .collaborative-work-card-body:only-child { padding: 0; grid-column: 1 / -1; max-width: 38em; }
+.gallery-exhibit .collaborative-work-card-body:only-child p { -webkit-line-clamp: 8; }
+@media (min-width: 656px) {
+  .gallery-exhibit .collaborative-work-card:only-child {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: center;
+    gap: 24px;
+  }
+  .gallery-exhibit .collaborative-work-card:only-child .collaborative-work-card-body { padding: 0; }
+  .gallery-exhibit .collaborative-work-card:only-child h2 { font-size: clamp(24px, 2.5vw, 32px); }
+}
+.gallery-exhibit .collaborative-exhibit-progress { margin-top: var(--section-space); }
+.gallery-exhibit .collaborative-exhibit-progress ul { margin-top: 12px; }
+.gallery-exhibit .collaborative-exhibit-progress a { align-items: baseline; }
+.gallery-exhibit .collaborative-exhibit-progress small {
+  display: inline-block;
+  min-width: 4em;
+  font-size: var(--caption-size);
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+}
+.gallery-exhibit .collaborative-exhibit-progress a span:last-child { font-size: var(--caption-size); }
 .gallery-finale { margin: 18px 0 0; font-weight: 600; }
+.gallery-finale a { font-size: inherit; }
 
-/* The station's original route number and group stay together, even at narrow widths. */
-.gallery-neighbors, .gallery-heading, .gallery-published, .gallery-media-caption,
+/* Keep the historical stop and the responsible group visible together. */
+.gallery-neighbors, .gallery-heading, .gallery-media-caption,
 .gallery-neighbors > div, .gallery-course-links {
   display: flex;
   flex-wrap: wrap;
@@ -55,65 +126,65 @@
   gap: 0 16px;
 }
 .gallery-neighbors { margin: -10px 0 12px; }
-.gallery-neighbors a { text-decoration: none; font-weight: 600; }
+.gallery-neighbors a { gap: 4px; text-decoration: none; font-weight: 600; }
 .gallery-neighbors a:hover { text-decoration: underline; }
-.gallery-heading h1 {
-  margin: 0;
-  color: var(--collaborative-crimson-deep);
-  font-size: clamp(28px, 3.6vw, 40px);
-  line-height: 1.3;
+.gallery-station .collaborative-meta-strip {
+  margin: 6px 0 0;
+  gap: 4px 16px;
+  border: 0;
+  padding: 0;
+  font-size: var(--caption-size);
 }
-.gallery-station .collaborative-meta-strip { margin: 8px 0 0; border: 0; padding: 0; font-size: 15px; }
-.gallery-station .collaborative-lesson, .gallery-station #works, .gallery-course article > * + * {
-  margin-top: 24px;
+.gallery-station .collaborative-lesson, .gallery-station #works, .gallery-course article {
+  margin-top: var(--section-space);
+}
+.gallery-station #works + .collaborative-lesson, .gallery-station .gallery-pending,
+.gallery-course #codes, .gallery-course #guide {
   padding-top: 20px;
   border-top: 1px solid var(--collaborative-border);
 }
 .gallery-station #works { scroll-margin-top: 200px; }
-.gallery-station .collaborative-task-box { background: var(--collaborative-card); border: 0; }
-.gallery-station h2, .gallery-course h2, .gallery-station h3 { margin: 0; font-size: 20px; line-height: 1.45; }
-.gallery-station .gallery-work-title { font-size: clamp(23px, 3vw, 30px); margin: 10px 0 16px; }
+.gallery-station .gallery-work-title { font-size: clamp(24px, 2.6vw, 34px); }
 .gallery-station #works > section, .gallery-station .gallery-role { margin-top: 28px; }
-.gallery-station .collaborative-prose, .gallery-course .collaborative-prose {
-  max-width: 42em;
-  line-height: 1.85;
-  font-size: 17px;
-}
+.gallery-station .gallery-published { margin: 20px 0 0; }
+.gallery-station .gallery-pending { margin-bottom: 0; }
+.gallery-station .collaborative-lesson { gap: var(--section-space); }
+.gallery-station .collaborative-lesson > section { min-width: 0; }
+.gallery-station .collaborative-task-box { background: none; border: 0; padding: 0; }
+.gallery-station .collaborative-task-box h2, .gallery-question strong { color: var(--collaborative-crimson-deep); }
+.gallery-station .gallery-question { max-width: 38em; margin: 16px 0 0; }
+.gallery-station .gallery-question strong { margin-right: 0.75em; }
+.gallery-station #story .collaborative-meta { margin: 12px 0 0; }
 .gallery-station .collaborative-media-grid {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
   align-items: start;
-  margin: 12px 0 24px;
+  margin: 14px 0 20px;
   gap: 24px;
 }
 .gallery-station .collaborative-media-item { min-width: 0; background: none; border: 0; padding: 0; gap: 4px; }
-.gallery-station .collaborative-media-item:is([data-kind="note"], [data-kind="doc"]) {
-  background: var(--collaborative-card);
-  padding: 18px;
-}
+.gallery-station .collaborative-media-item .collaborative-prose { margin: 0; }
 .gallery-station .collaborative-media-item img, .gallery-station .collaborative-media-item video {
   display: block;
   aspect-ratio: 4 / 3;
   object-fit: contain;
-  max-height: min(66vh, 580px);
+  max-height: min(66vh, 680px);
 }
 .gallery-station .collaborative-media-item img { background: var(--collaborative-paper-map); }
-.gallery-station .collaborative-media-item:only-child img { aspect-ratio: auto; }
-.gallery-station .gallery-media-caption strong { font-size: 17px; flex: 1 1 9em; }
-.gallery-station .gallery-media-caption a { font-size: 14px; }
-.gallery-station .collaborative-media-item p { margin: 0; font-size: 15px; white-space: pre-line; }
-.gallery-station .gallery-pending p { font-size: 16px; margin-bottom: 0; }
+.gallery-station .collaborative-media-item:only-child img { aspect-ratio: auto 4 / 3; }
+.gallery-station .gallery-media-caption strong { flex: 1 1 8em; min-width: 0; }
+.gallery-station .collaborative-media-item p { margin: 0; white-space: pre-line; }
 
-.gallery-course .collaborative-hero-intro { margin-bottom: 0; }
-.gallery-course article { margin-top: 24px; font-size: 17px; }
-.gallery-course .gallery-course-links { justify-content: flex-start; gap: 0 24px; }
-.gallery-course .gallery-course-links a { font-weight: 600; font-size: 16px; }
-.gallery-course dl { display: grid; grid-template-columns: auto 1fr; gap: 16px 28px; }
+/* Course notes and in-page navigation. */
+.gallery-course article > * + * { margin-top: var(--section-space); }
+.gallery-course .gallery-course-links { justify-content: flex-start; gap: 0 24px; margin-top: 8px; }
+.gallery-course .gallery-course-links a { font-weight: 600; font-size: inherit; }
+.gallery-course dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px 28px; margin-bottom: 0; }
 .gallery-course dt { font-weight: 700; }
 .gallery-course dd { margin: 0; max-width: 36em; }
 .gallery-course dd strong { display: block; }
 .gallery-course #guide summary { min-height: 44px; }
 :is(.gallery-station, .gallery-course) [data-gallery-chapter] { scroll-margin-top: 100px; }
-#gallery-contents { position: relative; margin-left: auto; }
+#gallery-contents { position: relative; margin-left: auto; font-size: var(--caption-size); }
 .gallery-index summary {
   color: var(--collaborative-crimson-deep);
   font-weight: 600;
@@ -135,14 +206,13 @@
 .gallery-index a { display: block; min-height: 44px; padding: 10px 18px; text-decoration: none; }
 .gallery-index a:hover { background: var(--collaborative-cream); text-decoration: underline; }
 .gallery-index a:focus-visible { outline-offset: -3px; }
-@media (max-width: 900px) {
+@media (max-width: 960px) {
   :is(.gallery-station, .gallery-course) [data-gallery-chapter] { scroll-margin-top: 12px; }
   .gallery-station #works { scroll-margin-top: 110px; }
 }
 @media (max-width: 600px) {
-  .gallery-course dl { grid-template-columns: 1fr; gap: 4px; }
+  .gallery-course dl { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .gallery-course dd + dt { margin-top: 12px; }
-  .gallery-station .collaborative-lesson, .gallery-station #works { margin-top: 16px; padding-top: 16px; }
   .gallery-neighbors > div { gap: 0 12px; }
 }
 

@@ -9,7 +9,8 @@ function Contents({ sections }: { sections: HTMLElement[] }) {
   return <details ref={menu} className="gallery-index">
     <summary>本页目录</summary>
     <nav aria-label="本页目录">
-      {sections.map(section => <a key={section.id} href={`#${section.id}`} onClick={() => {
+      {sections.map(section => <a key={section.id} href={`#${section.id}`} onClick={event => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         menu.current!.open = false;
         if (section instanceof HTMLDetailsElement) section.open = true;
         section.focus({ preventScroll: true });
@@ -184,4 +185,9 @@ if (index) {
 const help = document.getElementById('gallery-filter-help');
 if (help) createRoot(help).render(<FilterHelp details={help.closest('details')!} />);
 const lightbox = document.getElementById('gallery-lightbox');
-if (lightbox) createRoot(lightbox).render(<Lightbox />);
+if (lightbox) {
+  // Only these three pages have a fixed, server-rendered collection. The editor
+  // and projector can add photos after the gallery module has loaded.
+  const collection = document.querySelector('.gallery-course, .gallery-station, .gallery-exhibit');
+  if (!collection || collection.querySelector('[data-lightbox-src]')) createRoot(lightbox).render(<Lightbox />);
+}
