@@ -16,7 +16,7 @@ import (
 )
 
 func TestCollaborativeUploadNoteRetryAcrossEncodings(t *testing.T) {
-	s := newTestSite(t)
+	s := newStudentSubmissionSite(t)
 	camp := collaborativeDefaultCampaign(t, s.app)
 	students := collaborativeSeedRoster(t, s, camp.ID, 2)
 	path := "/m/" + students[0].Token + "/upload"
@@ -98,7 +98,7 @@ func TestCollaborativeDocumentQuotaIndependentOfMediaLimits(t *testing.T) {
 }
 
 func TestCollaborativeUploadBatchQuotaAndFileRetry(t *testing.T) {
-	s := newTestSite(t)
+	s := newStudentSubmissionSite(t)
 	camp := collaborativeDefaultCampaign(t, s.app)
 	student := collaborativeSeedRoster(t, s, camp.ID, 1)[0]
 	endpoint := s.server.URL + "/m/" + student.Token + "/upload"
@@ -176,7 +176,7 @@ func TestCollaborativeUploadAutoDraftReplay(t *testing.T) {
 }
 
 func TestCollaborativeUploadBusyAndTextLimit(t *testing.T) {
-	s := newTestSite(t)
+	s := newStudentSubmissionSite(t)
 	camp := collaborativeDefaultCampaign(t, s.app)
 	student := collaborativeSeedRoster(t, s, camp.ID, 1)[0]
 	endpoint := s.server.URL + "/m/" + student.Token + "/upload"

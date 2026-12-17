@@ -53,6 +53,22 @@ func buildMinimalMP4() []byte {
 	return []byte{0, 0, 0, 0x18, 'f', 't', 'y', 'p', 'i', 's', 'o', 'm', 0, 0, 0, 1, 'i', 's', 'o', 'm', 'a', 'v', 'c', '1'}
 }
 
+// Personal submission tests use an ordinary multi-station activity with
+// the same group and station IDs as the historical route.
+func useStudentSubmissions(t *testing.T, app *App) {
+	t.Helper()
+	if _, err := app.db.Exec("UPDATE collaborative_sessions SET historical=0 WHERE id=1"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func newStudentSubmissionSite(t *testing.T) *testSite {
+	t.Helper()
+	s := newTestSite(t)
+	useStudentSubmissions(t, s.app)
+	return s
+}
+
 func collaborativeDefaultCampaign(t *testing.T, app *App) collaborative.Campaign {
 	t.Helper()
 	camp, err := collaborative.GetDefaultCampaign(context.Background(), app.db)

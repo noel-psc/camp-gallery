@@ -71,6 +71,7 @@ def check_staff(browser, base, password):
         page = login(name, secret)
         page.goto(base + '/admin/collaborative/upload?campaign=1#teacher-camp')
         form = page.locator('#teacher-camp form[data-enhanced]')
+        form.locator('[name=auto_draft]').uncheck()
         form.locator('textarea').fill('小组课堂记录 ' + name)
         with page.expect_response(lambda r: r.request.method == 'POST' and r.url.endswith('upload?campaign=1&mode=camp')) as upload:
             form.locator('button[type=submit]').click()
@@ -113,7 +114,7 @@ def check_staff(browser, base, password):
     for url in [team, settings, base + '/admin/collaborative/groups?campaign=1', base + '/admin/collaborative/stations?campaign=1']:
         assert first.request.get(url, max_redirects=0).status == 403
     expect(first.locator('#live-status')).to_have_text('实时更新')
-    expect(first.locator('.empty-roster')).to_contain_text('请联系负责人导入名单')
+    expect(first.locator('.empty-roster')).to_contain_text('本期还没有小组成员')
     expect(first.locator('.roster-imports, .downloads')).to_have_count(0)
     member = owner.locator('#collaborative-1 .team-member').filter(has_text='east')
     member.locator('button').click()
@@ -126,7 +127,7 @@ def check_staff(browser, base, password):
     admin.goto(base + '/admin/operations')
     admin.click('a[href="/admin/operations?tab=audit"]')
     records = admin.locator('.ops ol')
-    for event in ['修改教师姓名', '指定负责人', '添加助教', '教师代传素材', '保存草稿', '发布成果', '撤回展示', '移除教师分工']:
+    for event in ['修改教师姓名', '指定负责人', '添加助教', '提交站点作品', '保存草稿', '发布成果', '撤回展示', '移除教师分工']:
         expect(records).to_contain_text(event)
     expect(records).not_to_contain_text('小组课堂记录')
     for width in [360, 1280]:
@@ -247,12 +248,12 @@ def check_roster_conflicts(admin, owner, base, roster):
 
     check_source_draft(owner, roster)
     admin.goto(roster)
-    admin.get_by_text('单独添加学生', exact=True).click()
+    admin.get_by_text('添加成员', exact=True).click()
     admin.fill('#s-cls', '一班')
     admin.fill('#s-code', '001')
     admin.fill('#s-name', '小川')
     admin.select_option('#s-grp', '1')
-    admin.get_by_role('button', name='新增学生').click()
+    admin.get_by_role('button', name='新增成员').click()
     expect(admin.locator('.students-table tbody')).to_contain_text('小川')
     owner.goto(roster + '&group=1')
     expect(owner.locator('#live-status')).to_have_text('实时更新')

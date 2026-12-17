@@ -87,10 +87,12 @@ def check_chunks(browser, base, password):
     assert student.request.get(base + original.get_attribute('href')).body() == PHOTO['buffer']
     check_previews(student, base, original.locator('img'))
 
-    teacher.goto(base + '/admin/collaborative/campaigns?campaign=1')
+    from browser_courses import create_student_course
+    create_student_course(teacher, base)
+    teacher.goto(base + '/admin/collaborative/campaigns?campaign=2')
     teacher.fill('#c-deadline', '2099-01-01T12:00')
     teacher.get_by_role('button', name='保存设置').click()
-    teacher.goto(base + '/admin/collaborative/students?campaign=1')
+    teacher.goto(base + '/admin/collaborative/students?campaign=2')
     teacher.get_by_text('单独添加学生', exact=True).click()
     teacher.fill('#s-cls', '分片测试班')
     teacher.fill('#s-code', '001')
@@ -106,8 +108,8 @@ def check_chunks(browser, base, password):
     assert original.value.path().read_bytes() == PHOTO['buffer']
     student.close()
 
-    teacher.goto(base + '/admin/collaborative/upload?campaign=1#teacher-camp')
+    teacher.goto(base + '/admin/collaborative/upload?campaign=2#teacher-camp')
     interrupted_upload(teacher, '#teacher-camp input[type=file][multiple]', '#teacher-camp button[type=submit]',
                        '#teacher-camp [data-collaborative-detail]', reselect=True)
-    teacher.wait_for_url('**/admin/collaborative/inbox?campaign=1*')
+    teacher.wait_for_url('**/admin/collaborative/inbox?campaign=2*')
     teacher.close()

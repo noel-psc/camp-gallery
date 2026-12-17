@@ -26,20 +26,30 @@ function stationCounts(status: HTMLElement, period: Period) {
     // The React filters may mount after the first event.
     status.dataset.stations = JSON.stringify(stations);
     status.dispatchEvent(new CustomEvent('stationchange', { detail: stations }));
-    return;
+    if (!document.querySelector('[data-live-received]')) return;
   }
   // Do not touch the selected station, draft fields or version used to save it.
   periodCounts(period);
   const groups = document.querySelector('[data-live-groups]');
   if (groups) groups.textContent = `${period.groupPublished} / ${period.groupCount} 组已发布`;
-  for (const { id, camp, submitted, students, assets, version } of stations) {
+  const received = document.querySelector('[data-live-received]');
+  if (received) {
+    received.textContent = String(period.groupSubmitted);
+    document.querySelector('[data-live-pending]')!.textContent = String(period.groupCount - period.groupSubmitted);
+  }
+  for (const { id, camp, submitted, students, assets, groupAssets, version } of stations) {
     if (camp) {
       const count = document.querySelector('[data-live-camp-assets]');
       if (count) count.textContent = String(assets);
     }
     const row = document.querySelector(`[data-live-station="${id}"]`);
     if (row) {
-      row.querySelector('[data-station-count]')!.textContent = `${camp ? '全营上传 ' : `已交 ${submitted} / ${students} 人 · `}${assets} 件`;
+      const count = row.querySelector('[data-station-count]')!;
+      if (camp) count.textContent = `全营上传 ${assets} 件`;
+      else if (received) {
+        count.textContent = groupAssets ? `已提交 ${groupAssets} 件` : '待提交';
+        row.setAttribute('data-received', String(groupAssets > 0));
+      } else count.textContent = `已交 ${submitted} / ${students} 人 · ${assets} 件`;
       row.querySelector('[data-station-edition]')!.textContent = version ? `已发布第${version}版` : '未发布';
     }
     const option = document.querySelector<HTMLOptionElement>(`option[data-live-label][value="${id}"]`);

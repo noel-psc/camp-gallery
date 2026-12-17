@@ -4,6 +4,7 @@ export type Station = {
   students: number;
   submitted: number;
   assets: number;
+  groupAssets: number;
   version: number;
 };
 
@@ -13,6 +14,7 @@ export type Period = {
   works: number;
   rosterRevision?: string;
   groupCount: number;
+  groupSubmitted: number;
   groupPublished: number;
   campPublished: boolean;
   stations?: Station[];

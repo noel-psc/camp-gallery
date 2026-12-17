@@ -28,7 +28,6 @@ def check_book(page, base, password):
     expect(page.locator('.collaborative-media-item').filter(has_text='全班的最后一站')).to_be_visible()
     page.goto(base + '/admin/collaborative/publish?campaign=1&station=10')
     page.fill('#d-title', '我们的合影与回忆')
-    page.click('[name=add_asset_id]')
     expect(page.locator('[data-draft-row]')).to_have_count(1)
     page.once('dialog', lambda dialog: dialog.accept())
     page.click('[value=publish]')

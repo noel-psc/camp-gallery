@@ -127,7 +127,7 @@
     <label>学生名单<select name="roster_period"><option value="">稍后导入</option>{{range .Sessions}}{{if .Students}}<option value="{{.Number}}" data-kind="{{.Kind}}">复制第{{.Number}}期 {{.School}} {{.HeldOn}}（{{.Students}}人）{{if .Archived}}已归档{{end}}</option>{{end}}{{end}}</select></label>
     <div class="roster-copy"></div>
     <noscript><label><input type="checkbox" name="copy_groups" value="1"> 两期都是小组研学时，沿用原组号</label></noscript>
-    <p>每期重新生成二维码，需另行分配教师。不复制往期作品和发布记录。</p>
+    <p>每期需另行分配教师。不复制往期作品和发布记录。</p>
     <label>课程设置<select name="config_period"><option value="" data-task="{{.Task}}">使用项目默认设置</option>{{range .Sessions}}<option value="{{.Number}}" data-kind="{{.Kind}}" data-task="{{.Task}}" data-prompts="{{.StoryPrompts}}">沿用第{{.Number}}期 {{.School}} {{.HeldOn}} {{if eq .Kind "collaborative"}}小组研学{{else}}个人创作{{end}}{{if .Archived}}（已归档）{{end}}</option>{{end}}</select></label>
     {{end}}
     {{template "course-fields" .}}

@@ -29,26 +29,29 @@ function initialLock() {
 type PickerProps = {
   queue: Queue;
   address: HTMLElement;
-  student: boolean;
+  mode: 'student' | 'group' | 'station';
   choices: Choice[];
   initial: string;
   focused: boolean;
 };
 
-function Picker({ queue, address, student, choices, initial, focused }: PickerProps) {
+function Picker({ queue, address, mode, choices, initial, focused }: PickerProps) {
+  const student = mode === 'student';
+  const station = mode === 'station';
   const pinned = useSyncExternalStore(queue.subscribe, queue.pinned);
-  const [lock, setLock] = useState(initialLock);
+  const [lock, setLock] = useState(() => station ? '' : initialLock());
   const [filter, setFilter] = useState('');
   const [explicit, setExplicit] = useState<string | null>(initial || null);
   useEffect(() => {
+    if (station) return;
     function change(event: Event) {
       setLock((event as CustomEvent<string>).detail);
       setExplicit(current => current || null);
     }
     window.addEventListener('camp:group-lock', change);
     return () => window.removeEventListener('camp:group-lock', change);
-  }, []);
-  const value = pinned ? (student ? pinned.student : pinned.group) : explicit ?? (student ? '' : lockedGroup(choices, lock));
+  }, [station]);
+  const value = pinned ? (student ? pinned.student : pinned.group) : explicit ?? (mode === 'group' ? lockedGroup(choices, lock) : '');
   const options = student ? matchingStudents(choices, lock, value, filter) : choices;
   const selected = options.find(option => option.value === value);
   const id = student ? 'collaborative-student-select' : 'collaborative-target-group';
@@ -61,18 +64,18 @@ function Picker({ queue, address, student, choices, initial, focused }: PickerPr
           if (selected && !selected.label.toLowerCase().includes(term.trim().toLowerCase())) setExplicit(null);
         }} />
     </label>}
-    <label htmlFor={id}>{student ? '替谁交？' : '交到哪一组？'}</label>
+    <label htmlFor={id}>{station ? '提交站点' : student ? '替谁交？' : '交到哪一组？'}</label>
     <select id={id} name={student ? 'student_id' : 'group_id'} autoFocus={focused} required disabled={!!pinned}
-      data-collaborative-group-select={student ? undefined : ''} value={selected?.value || ''}
+      autoComplete={station ? 'off' : undefined} data-collaborative-group-select={student ? undefined : ''} value={selected?.value || ''}
       onChange={event => setExplicit(event.target.value)}>
-      <option value="">{student ? '请选择学生' : '请选择小组'}</option>
+      <option value="">{station ? '请选择站点' : student ? '请选择学生' : '请选择小组'}</option>
       {options.map(option => <option key={option.value} value={option.value} data-group-no={option.group}>{option.label}</option>)}
     </select>
     {student && <p role="status">{!options.length ? `没找到学生，请换个关键词${lock ? '或取消锁组' : ''}。`
       : filter || lock ? `可选 ${options.length} 人` : ''}</p>}
     {createPortal(selected && <p>
       {lock && selected.group !== lock && <>当前锁定第{lock}组，本次仍按所选对象提交。<br /></>}
-      {pinned ? '本次提交给' : '交给'}：<strong>{selected.label}</strong>
+      {station ? '提交到 ' : pinned ? '本次提交给：' : '交给：'}<strong>{selected.label}</strong>
     </p>, address)}
   </>;
 }
@@ -289,7 +292,8 @@ function mountUploads(root: HTMLElement) {
         value: option.value, label: option.textContent!, group: option.dataset.groupNo!,
       }));
       createRoot(select.parentElement!).render(<Picker queue={queue} address={form.querySelector<HTMLElement>('[data-upload-address]')!}
-        choices={choices} initial={select.value} student={select.name === 'student_id'} focused={document.activeElement === select} />);
+        mode={data.stationUpload !== undefined ? 'station' : select.name === 'student_id' ? 'student' : 'group'}
+        choices={choices} initial={select.value} focused={document.activeElement === select} />);
     }
     createRoot(submit.parentElement!).render(<Submit form={form} queue={queue} label={submit.textContent!} limits={limits} />);
   });

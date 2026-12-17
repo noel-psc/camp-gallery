@@ -54,7 +54,7 @@ func checkStudentQRs(t *testing.T, s *testSite, path string, want map[string]str
 }
 
 func TestStudentQRZipSelection(t *testing.T) {
-	s := newTestSite(t)
+	s := newStudentSubmissionSite(t)
 	const individual = "/admin/qr-zip?activity=1"
 	const group = "/admin/collaborative/qr-zip?campaign=1"
 	for _, path := range []string{individual, group} {
@@ -90,7 +90,7 @@ func TestStudentQRZipSelection(t *testing.T) {
 }
 
 func TestPrintChecksUseCurrentFilteredIdentities(t *testing.T) {
-	admin := newTestSite(t)
+	admin := newStudentSubmissionSite(t)
 	admin.login(t)
 	admin.seed(t, 2)
 	other := teamBrowser(t, admin)
@@ -136,7 +136,7 @@ func TestPrintChecksUseCurrentFilteredIdentities(t *testing.T) {
 }
 
 func TestStudentQRZipRejectsInvalidNamesAndCollisions(t *testing.T) {
-	s := newTestSite(t)
+	s := newStudentSubmissionSite(t)
 	s.login(t)
 	s.seed(t, 2)
 	const path = "/admin/qr-zip?activity=1"

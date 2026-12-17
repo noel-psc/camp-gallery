@@ -56,7 +56,9 @@ type Identity = { className: string; code: string; name: string; group?: string 
 type Group = { value: string; label: string };
 
 // Both forms accept an identifier, never a number: 001 and 1 are distinct.
-function StudentFields({ initial, entered, groups, canDelete }: { initial: Identity; entered: Identity; groups?: Group[]; canDelete: boolean }) {
+function StudentFields({ initial, entered, groups, canDelete, submitLabel }: {
+  initial: Identity; entered: Identity; groups?: Group[]; canDelete: boolean; submitLabel: string;
+}) {
   const [student, setStudent] = useState(entered);
   const dirty = student.className !== initial.className || student.code !== initial.code || student.name !== initial.name || student.group !== initial.group;
   return <>
@@ -72,7 +74,7 @@ function StudentFields({ initial, entered, groups, canDelete }: { initial: Ident
       {groups.map(g => <option key={g.value} value={g.value}>{g.label}</option>)}
     </select></label>}
     <div className="roster-row">
-      <button className="roster-primary" type="submit" name="action" value={groups ? 'add_one' : 'save'}>{groups ? '新增学生' : '保存信息'}</button>
+      <button className="roster-primary" type="submit" name="action" value={groups ? 'add_one' : 'save'}>{submitLabel}</button>
       {dirty && <button type="button" onClick={() => setStudent(initial)}>撤销修改</button>}
     </div>
     {canDelete && !dirty && <DeleteStudent student={initial} />}
@@ -116,7 +118,8 @@ export function mountIndividual() {
     const initial = { className: cls.defaultValue, code: code.defaultValue, name: name.defaultValue,
       group: groups?.querySelector<HTMLOptionElement>('option[selected]')?.value ?? groups?.options[0]?.value };
     const entered = { className: cls.value, code: code.value, name: name.value, group: groups?.value };
+    const submitLabel = fields.querySelector('button[name=action]')!.textContent!;
     createRoot(fields).render(<StudentFields initial={initial} entered={entered} groups={groups ? Array.from(groups.options, option => ({ value: option.value, label: option.text })) : undefined}
-      canDelete={Boolean(document.getElementById('student-delete'))} />);
+      submitLabel={submitLabel} canDelete={Boolean(document.getElementById('student-delete'))} />);
   }
 }

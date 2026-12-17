@@ -67,7 +67,7 @@ func (q *collaborativeBatchQuota) add(c collaborative.Campaign, kind string, siz
 }
 
 var errCollaborativeDuplicateHashMismatch = errors.New("上传标识与已提交内容不一致，请重新选择后再试")
-var errCollaborativeBatchTarget = errors.New("本批作品的提交对象已变更，请切回原来的学生或小组后重试")
+var errCollaborativeBatchTarget = errors.New("本批作品的提交对象已变更，请恢复原来的选择后重试")
 
 func (a *App) publishCollaborativeStagedFile(ctx context.Context, stage string, target collaborativeUploadTarget, item collaborativeStagedUpload, assetTitle, batchID, created string, prefix workPrefix) (collaborative.Asset, error) {
 	journal := uploadJournal{target.Campaign.ID, []string{item.Filename}}
@@ -127,7 +127,14 @@ func (a *App) saveCollaborativeNoteAsset(ctx context.Context, target collaborati
 		return collaborative.Asset{}, err
 	}
 	if title == "" {
-		title = "我的感想记录"
+		switch {
+		case target.Campaign.Historical && target.Scope == "group":
+			title = "站点记录"
+		case target.Campaign.Historical && target.Scope == "camp":
+			title = "全营记录"
+		default:
+			title = "我的感想记录"
+		}
 	}
 	asset := collaborative.Asset{
 		CampaignID:  target.Campaign.ID,

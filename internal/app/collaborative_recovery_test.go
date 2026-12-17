@@ -14,7 +14,7 @@ import (
 )
 
 func TestCollaborativeRevokedStudentTokenRejected(t *testing.T) {
-	s := newTestSite(t)
+	s := newStudentSubmissionSite(t)
 	s.login(t)
 	camp := collaborativeDefaultCampaign(t, s.app)
 	students := collaborativeSeedRoster(t, s, camp.ID, 1)
@@ -109,7 +109,7 @@ func TestCollaborativeAssetSequenceMigrationAndDeletion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	entries, err := (&App{db: db}).buildCollaborativeDraftEntries(ctx, camp.ID, sh)
+	entries, err := (&App{db: db}).buildCollaborativeDraftEntries(ctx, &camp, sh)
 	if err != nil || len(entries) != 2 || entries[0].Asset.Title != "旧作" || !entries[1].Missing {
 		t.Fatalf("draft identity changed: %v", err)
 	}
@@ -122,7 +122,7 @@ func TestCollaborativeAssetSequenceMigrationAndDeletion(t *testing.T) {
 }
 
 func TestCollaborativeFailedPublishDoesNotBumpDraftVersion(t *testing.T) {
-	s := newTestSite(t)
+	s := newStudentSubmissionSite(t)
 	s.login(t)
 	camp := collaborativeDefaultCampaign(t, s.app)
 	students := collaborativeSeedRoster(t, s, camp.ID, 1)
@@ -172,7 +172,7 @@ func TestCollaborativeFailedPublishDoesNotBumpDraftVersion(t *testing.T) {
 }
 
 func TestCollaborativePreviewETagDistinctFromOriginal(t *testing.T) {
-	s := newTestSite(t)
+	s := newStudentSubmissionSite(t)
 	s.login(t)
 	camp := collaborativeDefaultCampaign(t, s.app)
 	students := collaborativeSeedRoster(t, s, camp.ID, 1)

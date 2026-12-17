@@ -169,17 +169,16 @@ function ReviewFilter({ errors, conflicts }: Review) {
   </div>;
 }
 
-function ConfirmImport({ form, errors, conflicts }: Review & { form: HTMLFormElement }) {
+function ConfirmImport({ form, errors, confirmation }: { form: HTMLFormElement; errors: number; confirmation?: string }) {
   const [confirmed, setConfirmed] = useState(false);
   const action = useSubmission(form);
-  const mustConfirm = conflicts > 0 && !errors;
   return <>
-    {mustConfirm && <label className="roster-check">
+    {confirmation && <label className="roster-check">
       <input type="checkbox" name="apply_conflicts" value="1" required checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />
-      我已核对这 {conflicts} 人的姓名和小组，确认更新，保留原二维码和作品
+      {confirmation}
     </label>}
     <div className="roster-row">
-      {!errors && <button className="roster-primary" type="submit" name="action" value="commit" disabled={mustConfirm && !confirmed} aria-disabled={Boolean(action)}>
+      {!errors && <button className="roster-primary" type="submit" name="action" value="commit" disabled={Boolean(confirmation) && !confirmed} aria-disabled={Boolean(action)}>
         {action === 'commit' ? '正在导入…' : '确认导入名单'}
       </button>}
       <button className={errors ? 'roster-primary' : ''} type="submit" name="action" value="edit" formNoValidate aria-disabled={Boolean(action)}>
@@ -202,5 +201,8 @@ export function mountImport(groups?: string[]) {
   const conflicts = Number(review.dataset.conflicts ?? 0);
   if (errors || conflicts) createRoot(review).render(<ReviewFilter errors={errors} conflicts={conflicts} />);
   const form = document.querySelector<HTMLFormElement>('#roster-confirm');
-  if (form) createRoot(form.querySelector('[data-review-actions]')!).render(<ConfirmImport form={form} errors={errors} conflicts={conflicts} />);
+  if (form) {
+    const confirmation = form.querySelector('.roster-check')?.textContent?.trim();
+    createRoot(form.querySelector('[data-review-actions]')!).render(<ConfirmImport form={form} errors={errors} confirmation={confirmation} />);
+  }
 }

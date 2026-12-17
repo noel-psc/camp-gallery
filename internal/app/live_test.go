@@ -200,7 +200,7 @@ func TestLiveTeacherScopeAndRevocation(t *testing.T) {
 }
 
 func TestLiveScopedStationCounts(t *testing.T) {
-	s := newTestSite(t)
+	s := newStudentSubmissionSite(t)
 	s.login(t)
 	s.seed(t, 2)
 	students := collaborativeSeedRoster(t, s, 1, 2)
@@ -280,7 +280,7 @@ func TestLiveScopedStationCounts(t *testing.T) {
 }
 
 func TestLiveRosterChangeWithoutCountChange(t *testing.T) {
-	s := newTestSite(t)
+	s := newStudentSubmissionSite(t)
 	now := time.Now()
 	s.app.now = func() time.Time { return now }
 	s.login(t)
@@ -307,7 +307,7 @@ func TestLiveRosterChangeWithoutCountChange(t *testing.T) {
 }
 
 func TestLiveExpiryRejectsNextUpdate(t *testing.T) {
-	s := newTestSite(t)
+	s := newStudentSubmissionSite(t)
 	start := time.Now()
 	var hours atomic.Int64
 	s.app.now = func() time.Time { return start.Add(time.Duration(hours.Load()) * time.Hour) }

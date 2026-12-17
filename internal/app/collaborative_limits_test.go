@@ -32,7 +32,7 @@ func awaitCollaborativeImage(t *testing.T, s *testSite, campaignID, assetID int6
 }
 
 func TestCollaborativeScenario06LimitsThumbnailsAnd81Concurrency(t *testing.T) {
-	s := newTestSite(t)
+	s := newStudentSubmissionSite(t)
 	s.login(t)
 	camp := collaborativeDefaultCampaign(t, s.app)
 	students := collaborativeSeedRoster(t, s, camp.ID, 81)

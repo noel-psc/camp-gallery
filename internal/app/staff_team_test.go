@@ -179,7 +179,7 @@ func TestTeamFocusedDirectory(t *testing.T) {
 	}
 	s.post(t, "/admin/login", url.Values{"username": {"leader"}, "password": {secret}}, 303)
 	page = s.get(t, path, 200)
-	if !strings.Contains(page, "同组老师（visible）") || !strings.Contains(page, `href="/admin/collaborative/students?campaign=1">返回学生名单`) {
+	if !strings.Contains(page, "同组老师（visible）") || !strings.Contains(page, `href="/admin/collaborative/inbox?campaign=1">返回站点提交`) {
 		t.Fatal("owner cannot select a known colleague or return to the focused period")
 	}
 	if page := s.get(t, "/admin/team?kind=individual&activity_id=1", 200); !strings.Contains(page, `href="/admin?activity=1">返回学生名单`) {

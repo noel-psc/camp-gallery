@@ -31,11 +31,11 @@ function choiceLabel(item: Choice, counts?: Map<string, number>) {
 }
 
 function Scope({ stations, groups, students, counts }: {
-  stations: Filter; groups?: Filter; students: Filter; counts?: Map<string, number>;
+  stations: Filter; groups?: Filter; students?: Filter; counts?: Map<string, number>;
 }) {
   const [station, setStation] = useState(stations.value);
   const [group, setGroup] = useState(groups?.value || '');
-  const [student, setStudent] = useState(students.value);
+  const [student, setStudent] = useState(students?.value || '');
   const stationNo = stations.options.find(item => item.id === station)?.number;
 
   // Keep an explicitly requested filter visible, even if a student has since
@@ -52,13 +52,13 @@ function Scope({ stations, groups, students, counts }: {
       setStation(id);
       if (id && group && groups?.options.find(item => item.id === group)?.station !== id) setGroup('');
       const number = stations.options.find(item => item.id === id)?.number;
-      if (id && student && students.options.find(item => item.id === student)?.station !== number) setStudent('');
+      if (id && student && students?.options.find(item => item.id === student)?.station !== number) setStudent('');
     })}
     {groups && select(groups, group, id => {
       setGroup(id);
-      if (id && student && students.options.find(item => item.id === student)?.group !== id) setStudent('');
+      if (id && student && students?.options.find(item => item.id === student)?.group !== id) setStudent('');
     }, item => !station || item.station === station)}
-    {select(students, student, setStudent, item => (!group || item.group === group) && (!station || item.station === stationNo))}
+    {students && select(students, student, setStudent, item => (!group || item.group === group) && (!station || item.station === stationNo))}
   </>;
 }
 
@@ -119,7 +119,8 @@ export function mountInbox(inbox: HTMLElement) {
   const scope = inbox.querySelector<HTMLElement>('#editor-scope')!;
   const group = scope.querySelector<HTMLSelectElement>('select[name=group]');
   const stations = readFilter(scope.querySelector<HTMLSelectElement>('select[name=station]')!);
-  const students = readFilter(scope.querySelector<HTMLSelectElement>('select[name=student]')!);
+  const student = scope.querySelector<HTMLSelectElement>('select[name=student]');
+  const students = student ? readFilter(student) : undefined;
   const groups = group ? readFilter(group) : undefined;
   const root = createRoot(scope);
   const status = inbox.querySelector<HTMLElement>('#live-status')!;

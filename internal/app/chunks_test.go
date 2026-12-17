@@ -243,7 +243,7 @@ func TestChunksDirectSmallFileIntegrity(t *testing.T) {
 }
 
 func TestChunksCollaborativeStudentTeacherIsolation(t *testing.T) {
-	s := newTestSite(t)
+	s := newStudentSubmissionSite(t)
 	camp := collaborativeDefaultCampaign(t, s.app)
 	students := collaborativeSeedRoster(t, s, camp.ID, 2)
 	data := buildMinimalMP4()

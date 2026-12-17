@@ -81,7 +81,7 @@ func TestCollaborativeRosterRejectsStaleStudentEdits(t *testing.T) {
 }
 
 func TestCollaborativeScenario02RosterImportTokensAndQR(t *testing.T) {
-	s := newTestSite(t)
+	s := newStudentSubmissionSite(t)
 	s.login(t)
 	camp := collaborativeDefaultCampaign(t, s.app)
 

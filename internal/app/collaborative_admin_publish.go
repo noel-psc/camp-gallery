@@ -12,11 +12,11 @@ import (
 	"sweet-camp/internal/collaborative"
 )
 
-func (a *App) buildCollaborativeDraftEntries(ctx context.Context, campaignID int64, sh collaborative.Showcase) ([]collaborativeDraftEntry, error) {
+func (a *App) buildCollaborativeDraftEntries(ctx context.Context, camp *collaborative.Campaign, sh collaborative.Showcase) ([]collaborativeDraftEntry, error) {
 	draftItems := collaborative.DecodeDraftItems(sh.DraftItemsJSON)
 	out := make([]collaborativeDraftEntry, 0, len(draftItems))
 	for _, it := range draftItems {
-		ast, err := collaborative.GetAsset(ctx, a.db, campaignID, it.AssetID)
+		ast, err := collaborative.GetAsset(ctx, a.db, camp.ID, it.AssetID)
 		if errors.Is(err, sql.ErrNoRows) {
 			out = append(out, collaborativeDraftEntry{Missing: true, Asset: collaborative.Asset{ID: it.AssetID, Title: "原素材已移除，请返回草稿核对"}, Role: collaborative.ValidShowcaseRole(it.Role)})
 			continue
@@ -24,8 +24,10 @@ func (a *App) buildCollaborativeDraftEntries(ctx context.Context, campaignID int
 		if err != nil {
 			return nil, err
 		}
-		if sh.Scope == "group" && ast.StudentID != 0 && (ast.GroupID != sh.GroupID || ast.StationID != sh.StationID) {
-			out = append(out, collaborativeDraftEntry{Missing: true, Asset: collaborative.Asset{ID: it.AssetID, Title: "学生已调组，素材不再属于本组"}})
+		// Older group files can have a station but no separate group ID.
+		stationOnly := ast.Scope == "group" && ast.GroupID == 0 && ast.StudentID == 0
+		if sh.Scope == "group" && (camp.Historical || ast.StudentID != 0) && (ast.StationID != sh.StationID || (!stationOnly && ast.GroupID != sh.GroupID)) {
+			out = append(out, collaborativeDraftEntry{Missing: true, Asset: collaborative.Asset{ID: it.AssetID, Title: "素材不属于本组，请重新选取"}})
 			continue
 		}
 		out = append(out, collaborativeDraftEntry{Asset: ast, Role: collaborative.ValidShowcaseRole(it.Role), Caption: it.Caption})
@@ -212,7 +214,7 @@ func (a *App) collaborativeAdminPublish(w http.ResponseWriter, r *http.Request) 
 		a.internal(w, r, err)
 		return
 	}
-	entries, err := a.buildCollaborativeDraftEntries(r.Context(), camp.ID, sh)
+	entries, err := a.buildCollaborativeDraftEntries(r.Context(), &camp, sh)
 	if err != nil {
 		a.internal(w, r, err)
 		return
@@ -253,7 +255,7 @@ func (a *App) collaborativeAdminPublishPreview(w http.ResponseWriter, r *http.Re
 		return
 	}
 	page.Showcase = sh
-	entries, err := a.buildCollaborativeDraftEntries(r.Context(), camp.ID, sh)
+	entries, err := a.buildCollaborativeDraftEntries(r.Context(), &camp, sh)
 	if err != nil {
 		a.internal(w, r, err)
 		return

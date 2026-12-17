@@ -65,7 +65,8 @@ func (a *App) registerCollaborativeAdmin(funcs template.FuncMap) error {
 
 	a.mux.HandleFunc("GET /admin/collaborative", a.adminOnly(func(w http.ResponseWriter, r *http.Request) {
 		if camp, ok := a.collaborativeAdminCampaignFromQuery(w, r); ok {
-			http.Redirect(w, r, rosterURL("collaborative", camp.ID), http.StatusSeeOther)
+			period := periodNav{Kind: "collaborative", ID: camp.ID, Historical: camp.Historical}
+			http.Redirect(w, r, period.ManagementURL(), http.StatusSeeOther)
 		}
 	}))
 	a.mux.HandleFunc("GET /admin/collaborative/campaigns", a.adminOnly(a.collaborativeAdminCampaigns))

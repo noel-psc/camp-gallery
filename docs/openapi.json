@@ -1,6 +1,6 @@
 {
   "openapi": "3.1.0",
-  "info": {"title": "研学项目与期次", "version": "1.11.0", "description": "普通表单成功后 303 跳转。Accept: application/json 时，未登录 GET /admin/login 返回 csrf，GET /admin/projects 及项目详情返回授权项目数组（含期次），两类名单 action=preview 返回 Rows、NewCount、Unchanged、ConflictCount、ErrorCount。命令行与网页共用登录、CSRF 和权限。"},
+  "info": {"title": "研学项目与期次", "version": "1.12.0", "description": "普通表单成功后 303 跳转。Accept: application/json 时，未登录 GET /admin/login 返回 csrf，GET /admin/projects 及项目详情返回授权项目数组（含期次），两类名单 action=preview 返回 Rows、NewCount、Unchanged、ConflictCount、ErrorCount。命令行与网页共用登录、CSRF 和权限。"},
   "paths": {
     "/admin/login": {
       "get":{"summary":"教师与总管理员登录表单","responses":{"200":{"description":"登录表单"},"303":{"description":"已登录"}}},
@@ -28,14 +28,14 @@
       "responses":{"200":{"description":"根目录每人一张学号姓名.png"},"400":{"description":"名单为空、文件名冲突或筛选无效"},"403":{"description":"无导出权限"},"404":{"description":"未找到指定学生"},"429":{"description":"打包繁忙"}}
     }},
     "/admin/collaborative/qr-zip": {"get":{
-      "summary":"小组研学学生二维码 ZIP，按 campaign 指定活动，可筛选 class、group、submission、q、student",
+      "summary":"非长征课程的小组研学学生二维码 ZIP，按 campaign 指定活动，可筛选 class、group、submission、q、student",
       "responses":{"200":{"description":"根目录每人一张学号姓名.png，不含全班分享码"},"400":{"description":"名单为空、文件名冲突或筛选无效"},"403":{"description":"无导出权限"},"404":{"description":"未找到指定学生"},"429":{"description":"打包繁忙"}}
     }},
     "/admin/collaborative/students": {
       "head":{"summary":"打印前按相同筛选条件核对小组名单","parameters":[{"name":"campaign","in":"query","required":true,"schema":{"type":"integer"}},{"name":"view","in":"query","required":true,"schema":{"const":"roster"}},{"$ref":"#/components/parameters/PrintVersion"}],"responses":{"204":{"description":"名单一致"},"403":{"description":"无管理权限"},"409":{"description":"名单已变化或校验值无效"}}},
       "get": {
         "summary":"小组研学名单与提交进度",
-        "description":"本期教师可查看名单。默认返回页面，view=roster 返回相同筛选条件下的 JSON。format=csv 优先于 view，仅负责人和总管理员可导出。",
+        "description":"长征课程只返回成员信息，忽略提交状态筛选，不提供个人码、个人空间和按人提交统计。默认返回页面，view=roster 返回相同筛选条件下的 JSON。format=csv 优先于 view，仅负责人和总管理员可导出。",
         "parameters":[
           {"name":"campaign","in":"query","description":"活动编号，省略时使用默认期","schema":{"type":"integer","minimum":1}},
           {"name":"view","in":"query","schema":{"const":"roster"}},
@@ -86,6 +86,9 @@
       "parameters": [{"$ref":"#/components/parameters/Student"}],
       "post": {"$ref":"#/components/pathItems/Chunks/post"}
     },
+    "/admin/collaborative/upload": {
+      "post":{"summary":"按期次向小组或全营提交作品","description":"本期教师使用 campaign 和 mode=group（表单 group_id 为本期真实小组 ID）或 mode=camp（全营成果）。提交包含 csrf、request_id、body 或 files，auto_draft=1 加入草稿，不自动发布。只有普通小组研学支持 mode=student 和 student_id。","responses":{"200":{"description":"上传回执"},"303":{"description":"跳回本期作品"},"403":{"description":"无权限或该模式不可用"},"404":{"description":"分组不属于本期"}}}
+    },
     "/admin/collaborative/upload/chunks/{op}": {
       "parameters": [
         {"name":"campaign","in":"query","required":true,"schema":{"type":"integer","minimum":1}},
@@ -98,6 +101,7 @@
     },
     "/admin/live": {"get": {
       "summary":"订阅本期更新。activity（个人创作）与 campaign（小组研学）必须且只能指定一个",
+      "description":"长征课程用 groupSubmitted / groupCount 表示已提交组数，groupPublished 表示已发布组数。每站 groupAssets 为有效小组作品数，assets 包括该站已有的个人作品。全营单列。",
       "parameters":[{"name":"campaign","in":"query","schema":{"type":"integer","minimum":1}},{"name":"activity","in":"query","schema":{"type":"integer","minimum":1}},{"name":"view","in":"query","description":"搭配 campaign 订阅本期名单变化","schema":{"const":"roster"}}],
       "responses":{"200":{"description":"progress 默认发送本期统计。个人名单的 rosterRevision 变化时请更新名单。小组名单模式只发送空对象，收到后按原筛选条件请求最新名单。ping 为心跳，access 表示权限变化。断线后重新建立连接。","content":{"text/event-stream":{"schema":{"type":"string"}}}},"400":{"description":"期次参数缺失、重复或无效"},"403":{"description":"无本期权限"}}
     }},
@@ -122,7 +126,7 @@
     }},
     "/m/{student}/upload": {
       "post": {
-        "summary": "向自己的空间提交作品。重复请求沿用原标识与内容。",
+        "summary": "仅非长征课程允许向自己的空间提交作品。重复请求沿用原标识与内容。",
         "parameters": [
           {"name": "student", "in": "path", "required": true, "schema": {"type": "string"}},
           {"name": "X-Upload-ID", "in": "header", "description": "如提供，须与 request_id 一致", "schema": {"type": "string"}}
@@ -199,18 +203,18 @@
       },
       "CollaborativeRoster": {
         "type":"object", "additionalProperties":false,
-        "required":["campaign","school","period","archived","canManage","groupsOnly","classes","groups","students","total","submitted","filters","qrURL"],
+        "required":["campaign","school","period","archived","canManage","groupsOnly","classes","groups","students","total","filters","historical"],
         "properties":{
           "campaign":{"type":"integer","minimum":1}, "school":{"type":"string"}, "period":{"type":"integer","minimum":1,"description":"项目内期号"},
-          "archived":{"type":"boolean"}, "canManage":{"type":"boolean"}, "groupsOnly":{"type":"boolean"},
+          "archived":{"type":"boolean"}, "canManage":{"type":"boolean"}, "historical":{"type":"boolean"}, "groupsOnly":{"type":"boolean"},
           "classes":{"type":"array","items":{"type":"string"}},
           "groups":{"type":"array","items":{
-            "type":"object","additionalProperties":false,"required":["no","name","station","order","total","submitted"],
+            "type":"object","additionalProperties":false,"required":["no","name","station","order","total"],
             "properties":{"no":{"type":"integer"},"name":{"type":"string"},"station":{"type":"string"},"order":{"type":"integer","description":"站点展示顺序"},
               "total":{"type":"integer","minimum":0,"description":"本期全组人数，不受筛选影响"},"submitted":{"type":"integer","minimum":0,"description":"全组至少提交一件个人作品的人数"}}
           }},
           "students":{"type":"array","description":"符合全部筛选条件的学生","items":{
-            "type":"object","additionalProperties":false,"required":["id","name","code","className","group","works","href"],
+            "type":"object","additionalProperties":false,"required":["id","name","code","className","group"],
             "properties":{
               "id":{"type":"integer"},"name":{"type":"string"},"code":{"type":"string"},"className":{"type":"string"},
               "group":{"type":"integer"},"works":{"type":"integer","minimum":0},"href":{"type":"string","pattern":"^/m/"}
@@ -219,11 +223,11 @@
           "total":{"type":"integer","minimum":0,"description":"按搜索、班级和小组筛选后的人数，不受提交状态筛选影响"},
           "submitted":{"type":"integer","minimum":0,"description":"上述人数中至少有一件有效个人作品的学生数"},
           "filters":{
-            "type":"object","additionalProperties":false,"required":["q","class","group","submission"],
+            "type":"object","additionalProperties":false,"required":["q","class","group"],
             "properties":{"q":{"type":"string"},"class":{"type":"string"},"group":{"type":"string"},"submission":{"type":"string"}}
           },
           "printVersion":{"type":"string","description":"当前名单的打印校验值，仅有管理权限且筛选结果非空时提供"},
-          "qrURL":{"enum":["","/admin/collaborative/qr-zip"],"description":"本期没有学生或无管理权限时为空字符串"}
+          "qrURL":{"enum":["","/admin/collaborative/qr-zip"],"description":"仅普通课程有名单且可管理时提供"}
         }
       },
       "Submission": {

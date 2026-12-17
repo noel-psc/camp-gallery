@@ -21,6 +21,9 @@
       <strong>路线第{{$st.HistoryOrder}}站</strong>
       <span>{{if $st.IsFinale}}全营共同终点{{else if .Current.Group}}{{.Current.Group.Name}}负责{{else}}教学站{{end}}</span>
       {{with $st.HistTime}}<span>{{.}}</span>{{end}}{{with $st.Location}}<span>{{.}}</span>{{end}}
+      {{if and .Period .Campaign.Historical .Current.SubmissionURL}}
+      <a class="collaborative-btn collaborative-btn-soft" href="{{.Current.SubmissionURL}}">{{if .Campaign.Archived}}补录{{else}}提交{{end}}{{if $st.IsFinale}}全营成果{{else}}本站作品{{end}}</a>
+      {{end}}
     </div>
   {{end}}
 

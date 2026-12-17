@@ -17,7 +17,7 @@ import (
 )
 
 func TestCollaborativeScenario07ExportAndLegacyZeroRegression(t *testing.T) {
-	s := newTestSite(t)
+	s := newStudentSubmissionSite(t)
 	s.seed(t, 1)
 	s.login(t)
 

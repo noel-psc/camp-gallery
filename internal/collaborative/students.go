@@ -67,16 +67,39 @@ func ListStudents(ctx context.Context, db collaborativeReader, campaignID int64)
 	return list, rows.Err()
 }
 
+// ListMembers reads only the fields used for grouping and matching roster imports.
+func ListMembers(ctx context.Context, db collaborativeReader, campaignID int64) ([]Student, error) {
+	rows, err := db.QueryContext(ctx, `SELECT s.id,s.class_name,s.student_code,s.name,g.group_no
+		FROM session_students s
+		JOIN session_groups g ON g.id=s.group_id AND g.campaign_id=s.campaign_id
+		WHERE s.campaign_id=? ORDER BY g.group_no,s.class_name,s.student_code,s.id`, campaignID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var members []Student
+	for rows.Next() {
+		var s Student
+		if err := rows.Scan(&s.ID, &s.ClassName, &s.StudentCode, &s.Name, &s.GroupNo); err != nil {
+			return nil, err
+		}
+		members = append(members, s)
+	}
+	return members, rows.Err()
+}
+
 func PreviewRoster(ctx context.Context, db *sql.DB, campaignID int64, raw string) (roster.Preview, error) {
 	var groupCount int
-	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM session_groups WHERE campaign_id=?", campaignID).Scan(&groupCount); err != nil {
+	var historical bool
+	if err := db.QueryRowContext(ctx, `SELECT historical,(SELECT count(*) FROM session_groups WHERE campaign_id=collaborative_sessions.id)
+		FROM collaborative_sessions WHERE id=?`, campaignID).Scan(&historical, &groupCount); err != nil {
 		return roster.Preview{}, err
 	}
 	parsed, err := roster.ParseGroups(raw, groupCount)
 	if err != nil {
 		return roster.Preview{}, err
 	}
-	existing, err := ListStudents(ctx, db, campaignID)
+	existing, err := ListMembers(ctx, db, campaignID)
 	if err != nil {
 		return roster.Preview{}, err
 	}
@@ -105,16 +128,27 @@ func PreviewRoster(ctx context.Context, db *sql.DB, campaignID int64, raw string
 			row.ExistingID = old.ID
 			if old.Name == row.Name && old.GroupNo == row.GroupNo {
 				row.Status = "unchanged"
-				row.Detail = "保留原个人空间与二维码"
+				if historical {
+					row.Detail = "成员信息不变"
+				} else {
+					row.Detail = "保留原个人空间与二维码"
+				}
 				out.Unchanged++
 			} else {
 				row.Status = "update_conflict"
-				row.Detail = fmt.Sprintf("同号信息不同：原为“%s / 第%d组”，勾选确认后才会更新（保留二维码与作品）", old.Name, old.GroupNo)
+				row.Detail = fmt.Sprintf("同号信息不同：原为“%s / 第%d组”，勾选确认后才会更新", old.Name, old.GroupNo)
+				if !historical {
+					row.Detail += "（保留二维码与作品）"
+				}
 				out.ConflictCount++
 			}
 		} else {
 			row.Status = "new"
-			row.Detail = "新增学生并生成个人二维码"
+			if historical {
+				row.Detail = "新增成员"
+			} else {
+				row.Detail = "新增学生并生成个人二维码"
+			}
 			out.NewCount++
 		}
 		out.Rows = append(out.Rows, row)

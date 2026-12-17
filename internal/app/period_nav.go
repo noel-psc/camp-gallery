@@ -15,22 +15,22 @@ import (
 // The same numeric ID can refer to a personal and a group activity.
 // Resolve the parent project from the authorized period, never from the URL of a different tab.
 type periodNav struct {
-	ProjectID, ID        int64
-	Number               int
-	Kind, Project, Title string
-	School, HeldOn, Task string
-	Description          string
-	StoryPrompts         bool
+	ProjectID, ID            int64
+	Number                   int
+	Kind, Project, Title     string
+	School, HeldOn, Task     string
+	Description              string
+	StoryPrompts, Historical bool
 }
 
 func (a *App) periodNav(ctx context.Context, kind string, id int64) (*periodNav, error) {
 	p := &periodNav{ID: id, Kind: kind}
-	err := a.db.QueryRowContext(ctx, `SELECT p.id,p.title,s.session_no,s.school,s.held_on,s.task,coalesce(i.title,c.title),p.description,s.story_prompts
+	err := a.db.QueryRowContext(ctx, `SELECT p.id,p.title,s.session_no,s.school,s.held_on,s.task,coalesce(i.title,c.title),p.description,s.story_prompts,coalesce(c.historical,0)
 		FROM project_sessions s JOIN projects p ON p.id=s.project_id
 		LEFT JOIN activities i ON s.kind='individual' AND i.id=s.activity_id
 		LEFT JOIN collaborative_sessions c ON s.kind='collaborative' AND c.id=s.activity_id
 		WHERE s.kind=? AND s.activity_id=?`, kind, id).Scan(
-		&p.ProjectID, &p.Project, &p.Number, &p.School, &p.HeldOn, &p.Task, &p.Title, &p.Description, &p.StoryPrompts)
+		&p.ProjectID, &p.Project, &p.Number, &p.School, &p.HeldOn, &p.Task, &p.Title, &p.Description, &p.StoryPrompts, &p.Historical)
 	if err != nil {
 		return nil, err
 	}
@@ -43,6 +43,13 @@ func (a *App) periodNav(ctx context.Context, kind string, id int64) (*periodNav,
 
 func courseURL(kind string, id int64) string {
 	return fmt.Sprintf("/admin/sessions/%s/%d", kind, id)
+}
+
+func (p periodNav) ManagementURL() string {
+	if p.Historical {
+		return fmt.Sprintf("/admin/collaborative/inbox?campaign=%d", p.ID)
+	}
+	return rosterURL(p.Kind, p.ID)
 }
 
 func rosterURL(kind string, id int64) string {

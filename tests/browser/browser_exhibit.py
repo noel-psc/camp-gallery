@@ -57,7 +57,7 @@ def publish(page, base, station, files):
         csrf = form.locator('[name=csrf]').input_value()
         number, place = STOPS[station]
         target = form.locator(f'[data-group-no="{number}"]')
-        expect(target).to_have_text(f'第{number}组 · 第{number}站 {place}')
+        expect(target).to_have_text(f'第{number}站 {place} · 第{number}组')
         group = target.get_attribute('value')
         for name, mime, data in files:
             response = page.request.post(base + '/admin/collaborative/upload?campaign=1&mode=group', multipart={
@@ -193,15 +193,12 @@ def check_student_tasks(page, base):
     page.fill('#collaborative-roster-text', '测试班\t005\t小禾\t5\n测试班\t006\t小星\t6')
     page.get_by_role('button', name='预览名单').click()
     page.get_by_role('button', name='确认导入名单').click()
+    expect(page.locator('.state-tabs, a[href^="/m/"], .downloads, a[href*="/upload?"]')).to_have_count(0)
     for station, student in [(6, '小禾'), (5, '小星')]:
         number, name = STOPS[station]
         row = page.locator('.students-table tbody tr').filter(has_text=student)
         expect(row).to_contain_text(f'第{number}组 · 第{number}站 {name}')
-        page.goto(base + row.locator('a[href^="/m/"]').get_attribute('href'))
-        task = page.locator('.collaborative-space-task')
-        expect(task.locator('.collaborative-space-station')).to_have_text(f'第{number}站 {name}')
-        expect(task.locator('.camp-task-text').first).to_contain_text(f'第{number}组')
-        page.goto(roster)
+        expect(row).not_to_contain_text('未交')
 
 
 def check_navigation(page, share):
@@ -221,7 +218,8 @@ def check_navigation(page, share):
         fits(page)
         nav.get_by_text('关于课程').click()
         expect(page.locator('article')).to_contain_text('全班分享码')
-        expect(page.locator('article')).to_contain_text('个人码')
+        expect(page.locator('article')).not_to_contain_text('个人码')
+        expect(page.locator('a[href^="/admin"], a[href^="/m/"]')).to_have_count(0)
         check_header(page)
         capture(page, width)
 
@@ -375,6 +373,7 @@ def check_teaching_route(page, base, share):
     page.wait_for_url(course + '/station/6#task')
     expect(page.locator('#task')).to_be_in_viewport()
     expect(page.locator('#task')).to_contain_text('第5组')
+    expect(page.get_by_role('link', name='提交本站作品')).to_have_attribute('href', '/admin/collaborative/upload?campaign=1&group=5#teacher-group')
     page.go_back()
     page.locator('.route-list summary').click(timeout=30000)
     page.locator('.collaborative-station-row-link').filter(has_text='静宁').click(timeout=30000)
@@ -397,7 +396,9 @@ def check_teaching_route(page, base, share):
     nav.get_by_text('全营成果').click()
     page.wait_for_url(course + '/station/10')
     page.locator('.course-manage').click()
-    page.wait_for_url(base + '/admin/collaborative/students?campaign=1')
+    page.wait_for_url(base + '/admin/collaborative/inbox?campaign=1')
+    expect(page.locator('[data-live-received]')).to_have_text('2')
+    expect(page.locator('[data-live-groups]')).to_have_text('3 / 9 组已发布')
     page.locator('.period-course').click()
     page.wait_for_url(course)
     expect(page.locator('.course-intro')).to_be_in_viewport()

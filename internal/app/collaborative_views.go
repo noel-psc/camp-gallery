@@ -26,8 +26,18 @@ type collaborativeStationView struct {
 	Version    collaborative.PublishVersion
 }
 
-// Show the group explicitly where an old link or a reordered stop could
-// otherwise be mistaken for the group number.
+func (v *collaborativeStationView) SubmissionURL() string {
+	url := fmt.Sprintf("/admin/collaborative/upload?campaign=%d", v.Station.CampaignID)
+	if v.Station.IsFinale {
+		return url + "#teacher-camp"
+	}
+	if v.Group == nil {
+		return ""
+	}
+	return fmt.Sprintf("%s&group=%d#teacher-group", url, v.Group.ID)
+}
+
+// Explicit group labels disambiguate old station links and reordered stops.
 func (v *collaborativeStationView) MapGroupNo() int {
 	if g := v.Group; g != nil && (g.GroupNo != v.Station.HistoryOrder || g.GroupNo != v.Station.StationNo) {
 		return g.GroupNo

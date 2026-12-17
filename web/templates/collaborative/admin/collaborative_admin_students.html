@@ -2,7 +2,7 @@
 <form id="roster-source" method="post" action="/admin/collaborative/students?campaign={{.Campaign.ID}}">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
   <label for="collaborative-source">从个人创作活动带入名单</label>
-  <p id="source-hint">同一批学生可复用班级、学号和姓名。两期的作品和个人码各自独立。带入后请分组，预览核对后再导入。</p>
+  <p id="source-hint">同一批学生可复用班级、学号和姓名。{{if not .Campaign.Historical}}两期的作品和个人码各自独立。{{end}}带入后请分组，预览核对后再导入。</p>
   <div class="source-picker">
     <select id="collaborative-source" name="source_activity" required aria-describedby="source-hint">
       <option value="">请选择来源活动和期次</option>
@@ -16,10 +16,12 @@
 {{end}}
 
 {{define "content"}}
-<div class="roster" data-period="{{.Campaign.Title}}{{with .Roster}}{{with .School}} · {{.}}{{end}} 第{{.Period}}期{{end}}">
+{{$members := .Campaign.Historical}}
+{{$canEdit := and .CanManage (not .Campaign.Archived)}}
+<div class="roster{{if $members}} station-members{{end}}" data-period="{{.Campaign.Title}}{{with .Roster}}{{with .School}} · {{.}}{{end}} 第{{.Period}}期{{end}}">
   {{if .Preview}}
-  <h1>核对学生名单</h1>
-  <p>共 {{len .Preview.Rows}} 行，新增 {{.Preview.NewCount}} 人，保留原码 {{.Preview.Unchanged}} 人，信息变更 {{.Preview.ConflictCount}} 人。{{if .Preview.ErrorCount}}<strong class="roster-error">有 {{.Preview.ErrorCount}} 处错误，请返回修改后再预览。</strong>{{else}}确认前不会更改本期名单。{{end}}</p>
+  <h1>核对{{if $members}}小组成员{{else}}学生名单{{end}}</h1>
+  <p>共 {{len .Preview.Rows}} 行，新增 {{.Preview.NewCount}} 人，{{if $members}}信息不变{{else}}保留原码{{end}} {{.Preview.Unchanged}} 人，信息变更 {{.Preview.ConflictCount}} 人。{{if .Preview.ErrorCount}}<strong class="roster-error">有 {{.Preview.ErrorCount}} 处错误，请返回修改后再预览。</strong>{{else}}确认前不会更改本期名单。{{end}}</p>
   <div id="roster-review" data-errors="{{.Preview.ErrorCount}}" data-conflicts="{{.Preview.ConflictCount}}"></div>
   <table class="roster-table roster-preview" aria-label="导入预览">
     <thead><tr><th>行</th><th>班级</th><th>学号或编号</th><th>姓名</th><th>小组</th><th>核对结果</th></tr></thead>
@@ -32,14 +34,14 @@
       </tr>
     {{end}}</tbody>
   </table>
-  {{if and .CanManage (not .Campaign.Archived)}}
+  {{if $canEdit}}
   <form id="roster-confirm" method="post" action="/admin/collaborative/students?campaign={{.Campaign.ID}}" enctype="multipart/form-data">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     <textarea hidden name="roster_text">
 {{.RosterText}}</textarea>
     <div data-review-actions>
       {{if and .Preview.ConflictCount (not .Preview.ErrorCount)}}
-      <label class="roster-check"><input type="checkbox" name="apply_conflicts" value="1" required>我已核对这 {{.Preview.ConflictCount}} 人的姓名和小组，确认更新，保留原二维码和作品</label>
+      <label class="roster-check"><input type="checkbox" name="apply_conflicts" value="1" required>我已核对这 {{.Preview.ConflictCount}} 人的姓名和小组，确认更新{{if not $members}}，保留原二维码和作品{{end}}</label>
       {{end}}
       <div class="roster-row">
         {{if not .Preview.ErrorCount}}<button class="roster-primary" name="action" value="commit">确认导入名单</button>{{end}}
@@ -52,13 +54,13 @@
   {{else}}
   <div class="classroom-heading" id="roster">
     <header class="roster-heading">
-      <h1>学生名单</h1>
+      <h1>{{if $members}}小组成员{{else}}学生名单{{end}}</h1>
       <div class="roster-status">
         {{if not .Campaign.Archived}}<small>{{if .Campaign.Editable .Now}}{{.Campaign.DeadlineLabel}} 截止（北京时间）{{else}}已截止{{end}}</small>{{end}}
-        <span id="live-status" role="status" data-live-campaign="{{.Campaign.ID}}" data-live-roster>刷新查看进度</span>
+        <span id="live-status" role="status" data-live-campaign="{{.Campaign.ID}}" data-live-roster>{{if $members}}刷新查看最新名单{{else}}刷新查看进度{{end}}</span>
       </div>
     </header>
-  {{if and .CanManage (not .Campaign.Archived)}}
+  {{if $canEdit}}
   {{if and (not .StatsStudents) .RosterSources}}{{template "roster-source" .}}{{end}}
   <div class="roster-imports">
     <details class="roster-import" name="roster-entry" {{if and (not .AddStudent) (or .RosterText .Error)}}open{{end}}>
@@ -80,7 +82,7 @@
       </form>
     </details>
     <details class="roster-import" name="roster-entry" {{if .AddStudent}}open{{end}}>
-      <summary>单独添加学生</summary>
+      <summary>{{if $members}}添加成员{{else}}单独添加学生{{end}}</summary>
       <form method="post" action="/admin/collaborative/students?campaign={{.Campaign.ID}}">
         <input type="hidden" name="csrf" value="{{.CSRF}}">
         <div id="student-fields" class="roster-identity">
@@ -91,7 +93,7 @@
           <label for="s-grp">小组<select id="s-grp" name="group_no" required>
             {{range .Groups}}<option value="{{.GroupNo}}" {{if and $.AddStudent (eq .GroupNo $.AddStudent.GroupNo)}}selected{{end}}>{{.Name}}{{if not $.Campaign.GroupsOnly}} · {{.StationName}}{{end}}</option>{{end}}
           </select></label>
-          <button class="roster-primary" name="action" value="add_one">新增学生</button>
+          <button class="roster-primary" name="action" value="add_one">{{if $members}}新增成员{{else}}新增学生{{end}}</button>
         </div>
       </form>
     </details>
@@ -109,40 +111,63 @@
         <option value="">全部班级</option>
         {{range .Classes}}<option value="{{.}}" {{if eq . $.Roster.Filters.Class}}selected{{end}}>{{.}}</option>{{end}}
       </select>
-      <select name="group" aria-label="按小组筛选" title="已交人数 / 全组人数">
+      <select name="group" aria-label="按小组筛选" {{if not $members}}title="已交人数 / 全组人数"{{end}}>
         <option value="">全部小组</option>
-        {{range .Groups}}<option value="{{.No}}" {{if eq (printf "%d" .No) $.Roster.Filters.Group}}selected{{end}}>{{.Name}} 已交 {{.Submitted}}/{{.Total}}{{if not $.Roster.GroupsOnly}} · {{.Station}}{{end}}</option>{{end}}
+        {{range .Groups}}<option value="{{.No}}" {{if eq (printf "%d" .No) $.Roster.Filters.Group}}selected{{end}}>{{.Name}}{{if $members}} · {{.Station}}（{{.Total}} 人）{{else}} 已交 {{.Submitted}}/{{.Total}}{{if not $.Roster.GroupsOnly}} · {{.Station}}{{end}}{{end}}</option>{{end}}
       </select>
+      {{if not $members}}
       <select name="submission" aria-label="提交状态">
         <option value="">全部状态</option>
         <option value="missing" {{if eq .Filters.Submission "missing"}}selected{{end}}>未交</option>
         <option value="submitted" {{if eq .Filters.Submission "submitted"}}selected{{end}}>已交</option>
       </select>
+      {{end}}
       <button class="roster-primary">筛选</button>
       {{if or .Filters.Q .Filters.Class .Filters.Group .Filters.Submission}}<a href="/admin/collaborative/students?campaign={{.Campaign}}#roster">清除筛选</a>{{end}}
       <div class="roster-row roster-results">
         <strong>共 {{len .Students}} 人</strong>
-        {{if and .QRURL .Students}}{{template "roster-downloads" .QRURL}}{{end}}
+        {{if and $members .CanManage .Students}}<button name="format" value="csv">导出名单 CSV</button>
+        {{else if and .QRURL .Students}}{{template "roster-downloads" .QRURL}}{{end}}
       </div>
     </form>
     {{end}}
     {{if .Students}}
-    <table class="students-table" aria-label="学生名单">
-      <thead><tr><th>学生 / 编号</th><th>班级</th><th>{{if .GroupsOnly}}小组{{else}}小组与站点{{end}}</th><th>提交情况</th><th>操作</th></tr></thead>
+    <table class="students-table" aria-label="{{if $members}}小组成员{{else}}学生名单{{end}}">
+      <thead><tr><th>{{if $members}}姓名{{else}}学生{{end}} / 编号</th><th>班级</th><th>{{if .GroupsOnly}}小组{{else}}小组与站点{{end}}</th>{{if not $members}}<th>提交情况</th>{{end}}{{if or (not $members) $canEdit}}<th>操作</th>{{end}}</tr></thead>
       <tbody>{{range .Students}}
         {{$group := index $.Roster.Groups (addInt .Group -1)}}
         <tr>
-          <td class="pupil"><a href="{{.Href}}" target="_blank" rel="noopener" aria-label="查看{{.Name}}的个人空间"><strong>{{.Name}}</strong></a><small>{{.Code}}</small></td>
+          <td class="pupil">{{if $members}}<strong>{{.Name}}</strong>{{else}}<a href="{{.Href}}" target="_blank" rel="noopener" aria-label="查看{{.Name}}的个人空间"><strong>{{.Name}}</strong></a>{{end}}<small>{{.Code}}</small></td>
           <td class="grade">{{.ClassName}}</td>
           <td class="assignment">{{$group.Name}}{{if not $.Roster.GroupsOnly}} · 第{{$group.Order}}站 {{$group.Station}}{{end}}</td>
+          {{if and $members $canEdit}}
+          <td class="student-actions">
+            <details>
+              <summary aria-label="编辑{{.Name}}的姓名和小组">编辑</summary>
+              <form class="student-edit" method="post" action="/admin/collaborative/students?campaign={{$.Campaign.ID}}">
+                <input type="hidden" name="csrf" value="{{$.CSRF}}">
+                <input type="hidden" name="student_id" value="{{.ID}}">
+                <input type="hidden" name="original_name" value="{{.Name}}">
+                <input type="hidden" name="original_group_no" value="{{.Group}}">
+                <label>姓名<input name="name" value="{{.Name}}" maxlength="80" required></label>
+                <label>小组<select name="group_no" required>
+                  {{range $.Roster.Groups}}<option value="{{.No}}" {{if eq .No $group.No}}selected{{end}}>{{.Name}} · {{.Station}}</option>{{end}}
+                </select></label>
+                <button class="roster-primary" name="action" value="update_student">保存</button>
+              </form>
+            </details>
+          </td>
+          {{else if not $members}}
           <td class="{{if .Works}}received{{else}}outstanding{{end}}">{{if .Works}}已交 {{.Works}} 件{{else}}未交{{end}}</td>
           <td class="student-actions">
             <a href="/admin/collaborative/upload?campaign={{$.Campaign.ID}}&amp;student={{.ID}}#teacher-student">{{if $.Campaign.Archived}}补录{{else}}代传{{end}}</a>
             {{if $.CanManage}}<a href="{{$.Roster.QRURL}}?campaign={{$.Campaign.ID}}&amp;student={{.ID}}">下载二维码</a>{{end}}
           </td>
+          {{end}}
         </tr>
       {{end}}</tbody>
     </table>
+    {{else if $members}}<p class="empty-roster">{{if $.StatsStudents}}没有符合条件的成员。{{else}}本期还没有小组成员。{{end}}</p>
     {{else if $.StatsStudents}}<p class="empty-roster">没有符合条件的学生。</p>
     {{else}}<p class="empty-roster">本期还没有学生{{if not .CanManage}}，请联系负责人导入名单{{end}}。</p>{{end}}
     {{end}}

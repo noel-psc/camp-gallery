@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"slices"
+	"strconv"
 	"time"
 
 	"sweet-camp/internal/collaborative"
@@ -11,15 +12,20 @@ import (
 
 func (a *App) finishCollaborativeUpload(w http.ResponseWriter, r *http.Request, target collaborativeUploadTarget, saved []collaborative.Asset, autoDraft bool) {
 	if target.IsTeacher {
+		action := "教师代传素材"
+		if target.Campaign.Historical {
+			action = "提交站点作品"
+			target.RedirectURL += "&station=" + strconv.FormatInt(target.StationID, 10)
+		}
 		for _, item := range saved {
-			a.audit(r, "collaborative", target.Campaign.ID, "教师代传素材", item.ID)
+			a.audit(r, "collaborative", target.Campaign.ID, action, item.ID)
 		}
 	}
 	warning := ""
 	if target.AllowAutoDraft && autoDraft {
 		if err := a.appendAssetsToDraft(r.Context(), target.Campaign.ID, target.StationID, saved, a.now()); err != nil {
 			a.logger.Warn("auto append draft failed", "station_id", target.StationID, "error", err)
-			warning = "请到「作品」核对并补选，无需重新上传。"
+			warning = "请到收件页核对并补选，无需重新上传。"
 		}
 	}
 	if wantsJSON(r) {

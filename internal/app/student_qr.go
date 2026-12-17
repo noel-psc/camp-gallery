@@ -48,7 +48,7 @@ func (a *App) individualQRZip(w http.ResponseWriter, r *http.Request) {
 
 func (a *App) collaborativeAdminQRZip(w http.ResponseWriter, r *http.Request) {
 	camp, ok := a.collaborativeAdminCampaignFromQuery(w, r)
-	if !ok || !a.collaborativeAdminRequireManage(w, r, camp.ID) {
+	if !ok || !a.collaborativeAdminRequireStudentQR(w, r, camp) {
 		return
 	}
 	q, id, ok := a.qrFilters(w, r, camp.GroupCount)

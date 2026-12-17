@@ -14,7 +14,7 @@ import (
 	"sweet-camp/internal/session"
 )
 
-const Version = 16
+const Version = 17
 
 const teacherRolesSchema = `CREATE TABLE IF NOT EXISTS teacher_roles (
  teacher_id INTEGER NOT NULL REFERENCES teachers(id), kind TEXT NOT NULL CHECK(kind IN ('collaborative','individual')),
@@ -239,6 +239,11 @@ PRAGMA user_version=10;`); err != nil {
 		}
 		if _, err := tx.Exec(`PRAGMA user_version=16`); err != nil {
 			return fail(err)
+		}
+	}
+	if migrated < 17 {
+		if err := migrateStationSubmissions(tx); err != nil {
+			return fail(fmt.Errorf("更新分站提交说明: %w", err))
 		}
 	}
 	if err := tx.Commit(); err != nil {

@@ -32,7 +32,7 @@
 <nav class="course-nav" aria-label="活动导航">
   <a href="/admin/projects">研学项目</a>
   <a href="/admin/projects/{{.ProjectID}}">期次与资料</a>
-  <a class="course-manage" href="{{rosterURL .Kind .ID}}">教师管理</a>
+  <a class="course-manage" href="{{.ManagementURL}}">教师管理</a>
 </nav>
 {{end}}
 
@@ -51,9 +51,14 @@
   </div>
   {{$group := eq .Kind "collaborative"}}
   <nav class="period-tabs" aria-label="本期导航">
+    {{if .Historical}}
+    <a href="{{.ManagementURL}}" {{if eq $.ActiveNav "inbox" "upload" "exports"}}aria-current="page"{{end}}>站点提交</a>
+    {{else}}
     <a href="{{rosterURL .Kind .ID}}" {{if eq $.ActiveNav "students"}}aria-current="page"{{end}}>学生</a>
     <a href="{{if $group}}/admin/collaborative/inbox?campaign={{.ID}}{{else}}/admin?activity={{.ID}}&amp;view=works{{end}}" {{if eq $.ActiveNav "works" "inbox" "upload" "exports"}}aria-current="page"{{end}}>作品</a>
+    {{end}}
     {{if $group}}<a href="/admin/collaborative/publish?campaign={{.ID}}" {{if eq $.ActiveNav "publish"}}aria-current="page"{{end}}>展示</a>{{end}}
+    {{if .Historical}}<a href="{{rosterURL .Kind .ID}}" {{if eq $.ActiveNav "students"}}aria-current="page"{{end}}>小组成员</a>{{end}}
     {{if $.CanManage}}
     <a href="{{if $.Staff}}/admin/team?kind={{.Kind}}&amp;activity_id={{.ID}}{{else if $group}}/admin/collaborative/campaigns?campaign={{.ID}}{{else}}/admin/activities?activity={{.ID}}{{end}}" {{if eq $.ActiveNav "activities" "team" "campaigns" "stations" "groups"}}aria-current="page"{{end}}>设置</a>
     {{end}}

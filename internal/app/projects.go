@@ -291,7 +291,10 @@ func (a *App) saveProject(r *http.Request, id int64) (string, error) {
 		// Legacy create routes always start a standalone project. Reassign this new,
 		// uncommitted session before any upload or permission can reference it.
 		var temporary int64
-		if err := tx.QueryRowContext(ctx, `SELECT project_id FROM project_sessions WHERE kind=? AND activity_id=?`, kind, activity).Scan(&temporary); err != nil {
+		period := periodNav{Kind: kind, ID: activity}
+		if err := tx.QueryRowContext(ctx, `SELECT s.project_id,coalesce(c.historical,0)
+			FROM project_sessions s LEFT JOIN collaborative_sessions c ON s.kind='collaborative' AND c.id=s.activity_id
+			WHERE s.kind=? AND s.activity_id=?`, kind, activity).Scan(&temporary, &period.Historical); err != nil {
 			return "", err
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE project_sessions SET project_id=?,session_no=?,school=?,held_on=?,capacity=?,task=?,story_prompts=? WHERE kind=? AND activity_id=?`, id, number, school, date, capacity, task, kind == "individual" && field("story_prompts") == "1", kind, activity); err != nil {
@@ -304,11 +307,10 @@ func (a *App) saveProject(r *http.Request, id int64) (string, error) {
 			return "", err
 		}
 		a.audit(r, kind, activity, "开设新一期", id)
-		next := rosterURL(kind, activity)
 		if draft {
-			next += fmt.Sprintf("&from_period=%d", rosterPeriod)
+			return rosterURL(kind, activity) + fmt.Sprintf("&from_period=%d", rosterPeriod), nil
 		}
-		return next, nil
+		return period.ManagementURL(), nil
 	default:
 		return invalid("请选择要执行的操作")
 	}

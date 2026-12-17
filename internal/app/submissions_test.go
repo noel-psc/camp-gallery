@@ -55,7 +55,7 @@ func TestIndividualWorksStayPrivateToTheSelectedPeriod(t *testing.T) {
 }
 
 func TestSubmissionFilters(t *testing.T) {
-	s := newTestSite(t)
+	s := newStudentSubmissionSite(t)
 	s.login(t)
 	s.seed(t, 2)
 	s.upload(t, "token-0", identity.Token(), "个人", "a.png", tinyPNG, 200)

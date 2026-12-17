@@ -34,6 +34,15 @@ func (a *App) collaborativeStudentContext(w http.ResponseWriter, r *http.Request
 		a.internal(w, r, err)
 		return collaborative.Student{}, collaborative.Campaign{}, collaborative.Group{}, false
 	}
+	// Legacy links can still read their own work. All writes, including
+	// every chunk operation, enter through this same context.
+	if camp.Historical {
+		if r.Method == http.MethodGet || r.Method == http.MethodHead {
+			return student, camp, collaborative.Group{}, true
+		}
+		a.fail(w, r, http.StatusForbidden, "本期由老师按站提交小组作品，个人作品仅供查看和下载。")
+		return collaborative.Student{}, collaborative.Campaign{}, collaborative.Group{}, false
+	}
 	grp, err := collaborative.GetGroupByNo(r.Context(), a.db, camp.ID, student.GroupNo)
 	if err != nil {
 		a.internal(w, r, err)
@@ -55,35 +64,40 @@ func (a *App) collaborativeStudentSpace(w http.ResponseWriter, r *http.Request) 
 		a.internal(w, r, err)
 		return
 	}
-	var st collaborative.Station
-	if !camp.GroupsOnly {
-		st, err = collaborative.GetStationByNo(r.Context(), a.db, camp.ID, grp.StationNo)
+	sharePath := "/c/" + url.PathEscape(camp.ShareToken)
+	if camp.Historical && len(assetsList) == 0 {
+		http.Redirect(w, r, sharePath, http.StatusSeeOther)
+		return
+	}
+	page := collaborativePage{
+		Title:          "我的作品",
+		Campaign:       camp,
+		SharePath:      sharePath,
+		IsStudentSpace: true,
+		Student:        student,
+		Group:          grp,
+		Assets:         assetsList,
+	}
+	if !camp.Historical {
+		if !camp.GroupsOnly {
+			page.Station, err = collaborative.GetStationByNo(r.Context(), a.db, camp.ID, grp.StationNo)
+			if err != nil {
+				a.internal(w, r, err)
+				return
+			}
+		}
+		err = a.db.QueryRowContext(r.Context(), `SELECT task FROM project_sessions WHERE kind='collaborative' AND activity_id=?`, camp.ID).Scan(&page.SessionTask)
 		if err != nil {
 			a.internal(w, r, err)
 			return
 		}
+		// Native form POSTs need a non-null Origin. Never send the personal URL path.
+		w.Header().Set("Referrer-Policy", "strict-origin")
+		page.Title = student.Name + " · 个人作品空间"
+		page.Editable = camp.Editable(a.now())
+		page.RequestID = identity.Token()
 	}
-	// Native form POSTs need a non-null Origin. Never send the personal URL path.
-	w.Header().Set("Referrer-Policy", "strict-origin")
-	var task string
-	err = a.db.QueryRowContext(r.Context(), `SELECT task FROM project_sessions WHERE kind='collaborative' AND activity_id=?`, camp.ID).Scan(&task)
-	if err != nil {
-		a.internal(w, r, err)
-		return
-	}
-	a.collaborativeRender(w, r, "collaborative_space", collaborativePage{
-		SessionTask:    task,
-		Title:          student.Name + " · 个人作品空间",
-		Campaign:       camp,
-		SharePath:      "/c/" + url.PathEscape(camp.ShareToken),
-		IsStudentSpace: true,
-		Student:        student,
-		Group:          grp,
-		Station:        st,
-		Editable:       camp.Editable(a.now()),
-		Assets:         assetsList,
-		RequestID:      identity.Token(),
-	}, 200)
+	a.collaborativeRender(w, r, "collaborative_space", page, 200)
 }
 
 func (a *App) collaborativeStudentUpload(w http.ResponseWriter, r *http.Request) {

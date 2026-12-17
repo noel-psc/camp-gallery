@@ -72,5 +72,5 @@
 {{define "collaborative_tools"}}
   <a class="collaborative-nav-aux" href="{{.SharePath}}/book">班级纪念册</a>
   <a class="collaborative-nav-aux" href="{{.PresentURL .Current.Station.StationNo}}">课堂投屏</a>
-  {{if not .Period}}<a class="collaborative-nav-aux" href="{{rosterURL "collaborative" .Campaign.ID}}">老师管理</a>{{end}}
+  {{if and (not .Period) (not .Campaign.Historical)}}<a class="collaborative-nav-aux" href="{{rosterURL "collaborative" .Campaign.ID}}">老师管理</a>{{end}}
 {{end}}

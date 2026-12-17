@@ -26,12 +26,16 @@
       <h1>本期进度</h1>
       <span id="live-status" class="editor-detail" role="status" data-live-campaign="{{.Campaign.ID}}">刷新查看进度</span>
     </div>
+    {{if .Campaign.Historical}}
+    {{template "station-totals" .Live}}
+    {{else}}
     <div class="editor-totals">
       <span>已交 <strong data-live-submitted>{{.Live.Submitted}}</strong> / <strong data-live-students>{{.Live.Students}}</strong> 人</span>
       <span data-live-groups>{{.Live.GroupPublished}} / {{.Live.GroupCount}} 组已发布</span>
       <span>素材共 <strong data-live-works>{{.Live.Works}}</strong> 件</span>
       {{range .Live.Stations}}{{if .Camp}}<span>全营上传 <strong data-live-camp-assets>{{.Assets}}</strong> 件</span>{{end}}{{end}}
     </div>
+    {{end}}
     <details>
       <summary>各组发布进度</summary>
       <ul class="editor-stations">
@@ -39,8 +43,10 @@
         {{$progress := index $.Progress .Station.ID}}
         <li data-live-station="{{.Station.ID}}">
           <strong>{{if $progress.Camp}}全营成果{{else}}{{.Group.Name}}{{end}}{{if not $.Campaign.GroupsOnly}} · {{.Station.Name}}{{end}}</strong>
+          {{if $.Campaign.Historical}}{{template "station-state" $progress}}{{else}}
           <span class="editor-detail" data-station-count>{{if not $progress.Camp}}已交 {{$progress.Submitted}} / {{$progress.Students}} 人 · {{else}}全营上传 {{end}}{{$progress.Assets}} 件</span>
           <span data-station-edition>{{if $progress.Version}}已发布第{{$progress.Version}}版{{else}}未发布{{end}}</span>
+          {{end}}
         </li>
         {{end}}
       </ul>

@@ -28,7 +28,7 @@ type collaborativeUploadTarget struct {
 
 func (a *App) resolveCollaborativeUploadTarget(ctx context.Context, target *collaborativeUploadTarget, getField func(string) string) (int, string) {
 	if target.RequireBackfillConfirm && getField("backfill_confirm") != "1" {
-		return 403, "本期活动已归档，请刷新教师代传页，勾选“确认补录到本期活动”后再提交。"
+		return 403, "本期活动已归档，请刷新提交页，勾选“确认补录到本期活动”后再提交。"
 	}
 	if !target.IsTeacher {
 		return 0, ""

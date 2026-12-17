@@ -35,7 +35,7 @@ func collaborativeInboxAsset(t *testing.T, s *testSite, camp collaborative.Campa
 }
 
 func TestCollaborativeInboxFilterPageAndReturn(t *testing.T) {
-	s := newTestSite(t)
+	s := newStudentSubmissionSite(t)
 	s.login(t)
 	camp := collaborativeDefaultCampaign(t, s.app)
 	students := collaborativeSeedRoster(t, s, camp.ID, 2)
@@ -181,8 +181,14 @@ func TestCollaborativeReassignmentDraftAndPublication(t *testing.T) {
 	check(0, oldID, 0)
 	check(second.GroupID, newID, 2)
 	inbox := s.get(t, fmt.Sprintf("/admin/collaborative/inbox?campaign=%d", camp.ID), 200)
-	if !strings.Contains(inbox, first.GroupName+" · 0 件") || !strings.Contains(inbox, second.GroupName+" · 2 件") {
-		t.Fatal("group picker counts still reflect the original upload location")
+	for _, row := range []struct {
+		student collaborative.Student
+		assets  int
+	}{{first, 0}, {second, 2}} {
+		st := row.student
+		if !strings.Contains(inbox, fmt.Sprintf("%s · 第%d站 %s · %d 件", st.GroupName, st.HistoryOrder, st.StationName, row.assets)) {
+			t.Fatal("station picker counts still reflect the original upload location")
+		}
 	}
 	var group, station int64
 	if err := s.app.db.QueryRow("SELECT group_id,station_id FROM group_assets WHERE id=?", photo).Scan(&group, &station); err != nil || group != first.GroupID || station != oldID {

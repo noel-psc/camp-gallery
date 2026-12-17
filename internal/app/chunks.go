@@ -45,7 +45,7 @@ func (s *chunkStore) owner(w http.ResponseWriter, r *http.Request) (string, http
 			s.fail(w, r, 400, "请选择活动和上传对象")
 			return "", nil
 		}
-		camp, ok := s.collaborativeAdminCampaignFromQuery(w, r)
+		camp, ok := s.collaborativeAdminUploadCampaign(w, r, mode)
 		if !ok {
 			return "", nil
 		}

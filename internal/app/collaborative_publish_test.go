@@ -34,6 +34,7 @@ func TestCollaborativeScenario03DualUploadAndRestartPersistence(t *testing.T) {
 	resp, _ := client.PostForm(srv.URL+"/admin/login", url.Values{"csrf": {csrf}, "username": {"admin"}, "password": {cfg.AdminPassword}})
 	resp.Body.Close()
 
+	useStudentSubmissions(t, app)
 	camp := collaborativeDefaultCampaign(t, app)
 	s := &testSite{app: app, server: srv, client: client, csrf: csrf}
 	students := collaborativeSeedRoster(t, s, camp.ID, 2)
@@ -146,7 +147,7 @@ func selectStudentAsset(t *testing.T, s *testSite, campaignID, stationID int64, 
 }
 
 func TestCollaborativeStudentEditsRequireFreshReview(t *testing.T) {
-	s := newTestSite(t)
+	s := newStudentSubmissionSite(t)
 	s.login(t)
 	camp := collaborativeDefaultCampaign(t, s.app)
 	students := collaborativeSeedRoster(t, s, camp.ID, 2)
@@ -241,7 +242,7 @@ func TestCollaborativeStudentEditsRequireFreshReview(t *testing.T) {
 }
 
 func TestCollaborativeUnselectedStudentWorkNeedsReview(t *testing.T) {
-	s := newTestSite(t)
+	s := newStudentSubmissionSite(t)
 	s.login(t)
 	camp := collaborativeDefaultCampaign(t, s.app)
 	student := collaborativeSeedRoster(t, s, camp.ID, 1)[0]
@@ -274,7 +275,7 @@ func TestCollaborativeUnselectedStudentWorkNeedsReview(t *testing.T) {
 }
 
 func TestCollaborativeScenario04DraftPublishWithdrawAndSnapshots(t *testing.T) {
-	s := newTestSite(t)
+	s := newStudentSubmissionSite(t)
 	s.login(t)
 	camp := collaborativeDefaultCampaign(t, s.app)
 	students := collaborativeSeedRoster(t, s, camp.ID, 1)
@@ -370,6 +371,12 @@ func TestCollaborativeScenario04DraftPublishWithdrawAndSnapshots(t *testing.T) {
 	}
 	s.get(t, fmt.Sprintf("/c/%s/media/%s", camp.ShareToken, pubID), 404)
 
+}
+
+func TestMarchFinaleSections(t *testing.T) {
+	s := newTestSite(t)
+	s.login(t)
+	camp := collaborativeDefaultCampaign(t, s.app)
 	// Yongping 4-section finale publish (big_map, group_photo, greeting_card, gallery)
 	_, mapRes, _ := collaborativeUploadMultipart(t, s.client, fmt.Sprintf("%s/admin/collaborative/upload?campaign=%d&mode=camp", s.server.URL, camp.ID), map[string]string{
 		"csrf": s.csrf, "request_id": identity.Token(), "title": "全营路线大图",
@@ -418,7 +425,7 @@ func TestCollaborativeScenario04DraftPublishWithdrawAndSnapshots(t *testing.T) {
 }
 
 func TestCollaborativeScenario05AuthIDORAndLifecycle(t *testing.T) {
-	s := newTestSite(t)
+	s := newStudentSubmissionSite(t)
 	camp := collaborativeDefaultCampaign(t, s.app)
 	students := collaborativeSeedRoster(t, s, camp.ID, 2)
 

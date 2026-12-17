@@ -86,6 +86,42 @@
 .editor-preview .collaborative-prose { font-size: 1rem; }
 .editor-preview .collaborative-media-item img { aspect-ratio: auto; object-fit: contain; }
 
+.station-totals { gap: 4px 18px; font-variant-numeric: tabular-nums; }
+#editor-inbox .station-totals { margin-block: 8px 18px; }
+.station-totals strong { color: var(--collaborative-crimson-deep); }
+.station-collection {
+  list-style: none; margin: 0 0 32px; padding: 0;
+  display: grid; gap: 0 28px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px),1fr));
+}
+.station-collection li {
+  padding: 14px 0; border-top: 1px solid var(--rule);
+  display: grid; grid-template-columns: minmax(0,1fr) auto;
+  align-items: center; gap: 5px 14px;
+}
+.station-destination { display: flex; align-items: baseline; gap: 2px 12px; flex-wrap: wrap; }
+.station-destination span { color: var(--ink-soft); font-size: 15px; }
+.station-destination strong { font-size: 18px; }
+.station-state { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 14px; color: var(--ink-soft); }
+.station-collection [data-received="true"] [data-station-count], .station-finale strong { color: var(--collaborative-green-deep); font-weight: 650; }
+.station-collection [data-received="false"]:not(.station-finale) [data-station-count] { color: var(--collaborative-crimson-deep); font-weight: 650; }
+.station-actions { grid-area: 1 / 2 / 3; display: flex; gap: 8px; }
+.station-actions a { min-height: 44px; }
+.station-collection [data-received="true"] .collaborative-btn { background: white; border-color: currentColor; color: var(--collaborative-green-deep); }
+.station-collection [data-received="true"] .collaborative-btn:hover { background: var(--collaborative-green); }
+.station-picker summary { width: fit-content; cursor: pointer; font-weight: 600; min-height: 44px; padding-block: 9px; color: var(--collaborative-green-deep); }
+#received { scroll-margin-top: 12px; }
+@media (max-width: 485px) {
+  .station-collection li { column-gap: 6px; }
+  .station-actions { gap: 5px; }
+  .station-actions :is(.teacher-action, .collaborative-btn) { font-size: 14px; padding: 7px 9px; }
+  .station-destination { gap: 2px 8px; }
+  .station-destination strong { font-size: 16px; }
+  .station-state { column-gap: 8px; }
+}
+@media (max-width: 359px) {
+  .station-actions { flex-direction: column-reverse; }
+}
+
 /* The selection bar stays within the current page, above the actual works. */
 .work-filters { margin-block: 14px; }
 .editor-filters { display: flex; align-items: center; gap: 8px; margin-block: 10px 16px; }

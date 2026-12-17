@@ -38,12 +38,15 @@ var ErrOptimisticLock = errors.New("草稿或所选素材已更新，请刷新�
 var ErrAssetMissing = errors.New("所选素材已移除或不再属于本组，请刷新后核对草稿")
 var ErrAssetNotReviewed = errors.New("请先将新选的学生作品加入草稿并保存，核对内容后再发布")
 
-// A group can only use its current students' work. A camp showcase can
-// intentionally collect personal work from any group in the same session.
+// A March group uses only its own station. The shared finale can collect
+// work across stations. Ordinary courses can still share teacher materials.
 const collaborativeDraftAssetSQL = AssetLocationSQL + `
 	JOIN session_showcases sh ON sh.id=? AND sh.campaign_id=a.campaign_id
 	WHERE a.campaign_id=? AND a.deleted_by_student=0
-		AND (a.student_id IS NULL OR sh.scope='camp' OR (sh.group_id=g.id AND sh.station_id=st.id))`
+		AND (sh.scope='camp'
+			OR (sh.station_id=st.id AND (sh.group_id=g.id OR (a.scope='group' AND a.group_id IS NULL AND a.student_id IS NULL)))
+			OR (a.student_id IS NULL AND NOT EXISTS (
+				SELECT 1 FROM collaborative_sessions c WHERE c.id=a.campaign_id AND c.historical=1)))`
 
 func collaborativePublishAsset(ctx context.Context, tx *sql.Tx, showcaseID, campaignID, assetID int64) (Asset, error) {
 	var a Asset

@@ -4,9 +4,9 @@ import { mountImport } from './roster/import';
 import { mountIndividual } from './roster/individual';
 import { RosterDownloads } from './roster/print';
 
-type Filters = { q: string; class: string; group: string; submission: string };
-type Group = { no: number; name: string; station: string; order: number; submitted: number; total: number };
-type Student = { id: number; name: string; code: string; className: string; group: number; works: number; href: string };
+type Filters = { q: string; class: string; group: string; submission?: string };
+type Group = { no: number; name: string; station: string; order: number; submitted?: number; total: number };
+type Student = { id: number; name: string; code: string; className: string; group: number; works?: number; href?: string };
 type Roster = {
   campaign: number;
   archived: boolean;
@@ -14,16 +14,15 @@ type Roster = {
   groupsOnly: boolean;
   classes: string[];
   groups: Group[];
-  students: Student[];
   total: number;
-  submitted: number;
   filters: Filters;
-  qrURL: string;
-  printVersion?: string;
-};
+} & (
+  | { historical: true; students: Student[] }
+  | { historical: false; students: (Student & { href: string })[]; submitted?: number; qrURL?: string; printVersion?: string }
+);
 
 const path = '/admin/collaborative/students';
-const clear = { q: '', class: '', group: '', submission: '' };
+const clear = { q: '', class: '', group: '' };
 
 function query(campaign: number, filters: Filters) {
   const params = new URLSearchParams({ campaign: String(campaign) });
@@ -56,13 +55,14 @@ function useRoster(initial: Roster, entered: string) {
   useEffect(() => {
     function restore() {
       const p = new URLSearchParams(location.search);
-      const next = { q: p.get('q') || '', class: p.get('class') || '', group: p.get('group') || '', submission: p.get('submission') || '' };
+      const next: Filters = { q: p.get('q') || '', class: p.get('class') || '', group: p.get('group') || '' };
+      if (!initial.historical) next.submission = p.get('submission') || '';
       setSearch(next.q);
       setFilters(next);
     }
     window.addEventListener('popstate', restore);
     return () => window.removeEventListener('popstate', restore);
-  }, []);
+  }, [initial.historical]);
 
   useEffect(() => {
     const status = document.getElementById('live-status')!;
@@ -89,7 +89,7 @@ function useRoster(initial: Roster, entered: string) {
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const data: Roster = await response.json();
         if (controller.signal.aborted || !status.isConnected) return;
-        if (data.archived !== initial.archived || data.canManage !== initial.canManage) {
+        if (data.archived !== initial.archived || data.canManage !== initial.canManage || data.historical !== initial.historical) {
           location.replace(`${path}?${key}`);
           return;
         }
@@ -153,7 +153,7 @@ function StudentEdit({ student, data, csrf, stale }: RowProps) {
     </select></label>
     {stale ? <p className="roster-error" role="alert">请先更新名单，再核对这名学生的姓名和小组。</p> :
       changed ? <p className="roster-error" role="alert">这名学生的信息已变。请核对新信息再修改。</p> :
-      group !== saved.group && <p role="status">个人作品会转入新组，已发布的成果和二维码不变。</p>}
+      !data.historical && group !== saved.group && <p role="status">个人作品会转入新组，已发布的成果和二维码不变。</p>}
     <div className="row-buttons">
       <button className="roster-primary" name="action" value="update_student" disabled={stale || changed}>保存</button>
       {!stale && (changed || dirty ? <button type="button" onClick={() => {
@@ -161,45 +161,50 @@ function StudentEdit({ student, data, csrf, stale }: RowProps) {
         setName(student.name);
         setGroup(student.group);
       }}>{changed ? '载入新信息' : '撤销修改'}</button> :
-        <button className="roster-error" name="action" value="reset_token" formNoValidate
+        !data.historical && <button className="roster-error" name="action" value="reset_token" formNoValidate
           data-confirm={`重置${student.className}的${student.name}（${student.code}）的访问码？原二维码立即失效，作品保留。请重新下载并发送新二维码。`}>重置访问码</button>)}
     </div>
   </form>;
 }
 
-const StudentRow = memo(function StudentRow({ student, data, csrf, stale }: RowProps) {
+const StudentRow = memo(function StudentRow({ student, data, csrf, stale, actions }: RowProps & { actions: boolean }) {
   const [editing, setEditing] = useState(false);
   const group = data.groups[student.group - 1];
-  const id = `campaign=${data.campaign}&student=${student.id}`;
+  const id = !data.historical && `campaign=${data.campaign}&student=${student.id}`;
   return <tr>
     <td className="pupil">
-      <a href={student.href} target="_blank" rel="noopener" aria-label={`查看${student.name}的个人空间`}><strong>{student.name}</strong></a>
+      {data.historical ? <strong>{student.name}</strong> :
+        <a href={student.href} target="_blank" rel="noopener" aria-label={`查看${student.name}的个人空间`}><strong>{student.name}</strong></a>}
       <small>{student.code}</small>
     </td>
     <td className="grade">{student.className}</td>
     <td className="assignment">{group.name}{!data.groupsOnly && ` · 第${group.order}站 ${group.station}`}</td>
-    <td className={student.works ? 'received' : 'outstanding'}>{student.works ? `已交 ${student.works} 件` : '未交'}</td>
-    <td className="student-actions">
-      <a href={`/admin/collaborative/upload?${id}#teacher-student`}>{data.archived ? '补录' : '代传'}</a>
+    {!data.historical && <td className={student.works ? 'received' : 'outstanding'}>{student.works ? `已交 ${student.works} 件` : '未交'}</td>}
+    {actions && <td className="student-actions">
+      {id && <a href={`/admin/collaborative/upload?${id}#teacher-student`}>{data.archived ? '补录' : '代传'}</a>}
       {data.canManage && <details onToggle={event => setEditing(event.currentTarget.open)}>
-        <summary aria-label={`${student.name}的更多操作`}>更多</summary>
+        {data.historical ? <summary aria-label={`编辑${student.name}的姓名和小组`}>编辑</summary> :
+          <summary aria-label={`${student.name}的更多操作`}>更多</summary>}
         {editing && <div className="student-edit">
-          <a href={`${data.qrURL}?${id}`}>下载二维码</a>
+          {!data.historical && data.qrURL && <a href={`${data.qrURL}?${id}`}>下载二维码</a>}
           {!data.archived && <StudentEdit student={student} data={data} csrf={csrf} stale={stale} />}
         </div>}
       </details>}
-    </td>
+    </td>}
   </tr>;
 });
 
 function Classroom({ initial, entered, csrf }: { initial: Roster; entered: string; csrf: string }) {
   const { data, rows, filters, key, select, pending, failed, retryLoad, accept, search, setSearch } = useRoster(initial, entered);
   const changed = rows !== data.students;
+  const actions = !data.historical || (data.canManage && !data.archived);
   const busy = pending || data.filters.q !== filters.q || data.filters.class !== filters.class ||
-    data.filters.group !== filters.group || data.filters.submission !== filters.submission;
+    data.filters.group !== filters.group || (data.filters.submission ?? '') !== (filters.submission ?? '');
   const dirty = search !== filters.q;
   const unavailable = busy || failed || changed || dirty || !rows.length;
-  const states = [['', '全部', data.total], ['missing', '未交', data.total - data.submitted], ['submitted', '已交', data.submitted]] as const;
+  const states = data.historical ? null : [
+    ['', '全部', data.total], ['missing', '未交', data.total - (data.submitted ?? 0)], ['submitted', '已交', data.submitted ?? 0],
+  ] as const;
   const filtered = Object.values(filters).some(Boolean) || dirty;
   function change(values: Partial<Filters>) {
     select({ ...filters, q: search.trim(), ...values });
@@ -211,7 +216,7 @@ function Classroom({ initial, entered, csrf }: { initial: Roster; entered: strin
       change({});
     }}>
       <input type="hidden" name="campaign" value={data.campaign} />
-      <input type="hidden" name="submission" value={filters.submission} />
+      {!data.historical && <input type="hidden" name="submission" value={filters.submission ?? ''} />}
       <div className="lookup">
         <div className="search-box">
           <input type="search" name="q" aria-label="姓名、编号或班级" placeholder="姓名、编号或班级" maxLength={80} value={search} onChange={e => setSearch(e.target.value)} />
@@ -222,31 +227,37 @@ function Classroom({ initial, entered, csrf }: { initial: Roster; entered: strin
           {filters.class && !data.classes.includes(filters.class) && <option value={filters.class}>{filters.class}</option>}
           {data.classes.map(cls => <option key={cls} value={cls}>{cls}</option>)}
         </select>
-        <select name="group" aria-label="按小组筛选" title="已交人数 / 全组人数" value={filters.group} onChange={e => change({ group: e.target.value })}>
+        <select name="group" aria-label="按小组筛选" title={data.historical ? undefined : '已交人数 / 全组人数'} value={filters.group} onChange={e => change({ group: e.target.value })}>
           <option value="">全部小组</option>
-          {data.groups.map(g => <option key={g.no} value={g.no}>{g.name} 已交 {g.submitted}/{g.total}{!data.groupsOnly && ` · ${g.station}`}</option>)}
+          {data.groups.map(g => <option key={g.no} value={g.no}>{g.name}{data.historical ? ` · ${g.station}（${g.total} 人）` :
+            ` 已交 ${g.submitted ?? 0}/${g.total}${data.groupsOnly ? '' : ` · ${g.station}`}`}</option>)}
         </select>
         {filtered && <button className="clear" type="button" onClick={() => select(clear)}>清除筛选</button>}
       </div>
       <div className="roster-tools">
-        <div className="state-tabs" role="group" aria-label="提交状态">
-          {states.map(([value, text, count]) => <button type="button" key={value} aria-pressed={filters.submission === value} onClick={() => change({ submission: value })}>
+        {states ? <div className="state-tabs" role="group" aria-label="提交状态">
+          {states.map(([value, text, count]) => <button type="button" key={value} aria-pressed={(filters.submission ?? '') === value} onClick={() => change({ submission: value })}>
             {text} <b>{busy ? '…' : count}</b>
           </button>)}
-        </div>
-        {data.qrURL && <RosterDownloads disabled={unavailable} rows={rows} count={rows.length} qrURL={data.qrURL}
-          version={data.printVersion ?? ''} checkURL={`${path}?${key}&view=roster`} />}
+        </div> : <strong>共 {busy ? '…' : rows.length} 人</strong>}
+        {data.historical ? data.canManage && <button data-download name="format" value="csv" disabled={unavailable}>导出名单 CSV</button> :
+          data.qrURL && <RosterDownloads disabled={unavailable} rows={data.students} count={rows.length} qrURL={data.qrURL}
+            version={data.printVersion ?? ''} checkURL={`${path}?${key}&view=roster`} />}
       </div>
     </form>}
     <div role="status" className="roster-message">
       {pending ? '正在查找…' : failed ? <>名单未能更新。<button onClick={retryLoad}>重试</button></> :
-        changed ? <>学生信息或提交情况有变，以下是更新前的名单。<button onClick={accept}>更新名单</button></> :
+        changed ? <>{data.historical ? '小组成员' : '学生信息或提交情况'}有变，以下是更新前的名单。<button onClick={accept}>更新名单</button></> :
         dirty ? '按回车或点「搜索」查看结果。' : null}
     </div>
-    {!busy && (rows.length ? <table className="students-table" aria-label="学生名单">
-      <thead><tr><th>学生 / 编号</th><th>班级</th><th>{data.groupsOnly ? '小组' : '小组与站点'}</th><th>提交情况</th><th>操作</th></tr></thead>
-      <tbody>{rows.map(student => <StudentRow key={student.id} student={student} data={data} csrf={csrf} stale={changed || failed} />)}</tbody>
-    </table> : <p className="empty-roster">{filters.submission === 'missing' && data.total ? '这些学生都交齐了。' : filtered ? '没有符合条件的学生。' : data.canManage ? '本期还没有学生。' : '本期还没有学生，请联系负责人导入名单。'}</p>)}
+    {!busy && (rows.length ? <table className="students-table" aria-label={data.historical ? '小组成员' : '学生名单'}>
+      <thead><tr>
+        <th>{data.historical ? '姓名' : '学生'} / 编号</th><th>班级</th><th>{data.groupsOnly ? '小组' : '小组与站点'}</th>
+        {!data.historical && <th>提交情况</th>}{actions && <th>操作</th>}
+      </tr></thead>
+      <tbody>{rows.map(student => <StudentRow key={student.id} student={student} data={data} csrf={csrf} stale={changed || failed} actions={actions} />)}</tbody>
+    </table> : <p className="empty-roster">{data.historical ? (filtered ? '没有符合条件的成员。' : '本期还没有小组成员。') :
+      filters.submission === 'missing' && data.total ? '这些学生都交齐了。' : filtered ? '没有符合条件的学生。' : data.canManage ? '本期还没有学生。' : '本期还没有学生，请联系负责人导入名单。'}</p>)}
   </>;
 }
 

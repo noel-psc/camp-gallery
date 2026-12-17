@@ -69,7 +69,7 @@
     <header class="wb-period">
       <h1>{{$.Title}}{{if .Archived}}（已归档）{{end}}</h1>
       {{if $.Staff}}
-      <a href="{{rosterURL .Kind .ID}}">返回学生名单</a>
+      <a href="{{$.Period.ManagementURL}}">{{if $.Period.Historical}}返回站点提交{{else}}返回学生名单{{end}}</a>
       {{else}}
       <a href="{{if eq .Kind "collaborative"}}/admin/collaborative/campaigns?campaign={{else}}/admin/activities?activity={{end}}{{.ID}}">返回本期设置</a>
       <a href="/admin/team">管理教师账号</a>

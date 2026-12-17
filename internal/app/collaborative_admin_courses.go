@@ -130,7 +130,8 @@ func (a *App) collaborativeAdminCampaigns(w http.ResponseWriter, r *http.Request
 				return
 			}
 			a.audit(r, "collaborative", newID, "新建活动", 0)
-			http.Redirect(w, r, fmt.Sprintf("/admin/collaborative/students?campaign=%d&notice=%s", newID, url.QueryEscape("协作活动已创建")), 303)
+			period := periodNav{Kind: "collaborative", ID: newID, Historical: cfg.Historical}
+			http.Redirect(w, r, period.ManagementURL()+"&notice="+url.QueryEscape("协作活动已创建"), 303)
 			return
 		default:
 			a.fail(w, r, 400, "无效操作")

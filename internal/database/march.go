@@ -84,6 +84,28 @@ func migrateMarchCourse(tx *sql.Tx) error {
 	return migrateMarchTitle(tx)
 }
 
+// Replace only the old built-in participation instructions, never teacher edits.
+func migrateStationSubmissions(tx *sql.Tx) error {
+	course := collaborative.NewCampaign(collaborative.Course{Historical: true})
+	withoutFinale := collaborative.NewCampaign(collaborative.Course{Historical: true, NoFinale: true})
+	if _, err := tx.Exec(`UPDATE collaborative_sessions SET about_method=CASE about_method
+		WHEN ?1 THEN ?2 WHEN ?3 THEN ?4 ELSE about_method END,
+		about_guide=CASE about_guide WHEN ?5 THEN ?6 ELSE about_guide END
+		WHERE historical=1 AND (about_method IN (?1,?3) OR about_guide=?5)`,
+		"全营设置 10 个活动节点与 9 个学生小组（前 9 站每站对应 1 组，第 10 站永坪为全营共同终点）。每位同学拥有独立个人二维码，先由本人或老师上传素材，再经老师整理并发布到公开路线。", course.AboutMethod,
+		"前 9 站各由一个小组完成任务，永坪为教学站。学生扫描个人二维码上传素材，老师整理后按组发布成果。", withoutFinale.AboutMethod,
+		"学生与家长扫描个人码即可查看小组与站点、上传作品或回看下载（开放期结束后自动转为只读）；教师可通过“老师管理”登录后台完成名单导入、代传、草稿编辑、发布与投屏。", course.AboutGuide); err != nil {
+		return err
+	}
+	// Completed archives may contain personal QR codes. Expire the cached ZIP,
+	// leaving its source materials and all other courses untouched.
+	_, err := tx.Exec(`UPDATE jobs SET updated_at=min(updated_at,unixepoch()-86400)
+		WHERE kind='export' AND scope='collaborative' AND state='done'
+		AND activity_id IN (SELECT id FROM collaborative_sessions WHERE historical=1);
+		PRAGMA user_version=17;`)
+	return err
+}
+
 // Replace the course name inside teacher-edited copy, never the surrounding
 // text, the organizer's name on its own, or a student's work.
 func migrateMarchTitle(tx *sql.Tx) error {

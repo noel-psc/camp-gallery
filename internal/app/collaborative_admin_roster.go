@@ -3,6 +3,7 @@ package app
 import (
 	"crypto/sha256"
 	"database/sql"
+	"encoding/csv"
 	"errors"
 	"fmt"
 	"io"
@@ -14,6 +15,7 @@ import (
 
 	"sweet-camp/internal/access"
 	"sweet-camp/internal/collaborative"
+	"sweet-camp/internal/export"
 	"sweet-camp/internal/identity"
 	"sweet-camp/internal/individual"
 	"sweet-camp/internal/roster"
@@ -29,14 +31,15 @@ type collaborativeRoster struct {
 	Period       int             `json:"period"`
 	Archived     bool            `json:"archived"`
 	CanManage    bool            `json:"canManage"`
+	Historical   bool            `json:"historical"`
 	GroupsOnly   bool            `json:"groupsOnly"`
 	Classes      []string        `json:"classes"`
 	Groups       []rosterGroup   `json:"groups"`
 	Students     []rosterStudent `json:"students"`
 	Total        int             `json:"total"`
-	Submitted    int             `json:"submitted"`
+	Submitted    int             `json:"submitted,omitempty"`
 	Filters      rosterFilters   `json:"filters"`
-	QRURL        string          `json:"qrURL"`
+	QRURL        string          `json:"qrURL,omitempty"`
 	PrintVersion string          `json:"printVersion,omitempty"`
 }
 
@@ -46,7 +49,7 @@ type rosterGroup struct {
 	Station   string `json:"station"`
 	Order     int    `json:"order"`
 	Total     int    `json:"total"`
-	Submitted int    `json:"submitted"`
+	Submitted int    `json:"submitted,omitempty"`
 }
 
 type rosterStudent struct {
@@ -55,15 +58,15 @@ type rosterStudent struct {
 	Code      string `json:"code"`
 	ClassName string `json:"className"`
 	Group     int    `json:"group"`
-	Works     int    `json:"works"`
-	Href      string `json:"href"`
+	Works     int    `json:"works,omitempty"`
+	Href      string `json:"href,omitempty"`
 }
 
 type rosterFilters struct {
 	Q          string `json:"q"`
 	Class      string `json:"class"`
 	Group      string `json:"group"`
-	Submission string `json:"submission"`
+	Submission string `json:"submission,omitempty"`
 }
 
 func (a *App) collaborativeAdminStudentTemplate(w http.ResponseWriter, r *http.Request) {
@@ -85,6 +88,14 @@ func (a *App) collaborativeAdminStudents(w http.ResponseWriter, r *http.Request)
 	exportCSV := r.Method == http.MethodGet && q.Get("format") == "csv"
 	printCheck := r.Method == http.MethodHead && q.Get("view") == "roster"
 	refresh := printCheck || r.Method == http.MethodGet && q.Get("view") == "roster"
+	if camp.Historical {
+		// Old links may still carry a personal submission filter.
+		q.Del("submission")
+		if printCheck || r.Method == http.MethodPost && r.FormValue("action") == "reset_token" {
+			a.fail(w, r, http.StatusForbidden, "本期不支持此操作")
+			return
+		}
+	}
 	var page collaborativePage
 	var err error
 	switch {
@@ -99,7 +110,11 @@ func (a *App) collaborativeAdminStudents(w http.ResponseWriter, r *http.Request)
 		page.CanManage = access.CanManage(r.Context(), "collaborative", camp.ID)
 		page.Groups, err = collaborative.ListGroups(r.Context(), a.db, camp.ID)
 	default:
-		page, err = a.collaborativeAdminBasePage(r.Context(), camp, "students", "学生名单 · "+camp.Title)
+		title := "学生名单"
+		if camp.Historical {
+			title = "小组成员"
+		}
+		page, err = a.collaborativeAdminBasePage(r.Context(), camp, "students", title+" · "+camp.Title)
 	}
 	if err != nil {
 		a.internal(w, r, err)
@@ -198,7 +213,11 @@ func (a *App) collaborativeAdminStudents(w http.ResponseWriter, r *http.Request)
 					page.Preview = &prev
 				}
 			} else {
-				msg := fmt.Sprintf("导入完成：新增 %d 人，更新 %d 人，保留原码 %d 人", added, updated, kept)
+				unchanged := "保留原码"
+				if camp.Historical {
+					unchanged = "信息不变"
+				}
+				msg := fmt.Sprintf("导入完成：新增 %d 人，更新 %d 人，%s %d 人", added, updated, unchanged, kept)
 				a.audit(r, "collaborative", camp.ID, "导入名单", 0)
 				http.Redirect(w, r, fmt.Sprintf("/admin/collaborative/students?campaign=%d&notice=%s", camp.ID, url.QueryEscape(msg)), 303)
 				return
@@ -227,7 +246,11 @@ func (a *App) collaborativeAdminStudents(w http.ResponseWriter, r *http.Request)
 					}
 				} else {
 					a.audit(r, "collaborative", camp.ID, "新增学生", 0)
-					http.Redirect(w, r, fmt.Sprintf("/admin/collaborative/students?campaign=%d&notice=%s", camp.ID, url.QueryEscape("已新增学生并生成个人二维码")), 303)
+					msg := "已新增学生并生成个人二维码"
+					if camp.Historical {
+						msg = "已新增小组成员"
+					}
+					http.Redirect(w, r, fmt.Sprintf("/admin/collaborative/students?campaign=%d&notice=%s", camp.ID, url.QueryEscape(msg)), 303)
 					return
 				}
 			}
@@ -262,7 +285,11 @@ func (a *App) collaborativeAdminStudents(w http.ResponseWriter, r *http.Request)
 					return
 				}
 				a.audit(r, "collaborative", camp.ID, "修改学生", sid)
-				http.Redirect(w, r, fmt.Sprintf("/admin/collaborative/students?campaign=%d&notice=%s", camp.ID, url.QueryEscape("学生信息已更新，原二维码与已提交作品保留不变")), 303)
+				msg := "学生信息已更新，原二维码与已提交作品保留不变"
+				if camp.Historical {
+					msg = "小组成员信息已更新"
+				}
+				http.Redirect(w, r, fmt.Sprintf("/admin/collaborative/students?campaign=%d&notice=%s", camp.ID, url.QueryEscape(msg)), 303)
 				return
 			}
 		case "reset_token":
@@ -293,21 +320,30 @@ func (a *App) collaborativeAdminStudents(w http.ResponseWriter, r *http.Request)
 		}
 	}
 	if page.Preview == nil {
-		students, err := collaborative.ListStudents(r.Context(), a.db, camp.ID)
+		list := collaborative.ListStudents
+		if camp.Historical {
+			list = collaborative.ListMembers
+		}
+		students, err := list(r.Context(), a.db, camp.ID)
 		if err != nil {
 			a.internal(w, r, err)
 			return
 		}
 		if exportCSV {
 			page.filterRoster(q, students)
-			if err := writeSubmissions(w, camp.Title, nil, page.Students); err != nil {
-				a.logger.Error("export submissions", "error", err)
+			if camp.Historical {
+				err = writeMemberRoster(w, page.Students)
+			} else {
+				err = writeSubmissions(w, camp.Title, nil, page.Students)
+			}
+			if err != nil {
+				a.logger.Error("export roster", "error", err)
 			}
 			return
 		}
 		page.StatsStudents = len(students)
 		view := &collaborativeRoster{
-			Campaign: camp.ID, Archived: camp.Archived, CanManage: page.CanManage, GroupsOnly: camp.GroupsOnly,
+			Campaign: camp.ID, Archived: camp.Archived, CanManage: page.CanManage, Historical: camp.Historical, GroupsOnly: camp.GroupsOnly,
 			Groups: make([]rosterGroup, len(page.Groups)), Classes: []string{}, Students: make([]rosterStudent, 0, len(students)),
 		}
 		view.School, view.Period = page.Campaign.School, page.Campaign.SessionNo
@@ -320,12 +356,12 @@ func (a *App) collaborativeAdminStudents(w http.ResponseWriter, r *http.Request)
 		for i, g := range page.Groups {
 			view.Groups[i] = rosterGroup{No: g.GroupNo, Name: g.Name, Station: g.StationName, Order: g.HistoryOrder}
 		}
-		if page.CanManage && len(students) > 0 {
+		if !camp.Historical && page.CanManage && len(students) > 0 {
 			view.QRURL = "/admin/collaborative/qr-zip"
 		}
 		page.Roster = view
 		page.filterRoster(q, students)
-		if page.CanManage && len(view.Students) != 0 {
+		if view.QRURL != "" && len(view.Students) != 0 {
 			h := sha256.New()
 			for i := range view.Students {
 				s := &view.Students[i]
@@ -396,13 +432,33 @@ func (page *collaborativePage) filterRoster(q url.Values, students []collaborati
 			page.Students = append(page.Students, *st)
 			continue
 		}
-		view.Students = append(view.Students, rosterStudent{
-			ID: st.ID, Name: st.Name, Code: st.StudentCode, ClassName: st.ClassName,
-			Group: st.GroupNo, Works: st.AssetCount, Href: "/m/" + url.PathEscape(st.Token),
-		})
+		student := rosterStudent{ID: st.ID, Name: st.Name, Code: st.StudentCode, ClassName: st.ClassName, Group: st.GroupNo}
+		if !view.Historical {
+			student.Works = st.AssetCount
+			student.Href = "/m/" + url.PathEscape(st.Token)
+		}
+		view.Students = append(view.Students, student)
 	}
 	if view != nil {
 		view.Filters = filters
 		slices.Sort(view.Classes)
 	}
+}
+
+// Match the four import columns so a teacher can edit and re-import the list.
+func writeMemberRoster(w http.ResponseWriter, members []collaborative.Student) error {
+	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="members.csv"`)
+	w.Header().Set("Cache-Control", "no-store")
+	if _, err := io.WriteString(w, "\xef\xbb\xbf班级,学号或编号,姓名,小组号\n"); err != nil {
+		return err
+	}
+	out := csv.NewWriter(w)
+	for _, s := range members {
+		if err := out.Write([]string{export.Cell(s.ClassName), export.Cell(s.StudentCode), export.Cell(s.Name), strconv.Itoa(s.GroupNo)}); err != nil {
+			return err
+		}
+	}
+	out.Flush()
+	return out.Error()
 }

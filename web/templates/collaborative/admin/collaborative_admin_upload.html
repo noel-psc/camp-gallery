@@ -1,22 +1,28 @@
 {{define "content"}}
 <link rel="stylesheet" href="{{asset "collaborative-space.css"}}">
 {{$limits := .UploadLimits}}
-<section class="camp-proxy" data-upload-limits data-campaign="{{.Campaign.ID}}"
+{{$station := .Campaign.Historical}}
+{{$groupLabel := "小组上传"}}{{$campLabel := "全营上传"}}
+{{if $station}}{{$groupLabel = "小组站点"}}{{$campLabel = "全营成果"}}{{end}}
+<section class="camp-proxy" data-upload-limits data-campaign="{{.Campaign.ID}}" {{if $station}}data-station-upload{{end}}
          data-formats="{{$limits.Formats}}" data-max-files="{{$limits.MaxFiles}}"
          data-max-image-mb="{{$limits.MaxImageMB}}" data-max-video-mb="{{$limits.MaxVideoMB}}" data-max-doc-mb="{{$limits.MaxDocMB}}"
          data-max-text-chars="{{.Campaign.MaxTextChars}}" data-max-submit-images="{{.Campaign.MaxSubmitImages}}"
          data-max-submit-videos="{{.Campaign.MaxSubmitVideos}}" data-max-submit-mb="{{.Campaign.MaxSubmitMB}}" data-timeout-ms="{{.UploadTimeoutMS}}">
   <header>
-    <h1>{{if .Campaign.Archived}}补录素材{{else}}教师代传{{end}}</h1>
-    <a class="collaborative-btn collaborative-btn-soft" href="/admin/collaborative/inbox?campaign={{.Campaign.ID}}">返回作品</a>
+    <h1>{{if $station}}按站点提交{{else if .Campaign.Archived}}补录素材{{else}}教师代传{{end}}</h1>
+    <a class="collaborative-btn collaborative-btn-soft" href="/admin/collaborative/inbox?campaign={{.Campaign.ID}}">{{if $station}}返回站点列表{{else}}返回作品{{end}}</a>
   </header>
   {{if .Campaign.Archived}}<p>补录的作品不会自动加入草稿，也不会公开发布。</p>{{end}}
+  {{if or (not $station) (not .Campaign.NoFinale)}}
   <nav data-upload-modes aria-label="上传对象">
-    <a href="#teacher-student">个人代传</a>
-    <a href="#teacher-group">小组上传</a>
-    {{if not .Campaign.NoFinale}}<a href="#teacher-camp">全营上传</a>{{end}}
+    {{if not $station}}<a href="#teacher-student">个人代传</a>{{end}}
+    <a href="#teacher-group">{{$groupLabel}}</a>
+    {{if not .Campaign.NoFinale}}<a href="#teacher-camp">{{$campLabel}}</a>{{end}}
   </nav>
+  {{end}}
 
+  {{if not $station}}
   <section id="teacher-student" aria-label="个人代传">
     <form class="collaborative-form camp-upload" method="post" action="/admin/collaborative/upload?campaign={{.Campaign.ID}}&amp;mode=student" enctype="multipart/form-data" data-collaborative-upload-form>
       <fieldset {{if not .Students}}disabled{{end}}>
@@ -44,42 +50,52 @@
     </form>
   </section>
 
-  <section id="teacher-group" aria-label="小组上传">
+  {{end}}
+  <section id="teacher-group" aria-label="{{$groupLabel}}">
     <form class="collaborative-form camp-upload" method="post" action="/admin/collaborative/upload?campaign={{.Campaign.ID}}&amp;mode=group" enctype="multipart/form-data" data-collaborative-upload-form>
       <fieldset>
         <div class="camp-destination">
-          <p>小组共用的作品不计入个人提交。</p>
+          {{if not $station}}<p>小组共用的作品不计入个人提交。</p>{{end}}
           <div data-upload-picker>
-            <label for="collaborative-target-group">交到哪一组？</label>
-            <select id="collaborative-target-group" name="group_id" data-collaborative-group-select required>
-              <option value="">请选择小组</option>
+            <label for="collaborative-target-group">{{if $station}}提交站点{{else}}交到哪一组？{{end}}</label>
+            <select id="collaborative-target-group" name="group_id" data-collaborative-group-select required {{if $station}}autocomplete="off"{{end}}>
+              <option value="">{{if $station}}请选择站点{{else}}请选择小组{{end}}</option>
               {{range .Groups}}
-              <option value="{{.ID}}" data-group-no="{{.GroupNo}}" {{if eq .ID $.GroupIDFilter}}selected{{end}}>{{.Name}}{{if not $.Campaign.GroupsOnly}} · 第{{.HistoryOrder}}站 {{.StationName}}{{end}}</option>
+              <option value="{{.ID}}" data-group-no="{{.GroupNo}}" {{if eq .ID $.GroupIDFilter}}selected{{end}}>{{if $station}}第{{.HistoryOrder}}站 {{.StationName}} · 第{{.GroupNo}}组{{else}}{{.Name}}{{if not $.Campaign.GroupsOnly}} · 第{{.HistoryOrder}}站 {{.StationName}}{{end}}{{end}}</option>
               {{end}}
             </select>
           </div>
         </div>
         <div class="camp-envelope">
           {{template "teacher-upload-fields" .}}
-          {{if not .Campaign.Archived}}<label class="camp-check"><input type="checkbox" name="auto_draft" value="1">同时加入小组草稿</label>{{end}}
-          <div data-upload-actions><button type="submit" class="collaborative-btn">上传到小组</button></div>
+          {{if not .Campaign.Archived}}
+          <label class="camp-check"><input type="checkbox" name="auto_draft" value="1" {{if $station}}checked{{end}}>{{if $station}}自动加入本站草稿（不公开）{{else}}同时加入小组草稿{{end}}</label>
+          {{end}}
+          <div data-upload-actions><button type="submit" class="collaborative-btn">{{if $station}}提交到本站{{else}}上传到小组{{end}}</button></div>
         </div>
       </fieldset>
     </form>
   </section>
 
   {{if not .Campaign.NoFinale}}
-  <section id="teacher-camp" aria-label="全营上传">
+  <section id="teacher-camp" aria-label="{{$campLabel}}">
     <form class="collaborative-form camp-upload" method="post" action="/admin/collaborative/upload?campaign={{.Campaign.ID}}&amp;mode=camp" enctype="multipart/form-data" data-collaborative-upload-form>
       <fieldset>
         <div class="camp-destination">
+          {{if $station}}
+          <strong>第{{.Station.HistoryOrder}}站 {{.Station.Name}} · 全营成果</strong>
+          <p>在这里提交全营合影、成果地图或活动记录。</p>
+          {{else}}
           <p>全营合影、活动记录等放在这里，不计入个人提交。</p>
           {{if not .Campaign.GroupsOnly}}<strong>全营成果 · 第 {{.Campaign.FinaleOrder}} 站</strong>{{end}}
+          {{end}}
         </div>
         <div class="camp-envelope">
           {{template "teacher-upload-fields" .}}
-          {{if not .Campaign.Archived}}<label class="camp-check"><input type="checkbox" name="auto_draft" value="1">同时加入全营草稿</label>{{end}}
-          <div data-upload-actions><button type="submit" class="collaborative-btn">上传到全营</button></div>
+          {{if not .Campaign.Archived}}
+          <label class="camp-check"><input type="checkbox" name="auto_draft" value="1" {{if $station}}checked{{end}}>{{if $station}}自动加入全营草稿（不公开）{{else}}同时加入全营草稿{{end}}</label>
+          {{end}}
+          <div data-upload-actions><button type="submit" class="collaborative-btn">{{if $station}}提交全营成果{{else}}上传到全营{{end}}</button></div>
         </div>
       </fieldset>
     </form>

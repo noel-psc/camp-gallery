@@ -34,7 +34,7 @@ func getCollaborativeRoster(t *testing.T, s *testSite, path string) collaborativ
 }
 
 func TestCollaborativeRosterViewFiltersAndExports(t *testing.T) {
-	s := newTestSite(t)
+	s := newStudentSubmissionSite(t)
 	s.login(t)
 	camp := collaborativeDefaultCampaign(t, s.app)
 	if _, err := s.app.db.Exec(`UPDATE project_sessions SET school='示例小学',session_no=7 WHERE kind='collaborative' AND activity_id=?`, camp.ID); err != nil {
@@ -83,7 +83,7 @@ func TestCollaborativeRosterViewFiltersAndExports(t *testing.T) {
 }
 
 func TestCollaborativeRosterViewImportForms(t *testing.T) {
-	s := newTestSite(t)
+	s := newStudentSubmissionSite(t)
 	s.login(t)
 	s.seed(t, 1)
 	child := collaborativeSeedRoster(t, s, 1, 1)[0]
@@ -102,7 +102,7 @@ func TestCollaborativeRosterViewImportForms(t *testing.T) {
 }
 
 func TestCollaborativeRosterViewTeacherScope(t *testing.T) {
-	admin := newTestSite(t)
+	admin := newStudentSubmissionSite(t)
 	const path = "/admin/collaborative/students?campaign=1"
 	admin.get(t, path+"&view=roster", 303)
 	admin.login(t)

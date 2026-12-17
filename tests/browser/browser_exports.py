@@ -23,7 +23,6 @@ def check_exports(browser, base, password):
     page.get_by_role('button', name='确认导入名单').click()
     expect(page.locator('tbody')).to_contain_text('小禾')
 
-    works = page.locator('.period-tabs').get_by_role('link', name='作品')
     history = page.get_by_role('link', name='下载记录')
     rows = page.locator('.exports li')
     for scope, manifest, text in [
@@ -34,10 +33,10 @@ def check_exports(browser, base, password):
             page.click('.teacher-home')
             page.click('a[href="/admin/sessions/collaborative/1"]')
             page.get_by_role('link', name='教师管理').click()
+        works = page.locator('.period-tabs').get_by_role('link', name='站点提交' if scope == 'campaign' else '作品')
         works.click()
         if scope == 'campaign':
-            page.click('a[href="/admin/collaborative/upload?campaign=1"]')
-            page.click('a[href="#teacher-camp"]')
+            page.get_by_role('link', name='提交到永坪').click()
             page.fill('#teacher-camp [name=title]', text)
             page.fill('#teacher-camp textarea', '共同记录这次研学。')
             page.click('#teacher-camp button[type=submit]')

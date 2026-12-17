@@ -36,7 +36,7 @@ func testWorkPrefix(t *testing.T, a *App, kind string, id int64) workPrefix {
 }
 
 func TestWorkCollaborativeOriginalAndPreviewCopies(t *testing.T) {
-	s := newTestSite(t)
+	s := newStudentSubmissionSite(t)
 	s.login(t)
 	camp := collaborativeDefaultCampaign(t, s.app)
 	assignTestWorkSession(t, s.app, "collaborative", camp.ID)

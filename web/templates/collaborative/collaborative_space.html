@@ -3,6 +3,11 @@
 
 <section class="collaborative-panel collaborative-mb collaborative-space{{if .Editable}} collaborative-space-editable{{end}}">
   <div class="collaborative-space-task">
+    {{if .Campaign.Historical}}
+    <h1>研学回顾</h1>
+    <p>各组汇总作品后，由老师按站提交。你可以在这里查看和下载自己的作品。</p>
+    <a class="collaborative-btn collaborative-btn-soft" href="{{.SharePath}}">查看全班公开成果</a>
+    {{else}}
     <h1>{{.Student.Name}}的个人空间</h1>
     <p class="camp-identity"><strong>{{.Group.Name}}</strong><span>{{.Student.ClassName}}</span><span>编号 {{.Student.StudentCode}}</span></p>
     {{if not .Campaign.GroupsOnly}}
@@ -13,6 +18,7 @@
     {{if and .Editable (not .SessionTask) (or .Campaign.GroupsOnly (not .Station.TaskSummary))}}<p>请问老师今天要交什么。</p>{{end}}
     <p class="collaborative-space-deadline">{{if not .Editable}}<strong>{{.Campaign.StatusLabel .Now}}</strong>，仍可查看和下载作品。<br>{{end}}提交截止 <strong>{{.Campaign.DeadlineLabel}}</strong></p>
     <p class="collaborative-meta">个人码只给你和家长用，不要转发本页。分享作品请用<a href="{{.SharePath}}">全班公开成果页</a>。</p>
+    {{end}}
   </div>
   {{if .Editable}}
   {{$limits := .UploadLimits}}
@@ -71,7 +77,7 @@
   {{if not .Assets}}
     <p>{{if .Editable}}还没交作品。交给老师后，作品会出现在这里，不会自动公开。{{else}}还没交作品。如需补交，请联系老师。{{end}}</p>
   {{else}}
-    <p class="camp-received">老师已收到 {{len .Assets}} 件</p>
+    {{if not .Campaign.Historical}}<p class="camp-received">老师已收到 {{len .Assets}} 件</p>{{end}}
     <p>只有标着“已入选公开成果”的作品才会在全班展示。</p>
     <details class="collaborative-space-rules"><summary>在微信里怎么保存作品？</summary>点开图片后长按保存。视频无法下载时，请点微信右上角，在浏览器中打开。</details>
     <div data-work-filter></div>
@@ -80,7 +86,7 @@
       <article class="collaborative-media-item" {{if .IsPublished}}data-published{{end}}>
         <header>
           <h3>{{.Title}}</h3>
-          {{if .IsPublished}}<span class="collaborative-badge collaborative-badge-green">已入选公开成果</span>{{else}}<span class="collaborative-badge collaborative-badge-muted">老师已收到</span>{{end}}
+          {{if .IsPublished}}<span class="collaborative-badge collaborative-badge-green">已入选公开成果</span>{{else if not $.Campaign.Historical}}<span class="collaborative-badge collaborative-badge-muted">老师已收到</span>{{end}}
         </header>
         {{if eq .Kind "image"}}
           <a href="/m/{{$.Student.Token}}/media/{{.ID}}?v={{.Filename}}" data-lightbox-src="/m/{{$.Student.Token}}/media/{{.ID}}?v={{.Filename}}" data-lightbox-caption="{{.Title}}">
@@ -98,7 +104,7 @@
         {{end}}
 
         <div class="camp-work-meta">
-          <span class="collaborative-meta">{{.SourceLabel}} · {{dateLabel .CreatedAt}}</span>
+          <span class="collaborative-meta">{{if not $.Campaign.Historical}}{{.SourceLabel}} · {{end}}{{dateLabel .CreatedAt}}</span>
           {{if ne .Kind "note"}}
             <a class="collaborative-btn collaborative-btn-soft" href="/m/{{$.Student.Token}}/media/{{.ID}}?v={{.Filename}}&download=1">{{if eq .Kind "doc"}}下载 DOCX{{else}}下载原文件{{end}}</a>
           {{end}}

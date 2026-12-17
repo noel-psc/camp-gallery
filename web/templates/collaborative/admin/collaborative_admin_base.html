@@ -1,3 +1,16 @@
+{{define "station-totals"}}
+  <div class="editor-totals station-totals">
+    <span>已提交 <strong data-live-received>{{.GroupSubmitted}}</strong> / {{.GroupCount}} 组</span>
+    <span>待提交 <strong data-live-pending>{{.PendingGroups}}</strong> 组</span>
+    <span data-live-groups>{{.GroupPublished}} / {{.GroupCount}} 组已发布</span>
+  </div>
+{{end}}
+
+{{define "station-state"}}
+  <span data-station-count>{{if .Camp}}全营上传 {{.Assets}} 件{{else if .GroupAssets}}已提交 {{.GroupAssets}} 件{{else}}待提交{{end}}</span>
+  <span data-station-edition>{{if .Version}}已发布第{{.Version}}版{{else}}未发布{{end}}</span>
+{{end}}
+
 {{define "collaborative_admin_base.html"}}<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -20,7 +33,7 @@
 <main class="collaborative-main{{if eq .ActiveNav "students"}} classroom{{end}}">
   <div class="collaborative-no-print">
     {{template "period-nav" .}}
-    {{if eq .ActiveNav "upload"}}
+    {{if and (eq .ActiveNav "upload") (not .Campaign.Historical)}}
     <details class="group-settings">
       <summary>代传偏好</summary>
       <div id="group-preference-picker" data-campaign="{{.Campaign.ID}}">
@@ -31,7 +44,7 @@
     {{end}}
     {{if .Campaign.Archived}}
     <div class="collaborative-flash collaborative-flash-warn" role="status">
-      <strong>本期已归档。</strong>学生仍能扫码查看作品，不能上传或修改。{{if .Staff}}如需恢复，请联系总管理员。{{end}}
+      <strong>本期已归档。</strong>{{if .Campaign.Historical}}只可补录或撤回，已发布成果仍可查看。{{else}}学生仍能扫码查看作品，不能上传或修改。{{end}}{{if .Staff}}如需恢复，请联系总管理员。{{end}}
     </div>
     {{end}}
   </div>

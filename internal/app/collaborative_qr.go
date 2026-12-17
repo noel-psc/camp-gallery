@@ -1,8 +1,6 @@
 package app
 
 import (
-	"database/sql"
-	"errors"
 	"net/http"
 	"net/url"
 	"strings"
@@ -37,17 +35,20 @@ func (a *App) serveCollaborativeShareQR(w http.ResponseWriter, r *http.Request, 
 	_, _ = w.Write(png)
 }
 
+func (a *App) collaborativeAdminRequireStudentQR(w http.ResponseWriter, r *http.Request, camp collaborative.Campaign) bool {
+	if !a.collaborativeAdminRequireManage(w, r, camp.ID) {
+		return false
+	}
+	if camp.Historical {
+		a.fail(w, r, http.StatusForbidden, "本期不提供学生个人码，请使用全班公开分享码。")
+		return false
+	}
+	return true
+}
+
 func (a *App) collaborativeAdminQRStudent(w http.ResponseWriter, r *http.Request) {
-	student, err := collaborative.GetStudentByToken(r.Context(), a.db, r.PathValue("token"))
-	if errors.Is(err, sql.ErrNoRows) {
-		a.fail(w, r, 404, "学生空间不存在")
-		return
-	}
-	if err != nil {
-		a.internal(w, r, err)
-		return
-	}
-	if !a.collaborativeAdminRequireManage(w, r, student.CampaignID) {
+	student, camp, _, ok := a.collaborativeStudentContext(w, r)
+	if !ok || !a.collaborativeAdminRequireStudentQR(w, r, camp) {
 		return
 	}
 	target := strings.TrimRight(a.cfg.PublicBaseURL, "/") + "/m/" + url.PathEscape(student.Token)

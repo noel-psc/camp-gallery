@@ -165,7 +165,7 @@ export function createBatch(limits: Limits, transfer: Transfer): Queue {
     if (!items.length) return update({ error: '请先选择文件或填写感想。' });
     const target = state.target || input;
     if (target.url !== input.url || target.student !== input.student || target.group !== input.group) {
-      return update({ error: '上传对象已变更，请切回原来的学生或小组后重试。' });
+      return update({ error: '本批作品的提交对象已变更，请恢复原来的选择后重试。' });
     }
     if (!state.target) batchId = makeId();
     const total = items.reduce((sum, item) => sum + ('file' in item ? item.file.size : 0), 0);

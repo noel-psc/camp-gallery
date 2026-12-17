@@ -12,7 +12,7 @@ import (
 )
 
 func TestCollaborativeArchiveFreezesRoutineWrites(t *testing.T) {
-	s := newTestSite(t)
+	s := newStudentSubmissionSite(t)
 	s.login(t)
 	camp := collaborativeDefaultCampaign(t, s.app)
 	student := collaborativeSeedRoster(t, s, camp.ID, 1)[0]
@@ -106,7 +106,7 @@ func TestCollaborativeArchiveTeacherBackfill(t *testing.T) {
 	query := "?campaign=" + fmt.Sprint(camp.ID)
 	s.post(t, "/admin/collaborative/campaigns"+query, url.Values{"action": {"archive"}}, 303)
 	page := s.get(t, "/admin/collaborative/upload"+query, 200)
-	if strings.Count(page, `name="backfill_confirm"`) != 3 || strings.Contains(page, `name="auto_draft"`) || !strings.Contains(page, "不会自动加入草稿") {
+	if strings.Count(page, `name="backfill_confirm"`) != 2 || strings.Contains(page, `name="auto_draft"`) || !strings.Contains(page, "不会自动加入草稿") {
 		t.Fatal("teacher forms must offer confirmed backfill only")
 	}
 	before, err := collaborative.ListShowcases(context.Background(), s.app.db, camp.ID)

@@ -23,7 +23,9 @@ def check_operations(browser, base, password):
     expect(page.locator('#roster')).to_have_value(pasted)
     page.get_by_role('button', name='预览名单').click()
     page.get_by_role('button', name='确认导入名单').click()
-    page.goto(base + '/admin/collaborative/students?campaign=1')
+    from browser_courses import create_student_course
+    create_student_course(page, base)
+    page.goto(base + '/admin/collaborative/students?campaign=2')
     page.get_by_text('导入名单', exact=True).click()
     page.select_option('#collaborative-source', '1')
     page.click('[value=prefill]')
@@ -45,7 +47,7 @@ def check_operations(browser, base, password):
     expect(page.locator('#s-code')).to_have_value('001')
     expect(page.locator('#s-name')).to_have_value('同号同学')
     expect(page.locator('#s-grp')).to_have_value('2')
-    page.goto(base + '/admin/collaborative/students?campaign=1')
+    page.goto(base + '/admin/collaborative/students?campaign=2')
     page.locator('details:has(#collaborative-roster-text) summary').click()
     page.fill('#collaborative-roster-text', '一班,001,小禾,2\n一班,002,小星,1')
     page.get_by_role('button', name='预览名单').click()
@@ -78,7 +80,7 @@ def check_operations(browser, base, password):
     page.get_by_role('button', name='重试', exact=True).click()
     expect(page.locator('.empty-roster')).to_be_visible()
     expect(page.locator('.state-tabs [aria-pressed=true]')).to_have_text('未交 0')
-    for path in ['/admin?activity=1', '/admin/collaborative/students?campaign=1']:
+    for path in ['/admin?activity=1', '/admin/collaborative/students?campaign=2']:
         page.goto(base + path)
         for width in [390, 1280]:
             page.set_viewport_size({'width': width, 'height': 820})

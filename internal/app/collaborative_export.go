@@ -85,8 +85,8 @@ func (a *App) writeCollaborativeExport(ctx context.Context, dst io.Writer, camp 
 	if err != nil {
 		return err
 	}
-	// A roster edit during export must not put a student's QR code and work
-	// in different groups. Release the snapshot before any ZIP writes.
+	// Keep group assignments consistent between the roster and original work.
+	// Release the snapshot before any ZIP writes.
 	tx, err := a.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -147,7 +147,9 @@ func (a *App) writeCollaborativeExport(ctx context.Context, dst io.Writer, camp 
 	rosterBuf.WriteString("\xef\xbb\xbf")
 	rw := csv.NewWriter(&rosterBuf)
 	columns := []string{"班级", "学号或编号", "姓名", "小组号", "小组名称", "对应站号", "对应站点", "已提交素材数", "个人访问路径"}
-	if camp.GroupsOnly {
+	if camp.Historical {
+		columns = columns[:7]
+	} else if camp.GroupsOnly {
 		columns = append(columns[:5], columns[7:]...)
 	}
 	_ = rw.Write(columns)
@@ -158,7 +160,9 @@ func (a *App) writeCollaborativeExport(ctx context.Context, dst io.Writer, camp 
 		if !camp.GroupsOnly {
 			row[5], row[6] = fmt.Sprint(st.HistoryOrder), export.Cell(st.StationName)
 		}
-		row[len(row)-2], row[len(row)-1] = fmt.Sprint(st.AssetCount), "/m/"+st.Token
+		if !camp.Historical {
+			row[len(row)-2], row[len(row)-1] = fmt.Sprint(st.AssetCount), "/m/"+st.Token
+		}
 		_ = rw.Write(row)
 	}
 	if err := writeCollaborativeExportCSV(archive, "学生名单.csv", rw, &rosterBuf); err != nil {
@@ -174,24 +178,26 @@ func (a *App) writeCollaborativeExport(ctx context.Context, dst io.Writer, camp 
 	if err := writeZipBytes(archive, "二维码/全班公开只读分享码.png", sharePNG); err != nil {
 		return err
 	}
-	usedQR := map[string]bool{}
-	for _, st := range students {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		png, err := qrcode.Encode(baseURL+"/m/"+url.PathEscape(st.Token), qrcode.Medium, 360)
-		if err != nil {
-			return err
-		}
-		dir := collaborativeGroupFolder(camp.GroupsOnly, st.GroupNo, st.GroupName, st.StationName)
-		base := fmt.Sprintf("二维码/%s/%s-%s-%s", dir, export.Component(st.ClassName), export.Component(st.StudentCode), export.Component(st.Name))
-		p := base + ".png"
-		for n := 1; usedQR[p]; n++ {
-			p = fmt.Sprintf("%s_%d.png", base, n)
-		}
-		usedQR[p] = true
-		if err := writeZipBytes(archive, p, png); err != nil {
-			return err
+	if !camp.Historical {
+		usedQR := map[string]bool{}
+		for _, st := range students {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			png, err := qrcode.Encode(baseURL+"/m/"+url.PathEscape(st.Token), qrcode.Medium, 360)
+			if err != nil {
+				return err
+			}
+			dir := collaborativeGroupFolder(camp.GroupsOnly, st.GroupNo, st.GroupName, st.StationName)
+			base := fmt.Sprintf("二维码/%s/%s-%s-%s", dir, export.Component(st.ClassName), export.Component(st.StudentCode), export.Component(st.Name))
+			p := base + ".png"
+			for n := 1; usedQR[p]; n++ {
+				p = fmt.Sprintf("%s_%d.png", base, n)
+			}
+			usedQR[p] = true
+			if err := writeZipBytes(archive, p, png); err != nil {
+				return err
+			}
 		}
 	}
 

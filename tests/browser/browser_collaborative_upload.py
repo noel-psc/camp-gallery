@@ -19,13 +19,15 @@ def check_upload(browser, base, password):
     teacher.fill('#username', 'admin')
     teacher.fill('#password', password)
     teacher.click('form button')
-    settings = base + '/admin/collaborative/campaigns?campaign=1'
+    from browser_courses import create_student_course
+    create_student_course(teacher, base)
+    settings = base + '/admin/collaborative/campaigns?campaign=2'
     teacher.goto(settings)
     teacher.fill('#c-deadline', '2099-01-01T12:00')
     teacher.click('#course-limits > summary')
     teacher.fill('#l-si', '1')
     teacher.get_by_role('button', name='保存设置').click()
-    teacher.goto(base + '/admin/collaborative/students?campaign=1')
+    teacher.goto(base + '/admin/collaborative/students?campaign=2')
     teacher.get_by_text('单独添加学生', exact=True).click()
     teacher.fill('#s-cls', '测试班')
     teacher.fill('#s-code', '001')
@@ -117,7 +119,7 @@ def check_upload(browser, base, password):
     note.get_by_role('button', name='保存修改').click()
     expect(works.filter(has_text='写下小组的研学感受。')).to_have_count(1)
 
-    teacher.goto(base + '/admin/collaborative/publish?campaign=1&station=1')
+    teacher.goto(base + '/admin/collaborative/publish?campaign=2&station=11')
     teacher.fill('#d-title', '小组作品')
     draft = teacher.locator('#collaborative-draft-form').evaluate('e => Object.fromEntries(new FormData(e))')
     draft['action'] = 'publish'
@@ -168,7 +170,7 @@ def check_upload(browser, base, password):
     expect(task).to_contain_text('已归档')
     expect(student.locator('form')).to_have_count(0)
     expect(works).to_have_count(3)
-    teacher.goto(base + '/admin/collaborative/upload?campaign=1#teacher-student')
+    teacher.goto(base + '/admin/collaborative/upload?campaign=2#teacher-student')
     expect(teacher.locator('[name=backfill_confirm]')).to_have_count(3)
     expect(teacher.locator('[name=auto_draft]')).to_have_count(0)
     proxy = teacher.locator('#teacher-student')
@@ -178,7 +180,7 @@ def check_upload(browser, base, password):
     expect(proxy.locator('[name=backfill_confirm]')).to_be_focused()
     proxy.locator('[name=backfill_confirm]').check()
     proxy.locator('[type=submit]').click()
-    teacher.wait_for_url('**/admin/collaborative/inbox?campaign=1*')
+    teacher.wait_for_url('**/admin/collaborative/inbox?campaign=2*')
     student.reload()
     expect(works.filter(has_text='老师补录的观察记录')).to_have_count(1)
     expect(student.locator('form')).to_have_count(0)
@@ -189,7 +191,7 @@ def check_upload(browser, base, password):
 
 def check_proxy(page, base, photo):
     page.set_viewport_size({'width': 320, 'height': 800})
-    upload = base + '/admin/collaborative/upload?campaign=1'
+    upload = base + '/admin/collaborative/upload?campaign=2'
 
     def take_photo(mode):
         section = page.locator('#teacher-' + mode)
@@ -265,7 +267,7 @@ def check_proxy(page, base, photo):
         else:
             route.continue_()
 
-    page.route('**/admin/collaborative/upload?campaign=1&mode=group', lose_receipt)
+    page.route('**/admin/collaborative/upload?campaign=2&mode=group', lose_receipt)
     form.locator('button[type=submit]').click()
     expect(form.locator('[data-collaborative-detail]')).to_contain_text('网络连接中断')
     expect(group).to_be_disabled()
@@ -273,5 +275,5 @@ def check_proxy(page, base, photo):
     lock('1')
     expect(group).to_have_value(group_id)
     form.locator('[data-collaborative-retry-failed]').click()
-    page.wait_for_url('**/admin/collaborative/inbox?campaign=1*')
+    page.wait_for_url('**/admin/collaborative/inbox?campaign=2*')
     assert len(sent) == 3 and sent[0] != sent[1] == sent[2]

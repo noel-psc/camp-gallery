@@ -36,15 +36,21 @@
   scroll-margin-top: 120px; padding: clamp(14px, 2vw, 24px); background: white;
   border: 1px solid var(--collaborative-border); border-radius: var(--collaborative-radius);
 }
-/* The links, including old roster deep links, work before the bundle loads. */
+/* An obsolete fragment falls back to the first available form, even without JS. */
 @supports selector(:has(*)) {
   .camp-proxy:has(> section:target) > section:not(:target),
-  .camp-proxy:not(:has(> section:target)) > section:not(#teacher-student) { display: none; }
+  .camp-proxy:not(:has(> section:target)) > section:not(:first-of-type) { display: none; }
   .camp-proxy:has(#teacher-student:target) [href="#teacher-student"],
   .camp-proxy:has(#teacher-group:target) [href="#teacher-group"],
   .camp-proxy:has(#teacher-camp:target) [href="#teacher-camp"],
-  .camp-proxy:not(:has(> section:target)) [href="#teacher-student"] { background: var(--collaborative-crimson); color: white; }
+  .camp-proxy:not(:has(> section:target)) nav a:first-child { background: var(--collaborative-crimson); color: white; }
 }
+.camp-proxy header + section { margin-top: 16px; }
+[data-station-upload] .camp-destination select {
+  min-height: 48px; border-color: var(--teacher-edge); font-weight: 600;
+}
+[data-station-upload] .camp-destination strong, [data-station-upload] [data-upload-address] strong { color: var(--collaborative-crimson-deep); }
+[data-station-upload] .camp-destination strong + p { margin: 6px 0 0; color: var(--collaborative-muted); }
 .camp-destination, .camp-envelope { min-width: 0; }
 .camp-destination p { margin: 0 0 14px; }
 .camp-destination [role="status"] { font-size: 14px; margin: 6px 0 0; color: var(--collaborative-muted); }

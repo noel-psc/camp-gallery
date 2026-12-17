@@ -195,6 +195,9 @@
       {{with .Station.Story}}<div class="collaborative-prose">{{.}}</div>{{end}}
       {{with .Station.TaskSummary}}<div class="collaborative-task-box"><h3>课堂任务</h3>{{.}}</div>{{end}}
       <div class="route-outcome">
+        {{if and $.Period $.Campaign.Historical .SubmissionURL}}
+        <a class="collaborative-btn collaborative-btn-soft" href="{{.SubmissionURL}}">{{if $.Campaign.Archived}}补录{{else}}提交{{end}}{{if .Station.IsFinale}}全营成果{{else}}本站作品{{end}}</a>
+        {{end}}
         {{if .Published}}
         <a class="route-work" href="{{$.CoursePath}}/station/{{.Station.StationNo}}">
           {{with .Version.CoverPublicID}}<img src="{{$.SharePath}}/media/{{.}}?size=preview" loading="lazy" decoding="async" alt="">{{end}}

@@ -14,16 +14,52 @@
 <script type="module" src="{{asset "dist/live.js"}}"></script>
 {{$filtered := or .StationIDFilter .GroupIDFilter .StudentIDFilter .KindFilter .SourceFilter}}
 <section class="editor" id="editor-inbox">
+  {{if .Campaign.Historical}}
   <header class="editor-line">
+    <h1>站点提交</h1>
+    <span id="live-status" class="editor-detail" role="status" data-live-campaign="{{.Campaign.ID}}">刷新查看进度</span>
+  </header>
+  {{template "station-totals" .Live}}
+  {{if $filtered}}<details class="station-picker"><summary>选择其他站点</summary>{{end}}
+  <ol class="station-collection" aria-label="按站点提交作品">
+    {{range .Stations}}
+    {{$status := index $.Progress .Station.ID}}
+    <li data-live-station="{{.Station.ID}}" data-received="{{gt $status.GroupAssets 0}}" {{if $status.Camp}}class="station-finale"{{end}}>
+      <div class="station-destination">
+        <span>{{if $status.Camp}}全营成果{{else}}{{.Group.Name}}{{end}}</span>
+        <strong>第{{.Station.HistoryOrder}}站 · {{.Station.Name}}</strong>
+      </div>
+      <div class="station-state">{{template "station-state" $status}}</div>
+      <div class="station-actions">
+        <a class="teacher-action" href="/admin/collaborative/inbox?campaign={{$.Campaign.ID}}&amp;station={{.Station.ID}}#received" aria-label="查看{{.Station.Name}}作品">查看作品</a>
+        <a class="collaborative-btn" href="{{.SubmissionURL}}" aria-label="{{if $.Campaign.Archived}}补录到{{else}}提交到{{end}}{{.Station.Name}}">{{if $.Campaign.Archived}}补录{{else}}提交{{end}}</a>
+      </div>
+    </li>
+    {{end}}
+  </ol>
+  {{if $filtered}}</details>{{end}}
+  {{end}}
+  <header class="editor-line" id="received">
     <div class="collaborative-flex-row">
+      {{if .Campaign.Historical}}
+      <h2>{{if .StationIDFilter}}{{range .Stations}}{{if eq $.StationIDFilter .Station.ID}}{{.Station.Name}}{{end}}{{end}}{{else if $filtered}}筛选结果{{else}}全部作品{{end}} <span class="editor-detail">{{.Inbox.Total}} 件</span></h2>
+      {{else}}
       <h1>{{if $filtered}}筛选结果{{else}}全部作品{{end}} <span class="editor-detail">{{.Inbox.Total}} 件</span></h1>
       <span id="live-status" class="editor-detail" role="status" data-live-campaign="{{.Campaign.ID}}">刷新查看进度</span>
+      {{end}}
       <a id="editor-refresh" class="teacher-action" href="{{.Inbox.CurrentURL}}" hidden>作品有变化，刷新查看</a>
     </div>
     {{template "inboxPager" .Inbox}}
     <div class="collaborative-flex-row">
       {{if .CanManage}}<a class="teacher-action" href="/admin/exports?campaign={{.Campaign.ID}}">下载记录</a>{{end}}
+      {{if .Campaign.Historical}}
+        {{range .Stations}}{{if eq $.StationIDFilter .Station.ID}}
+        <a class="teacher-action" href="/admin/collaborative/publish?campaign={{$.Campaign.ID}}&amp;station={{.Station.ID}}">{{if $.Campaign.Archived}}查看{{else}}整理{{end}}本站草稿</a>
+        <a class="collaborative-btn" href="{{.SubmissionURL}}">{{if $.Campaign.Archived}}补录素材{{else}}继续提交{{end}}</a>
+        {{end}}{{end}}
+      {{else}}
       <a class="collaborative-btn" href="/admin/collaborative/upload?campaign={{.Campaign.ID}}">{{if .Campaign.Archived}}补录素材{{else}}教师代传{{end}}</a>
+      {{end}}
     </div>
   </header>
   <details class="work-filters" {{if $filtered}}open{{end}}>
@@ -35,19 +71,22 @@
         <option value="">{{if not .Campaign.GroupsOnly}}全部站点{{else if .Campaign.NoFinale}}全部小组{{else}}全部作品{{end}}</option>
         {{range .Stations}}
         {{$label := .Station.Name}}{{if not $.Campaign.GroupsOnly}}{{$label = printf "第%d站 %s" .Station.HistoryOrder .Station.Name}}{{end}}
+        {{if and $.Campaign.Historical .Group}}{{$label = printf "%s · %s" .Group.Name $label}}{{end}}
         <option value="{{.Station.ID}}" data-number="{{.Station.StationNo}}" data-label="{{$label}}" {{if eq $.StationIDFilter .Station.ID}}selected{{end}}>{{$label}} · {{(index $.Progress .Station.ID).Assets}} 件</option>
         {{end}}
       </select>
-      {{if or (not .Campaign.GroupsOnly) .GroupIDFilter}}
+      {{if or (and (not .Campaign.Historical) (not .Campaign.GroupsOnly)) .GroupIDFilter}}
       <select name="group" aria-label="按小组筛选">
         <option value="">全部小组</option>
         {{range .Groups}}<option value="{{.ID}}" data-station="{{.StationID}}" data-label="{{.Name}}" {{if eq $.GroupIDFilter .ID}}selected{{end}}>{{.Name}} · {{(index $.Progress .StationID).Assets}} 件</option>{{end}}
       </select>
       {{end}}
+      {{if not .Campaign.Historical}}
       <select name="student" aria-label="按学生筛选">
         <option value="">全部学生</option>
         {{range .Students}}<option value="{{.ID}}" data-group="{{.GroupID}}" data-station="{{.StationNo}}" {{if eq $.StudentIDFilter .ID}}selected{{end}}>{{.GroupName}} · {{.Name}} ({{.StudentCode}})</option>{{end}}
       </select>
+      {{end}}
     </div>
     <select name="kind" aria-label="按类型筛选">
       <option value="">全部类型</option>
@@ -56,6 +95,7 @@
       <option value="note" {{if eq .KindFilter "note"}}selected{{end}}>文字感想</option>
       <option value="doc" {{if eq .KindFilter "doc"}}selected{{end}}>Word 文档</option>
     </select>
+    {{if not .Campaign.Historical}}
     <select name="source" aria-label="按来源筛选">
       <option value="">全部来源</option>
       <option value="student" {{if eq .SourceFilter "student"}}selected{{end}}>学生上传</option>
@@ -63,6 +103,7 @@
       <option value="teacher_group" {{if eq .SourceFilter "teacher_group"}}selected{{end}}>小组上传</option>
       {{if not .Campaign.NoFinale}}<option value="teacher_camp" {{if eq .SourceFilter "teacher_camp"}}selected{{end}}>全营上传</option>{{end}}
     </select>
+    {{end}}
     <button type="submit" class="collaborative-btn collaborative-btn-soft">筛选</button>
     {{if $filtered}}<a class="teacher-action" href="/admin/collaborative/inbox?campaign={{.Campaign.ID}}">清空筛选</a>{{end}}
   </form>
@@ -97,7 +138,9 @@
         {{if .StudentName}}<br>学生：{{.ClassName}} {{.StudentCode}} {{.StudentName}}（{{.GroupName}}）{{else if .GroupName}}<br>小组：{{.GroupName}}{{else}}<br>全营素材{{end}}
         {{if .IsPublished}}<br><strong>已在公开版展示</strong>{{end}}
       </div>
+      {{if not (and $.Campaign.Historical $.StationIDFilter)}}
       <a class="teacher-action" href="/admin/collaborative/publish?campaign={{$.Campaign.ID}}&amp;station={{.StationID}}" target="_blank" rel="noopener">查看{{if eq .Scope "camp"}}全营{{else}}{{.GroupName}}{{end}}草稿</a>
+      {{end}}
       {{if not $.Campaign.Archived}}
       <fieldset class="editor-single" aria-label="单条素材操作">
         <form method="post" action="/admin/collaborative/inbox/add-to-draft?campaign={{$.Campaign.ID}}">

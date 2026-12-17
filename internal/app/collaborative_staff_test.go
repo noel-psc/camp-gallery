@@ -100,7 +100,7 @@ func TestCollaborativeAssistantRoutePermissions(t *testing.T) {
 }
 
 func TestCollaborativeOwnerCanPublishAndExport(t *testing.T) {
-	s := newTestSite(t)
+	s := newStudentSubmissionSite(t)
 	camp := collaborativeDefaultCampaign(t, s.app)
 	collaborativeSeedRoster(t, s, camp.ID, 1)
 	query := "?campaign=" + url.QueryEscape(fmt.Sprint(camp.ID))

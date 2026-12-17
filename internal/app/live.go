@@ -118,19 +118,23 @@ type livePeriod struct {
 	Works          int           `json:"works"`
 	RosterRevision string        `json:"rosterRevision,omitempty"`
 	GroupCount     int           `json:"groupCount"`
+	GroupSubmitted int           `json:"groupSubmitted"`
 	GroupPublished int           `json:"groupPublished"`
 	CampPublished  bool          `json:"campPublished"`
 	Stations       []liveStation `json:"stations,omitempty"`
 }
 
 type liveStation struct {
-	ID        int64 `json:"id"`
-	Camp      bool  `json:"camp,omitempty"`
-	Students  int   `json:"students"`
-	Submitted int   `json:"submitted"`
-	Assets    int   `json:"assets"`
-	Version   int   `json:"version"`
+	ID          int64 `json:"id"`
+	Camp        bool  `json:"camp,omitempty"`
+	Students    int   `json:"students"`
+	Submitted   int   `json:"submitted"`
+	Assets      int   `json:"assets"`
+	GroupAssets int   `json:"groupAssets"`
+	Version     int   `json:"version"`
 }
+
+func (p livePeriod) PendingGroups() int { return p.GroupCount - p.GroupSubmitted }
 
 func (a *App) liveCampaign(ctx context.Context, campaign int64) (livePeriod, error) {
 	// Teaching-only stops have no showcase and do not count as groups.
@@ -138,7 +142,7 @@ func (a *App) liveCampaign(ctx context.Context, campaign int64) (livePeriod, err
 		(SELECT count(*) FROM session_students WHERE campaign_id=sh.campaign_id AND group_id=sh.group_id),
 		coalesce(p.submitted,0), CASE WHEN sh.scope='camp' THEN
 			(SELECT count(*) FROM group_assets WHERE campaign_id=sh.campaign_id AND scope='camp' AND deleted_by_student=0)
-			ELSE coalesce(p.assets,0) END, coalesce(v.version_no,0)
+			ELSE coalesce(p.assets,0) END, coalesce(p.group_assets,0), coalesce(v.version_no,0)
 		FROM session_showcases sh LEFT JOIN (`+submission.GroupProgressSQL+`) p ON p.group_id=sh.group_id
 		LEFT JOIN session_publish_versions v ON v.id=sh.published_version_id AND v.withdrawn_at=''
 		WHERE sh.campaign_id=? ORDER BY sh.station_id`, campaign, campaign)
@@ -149,7 +153,7 @@ func (a *App) liveCampaign(ctx context.Context, campaign int64) (livePeriod, err
 	p := livePeriod{Stations: make([]liveStation, 0, collaborative.MaxStations)}
 	for rows.Next() {
 		var s liveStation
-		if err := rows.Scan(&s.ID, &s.Camp, &s.Students, &s.Submitted, &s.Assets, &s.Version); err != nil {
+		if err := rows.Scan(&s.ID, &s.Camp, &s.Students, &s.Submitted, &s.Assets, &s.GroupAssets, &s.Version); err != nil {
 			return livePeriod{}, err
 		}
 		p.Students += s.Students
@@ -159,6 +163,9 @@ func (a *App) liveCampaign(ctx context.Context, campaign int64) (livePeriod, err
 			p.CampPublished = s.Version > 0
 		} else {
 			p.GroupCount++
+			if s.GroupAssets > 0 {
+				p.GroupSubmitted++
+			}
 			if s.Version > 0 {
 				p.GroupPublished++
 			}

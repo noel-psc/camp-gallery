@@ -78,11 +78,11 @@
   <form id="campaign-actions" class="course-archive" method="post" action="/admin/collaborative/campaigns?campaign={{.ID}}">
     <input type="hidden" name="csrf" value="{{$.CSRF}}">
     {{if .Archived}}
-    <p>本期已归档。恢复后，学生可以在截止时间前上传和修改作品，教师可以继续发布成果。</p>
+    <p>本期已归档。恢复后，{{if .Historical}}教师可以继续按站点提交、整理和发布成果。{{else}}学生可以在截止时间前上传和修改作品，教师可以继续发布成果。{{end}}</p>
     <button class="collaborative-btn" name="action" value="restore">恢复本期</button>
     {{else}}
-    <p>归档后，学生仍可扫码查看作品，但不能再上传或修改。教师可以补录作品或撤回展示，不能发布新成果。已发布的页面仍可查看。</p>
-    <button class="collaborative-btn collaborative-btn-soft" name="action" value="archive" data-confirm="确认归档{{$context}}？学生将不能再上传或修改作品，已发布的页面仍可查看。">归档本期</button>
+    <p>归档后，{{if not .Historical}}学生仍可扫码查看作品，但不能再上传或修改。{{end}}教师可以补录作品或撤回展示，不能发布新成果。已发布的页面仍可查看。</p>
+    <button class="collaborative-btn collaborative-btn-soft" name="action" value="archive" data-confirm="确认归档{{$context}}？归档后不能再发布新成果，已发布的页面仍可查看。">归档本期</button>
     {{end}}
   </form>
 </section>

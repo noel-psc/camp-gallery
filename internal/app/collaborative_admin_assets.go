@@ -13,13 +13,24 @@ import (
 	"sweet-camp/internal/identity"
 )
 
-func (a *App) collaborativeAdminUpload(w http.ResponseWriter, r *http.Request) {
+// Check the same policy before accepting a multipart body or any of its chunks.
+func (a *App) collaborativeAdminUploadCampaign(w http.ResponseWriter, r *http.Request, mode string) (collaborative.Campaign, bool) {
 	camp, ok := a.collaborativeAdminCampaignFromQuery(w, r)
+	if ok && camp.Historical && r.Method == http.MethodPost && mode == "student" {
+		a.fail(w, r, http.StatusForbidden, "本期作品由老师按站点提交，请重新选择站点。")
+		return collaborative.Campaign{}, false
+	}
+	return camp, ok
+}
+
+func (a *App) collaborativeAdminUpload(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query()
+	mode := query.Get("mode")
+	camp, ok := a.collaborativeAdminUploadCampaign(w, r, mode)
 	if !ok {
 		return
 	}
 	if r.Method == http.MethodPost {
-		mode := r.URL.Query().Get("mode")
 		var source string
 		switch mode {
 		case "student":
@@ -39,6 +50,8 @@ func (a *App) collaborativeAdminUpload(w http.ResponseWriter, r *http.Request) {
 		notice := "作品已上传。"
 		if camp.Archived {
 			notice = "已补录素材，未加入草稿。"
+		} else if camp.Historical {
+			notice = "作品已提交，发布前不会公开。"
 		}
 		a.handleCollaborativeUpload(w, r, collaborativeUploadTarget{
 			Campaign:               camp,
@@ -52,7 +65,9 @@ func (a *App) collaborativeAdminUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	title := "教师代传"
-	if camp.Archived {
+	if camp.Historical {
+		title = "按站点提交"
+	} else if camp.Archived {
 		title = "补录素材"
 	}
 	page, err := a.collaborativeAdminBasePage(r.Context(), camp, "upload", title+" · "+camp.Title)
@@ -60,14 +75,17 @@ func (a *App) collaborativeAdminUpload(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, r, err)
 		return
 	}
-	students, err := collaborative.ListStudents(r.Context(), a.db, camp.ID)
+	if !camp.Historical {
+		page.Students, err = collaborative.ListStudents(r.Context(), a.db, camp.ID)
+		page.StudentIDFilter, _ = parseID(query.Get("student"))
+	} else if !camp.NoFinale {
+		page.Station, err = collaborative.GetStationByNo(r.Context(), a.db, camp.ID, camp.FinaleNo)
+	}
 	if err != nil {
 		a.internal(w, r, err)
 		return
 	}
-	page.Students = students
-	page.StudentIDFilter, _ = parseID(r.URL.Query().Get("student"))
-	page.GroupIDFilter, _ = parseID(r.URL.Query().Get("group"))
+	page.GroupIDFilter, _ = parseID(query.Get("group"))
 	page.RequestID = identity.Token()
 	a.collaborativeRender(w, r, "collaborative_admin_upload", page, 200)
 }
@@ -86,18 +104,19 @@ func (a *App) collaborativeAdminInbox(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, r, err)
 		return
 	}
-	students, err := collaborative.ListStudents(r.Context(), a.db, camp.ID)
-	if err != nil {
-		a.internal(w, r, err)
-		return
-	}
-	page.Students = students
 	q := r.URL.Query()
 	page.StationIDFilter, _ = parseID(q.Get("station"))
 	page.GroupIDFilter, _ = parseID(q.Get("group"))
-	page.StudentIDFilter, _ = parseID(q.Get("student"))
 	page.KindFilter = q.Get("kind")
-	page.SourceFilter = q.Get("source")
+	if !camp.Historical {
+		page.Students, err = collaborative.ListStudents(r.Context(), a.db, camp.ID)
+		if err != nil {
+			a.internal(w, r, err)
+			return
+		}
+		page.StudentIDFilter, _ = parseID(q.Get("student"))
+		page.SourceFilter = q.Get("source")
+	}
 	filter := collaborative.AssetFilter{
 		CampaignID: camp.ID,
 		StationID:  page.StationIDFilter,

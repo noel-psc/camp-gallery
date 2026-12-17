@@ -100,7 +100,6 @@ func TestCollaborativeMarchUpgradeAndNewPeriods(t *testing.T) {
 	var original collaborative.Campaign
 	var projectID, customID, archivedID int64
 	var students []collaborative.Student
-	var codes [2]string
 	t.Run("before", func(t *testing.T) {
 		s := newTestSiteAt(t, dir)
 		s.login(t)
@@ -119,9 +118,6 @@ func TestCollaborativeMarchUpgradeAndNewPeriods(t *testing.T) {
 			t.Fatal(err)
 		}
 		students = collaborativeSeedRoster(t, s, original.ID, 6)[4:]
-		for i, student := range students {
-			codes[i] = s.get(t, "/admin/collaborative/qr/"+student.Token, 200)
-		}
 	})
 	if t.Failed() {
 		return
@@ -190,7 +186,7 @@ func TestCollaborativeMarchUpgradeAndNewPeriods(t *testing.T) {
 			if period != 1 {
 				continue
 			}
-			checkMarchStudentWork(t, s, students[i], codes[i], g, st, sh)
+			checkMarchGroupWork(t, s, students[i], g, st, sh)
 		}
 	}
 	for i, name := range []string{"静宁", "六盘山"} {
@@ -203,26 +199,24 @@ func TestCollaborativeMarchUpgradeAndNewPeriods(t *testing.T) {
 	}
 }
 
-func checkMarchStudentWork(t *testing.T, s *testSite, student collaborative.Student, code string, g collaborative.Group, st collaborative.Station, sh collaborative.Showcase) {
+func checkMarchGroupWork(t *testing.T, s *testSite, student collaborative.Student, g collaborative.Group, st collaborative.Station, sh collaborative.Showcase) {
 	t.Helper()
-	if g.ID != student.GroupID || code != s.get(t, "/admin/collaborative/qr/"+student.Token, 200) {
-		t.Fatal("changed group identity or printed QR")
-	}
-	space := "/m/" + student.Token
-	if body := s.get(t, space, 200); !strings.Contains(body, st.TaskSummary) || !strings.Contains(body, fmt.Sprintf("第%d站", g.GroupNo)) {
-		t.Fatalf("student did not see %s task", st.Name)
+	member, err := collaborative.GetStudentByToken(t.Context(), s.app.db, student.Token)
+	if err != nil || member.ID != student.ID || member.GroupID != g.ID {
+		t.Fatal("migration changed membership or existing identity", err)
 	}
 	note := st.Name + "课堂记录"
-	s.post(t, space+"/upload", url.Values{"request_id": {identity.Token()}, "title": {note}, "body": {st.Name + "模拟感想"}}, 303)
+	s.post(t, fmt.Sprintf("/admin/collaborative/upload?campaign=%d&mode=group", st.CampaignID), url.Values{
+		"group_id": {fmt.Sprint(g.ID)}, "request_id": {identity.Token()}, "title": {note}, "body": {st.Name + "小组感想"},
+	}, 303)
 	inbox := fmt.Sprintf("/admin/collaborative/inbox?campaign=%d&group=%d&station=%d", st.CampaignID, g.ID, st.ID)
 	if !strings.Contains(s.get(t, inbox, 200), note) {
 		t.Fatalf("%s work missing from teacher inbox", st.Name)
 	}
 	assets, err := collaborative.ListAssets(t.Context(), s.app.db, collaborative.AssetFilter{CampaignID: st.CampaignID, GroupID: g.ID, StationID: st.ID})
-	if err != nil || len(assets) != 1 || assets[0].StudentID != student.ID {
+	if err != nil || len(assets) != 1 || assets[0].StudentID != 0 || assets[0].Scope != "group" {
 		t.Fatalf("misdirected %s upload: %v", st.Name, err)
 	}
-	sh = selectStudentAsset(t, s, sh.CampaignID, sh.StationID, fmt.Sprint(assets[0].ID))
 	s.post(t, fmt.Sprintf("/admin/collaborative/publish?campaign=%d&station=%d", st.CampaignID, st.ID), url.Values{
 		"action": {"publish"}, "draft_title": {note}, "draft_version": {fmt.Sprint(sh.DraftVersion)}, "item_asset_id": {fmt.Sprint(assets[0].ID)},
 	}, 303)

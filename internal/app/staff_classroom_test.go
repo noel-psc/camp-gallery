@@ -15,7 +15,7 @@ func TestMixedTeacherClassroom(t *testing.T) {
 	if testing.Short() {
 		t.Skip("manual classroom load")
 	}
-	site := newTestSite(t)
+	site := newStudentSubmissionSite(t)
 	camp := collaborativeDefaultCampaign(t, site.app)
 	students := collaborativeSeedRoster(t, site, camp.ID, 81)
 	groups, err := collaborative.ListGroups(t.Context(), site.app.db, camp.ID)

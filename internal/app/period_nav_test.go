@@ -68,7 +68,7 @@ func TestPeriodNavigationAndBookmarks(t *testing.T) {
 	s.login(t)
 	for old, want := range map[string]string{
 		"/admin/workbench?status=archived": "/admin/projects",
-		"/admin/collaborative?campaign=1":  "/admin/collaborative/students?campaign=1",
+		"/admin/collaborative?campaign=1":  "/admin/collaborative/inbox?campaign=1",
 	} {
 		resp, err := s.client.Get(s.server.URL + old)
 		if err != nil {
@@ -124,7 +124,7 @@ func TestCourseHomeVisibility(t *testing.T) {
 	}
 	for _, suffix := range []string{"", "/about", "/works", "/station/6"} {
 		lesson := s.get(t, teaching+suffix, 200)
-		for _, want := range []string{`href="` + teaching + `/about"`, `href="` + teaching + `/works"`, `href="` + share + `/book"`, `href="` + share + `/present`, `href="/admin/collaborative/students?campaign=1"`} {
+		for _, want := range []string{`href="` + teaching + `/about"`, `href="` + teaching + `/works"`, `href="` + share + `/book"`, `href="` + share + `/present`, `href="/admin/collaborative/inbox?campaign=1"`} {
 			if !strings.Contains(lesson, want) {
 				t.Errorf("missing same-period course navigation on %q", suffix)
 			}
@@ -153,8 +153,8 @@ func TestSameNamedProjectsKeepOwnShareLinks(t *testing.T) {
 	if current.ID != 2 || current.Archived || !strings.Contains(first, "/c/"+original.ShareToken) || !strings.Contains(second, "/c/"+current.ShareToken) || strings.Contains(first, current.ShareToken) || strings.Contains(second, original.ShareToken) {
 		t.Fatal("same name, number or default selection crossed a period boundary")
 	}
-	if public := s.get(t, "/c/"+original.ShareToken, 200); !strings.Contains(public, `href="/admin/collaborative/students?campaign=1"`) {
-		t.Fatal("teacher management from a shared page must stick to the shared period")
+	if public := s.get(t, "/c/"+original.ShareToken, 200); strings.Contains(public, `href="/admin/`) {
+		t.Fatal("the family share must not offer teacher management")
 	}
 	originalCourse := s.get(t, "/admin/sessions/collaborative/1", 200)
 	if !strings.Contains(originalCourse, "/c/"+original.ShareToken+"/present") || strings.Contains(originalCourse, current.ShareToken) {

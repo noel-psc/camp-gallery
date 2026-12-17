@@ -18,6 +18,12 @@
         {{with .Campaign.FinaleNo}}<a href="{{$.DetailURL .}}">查看全营成果</a>{{end}}
       </nav>
     </section>
+    {{if .Campaign.Historical}}
+    <section id="codes" data-gallery-chapter="全班分享码" tabindex="-1">
+      <h2>全班分享码</h2>
+      <p>家长扫码可以看老师发布的小组作品，也可以翻阅班级纪念册。</p>
+    </section>
+    {{else}}
     <section id="codes" data-gallery-chapter="该扫哪个码？" tabindex="-1">
       <h2>该扫哪个码？</h2>
       <dl>
@@ -27,6 +33,7 @@
         <dd>{{if .Campaign.Editable .Now}}孩子扫码进入个人空间，可以交作品、回看和下载。{{else}}本期{{if .Campaign.Archived}}已归档{{else}}已截止{{end}}，孩子仍能扫码回看和下载自己的作品。{{end}}<strong>个人码只给孩子和家长用，请勿转发到群里。</strong></dd>
       </dl>
     </section>
+    {{end}}
     {{with .Campaign.AboutBG}}<section id="background" data-gallery-chapter="课程背景" tabindex="-1"><h2>课程背景</h2><div class="collaborative-prose">{{.}}</div></section>{{end}}
     {{with .Campaign.AboutSchool}}<section id="school" data-gallery-chapter="校本课程" tabindex="-1"><h2>校本课程联系</h2><div class="collaborative-prose">{{.}}</div></section>{{end}}
     {{with .Campaign.AboutSources}}<section id="sources" data-gallery-chapter="资料来源" tabindex="-1"><h2>资料来源</h2><div class="collaborative-prose">{{.}}</div></section>{{end}}
