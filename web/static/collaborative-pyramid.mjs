@@ -275,6 +275,7 @@ export function streamPyramid(ids, base, surface, stage, status, mobile, wake) {
   }
 
   stage.dataset.level = '0';
+  stage.dataset.levels = '0';
   stage.dataset.resident = '0';
   describe();
 
@@ -371,7 +372,9 @@ export function streamPyramid(ids, base, surface, stage, status, mobile, wake) {
     const same = pending && pending.background===background && pending.batch.length===batch.length &&
       pending.batch.every((b,i)=>b===batch[i]);
     if (same) return;
-    if (!pending && cloud===shownCloud && background===base.mesh.visible && active.size===batch.length &&
+    // The scene owns the base material. Switching it has no tile work when
+    // the entire view is covered by the overview alone.
+    if (!pending && (!active.size || cloud===shownCloud) && background===base.mesh.visible && active.size===batch.length &&
         batch.every(b=>ready(active.get(b.id))) && (focusTile(focus)?.bounds.level ?? 0)===level) {
       covered = true;
       return;

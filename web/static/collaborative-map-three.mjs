@@ -3,7 +3,7 @@ import terrainLegs from './collaborative-path.mjs?v=1';
 import { OrbitControls } from './vendor/OrbitControls.mjs';
 import { streamTerrain, reliefScale } from './collaborative-detail.mjs?v=10';
 import { orbitMesh, terrainGrid } from './collaborative-lod.mjs?v=9';
-import { streamPyramid } from './collaborative-pyramid.mjs?v=14';
+import { streamPyramid } from './collaborative-pyramid.mjs?v=15';
 import { BBOX, WORLD_W, WORLD_D, clamp, parseDemBinary, resolveTerrain, sampleFloatGrid } from './collaborative-terrain.mjs?v=5';
 
 // WGS84 locality references, not historic building or crossing coordinates.
@@ -1119,8 +1119,8 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     invalidate();
   });
   const ro = new ResizeObserver(() => {
-    const w = container.clientWidth || 760;
-    const h = container.clientHeight || 540;
+    const w = container.clientWidth, h = container.clientHeight;
+    if (!w || !h || (viewport.x === w && viewport.y === h)) return;
     viewport.set(w, h);
     camera.aspect = w / h;
     controls.maxDistance = Math.max(40, defaultPosition().distanceTo(DEFAULT_TARGET));
@@ -1482,11 +1482,20 @@ async function initRoute3DMap() {
   let controller = null;
   let contoursOn = contourBtn?.getAttribute('aria-pressed') === 'true';
   const loader = new THREE.TextureLoader();
+  // Preloaded images can finish while the DEM is downloading. Attach them
+  // before the first draw, without delaying the model on a slow connection.
+  let early = {};
   const textures = createTextureModes(async (kind) => {
     const cloud = kind === 'cloud';
     const tex = await loader.loadAsync(cloud ? stage.dataset.satelliteUrl : stage.dataset.normalUrl);
-    controller.applyTextures(cloud ? tex : null, cloud ? null : tex);
-  }, ({ cloud, normal, mode }) => {
+    if (controller) controller.applyTextures(cloud ? tex : null, cloud ? null : tex);
+    else if (early) early[kind] = tex;
+    else tex.dispose();
+  }, state => {
+    if (controller) showTextures(state);
+    else if (early) early.state = state;
+  });
+  function showTextures({ cloud, normal, mode }) {
     if (stage.dataset.mode !== mode) controller.setSatellite(mode === 'cloud');
     Object.assign(stage.dataset, { cloud, normal, mode });
     syncToggleBtn(cloudBtn, mode === 'cloud');
@@ -1498,7 +1507,7 @@ async function initRoute3DMap() {
     if (normal === 'failed') notes.push('地形纹理加载失败');
     textureStatus.textContent = notes.join(' · ');
     retryBtn.hidden = cloud !== 'failed' && normal !== 'failed';
-  });
+  }
 
   window.CollaborativeMap3D = {
     stopTour() { controller?.stopTour(); },
@@ -1549,6 +1558,7 @@ async function initRoute3DMap() {
   });
 
   try {
+    textures.start();
     const [geoRes, demRes, terrainBuffer, routeIndex] = await Promise.all([
       fetch(stage.dataset.geojsonUrl),
       fetch(stage.dataset.demUrl),
@@ -1578,11 +1588,16 @@ async function initRoute3DMap() {
         showStatus(statusEl, msg, errFlag);
       },
     });
+    controller.applyTextures(early.cloud, early.normal);
+    showTextures(early.state);
+    early = null;
     controller.setContours(contoursOn);
     syncToggleBtn(contourBtn, contoursOn, contourNote);
     showStatus(statusEl, '');
-    textures.start();
   } catch (err) {
+    early?.cloud?.dispose();
+    early?.normal?.dispose();
+    early = null;
     contourNote.hidden = true;
     viewport.classList.add('is-failed');
     showStatus(statusEl, `3D 沙盘未能启动：请使用下方节点栏切换站点（${err?.message || 'WebGL 不可用'}）`, true);

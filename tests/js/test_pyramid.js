@@ -149,6 +149,23 @@ test('a mountain moved to the edge retains the identical survey, including on mo
   }
 });
 
+test('switching the overview texture keeps the settled terrain without rebuilding it', async () => {
+  const {streamPyramid} = await pyramid;
+  const {Group} = await three;
+  const {view,camera,focus} = await scene(104.6,35.0);
+  const stage = {dataset:{}};
+  const stream = streamPyramid(ids,{mesh:{visible:true}},new Group(),stage,{},true);
+  view(24,true);
+  for (const cloud of [true,false,true]) {
+    for (let frame=0;frame<6;frame++) {
+      assert.equal(stream.update(camera,focus,24,.06,cloud,false),false);
+    }
+    assert.equal(stage.dataset.levels,'0');
+    assert.equal(stream.needsFrame,false);
+  }
+  stream.dispose();
+});
+
 test('dragging beyond the resident survey keeps the last complete terrain until the next one arrives', async t => {
   const {streamPyramid} = await pyramid;
   const {region} = await grid;
