@@ -1,47 +1,64 @@
-.project-book { overflow-wrap:anywhere; }
-.project-book h1 { font-size:30px; margin:12px 0; }
-.project-book h2 { font-size:21px; margin-bottom:20px; }
-.project-book p,.project-link span { color:#536357; font-size:14px; white-space:pre-line; }
-.project-book details { margin:12px 0 28px; }
-.project-book summary { color:var(--green); cursor:pointer; font-weight:650; }
-#project-form { max-width:540px; margin-top:14px; }
-.project-layout { display:grid; grid-template-columns:minmax(340px,43%) minmax(0,1fr); gap:36px; align-items:start; margin-top:24px; }
-.project-picker { grid-template-columns:minmax(0,1fr) minmax(340px,43%); }
-.project-layout > :only-child { grid-column:1/-1; }
-#session-form { width:100%; max-width:580px; }
-#session-form,#project-form { scroll-margin-top:90px; }
-.project-book form details { margin:18px 0; font-size:14px; }
-.session-opened { margin:18px 0; }
-.session-opened h2 { margin:0 0 8px; }
-.session-opened .button-row { margin-top:16px; }
-.project-layout>* { min-width:0; }
-.project-link,.period-line { display:flex; align-items:baseline; justify-content:space-between; gap:18px; padding:18px 0; border-top:1px solid var(--line); }
-.project-link { text-decoration:none; }
-.project-link:hover strong { text-decoration:underline; }
-.project-link span,.period-line>strong { flex-shrink:0; }
-.period-line { justify-content:start; }
-.period-line>strong { color:var(--green); }
-.period-line p { margin:4px 0; }
-.period-line a { display:inline-block; padding:10px 12px 10px 0; font-size:14px; }
-.project-book form label { font-size:14px; }
-.course-settings { border:0; padding:0; min-width:0; margin:16px 0; }
-.course-settings legend { font-weight:700; padding:0; color:var(--green); }
-.course-numbers { display:grid; grid-template-columns:1fr 1fr; gap:0 12px; }
-.course-numbers p { grid-column:1/-1; margin:0; }
-.project-book input[type=checkbox] { width:auto; vertical-align:middle; margin-right:6px; }
-.project-book [hidden],.project-book form:has([name=kind] option[value=collaborative]:checked) .story-choice,
-.course-settings:has(option[value=groups]:checked) .route-only { display:none; }
-.period-line > div { flex:1; min-width:0; }
-.period-line details { margin:10px 0; font-size:14px; }
-.period-line form { padding:6px 0; }
-.project-book form:has([name=kind] option[value=individual]:checked) .course-settings,
-.project-book form:has([name=config_period] option:checked:not([value=""])) .course-settings,
-.course-settings:has(option[value=history]:checked) .course-numbers { display:none; }
-.project-book form :is(input,textarea,select) { margin-top:5px; max-width:100%; }
-@media(max-width:780px){
-  .project-layout { grid-template-columns:minmax(0,1fr); gap:18px; }
-  .project-book .panel { padding:18px; }
-  .project-link { flex-wrap:wrap; gap:6px; }
-  .period-line { gap:12px; }
-  .project-book h1 { font-size:25px; }
+.project-book { overflow-wrap: anywhere; font-size: 15px; }
+.project-book h2 { font-size: 21px; margin-bottom: 12px; }
+.project-book p, .project-link small, .project-search { color: var(--wb-text); font-size: var(--wb-small); }
+.project-book p { margin: 6px 0 12px; }
+.project-book .project-text { white-space: pre-line; color: var(--ink); }
+.project-book summary { width: fit-content; color: var(--green); cursor: pointer; font-weight: 650; padding: 10px 0; }
+.project-book form details { font-size: 14px; margin-bottom: 10px; }
+.project-book form :is(label, legend) { font-size: 14px; font-weight: 600; }
+.project-book form :is(input:not([type=hidden]), textarea, select), .project-search input[type=search] {
+  margin: 5px 0 14px;
+  padding: 9px 11px;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.55;
+  max-width: 100%;
+  background: white;
+  border-color: #abbbae;
 }
+.project-book input[type=checkbox]:not([type=hidden]) { display: inline-block; margin: 0 5px 0 0; width: 18px; height: 18px; accent-color: var(--green); vertical-align: middle; }
+.project-book label:has([type=checkbox]) { padding: 9px 0; margin: 0; cursor: pointer; }
+.project-book form :is(input, textarea)::placeholder, .project-search input::placeholder { color: var(--wb-text); }
+.project-book [hidden], .project-book form:has([name=kind] option[value=collaborative]:checked) .story-choice,
+.project-book form:has([name=kind] option[value=individual]:checked) .course-slot,
+.project-book form:has([name=config_period] option:checked:not([value=""])) .course-slot,
+.course-settings:has(option[value=groups]:checked) .route-only,
+.course-settings:has(option[value=history]:checked) .course-numbers { display: none; }
+.project-book .course-settings { border: 0; border-block: 1px solid var(--line); padding: 10px 0; margin: 18px 0; min-width: 0; }
+.course-settings legend { color: var(--green); padding: 0 10px 0 0; }
+.project-book p.danger { color: var(--danger); }
+.session-fields, .course-numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: 0 12px; }
+.project-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-items: start; margin-top: 20px; }
+.project-layout > :only-child { grid-column: 1 / -1; }
+.project-layout > *, .project-book form label { min-width: 0; }
+.project-sheet, .project-edit form { padding: 20px; background: var(--surface); border-block: 1px solid var(--line); }
+#session-form, #project-form, .period-line { scroll-margin-top: 20px; }
+#session-form, .project-edit form { width: 100%; max-width: 38rem; }
+.session-opened { padding: 16px 18px; margin: 12px 0; background: var(--sage); }
+.session-opened h2 { margin-bottom: 8px; }
+.project-search:not(:empty) { margin-bottom: 10px; }
+.project-search input[type=search] { margin-bottom: 4px; }
+.project-link, .period-line { padding: 16px 0; border-top: 1px solid var(--line); }
+.project-link { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; text-decoration: none; }
+.project-link:hover strong { text-decoration: underline; }
+.project-link strong { font-size: 17px; }
+.project-link small { display: block; margin-top: 4px; }
+.project-link > span:last-child { flex-shrink: 0; }
+.period-line:target { border-top: 3px solid var(--green); }
+.period-line strong { color: var(--green); }
+.period-line h3 { margin: 4px 0; font-size: 18px; }
+.period-line p { margin: 4px 0; }
+.period-links { display: flex; gap: 0 18px; flex-wrap: wrap; }
+.period-links a { display: inline-block; padding: 10px 0; font-size: 14px; }
+.period-line details { font-size: 14px; }
+.period-line form { padding: 6px 0; }
+@container workbench (min-width: 48rem) {
+  .project-layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 42px; }
+  .project-link { gap: 20px; }
+  .project-sheet, .project-edit form { padding: 24px; }
+}
+@container workbench (max-width: 28rem) {
+  .project-sheet, .project-edit form { padding: 16px 0; background: transparent; }
+  .project-book form > button { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) { .project-book .button { transition: none; } }

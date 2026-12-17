@@ -8,21 +8,26 @@
     <a href="/admin/operations?tab=failed" {{if eq .Tab "failed"}}aria-current="page"{{end}}>失败</a>
     <a href="/admin/operations?tab=audit" {{if eq .Tab "audit"}}aria-current="page"{{end}}>操作记录</a>
   </nav>
-  {{if eq .Tab "audit"}}<p>按操作时间倒序显示。编号用于区分对象，不包含学生姓名或个人链接。</p>{{else}}<p>任务失败后自动重试两次。仍未完成时，请检查磁盘空间和原文件，再手动重试。</p>{{end}}
-  <ol>
+  {{if .Rows}}
+  <div id="workspace-filter"></div>
+  {{if eq .Tab "audit"}}<p>最近的操作排在前面。学生和作品仅显示编号。</p>{{else}}<p>任务失败后会自动重试两次。仍失败时，请先检查磁盘空间和原文件，再点「重试」。</p>{{end}}
+  <ol aria-label="{{if eq .Tab "audit"}}操作记录{{else}}任务记录{{end}}">
   {{range .Rows}}
-    <li>
+    <li data-scope="{{.Scope}}">
       <div><strong>{{.Label}}</strong> {{if .ResourceID}}<span>对象 #{{.ResourceID}}</span>{{end}}
-        <div>{{if eq .Scope "individual"}}个人创作 #{{.ActivityID}}{{else if eq .Scope "collaborative"}}小组研学 #{{.ActivityID}}{{else if eq .Scope "project"}}项目 #{{.ActivityID}}{{else}}教师账号{{end}} · {{.Actor}}</div>
+        <div>{{if or (eq .Scope "individual") (eq .Scope "collaborative")}}<a href="/admin/sessions/{{.Scope}}/{{.ActivityID}}">{{if eq .Scope "individual"}}个人创作{{else}}小组研学{{end}} #{{.ActivityID}}</a>{{else if eq .Scope "project"}}<a href="/admin/projects/{{.ActivityID}}">项目 #{{.ActivityID}}</a>{{else}}<a href="/admin/team">教师账号</a>{{end}}　{{.Actor}}</div>
       </div>
       <div>{{if .State}}任务 #{{.ID}} · 已尝试 {{.Attempts}} 次{{end}}<div>{{.When}}</div></div>
-      <div>{{if eq .State "queued"}}{{if .Attempts}}等待重试{{else}}排队中{{end}}{{else if eq .State "running"}}处理中{{else if eq .State "done"}}已完成{{else if eq .State "failed"}}
-        <form method="post" action="/admin/operations/{{.ID}}/retry"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="button button-soft">重试</button></form>
-      {{end}}{{if .Detail}}<span class="danger">{{.Detail}}</span>{{end}}</div>
+      {{if .State}}<div>{{if eq .State "queued"}}{{if .Attempts}}等待重试{{else}}排队中{{end}}{{else if eq .State "running"}}处理中{{else if eq .State "done"}}已完成{{else if eq .State "failed"}}<strong class="danger">失败</strong>{{end}}
+        {{if .Detail}}<span class="danger">{{.Detail}}</span>{{end}}
+        {{if eq .State "failed"}}<form method="post" action="/admin/operations/{{.ID}}/retry"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="button button-soft" aria-label="重试任务 #{{.ID}}">重试</button></form>{{end}}
+      </div>{{end}}
     </li>
-  {{else}}<li>当前没有记录。</li>{{end}}
+  {{end}}
   </ol>
+  {{else}}<p>当前没有记录。</p>{{end}}
   {{if .Next}}<a href="{{.Next}}">查看更早的记录</a>{{end}}
 </section>
+<script type="module" src="{{asset "dist/live.js"}}"></script>
 {{end}}
 {{end}}

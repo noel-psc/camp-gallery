@@ -40,6 +40,10 @@ func (a *App) manageStudent(w http.ResponseWriter, r *http.Request) {
 	if !a.parseForm(w, r) {
 		return
 	}
+	if activity.Archived {
+		a.fail(w, r, http.StatusForbidden, "本期已归档，请先恢复活动再修改名单")
+		return
+	}
 	showError := func(message string) { page.Error = message; a.render(w, r, "student", page, 400) }
 	notice := "学生信息已保存，原二维码和作品保持不变"
 	action := r.FormValue("action")
@@ -54,9 +58,18 @@ func (a *App) manageStudent(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		defer tx.Rollback()
-		var currentToken string
-		if err = tx.QueryRowContext(r.Context(), "SELECT token FROM students WHERE id=?", child.ID).Scan(&currentToken); err != nil || currentToken != child.Token {
+		var archived bool
+		err = tx.QueryRowContext(r.Context(), `SELECT a.archived FROM students s JOIN activities a ON a.id=s.activity_id WHERE s.id=? AND s.token=?`, child.ID, child.Token).Scan(&archived)
+		if errors.Is(err, sql.ErrNoRows) {
 			a.fail(w, r, 404, "学生不存在")
+			return
+		}
+		if err != nil {
+			a.internal(w, r, err)
+			return
+		}
+		if archived {
+			a.fail(w, r, http.StatusForbidden, "本期已归档，请先恢复活动再修改名单")
 			return
 		}
 		rows, err := tx.QueryContext(r.Context(), "SELECT filename,preview_filename FROM works WHERE student_id=?", child.ID)
@@ -108,13 +121,19 @@ func (a *App) manageStudent(w http.ResponseWriter, r *http.Request) {
 			showError("学号须为 1–32 位字母、数字或连字符")
 			return
 		}
-		_, err = a.db.ExecContext(r.Context(), "UPDATE students SET class_name=?,name=?,student_number=? WHERE id=? AND token=?", page.Student.ClassName, page.Student.Name, page.Student.StudentNumber, child.ID, child.Token)
+		result, err := a.db.ExecContext(r.Context(), `UPDATE students SET class_name=?,name=?,student_number=?
+			WHERE id=? AND token=? AND EXISTS (SELECT 1 FROM activities WHERE id=students.activity_id AND archived=0)`,
+			page.Student.ClassName, page.Student.Name, page.Student.StudentNumber, child.ID, child.Token)
 		if err != nil {
 			if strings.Contains(err.Error(), "UNIQUE constraint failed") {
 				showError("本期该班已有相同学号，请核对后保存")
 				return
 			}
 			a.internal(w, r, err)
+			return
+		}
+		if n, _ := result.RowsAffected(); n == 0 {
+			a.fail(w, r, http.StatusConflict, "名单或活动状态有变，请返回名单核对")
 			return
 		}
 	} else {

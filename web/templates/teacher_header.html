@@ -1,4 +1,5 @@
 {{define "teacher-header"}}
+<script type="module" src="{{asset "dist/teacher.js"}}"></script>
 <header class="teacher-header">
   <nav class="teacher-bar" aria-label="教师导航">
     <a class="teacher-home" href="/admin/workbench" {{if not (or (eq .ActiveNav "projects") (eq .ActiveNav "materials") (eq .ActiveNav "team") (eq .ActiveNav "exports") (eq .ActiveNav "operations"))}}aria-current="page"{{end}}>工作台</a>

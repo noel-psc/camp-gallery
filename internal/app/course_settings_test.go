@@ -197,7 +197,7 @@ func TestFlexibleCourseFinaleTargets(t *testing.T) {
 		}
 		path := fmt.Sprintf("/admin/collaborative/upload?campaign=%d", camp.ID)
 		body := s.get(t, path, 200)
-		if !strings.Contains(body, "全营上传") || (course.GroupsOnly && strings.Contains(body, "第 3 站")) || (!course.GroupsOnly && !strings.Contains(body, "第 3 站")) {
+		if !strings.Contains(body, "全营上传") || (course.GroupsOnly && strings.Contains(body, "全营成果 · 第")) || (!course.GroupsOnly && !strings.Contains(body, "全营成果 · 第 4 站")) {
 			t.Fatal("wrong teacher upload target")
 		}
 		s.post(t, path+"&mode=camp", url.Values{"body": {"观察总结"}, "request_id": {identity.Token()}, "auto_draft": {"1"}}, 303)

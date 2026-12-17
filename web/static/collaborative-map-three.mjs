@@ -237,6 +237,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
   const width = container.clientWidth || 760;
   const height = container.clientHeight || 540;
   const isTouchDevice = () => Boolean(window.matchMedia?.('(hover: none), (pointer: coarse)')?.matches);
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   const pixelRatio = Math.min(window.devicePixelRatio || 1, isTouchDevice() ? 1.5 : 2);
@@ -1204,7 +1205,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
 
     if (tour && !tour.paused && !tween) followTour(dt);
     if (tween && !tour?.paused) {
-      tween.t = Math.min(1, tween.t + dt * 1.55);
+      tween.t = reducedMotion.matches ? 1 : Math.min(1, tween.t + dt * 1.55);
       const t = THREE.MathUtils.smoothstep(tween.t, 0, 1);
       const { start, end } = tween;
       orbit.set(THREE.MathUtils.lerp(start.radius, end.radius, t),
@@ -1246,7 +1247,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     redraw = false;
     const activeEntry = stationEntries.find((e) => e.st.stationNo === currentStationNo);
     if (activeEntry) {
-      activeEntry.activeRing.scale.setScalar(close ? 1 : 1 + 0.16 * Math.sin(elapsed * 4.2));
+      activeEntry.activeRing.scale.setScalar(close || reducedMotion.matches ? 1 : 1 + 0.16 * Math.sin(elapsed * 4.2));
     }
 
     // Change the drawing buffer only when a replacement frame can be drawn.

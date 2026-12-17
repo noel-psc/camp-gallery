@@ -1,0 +1,178 @@
+import { useEffect, useLayoutEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { createRoot } from 'react-dom/client';
+
+type Station = {
+  no: number; order: number; name: string; group?: number; mapGroup?: number;
+  published: boolean; finale: boolean;
+  x: number; y: number; label: [number, number, 'start' | 'end' | 'middle', string];
+  mapX?: number; mapY?: number; detailDem?: string; detailPhoto?: string;
+};
+type Route = { active: number; share: string; stations: Station[] };
+type View = 'sandbox' | 'course' | 'fallback';
+type Selection = { active: number; choose: (no: number) => void };
+
+declare global {
+  interface Window {
+    CollaborativeMap3D?: { selectStation(no: number): void; stopTour(): void };
+    __collaborativeOnStationSelect?: (no: number) => void;
+  }
+}
+
+const route: Route = JSON.parse(document.getElementById('route-data')!.textContent!);
+const tools = document.getElementById('route-tools')!;
+const strip = document.getElementById('route-stations')!;
+const course = document.getElementById('collaborative-course')!;
+const scroll = course.querySelector<HTMLElement>('.collaborative-course-scroll')!;
+const pins = course.querySelector<SVGGElement>('#route-pins')!;
+const sandbox = document.getElementById('collaborative-sandbox');
+const feedback = document.getElementById('route-feedback');
+
+// The renderer owns the canvas, floating labels, tour and terrain controls. It reads
+// the strip once at startup. Renderer selections must not restart the camera or tour.
+function useTerrain(onSelect: (no: number) => void, setView: (view: View) => void) {
+  useEffect(() => {
+    if (!sandbox) return;
+    const stage = document.getElementById('collaborative-map-stage')!;
+    const viewport = document.getElementById('collaborative-map-viewport')!;
+    window.__collaborativeOnStationSelect = onSelect;
+    function fallback() {
+      if (window.__collaborativeOnStationSelect !== onSelect) return;
+      viewport.classList.add('is-failed');
+      const status = document.getElementById('collaborative-map-status')!;
+      status.textContent = '三维沙盘加载失败，可在十站路线中继续选站。';
+      status.classList.add('is-error');
+      status.hidden = false;
+      setView('fallback');
+    }
+    import(stage.dataset.moduleUrl!).then(() => {
+      // WebGL and terrain download failures are handled inside the module.
+      if (viewport.classList.contains('is-failed')) fallback();
+      else sandbox.removeAttribute('inert');
+    }, fallback);
+    return () => { delete window.__collaborativeOnStationSelect; };
+  }, [onSelect, setView]);
+}
+
+function label(station: Station) {
+  const group = station.finale ? '，全营共同终点' : station.group ? `，第${station.group}组` : '，教学站';
+  return `第${station.order}站 ${station.name}${group}`;
+}
+
+// Go provides history order. The stable key (e.g. 6 for the fifth stop, 静宁)
+// identifies the panel, URL, terrain assets and camera target, never the timeline.
+const arrows = <g className="collaborative-course-arrows" aria-hidden="true">
+  {route.stations.map((stop, i) => {
+    if (!i) return null;
+    const prev = route.stations[i - 1];
+    const angle = Math.atan2(stop.y - prev.y, stop.x - prev.x) * 180 / Math.PI;
+    return <path key={stop.no} d="M10 0L-9 -8L-5 0L-9 8Z"
+      transform={`translate(${(prev.x + stop.x) / 2} ${(prev.y + stop.y) / 2}) rotate(${angle})`} />;
+  })}
+</g>;
+
+function CoursePins({ active, choose }: Selection) {
+  return <>{arrows}{route.stations.map(station => {
+    const { no, order, published, finale, x, y, label: [tx, ty, anchor, name] } = station;
+    const selected = active === no;
+    return <g key={no} role="button" tabIndex={0} aria-label={label(station)} aria-pressed={selected}
+      aria-controls="route-station" data-station-select={no} data-station-no={no}
+      className={`collaborative-map-node${published ? ' is-published' : ''}${selected ? ' is-active' : ''}`}
+      onClick={() => choose(no)} onKeyDown={event => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          if (!event.repeat) choose(no);
+        }
+      }}>
+      <circle className="collaborative-map-node-halo" cx={x} cy={y} r={25} />
+      {finale && <circle className="collaborative-map-node-finale-ring" cx={x} cy={y} r={21} />}
+      <circle className="collaborative-map-node-ring" cx={x} cy={y} r={16} />
+      <text className="collaborative-map-node-num" x={x} y={y}>{order}</text>
+      <text className="collaborative-map-node-name" x={tx} y={ty} textAnchor={anchor}>{name}</text>
+    </g>;
+  })}</>;
+}
+
+function StationStrip({ active, choose }: Selection) {
+  return route.stations.map(station => {
+    const { no, order, name, mapGroup, mapX, mapY, published, finale, detailDem, detailPhoto } = station;
+    const selected = no === active;
+    return <button key={no} type="button" className={`collaborative-order-btn${selected ? ' is-active' : ''}`}
+      aria-label={label(station)} aria-pressed={selected} aria-controls="route-station" onClick={() => choose(no)}
+      data-station-no={no} data-station-select={no} data-history-order={order} data-name={name}
+      data-map-x={mapX} data-map-y={mapY} data-group-no={mapGroup} data-published={published} data-finale={finale}
+      data-detail-dem={detailDem} data-detail-photo={detailPhoto}>
+      <small>{String(order).padStart(2, '0')}{mapGroup && ` · ${mapGroup}组`}</small>
+      <strong>{name}</strong>
+    </button>;
+  });
+}
+
+function centerPin() {
+  const pin = pins.querySelector('.is-active .collaborative-map-node-ring')!.getBoundingClientRect();
+  const box = scroll.getBoundingClientRect();
+  scroll.scrollTo(scroll.scrollLeft + pin.x + pin.width / 2 - box.x - box.width / 2,
+    scroll.scrollTop + pin.y + pin.height / 2 - box.y - box.height / 2);
+}
+
+function RouteWorkspace() {
+  const [active, setActive] = useState(route.active);
+  const [view, setView] = useState<View>(sandbox ? 'sandbox' : 'course');
+  const [enlarged, setEnlarged] = useState(false);
+  const selected = route.stations.find(station => station.no === active)!;
+  const three = view === 'sandbox';
+  useTerrain(setActive, setView);
+
+  // Keep the original Go stories and links in the document, including before JS loads.
+  useLayoutEffect(() => {
+    const panel = document.querySelector<HTMLElement>(`[data-station-panel="${active}"]`)!;
+    const link = document.querySelector<HTMLAnchorElement>(`.collaborative-station-row-link[data-station-no="${active}"]`)!;
+    panel.hidden = false;
+    link.classList.add('is-active');
+    link.setAttribute('aria-current', 'step');
+    return () => {
+      panel.hidden = true;
+      link.classList.remove('is-active');
+      link.removeAttribute('aria-current');
+    };
+  }, [active]);
+
+  useLayoutEffect(() => {
+    if (sandbox) sandbox.hidden = !three;
+    if (feedback) feedback.hidden = view === 'course';
+    course.hidden = three;
+    course.classList.toggle('is-enlarged', enlarged);
+    if (!three && enlarged) centerPin();
+  }, [active, enlarged, three, view]);
+
+  function choose(no: number) {
+    if (no === active && enlarged && !three) centerPin();
+    setActive(no);
+    window.CollaborativeMap3D?.selectStation(no);
+  }
+
+  return <>
+    <CoursePins active={active} choose={choose} />
+    {createPortal(<StationStrip active={active} choose={choose} />, strip)}
+    {createPortal(<>
+      {sandbox && <div className="collaborative-map-choice" role="group" aria-label="地图类型">
+        {view === 'fallback' ? <a href={`${route.share}?station=${active}`}>重试沙盘</a> :
+          <button type="button" aria-controls="collaborative-sandbox" aria-pressed={three} onClick={() => setView('sandbox')}>三维沙盘</button>}
+        <button type="button" aria-controls="collaborative-course" aria-pressed={!three} onClick={() => {
+          if (three) {
+            window.CollaborativeMap3D?.stopTour();
+            setView('course');
+          }
+        }}>十站路线</button>
+      </div>}
+      {!three && <button type="button" id="collaborative-course-zoom" aria-controls="route-pins"
+        aria-pressed={enlarged} aria-label="放大路线或查看全图" onClick={() => setEnlarged(value => !value)}>
+        {enlarged ? '查看全图' : '放大路线'}
+      </button>}
+      <span className="collaborative-sr-only" role="status">已选{label(selected)}</span>
+      {(three || !sandbox) && <a className="route-current-link" href={`${route.share}/station/${active}`}>查看{selected.name}</a>}
+    </>, tools)}
+  </>;
+}
+
+createRoot(pins).render(<RouteWorkspace />);

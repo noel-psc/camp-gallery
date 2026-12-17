@@ -1,50 +1,127 @@
 {{define "content"}}
-<div class="student-space">
-
-<section class="space-heading"><div><p class="eyebrow">{{.Activity.Title}} · MY CREATIVE SPACE</p><h1>SWEET少年的<br><em>创想空间</em></h1><div class="identity"><span class="avatar" aria-hidden="true">✳</span><div><strong>{{.Student.Name}}</strong><span>{{.Student.ClassName}}{{if .Student.StudentNumber}}<span class="identity-divider">/</span>学号 {{.Student.StudentNumber}}{{end}}</span></div></div></div><div class="space-motto" aria-hidden="true"><span>每一份创意</span><strong>都有光。</strong><span class="motto-star">✳</span></div></section>
-<div class="deadline-banner {{if not .Editable}}deadline-closed{{end}}"><span class="status-dot" aria-hidden="true"></span><div>{{if .Editable}}<strong>给创作留一点时间</strong><span>可上传和编辑至 {{.Activity.DeadlineLabel}}（北京时间）</span>{{else}}<strong>{{if .Activity.Archived}}活动已归档{{else}}本次上传已截止{{end}}</strong><span>作品已经收藏好，可以继续查看。</span>{{end}}</div></div>
-{{if .SessionTask}}<section class="inline-note"><h2>本期任务</h2>{{.SessionTask}}</section>{{end}}
-{{if and .Editable .StoryPrompts}}{{template "prompt-tools" .}}{{end}}
-{{if .Editing}}
-<section class="upload panel" id="upload-area"><div class="upload-intro"><p class="eyebrow">MAKE SOMETHING YOURS</p><h2>{{if .Works}}继续收藏你的创作{{else}}上传第一件作品{{end}}</h2><p>上传图片、视频或文章，<br>把今天的灵感放进来。</p><ul class="upload-tips"><li>支持一次选择多个文件</li><li>单次合计不超过 {{.MaxUploadMB}} MB</li><li>上传完成后会自动打开作品</li></ul>{{if .Works}}<a class="text-link" href="{{spaceURL .Student}}">完成编辑，查看作品 <span aria-hidden="true">→</span></a>{{end}}</div>
-<form id="upload-form" method="post" action="{{spaceURL .Student}}" enctype="multipart/form-data" data-max-upload-mb="{{.MaxUploadMB}}" data-timeout-ms="{{.UploadTimeoutMS}}"
-      data-max-files="{{fileLimit}}" data-max-chars="{{articleLimit}}" data-formats="{{fileFormats}}">
-  <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="request_id" value="{{.RequestID}}">
-  {{if not .Student.StudentNumber}}<label for="student-number">学号 <span class="field-note">只需补充一次</span></label><input id="student-number" name="student_number" required maxlength="32" pattern="[A-Za-z0-9-]{1,32}" placeholder="请填写老师登记的学号">{{end}}
-  <label for="work-title">作品名称 <span class="field-note">选填</span></label><input id="work-title" name="title" maxlength="100" placeholder="给这份创作起个名字">
-  <label for="work-files">选择作品</label><div class="file-drop" id="file-drop"><span class="file-drop-icon" aria-hidden="true">↥</span><strong>选择图片或视频</strong><span>也可以将文件拖到这里</span><span id="photo-file-summary" class="file-selection-summary" role="status"></span><input id="work-files" type="file" name="files" multiple accept="image/jpeg,image/png,image/gif,image/webp,video/mp4,video/webm,video/quicktime" aria-describedby="file-types photo-file-summary"></div><p id="file-types" class="form-hint file-types">JPG、PNG、GIF、WebP / MP4、MOV、WebM</p>
-  <label for="work-documents">上传 Word 文章</label><div class="file-drop"><span class="file-drop-icon" aria-hidden="true">↥</span><strong>选择 DOCX 文章</strong><span>从手机或电脑的文件中选择</span><span id="document-file-summary" class="file-selection-summary" role="status"></span><input id="work-documents" type="file" name="files" multiple accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" aria-describedby="document-types document-file-summary"></div><p id="document-types" class="form-hint file-types">支持 DOCX，也可以在下方直接粘贴文章正文。</p>
-  <ul id="selected-files" class="selected-files" aria-label="已选择的文件" hidden></ul>
-  <label for="article-text">文章正文 <span class="field-note">选填，最多 {{articleLimit}} 字</span></label><textarea id="article-text" name="article" rows="9" maxlength="{{articleLimit}}" placeholder="可以直接在这里输入或粘贴文章，也可以在上方选择 DOCX 文档。" aria-describedby="article-hint"></textarea><p id="article-hint" class="form-hint">文件和正文至少提供一项，可一起提交。粘贴内容保存为纯文本；DOCX 保留原文件供下载。</p>
-  <button type="submit" class="button full-width upload-submit">上传作品 <span aria-hidden="true">↑</span></button>
-  <div id="upload-feedback" class="upload-feedback" hidden><div class="upload-summary"><span id="upload-status" role="status">准备上传</span><span id="upload-percent">0%</span></div><progress id="upload-progress" max="100" value="0" aria-label="作品上传进度"></progress><p id="upload-details"></p></div>
-</form></section>
-<script src="{{asset "chunks.js"}}" defer></script>
-<script src="{{asset "upload.js"}}" defer></script>
-{{end}}
-<section class="gallery-section"><div class="section-heading"><div><p class="eyebrow">LITTLE THINGS, BIG IDEAS</p><h2>我的作品 <span class="count-badge">{{len .Works}}</span></h2></div>{{if and .Editable .Works}}{{if not .Editing}}<a class="button button-soft" href="{{spaceURL .Student}}?edit=1">编辑作品 <span aria-hidden="true">↗</span></a>{{end}}{{end}}</div>
-<div class="gallery">{{range .Works}}{{$media := mediaURL $.Student.Token .}}
-<article class="work"><div class="work-media">{{if .IsArticle}}<div class="article-preview"><span class="article-label">文章</span><h3>{{.Title}}</h3><div class="article-text">{{.ArticleText}}</div><a class="text-link" href="{{$media}}" target="_blank" rel="noopener">打开纯文本 ↗</a></div>{{else if .IsDocument}}<div class="document-preview"><span class="article-label">WORD 文章</span><h3>{{.Title}}</h3><p>{{.OriginalName}}</p><a class="button button-soft" href="{{$media}}">下载 DOCX ↓</a></div>{{else if .IsVideo}}<video controls preload="none" playsinline src="{{$media}}" aria-label="{{.Title}}"></video><span class="media-badge">视频</span>{{else}}<a href="{{$media}}" target="_blank" rel="noopener" aria-label="查看原图：{{.Title}}"><img src="{{$media}}&amp;size=preview" srcset="{{$media}}&amp;size=preview 480w, {{$media}}&amp;size=medium 1280w" sizes="(max-width: 720px) 100vw, 480px" alt="{{.Title}}" loading="lazy" decoding="async"></a><span class="media-badge">图片</span>{{end}}</div>
-<div class="work-body">{{if $.Editing}}<form method="post" action="{{spaceURL $.Student}}/work/{{.ID}}"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="work_version" value="{{.Filename}}"><label for="title-{{.ID}}">作品名称</label><input id="title-{{.ID}}" name="title" value="{{.Title}}" maxlength="100" required><div class="work-actions"><button class="text-button" name="action" value="save">保存名称</button><button class="text-button danger" name="action" value="delete" data-confirm="确定删除这件作品吗？删除后无法恢复。">删除作品</button></div></form>{{else}}<h3>{{.Title}}</h3><p class="work-date">{{dateLabel .CreatedAt}} 收藏</p>{{end}}
-{{if not (or .IsArticle .IsDocument)}}<a class="button button-soft work-download" href="{{$media}}&amp;download=1">{{if .IsVideo}}下载视频{{else}}下载图片{{end}}</a>{{end}}
-</div></article>{{else}}<div class="empty-gallery"><span aria-hidden="true">✧</span><h3>{{if $.Editable}}这里，等着你的第一个灵感{{else}}还没有上传作品{{end}}</h3><p>{{if $.Editable}}选好作品，点击上方“上传作品”就可以开始。{{else}}如有疑问，可以联系活动老师。{{end}}</p></div>{{end}}</div></section>
+<link rel="stylesheet" href="{{asset "personal.css"}}">
+<div class="student-space{{if .Editing}} personal-writing{{end}}">
+  <div class="personal-brief">
+  <header class="personal-heading">
+    <h1>{{.Activity.Title}}</h1>
+    <p class="personal-name"><strong>{{.Student.Name}}</strong> {{.Student.ClassName}}{{if .Student.StudentNumber}}<span>学号 {{.Student.StudentNumber}}</span>{{end}}</p>
+    {{if .Editable}}<p>截止时间：<strong>{{.Activity.DeadlineLabel}}</strong>（北京时间）</p>
+    {{else}}<p><strong>{{if .Activity.Archived}}活动已归档{{else}}本次提交已截止{{end}}</strong>，仍可查看和下载作品。</p>{{end}}
+  </header>
+  {{if .SessionTask}}<section class="personal-task"><h2>本期任务</h2><p>{{.SessionTask}}</p></section>{{end}}
+  {{if and .Editable .StoryPrompts}}
+    <details id="prompt-tools">
+      <summary id="prompt-heading">创作提示词</summary>
+      <p>选一步，复制提示词，粘贴到老师指定的 AI 工具里。用照片前先问老师，不要粘贴个人码。</p>
+      <div id="personal-prompts"></div>
+      <noscript><p>请启用浏览器的 JavaScript 后复制提示词。</p></noscript>
+    </details>
+  {{end}}
+  </div>
+  {{if .Editing}}
+    <section id="upload-area" aria-labelledby="personal-upload-heading">
+      <div class="personal-heading-row">
+        <h2 id="personal-upload-heading">{{if .Works}}再交作品{{else}}交作品{{end}}</h2>
+        {{if .Works}}<a href="#gallery">改名或删除已交作品</a>{{end}}
+      </div>
+      <form id="upload-form" method="post" action="{{spaceURL .Student}}" enctype="multipart/form-data"
+            data-max-upload-mb="{{.MaxUploadMB}}" data-timeout-ms="{{.UploadTimeoutMS}}" data-max-files="{{fileLimit}}"
+            data-max-chars="{{articleLimit}}" data-formats="{{fileFormats}}">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <input type="hidden" name="request_id" value="{{.RequestID}}">
+        <fieldset id="personal-fields">
+          <legend class="sr-only">文件和文章可以一起交</legend>
+          {{if not .Student.StudentNumber}}
+            <label for="student-number">学号 <span>按老师的名单填写，只填一次</span></label>
+            <input id="student-number" name="student_number" required maxlength="32" pattern="[A-Za-z0-9\-]{1,32}" title="请填写 1 至 32 位数字、字母或连字符">
+          {{end}}
+          <div class="personal-pickers">
+            <div class="file-drop">
+              <label for="work-camera">拍照<input id="work-camera" name="files" type="file" accept="image/*" capture="environment" aria-describedby="camera-file-summary"></label>
+              <span id="camera-file-summary" role="status"></span>
+            </div>
+            <div class="file-drop" id="file-drop">
+              <label for="work-files">选图片或视频<input id="work-files" name="files" type="file" multiple accept="image/jpeg,image/png,image/gif,image/webp,video/mp4,video/webm,video/quicktime" aria-describedby="file-types photo-file-summary"></label>
+              <span id="photo-file-summary" role="status"></span>
+            </div>
+            <div class="file-drop">
+              <label for="work-documents">选 Word 文章<input id="work-documents" name="files" type="file" multiple accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" aria-describedby="file-types document-file-summary"></label>
+              <span id="document-file-summary" role="status"></span>
+            </div>
+          </div>
+          <p class="personal-drag-tip">可把文件拖到上面。选图片或文档时，可以一次选多个。</p>
+          <details id="file-types">
+            <summary>能交哪些文件？</summary>
+            <p>图片：JPG、PNG、GIF、WebP。视频：MP4、MOV、WebM。Word 文章：DOCX。</p>
+            <p>每次最多 {{fileLimit}} 个文件，合计不超过 {{.MaxUploadMB}} MB。文件和正文可以一起交。</p>
+          </details>
+          <div id="personal-selection"></div>
+          <label for="article-text">写文章 <span>也可以粘贴正文，最多 {{articleLimit}} 字</span></label>
+          <textarea id="article-text" name="article" rows="3" maxlength="{{articleLimit}}" aria-describedby="article-hint"></textarea>
+          <div id="article-hint"></div>
+          <label for="work-title">作品名称 <span>选填，多件作品会用同一个名字</span></label>
+          <input id="work-title" name="title" maxlength="100">
+        </fieldset>
+        <div id="personal-result"><button type="submit" class="button upload-submit">交作品</button></div>
+      </form>
+    </section>
+  {{end}}
+  {{if .Works}}
+    <section id="gallery" aria-labelledby="gallery-heading">
+      <div class="personal-heading-row">
+        <div><h2 id="gallery-heading">我的作品</h2><p>老师已收到 {{len .Works}} 件</p></div>
+        {{if .Editable}}
+          {{if .Editing}}<a href="{{spaceURL .Student}}">完成编辑</a>
+          {{else}}<div class="personal-actions"><a href="{{spaceURL .Student}}?edit=1#gallery">编辑作品</a><a class="button" href="{{spaceURL .Student}}?edit=1#upload-area">再交作品</a></div>{{end}}
+        {{end}}
+      </div>
+      <div class="gallery">
+        {{range .Works}}{{$media := mediaURL $.Student.Token .}}
+          <article class="work" aria-labelledby="work-{{.ID}}">
+            {{if .IsArticle}}
+              <div class="article-text" role="region" aria-label="{{.Title}}正文" tabindex="0">{{.ArticleText}}</div>
+            {{else if .IsDocument}}
+              <p class="personal-document">Word 文章{{if ne .OriginalName .Title}}<br>{{.OriginalName}}{{end}}</p>
+            {{else if .IsVideo}}
+              <video data-collaborative-video controls preload="none" playsinline src="{{$media}}" aria-label="{{.Title}}"></video>
+              <p class="video-fallback-tip" hidden>这里播不了这段视频，请下载后打开。</p>
+            {{else}}
+              <a class="personal-image" href="{{$media}}" target="_blank" rel="noopener" aria-label="查看原图：{{.Title}}" data-lightbox-src="{{$media}}" data-lightbox-caption="{{.Title}}">
+                <img src="{{$media}}&amp;size=preview" srcset="{{$media}}&amp;size=preview 480w, {{$media}}&amp;size=medium 1280w" sizes="(max-width: 720px) 100vw, 540px" alt="{{.Title}}" loading="lazy" decoding="async">
+              </a>
+            {{end}}
+            <h3 id="work-{{.ID}}">{{.Title}}</h3>
+            <div class="personal-actions">
+              <time datetime="{{.CreatedAt}}">{{dateLabel .CreatedAt}} 提交</time>
+              {{if .IsArticle}}<a href="{{$media}}" target="_blank" rel="noopener">打开纯文本</a>{{end}}
+              <a class="work-download" href="{{$media}}{{if not .IsDocument}}&amp;download=1{{end}}">下载{{if .IsArticle}}文章{{else if .IsDocument}} DOCX{{else if .IsVideo}}视频{{else}}图片{{end}}</a>
+            </div>
+            {{if $.Editing}}
+              <details class="personal-editor">
+                <summary>改名或删除</summary>
+                <form method="post" action="{{spaceURL $.Student}}/work/{{.ID}}">
+                  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+                  <input type="hidden" name="work_version" value="{{.Filename}}">
+                  <label for="title-{{.ID}}">作品名称</label>
+                  <input id="title-{{.ID}}" name="title" value="{{.Title}}" maxlength="100" pattern=".*\S.*" required>
+                  <div class="personal-actions" data-work-actions>
+                    <button class="button" name="action" value="save">保存名称</button>
+                    <button class="text-button danger" name="action" value="delete" formnovalidate data-confirm="确定删除《{{.Title}}》吗？删除后无法恢复。">删除作品</button>
+                  </div>
+                </form>
+              </details>
+            {{end}}
+          </article>
+        {{end}}
+      </div>
+    </section>
+    <link rel="stylesheet" href="{{asset "gallery.css"}}">
+    <div id="gallery-lightbox"></div>
+    <script type="module" src="{{asset "dist/gallery.js"}}"></script>
+  {{else if not .Editable}}
+    <p>还没有交过作品。如有疑问，请联系老师。</p>
+  {{end}}
+  <p class="personal-privacy">交给老师的作品不会自动公开。拿到个人码的人也能打开这页，请不要转发。</p>
 </div>
-{{end}}
-
-{{define "prompt-tools"}}
-<section class="panel prompt-tools" id="prompt-tools" aria-labelledby="prompt-heading">
-<h2 id="prompt-heading">创作提示词</h2>
-<p>选好你要做的事，复制提示词，到 AI 工具中粘贴使用。可以按顺序完成，也可以选择需要的一步。</p>
-<ol class="prompt-list">
-<li><div><h3>生成古风人物画像</h3><p>上传人像照片，把自己变成古代故事中的人物。</p></div><button type="button" class="button button-small button-soft" data-copy-prompt="0" aria-label="复制提示词：生成古风人物画像">复制提示词</button></li>
-<li><div><h3>润色我的穿越故事</h3><p>上传自己写的故事，让动作、对话和心情更生动。</p></div><button type="button" class="button button-small button-soft" data-copy-prompt="1" aria-label="复制提示词：润色我的穿越故事">复制提示词</button></li>
-<li><div><h3>将故事拆分成连环画画面</h3><p>接着润色好的故事，安排 6～8 个连续画面。</p></div><button type="button" class="button button-small button-soft" data-copy-prompt="2" aria-label="复制提示词：将故事拆分成连环画画面">复制提示词</button></li>
-<li><div><h3>生成整套连环画插图</h3><p>上传古风画像，配合画面清单，选择一种画风生成插图。</p></div><button type="button" class="button button-small button-soft" data-copy-prompt="3" aria-label="复制提示词：生成整套连环画插图">复制提示词</button></li>
-<li><div><h3>让一张故事插图动起来</h3><p>上传一张插图，制作有配乐和音效的 5～8 秒故事短视频。</p></div><button type="button" class="button button-small button-soft" data-copy-prompt="4" aria-label="复制提示词：让一张故事插图动起来">复制提示词</button></li>
-</ol>
-<p id="prompt-status" class="prompt-status" role="status" aria-live="polite"></p>
-<div id="prompt-manual" hidden><label for="prompt-manual-text">手动复制提示词</label><textarea id="prompt-manual-text" rows="6" readonly></textarea><button type="button" class="text-button" id="prompt-manual-close">收起提示词</button></div>
-<noscript><p>请启用浏览器的 JavaScript 后使用复制按钮。</p></noscript>
-</section>
-<script src="{{asset "prompts.js"}}" defer></script>
+{{if or .Editing (and .Editable .StoryPrompts)}}<script type="module" src="{{asset "dist/personal.js"}}"></script>{{end}}
 {{end}}

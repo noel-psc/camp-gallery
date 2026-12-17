@@ -5,7 +5,9 @@
   <meta name="color-scheme" content="light">
   <title>{{.Title}}</title>
   <link rel="stylesheet" href="{{asset "collaborative.css"}}">
-  <script src="{{asset "collaborative-map.js"}}" defer></script>
+  <link rel="stylesheet" href="{{asset "gallery.css"}}">
+  <script type="module" src="{{asset "dist/common.js"}}"></script>
+  <script type="module" src="{{asset "dist/gallery.js"}}"></script>
 </head>
 <body class="collaborative-body{{if and .SharePath (not .IsStudentSpace)}} collaborative-public{{end}}"{{if useWorkOSS}} data-oss-upload="1"{{end}}>
 <header class="collaborative-header collaborative-no-print">
@@ -20,10 +22,9 @@
         <small>{{if .Campaign.Subtitle}}{{.Campaign.Subtitle}}{{else if .Campaign.Historical}}红色研学课程成果展{{else}}课程成果展{{end}}</small>
       </span>
     </a>
+    {{if not .IsStudentSpace}}
     <nav class="collaborative-nav" aria-label="主导航">
-      {{if .IsStudentSpace}}
-        <a class="collaborative-nav-aux" href="{{.SharePath}}">全班公开成果页</a>
-      {{else if and .SharePath .Campaign.ID}}
+      {{if and .SharePath .Campaign.ID}}
         <div class="collaborative-public-links">
           {{if not .Campaign.GroupsOnly}}<a href="{{.SharePath}}" {{if and (eq .ActiveNav "route") (not .Current.Station.IsFinale)}}aria-current="page"{{end}}>{{if .Campaign.Historical}}长征路线{{else}}课程站点{{end}}</a>{{end}}
           <a href="{{.SharePath}}/works" {{if and (eq .ActiveNav "works") (not .Current.Station.IsFinale)}}aria-current="page"{{end}}>小组作品</a>
@@ -39,6 +40,7 @@
         <a href="/">网站首页</a>
       {{end}}
     </nav>
+    {{end}}
   </div>
 </header>
 <main class="collaborative-main">
@@ -48,19 +50,8 @@
 </main>
 <footer class="collaborative-footer collaborative-no-print">
   <span>{{.Campaign.Title}}</span>
-  <span>课程成果留存与家校回看</span>
 </footer>
-<div id="collaborative-lightbox" class="collaborative-lightbox" hidden role="dialog" aria-modal="true" aria-label="原图预览">
-  <img id="collaborative-lightbox-img" class="collaborative-lightbox-img" alt="作品原图">
-  <div class="collaborative-lightbox-bar">
-    <button id="collaborative-lightbox-prev" type="button" class="collaborative-btn collaborative-btn-soft collaborative-btn-sm" aria-label="上一张" hidden>← 上一张</button>
-    <span id="collaborative-lightbox-caption"></span>
-    <button id="collaborative-lightbox-next" type="button" class="collaborative-btn collaborative-btn-soft collaborative-btn-sm" aria-label="下一张" hidden>下一张 →</button>
-    <a id="collaborative-lightbox-original" class="collaborative-btn collaborative-btn-soft collaborative-btn-sm" href="" target="_blank" rel="noopener">打开原图</a>
-    <button id="collaborative-lightbox-close" type="button" class="collaborative-btn collaborative-btn-sm">关闭</button>
-  </div>
-  <p class="collaborative-lightbox-hint">微信中可长按大图保存原图</p>
-</div>
+<div id="gallery-lightbox"></div>
 </body>
 </html>{{end}}
 

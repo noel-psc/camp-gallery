@@ -1,360 +1,245 @@
 const assert = require('node:assert/strict');
-const { readFileSync } = require('node:fs');
-const { join } = require('node:path');
-const { test } = require('node:test');
-const vm = require('node:vm');
+const { before, test } = require('node:test');
 
-const source = readFileSync(join(__dirname, '../../web/static/collaborative-upload.js'), 'utf8');
+let createBatch, fileKind, makeId, lockedGroup, matchingStudents, transfer;
+before(async () => {
+  ({ createBatch, fileKind, makeId, lockedGroup, matchingStudents } = await import('../../frontend/camp-upload-queue.ts'));
+  ({ transfer } = await import('../../frontend/camp-upload-transport.ts'));
+});
 
-function makeNode(tag = 'div') {
-  const listeners = {};
-  const children = [];
-  return {
-    tagName: tag.toUpperCase(),
-    listeners,
-    children,
-    hidden: false,
-    disabled: false,
-    checked: false,
-    value: '',
-    textContent: '',
-    dataset: {},
-    addEventListener(type, fn) {
-      listeners[type] = fn;
-    },
-    append(...els) {
-      children.push(...els);
-    },
-    replaceChildren(...els) {
-      children.length = 0;
-      children.push(...els);
-    },
-    setAttribute() {},
-    removeAttribute() {},
-  };
-}
+const limits = {
+  formats: { '.jpg': 'image', '.png': 'image', '.webp': 'image', '.mov': 'video', '.docx': 'doc' },
+  image: 10, video: 50, doc: 20, maxFiles: 10, maxTextChars: 3000,
+  maxSubmitImages: 6, maxSubmitVideos: 2, maxSubmitMB: 200, timeoutMs: 30000,
+};
+const target = { url: '/upload', student: '', group: '', title: '', csrf: 'form-token', autoDraft: false, backfill: false };
+const success = { ok: true, redirect: '/done' };
+const file = name => new File(['picture'], name);
 
-const formats = { '.jpg': 'image', '.png': 'image', '.webp': 'image', '.mov': 'video', '.docx': 'doc' };
-
-function setupUpload({ hasUUID = false, xhrBehavior, group, student, limits } = {}) {
-  const fileInput = makeNode('input');
-  const cameraInput = makeNode('input');
-  const bodyInput = makeNode('textarea');
-  const titleInput = makeNode('input');
-  const csrfInput = makeNode('input');
-  csrfInput.value = 'csrf-token';
-  const listEl = makeNode('ul');
-  const feedbackEl = makeNode('div');
-  const statusEl = makeNode('strong');
-  const percentEl = makeNode('span');
-  const progressEl = makeNode('progress');
-  const detailEl = makeNode('p');
-  const submitBtn = makeNode('button');
-  const retryBtn = makeNode('button');
-  retryBtn.hidden = true;
-
-  const form = makeNode('form');
-  form.action = '/m/tok-1/upload';
-  form.dataset = {
-    formats: JSON.stringify(formats),
-    maxFiles: '10',
-    maxDocMb: '20',
-    maxImageMb: '10',
-    maxVideoMb: '50',
-    maxTextChars: '3000',
-    maxSubmitImages: '6',
-    maxSubmitVideos: '2',
-    maxSubmitMb: '200',
-    timeoutMs: '30000',
-    ...limits,
-  };
-  form.reportValidity = () => true;
-  const selectorMap = {
-    '[name="group_id"]': group,
-    '[name="student_id"]': student,
-    'input[type="file"][multiple]': fileInput,
-    '[data-collaborative-camera]': cameraInput,
-    'textarea[name="body"]': bodyInput,
-    'input[name="title"]': titleInput,
-    'input[name="csrf"]': csrfInput,
-    '[data-collaborative-preview-list]': listEl,
-    '[data-collaborative-feedback]': feedbackEl,
-    '[data-collaborative-status]': statusEl,
-    '[data-collaborative-percent]': percentEl,
-    'progress': progressEl,
-    '[data-collaborative-detail]': detailEl,
-    'button[type="submit"]': submitBtn,
-    '[data-collaborative-retry-failed]': retryBtn,
-  };
-  form.querySelector = (sel) => selectorMap[sel] || null;
-
+function setup(reply, overrides = {}) {
   const calls = [];
-  const redirects = [];
-
-  class FakeFormData {
-    constructor() { this.fields = []; }
-    append(k, v) { this.fields.push([k, v]); }
-    get(k) { const f = this.fields.find(([key]) => key === k); return f ? f[1] : null; }
-  }
-
-  class FakeXMLHttpRequest {
-    constructor() {
-      this.listeners = {};
-      this.headers = {};
-      this.upload = {
-        listeners: {},
-        addEventListener: (t, fn) => { this.upload.listeners[t] = fn; },
-      };
-    }
-    addEventListener(t, fn) { this.listeners[t] = fn; }
-    open(method, url) { this.method = method; this.url = url; }
-    setRequestHeader(k, v) { this.headers[k] = v; }
-    send(fd) {
-      const file = fd.get('files');
-      const reqId = fd.get('request_id');
-      calls.push({ url: this.url, name: file ? file.name : 'note', requestId: reqId, batchId: fd.get('batch_id'), header: this.headers['X-Upload-ID'] });
-      const res = xhrBehavior({ name: file ? file.name : 'note', requestId: reqId, callIndex: calls.length - 1, fd });
-      this.upload.listeners.progress?.({ lengthComputable: true, loaded: 50, total: 100 });
-      this.upload.listeners.load?.();
-      if (res.event) return this.listeners[res.event]();
-      this.status = res.status;
-      this.responseText = JSON.stringify(res.body);
-      this.listeners.load?.();
-    }
-  }
-
-  const windowListeners = {};
-  const windowObj = {
-    crypto: hasUUID ? { randomUUID: () => 'uuid-fixed-1234' } : {},
-    location: { assign: (u) => redirects.push(u) },
-    addEventListener: (t, fn) => { windowListeners[t] = fn; },
-    XMLHttpRequest: FakeXMLHttpRequest,
-    FormData: FakeFormData,
-  };
-  const documentObj = {
-    getElementById: () => null,
-    querySelectorAll: (sel) => (sel === 'form[data-collaborative-upload-form]' ? [form] : []),
-    createElement: (tag) => makeNode(tag),
-  };
-  const mod = { exports: {} };
-  vm.runInNewContext(source, {
-    window: windowObj,
-    document: documentObj,
-    XMLHttpRequest: FakeXMLHttpRequest,
-    FormData: FakeFormData,
-    module: mod,
+  const queue = createBatch({ ...limits, ...overrides }, async (url, fd, timeout, progress) => {
+    const name = fd.get('files')?.name || 'note';
+    const call = { url, name, id: fd.get('request_id'), batch: fd.get('batch_id'), student: fd.get('student_id'),
+      group: fd.get('group_id'), title: fd.get('title'), body: fd.get('body'), draft: fd.get('auto_draft'), backfill: fd.get('backfill_confirm') };
+    calls.push(call);
+    return reply(call, calls.length, progress);
   });
-  return { mod, form, fileInput, cameraInput, bodyInput, retryBtn, statusEl, detailEl, listEl, feedbackEl, calls, redirects, windowListeners };
+  return { queue, calls };
 }
 
-test('makeId works over plain HTTP without crypto.randomUUID and fileKind maps extensions', () => {
-  const ui = setupUpload({ hasUUID: false });
-  const id = ui.mod.exports.makeId();
-  assert.ok(typeof id === 'string' && id.startsWith('collaborative-'));
-  assert.equal(ui.mod.exports.fileKind('作品.JPG', formats), 'image');
-  assert.equal(ui.mod.exports.fileKind('作品.webp', formats), 'image');
-  assert.equal(ui.mod.exports.fileKind('作品.mov', formats), 'video');
-  assert.equal(ui.mod.exports.fileKind('作品.docx', formats), 'doc');
-  assert.equal(ui.mod.exports.fileKind('作品.exe', formats), '');
+test('request IDs work without crypto.randomUUID and file extensions are case insensitive', () => {
+  assert.match(makeId({}), /^collaborative-/);
+  for (const [name, kind] of Object.entries({ '作品.JPG': 'image', '作品.webp': 'image', '作品.mov': 'video', '作品.docx': 'doc', '作品.exe': '', '作品': '' })) {
+    assert.equal(fileKind(name, limits.formats), kind);
+  }
 });
 
-test('partial failure saves completed files and retry-failed-only keeps stable request_id', async () => {
-  let failSecond = true;
-  const ui = setupUpload({
-    xhrBehavior: ({ name }) => {
-      if (failSecond && name === 'b.jpg') {
-        return { status: 500, body: { error: '模拟网络抖动' } };
-      }
-      return { status: 200, body: { ok: true, redirect: '/m/tok-1' } };
-    },
+test('the lock matches the group number rather than an unrelated database ID; an explicit student remains selectable', () => {
+  const groups = [{ value: '10', group: '1' }, { value: '19', group: '10' }];
+  assert.equal(lockedGroup(groups, '10'), '19');
+  assert.equal(lockedGroup(groups, ''), '');
+  const students = [{ value: '11', label: '第1组 · 一班 · 001 · 小禾', group: '1' },
+    { value: '12', label: '第2组 · 二班 · A02 · 小雨', group: '2' }];
+  assert.deepEqual(matchingStudents(students, '1', '', ''), [students[0]]);
+  assert.deepEqual(matchingStudents(students, '1', '12', ' a02 '), [students[1]]);
+  assert.deepEqual(matchingStudents(students, '1', '12', '一班'), [students[0]]);
+  assert.deepEqual(matchingStudents(students, '', '', '小雨'), [students[1]]);
+  assert.deepEqual(matchingStudents(students, '2', '', '001'), []);
+});
+
+test('partial failure retries only unsaved files with the original request ID and batch', async () => {
+  const { queue, calls } = setup((_, count) => {
+    if (count === 2) throw new Error('断网');
+    return success;
   });
-
-  ui.fileInput.files = [
-    { name: 'a.jpg', size: 1024 },
-    { name: 'b.jpg', size: 2048 },
-  ];
-  ui.fileInput.listeners.change();
-
-  // Unsaved files trigger beforeunload warning.
-  let prevented = false;
-  const unloadEvt = { preventDefault() { prevented = true; }, returnValue: undefined };
-  ui.windowListeners.beforeunload(unloadEvt);
-  assert.equal(prevented, true);
-
-  await ui.form.listeners.submit({ preventDefault() {} });
-
-  assert.equal(ui.calls.length, 2);
-  assert.equal(ui.retryBtn.hidden, false);
-  assert.equal(ui.redirects.length, 0);
-  const failedRequestId = ui.calls[1].requestId;
-
-  // Retry only failed item (b.jpg).
-  failSecond = false;
-  await ui.retryBtn.listeners.click();
-
-  assert.equal(ui.calls.length, 3);
-  assert.equal(ui.calls[2].name, 'b.jpg');
-  assert.equal(ui.calls[2].requestId, failedRequestId);
-  assert.deepEqual(ui.redirects, ['/m/tok-1']);
-});
-
-test('reflection note failure enables retry-only button without duplicating saved files', async () => {
-  let failNote = true;
-  const ui = setupUpload({
-    xhrBehavior: ({ name }) => {
-      if (failNote && name === 'note') {
-        return { status: 500, body: { error: '感想保存超时' } };
-      }
-      return { status: 200, body: { ok: true, redirect: '/m/tok-1' } };
-    },
-  });
-
-  ui.fileInput.files = [{ name: 'a.jpg', size: 1024 }];
-  ui.fileInput.listeners.change();
-  ui.bodyInput.value = '一段难忘的长征研学感想';
-  ui.bodyInput.listeners.input();
-
-  await ui.form.listeners.submit({ preventDefault() {} });
-
-  assert.equal(ui.calls.length, 2);
-  assert.equal(ui.retryBtn.hidden, false);
-  assert.equal(ui.redirects.length, 0);
-
-  failNote = false;
-  await ui.retryBtn.listeners.click();
-
-  assert.equal(ui.calls.length, 3);
-  assert.equal(ui.calls[2].name, 'note');
-  assert.deepEqual(ui.redirects, ['/m/tok-1']);
-});
-
-test('a retry never changes groups or discards newly selected files', async () => {
-  const group = makeNode('select');
-  group.value = '8';
-  const sent = [];
-  const ui = setupUpload({ group, xhrBehavior: ({ fd, callIndex }) => {
-    sent.push([fd.get('group_id'), group.disabled]);
-    group.value = '9';
-    return callIndex === 1 ? { status: 500, body: {} } : { status: 200, body: { ok: true } };
-  } });
-  const queue = ui.mod.exports.createUploadQueueController(ui.form);
-  queue.addFiles([{ name: 'a.jpg', size: 10 }, { name: 'b.jpg', size: 10 }]);
-  await queue.runQueue(false);
-  assert.deepEqual(sent, [['8', true], ['8', true]]);
-  await queue.runQueue(true);
-  assert.equal(sent.length, 2);
-  group.value = '8';
-  queue.addFiles([{ name: 'c.jpg', size: 10 }]);
-  await queue.runQueue(true);
-  assert.deepEqual(ui.redirects, []);
-  assert.equal(queue.isDirty(), true);
-  group.value = '8';
-  await queue.runQueue(false);
-  assert.deepEqual(ui.calls.map((c) => c.name), ['a.jpg', 'b.jpg', 'b.jpg', 'c.jpg']);
-});
-
-test('saved upload with draft conflict keeps the warning visible', async () => {
-  const ui = setupUpload({ xhrBehavior: () => ({ status: 200, body: { ok: true, draft_warning: '请补选' } }) });
-  const queue = ui.mod.exports.createUploadQueueController(ui.form);
-  queue.addFiles([{ name: 'a.jpg', size: 10 }]);
-  await queue.runQueue(false);
-  assert.match(ui.statusEl.textContent, /未加入草稿/);
-  assert.deepEqual(ui.redirects, []);
+  queue.add([file('a.jpg'), file('b.jpg')]);
+  assert.ok(queue.isDirty());
+  assert.equal(await queue.run(target, false), undefined);
+  assert.deepEqual(queue.snapshot().files.map(item => item.state), ['saved', 'failed']);
+  assert.ok(queue.isDirty());
+  assert.equal(await queue.run(target, true), '/done');
+  assert.deepEqual(calls.map(call => call.name), ['a.jpg', 'b.jpg', 'b.jpg']);
+  assert.notEqual(calls[0].id, calls[1].id);
+  assert.deepEqual(calls[1], calls[2]);
+  assert.equal(calls[0].batch, calls[2].batch);
   assert.equal(queue.isDirty(), false);
 });
-test('oversized docx (> 20 MB) is blocked before upload XHR runs', async () => {
-  const ui = setupUpload({
-    xhrBehavior: () => ({ status: 200, body: { ok: true } }),
+
+test('a lost note response does not resubmit saved photos', async () => {
+  const { queue, calls } = setup((_, count) => {
+    if (count === 2) throw new Error('感想保存超时');
+    return success;
   });
-
-  ui.fileInput.files = [{ name: 'big-report.docx', size: 21 * 1024 * 1024 }];
-  ui.fileInput.listeners.change();
-  await ui.form.listeners.submit({ preventDefault() {} });
-
-  assert.equal(ui.calls.length, 0);
-  assert.equal(ui.statusEl.textContent, '无法提交');
+  queue.add([file('a.jpg')]);
+  queue.write('  一段难忘的研学感想  ');
+  await queue.run(target, false);
+  assert.equal(queue.snapshot().note.state, 'failed');
+  assert.equal(await queue.run(target, true), '/done');
+  assert.equal(calls[1].body, '一段难忘的研学感想');
+  assert.deepEqual(calls[1], calls[2]);
+  assert.deepEqual(calls.map(c => c.name), ['a.jpg', 'note', 'note']);
 });
 
-test('a lost note response pins the student and retry skips new files', async () => {
-  const student = makeNode('select');
-  student.value = '11';
-  const ui = setupUpload({ student, xhrBehavior: ({ callIndex }) => callIndex === 0
-    ? { event: 'error' } : { status: 200, body: { ok: true, redirect: '/inbox' } } });
-  ui.bodyInput.value = '研学记录';
-  ui.bodyInput.listeners.input();
-  const submit = () => ui.form.listeners.submit({ preventDefault() {} });
-  await Promise.all([submit(), submit()]);
-  assert.equal(ui.calls.length, 1);
-  assert.match(ui.detailEl.textContent, /网络连接中断/);
-  student.value = '12';
-  await ui.retryBtn.listeners.click();
-  assert.equal(ui.calls.length, 1);
-  assert.match(ui.statusEl.textContent, /对象已变更/);
-  student.value = '11';
-  ui.cameraInput.files = [{ name: 'new.jpg', size: 123 }];
-  ui.cameraInput.listeners.change();
-  await ui.retryBtn.listeners.click();
-  assert.deepEqual(ui.calls[1], ui.calls[0]);
-  assert.equal(ui.calls[1].requestId, ui.calls[1].header);
-  assert.deepEqual(ui.redirects, []);
-  await submit();
-  assert.deepEqual(ui.calls.map((c) => c.name), ['note', 'note', 'new.jpg']);
-  assert.deepEqual(ui.redirects, ['/inbox']);
+test('retry keeps the original group, title and draft choice and skips newly selected files', async () => {
+  const input = { ...target, group: '8', title: '小组合影', autoDraft: true };
+  const { queue, calls } = setup((_, count) => {
+    if (count === 2) throw new Error('没有收到回执');
+    return success;
+  });
+  queue.add([file('a.jpg'), file('b.jpg')]);
+  await queue.run(input, false);
+  assert.equal(queue.pinned().group, '8');
+  await queue.run({ ...input, group: '9' }, true);
+  assert.equal(calls.length, 2);
+  assert.match(queue.snapshot().error, /对象已变更/);
+  queue.add([file('c.jpg')]);
+  assert.equal(await queue.run({ ...input, title: '新标题', autoDraft: false }, true), undefined);
+  assert.ok(queue.isDirty());
+  assert.equal(calls[2].title, '小组合影');
+  assert.equal(calls[2].draft, '1');
+  assert.equal(await queue.run(input, false), '/done');
+  assert.deepEqual(calls.map(c => c.name), ['a.jpg', 'b.jpg', 'b.jpg', 'c.jpg']);
+  assert.ok(calls.every(c => c.group === '8'));
 });
 
-test('retrying a file leaves a newly written reflection pending', async () => {
-  const ui = setupUpload({ xhrBehavior: ({ callIndex }) => callIndex === 0
-    ? { event: 'timeout' } : { status: 200, body: { ok: true, redirect: '/done' } } });
-  ui.fileInput.files = [{ name: 'a.jpg', size: 123 }];
-  ui.fileInput.listeners.change();
-  await ui.form.listeners.submit({ preventDefault() {} });
-  ui.bodyInput.value = '新感想';
-  ui.bodyInput.listeners.input();
-  await ui.retryBtn.listeners.click();
-  assert.deepEqual(ui.calls.map((c) => c.name), ['a.jpg', 'a.jpg']);
-  assert.deepEqual(ui.redirects, []);
-  await ui.form.listeners.submit({ preventDefault() {} });
-  assert.equal(ui.calls[2].name, 'note');
-  assert.deepEqual(ui.redirects, ['/done']);
+test('a saved upload with a draft conflict stays on the page with the warning', async () => {
+  const { queue } = setup(() => ({ ...success, draft_warning: '请补选' }));
+  queue.add([file('a.jpg')]);
+  assert.equal(await queue.run(target, false), undefined);
+  assert.equal(queue.snapshot().warning, '请补选');
+  assert.equal(queue.isDirty(), false);
+  assert.equal(queue.pinned(), null);
+});
+
+test('a lost note response pins the student; a double tap and a changed student cannot send a second request', async () => {
+  const input = { ...target, student: '11', backfill: true };
+  const { queue, calls } = setup((_, count) => {
+    if (count === 1) throw new Error('网络连接中断');
+    return success;
+  });
+  queue.write('研学记录');
+  await Promise.all([queue.run(input, false), queue.run(input, false)]);
+  assert.equal(calls.length, 1);
+  assert.match(queue.snapshot().note.error, /网络连接中断/);
+  assert.equal(queue.pinned().student, '11');
+  await queue.run({ ...input, student: '12' }, true);
+  assert.equal(calls.length, 1);
+  assert.match(queue.snapshot().error, /对象已变更/);
+  queue.add([file('new.jpg')]);
+  assert.equal(await queue.run(input, true), undefined);
+  assert.equal(calls[0].backfill, '1');
+  assert.deepEqual(calls[0], calls[1]);
+  assert.equal(await queue.run(input, false), '/done');
+  assert.deepEqual(calls.map(c => c.name), ['note', 'note', 'new.jpg']);
+});
+
+test('retrying a file leaves a newly written reflection pending, even when it is over the text limit', async () => {
+  const { queue, calls } = setup((_, count) => {
+    if (count === 1) throw new Error('超时');
+    return success;
+  }, { maxTextChars: 3 });
+  queue.add([file('a.jpg')]);
+  await queue.run(target, false);
+  queue.write('新写的感想');
+  assert.equal(await queue.run(target, true), undefined);
+  assert.deepEqual(calls.map(c => c.name), ['a.jpg', 'a.jpg']);
+  assert.match(queue.snapshot().error, /3 字/);
+  queue.write('新感想');
+  assert.equal(await queue.run(target, false), '/done');
+  assert.equal(calls[2].body, '新感想');
 });
 
 test('the batch file cap is independent of image and video caps', () => {
-  const ui = setupUpload({ limits: { maxFiles: '5', maxSubmitImages: '1', maxSubmitVideos: '1' } });
-  ui.fileInput.files = Array.from({ length: 5 }, (_, i) => ({ name: `${i}.docx`, size: 1024 }));
-  ui.fileInput.listeners.change();
-  assert.equal(ui.feedbackEl.hidden, true);
-  ui.fileInput.files = [{ name: 'photo.jpg', size: 1024 }];
-  ui.fileInput.listeners.change();
-  assert.match(ui.detailEl.textContent, /5 个文件/);
-  assert.equal(ui.calls.length, 0);
+  const { queue } = setup(null, { maxFiles: 5, maxSubmitImages: 1, maxSubmitVideos: 1 });
+  queue.add(Array.from({ length: 5 }, (_, i) => file(`${i}.docx`)));
+  assert.equal(queue.snapshot().error, '');
+  queue.add([file('photo.jpg')]);
+  assert.match(queue.snapshot().error, /5 个文件/);
 });
 
-test('server limits are shown immediately and clear when corrected', () => {
-  const ui = setupUpload({ limits: { maxTextChars: '2', maxSubmitImages: '1', maxDocMb: '1' } });
-  ui.fileInput.files = [{ name: 'large.docx', size: 1048577 }];
-  ui.fileInput.listeners.change();
-  assert.match(ui.detailEl.textContent, /1 MB/);
-  ui.listEl.children[0].children.at(-1).listeners.click();
-  assert.equal(ui.feedbackEl.hidden, true);
-  ui.bodyInput.value = '研学营';
-  ui.bodyInput.listeners.input();
-  assert.match(ui.detailEl.textContent, /2 字/);
-  ui.bodyInput.value = '研学';
-  ui.bodyInput.listeners.input();
-  assert.equal(ui.feedbackEl.hidden, true);
-  ui.fileInput.files = [{ name: 'a.jpg', size: 1 }, { name: 'b.png', size: 1 }];
-  ui.fileInput.listeners.change();
-  assert.match(ui.detailEl.textContent, /1 张图片/);
-  assert.equal(ui.calls.length, 0);
+test('oversized documents and invalid selections never reach the transport; correcting them clears the error', async () => {
+  const { queue, calls } = setup(null, { maxTextChars: 2, maxSubmitImages: 1, maxSubmitVideos: 1 });
+  for (const [invalid, error] of [
+    [{ name: 'x.docx', size: 20 * 1024 * 1024 + 1 }, /20 MB/],
+    [file('x.exe'), /不支持/], [new File([], 'x.png'), /空文件/],
+  ]) {
+    queue.add([invalid]);
+    assert.match(queue.snapshot().error, error);
+    await queue.run(target, false);
+    queue.remove(queue.snapshot().files[0].requestId);
+    assert.equal(queue.snapshot().error, '');
+  }
+  queue.write('研学营');
+  assert.match(queue.snapshot().error, /2 字/);
+  queue.write('𠮷学');
+  assert.equal(queue.snapshot().error, '');
+  queue.add([file('a.jpg'), file('b.png')]);
+  assert.match(queue.snapshot().error, /1 张图片/);
+  await queue.run(target, false);
+  assert.equal(calls.length, 0);
 });
 
 test('a busy server defers the rest of the queue and blocks immediate repeat clicks', async () => {
-  const ui = setupUpload({ xhrBehavior: () => ({ status: 429, body: { ok: false, error: '繁忙', retry_after: 30 } }) });
-  ui.fileInput.files = [{ name: 'a.jpg', size: 1 }, { name: 'b.jpg', size: 1 }];
-  ui.fileInput.listeners.change();
-  await ui.form.listeners.submit({ preventDefault() {} });
-  assert.match(ui.detailEl.textContent, /30 秒/);
-  assert.equal(ui.retryBtn.hidden, false);
-  await ui.retryBtn.listeners.click();
-  assert.equal(ui.calls.length, 1);
+  const { queue, calls } = setup(() => { throw Object.assign(new Error('请等 30 秒'), { retryAfter: 30 }); });
+  queue.add([file('a.jpg'), file('b.jpg')]);
+  queue.write('文字感想');
+  await queue.run(target, false);
+  assert.match(queue.snapshot().files[0].error, /30 秒/);
+  assert.equal(queue.snapshot().files[1].state, 'failed');
+  assert.equal(queue.snapshot().note.state, 'failed');
+  await queue.run(target, true);
+  assert.equal(calls.length, 1);
+});
+
+test('shared direct upload reports transmission and saving separately; a missing or rejected receipt is never success', async t => {
+  let xhr;
+  const oldWindow = globalThis.window, oldXHR = globalThis.XMLHttpRequest;
+  t.after(() => {
+    if (oldWindow === undefined) delete globalThis.window;
+    else globalThis.window = oldWindow;
+    if (oldXHR === undefined) delete globalThis.XMLHttpRequest;
+    else globalThis.XMLHttpRequest = oldXHR;
+  });
+  globalThis.window = {};
+  globalThis.XMLHttpRequest = class {
+    headers = {};
+    upload = {};
+    open(method, url) { this.method = method; this.url = url; }
+    setRequestHeader(name, value) { this.headers[name] = value; }
+    getResponseHeader(name) { return name === 'Retry-After' ? '7' : null; }
+    send(data) { this.data = data; xhr = this; }
+  };
+  const data = new FormData();
+  data.append('csrf', 'form-token');
+  data.append('request_id', 'request-key');
+  const updates = [];
+  const start = () => transfer('/upload', data, 12345, (...args) => updates.push(args));
+  const upload = start();
+  assert.equal(xhr.headers['X-Upload-ID'], xhr.data.get('request_id'));
+  assert.equal(xhr.headers.Accept, 'application/json');
+  assert.equal(xhr.timeout, 12345);
+  xhr.upload.onprogress({ lengthComputable: false, loaded: 1024 });
+  xhr.upload.onprogress({ lengthComputable: true, loaded: 2048, total: 8192 });
+  xhr.upload.onload();
+  assert.deepEqual(updates, [[null, '已发送 1.0 KB'], [25, '2.0 KB / 8.0 KB'], [100, '传输完成，正在保存…']]);
+  xhr.status = 200;
+  xhr.responseText = JSON.stringify(success);
+  xhr.onload();
+  assert.deepEqual(await upload, success);
+  for (const [status, body, expected] of [
+    [200, '<html>', /保存结果/], [200, '{}', /保存结果/], [409, '{"error":"请刷新"}', /请刷新/],
+    [413, '', /过大/], [507, '', /存储空间/], [429, '', { retryAfter: 7 }], [429, '{"retry_after":30}', { retryAfter: 30 }],
+  ]) {
+    const failed = start();
+    xhr.status = status;
+    xhr.responseText = body;
+    xhr.onload();
+    await assert.rejects(failed, expected);
+  }
+  for (const [event, message] of [['onerror', /网络连接中断/], ['onabort', /中止/], ['ontimeout', /超时/]]) {
+    const failed = start();
+    xhr[event]();
+    await assert.rejects(failed, message);
+  }
 });

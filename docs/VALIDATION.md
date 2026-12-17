@@ -3,11 +3,13 @@
 ## GitHub Actions · Camp CI
 
 - Push 和 PR：`go vet ./...`、`go test -short ./...`（含 HTTP 兼容性）、Node 测试及使用模拟 Docker 和 SSH 的部署脚本测试。
-- Push 和 PR 同时检查上传与打印脚本类型，并在临时数据库上运行 `python tests/browser/browser_smoke.py` 的 `--workbench`、`--staff`、`--operations`、`--upload`、`--book`、`--chunks`、`--live`、`--exports` 八个场景及 `python tests/browser/browser_exhibit.py`。本地使用 Chrome、Playwright 1.56.0、Pillow 和 jsonschema。设置 `SMOKE_SCREENSHOTS` 为已有临时目录，可查看手机文件选择、教师管理、操作记录、下载中心和纪念册的截图。浏览器模拟视口不代表真机或打印机验收。
+- 本地和 CI 先运行 `pnpm install --frozen-lockfile`、`pnpm typecheck`、`pnpm build`，再编译或测试 Go。Push 和 PR 在临时数据库上运行 `python tests/browser/browser_smoke.py` 的 `--workbench`、`--staff`、`--operations`、`--upload`、`--editor`、`--book`、`--chunks`、`--live`、`--exports`、`--lighting` 和 `python tests/browser/browser_exhibit.py`。浏览器使用 Chrome、Playwright 1.56.0、Pillow 和 jsonschema。设置 `SMOKE_SCREENSHOTS` 为已有临时目录可留存模拟数据截图，含分享码的打印件仅限本机查看。浏览器模拟视口不代表真机或打印机验收。
 - `--staff` 使用一名负责人和五名助教的独立浏览器会话，检查素材收集、旧草稿冲突、发布、撤回、撤权和审计。`--operations` 检查一纸千年选择框即时反馈；`--chunks` 在确认第一片后中断传输，检查续传偏移和最终回执。`--live` 验证教师进度更新，`--exports` 通过下载中心取回两种 ZIP 并核对清单。
 - 仅手动：在 Actions → Camp CI → Run workflow 选择 `load`（旧站 81 人、红联 9 组和 81 人并发、`TestMixedTeacherClassroom` 混合图片、视频样本和文字，五名助教代传、一名负责人查看进度）或 `browser`（临时站点的 Chrome 教师操作、预览、投屏、桌面与手机尺寸地图切换、贴图失败和重试）。不定时执行，不自动部署。
 
-`--upload` 还需 `jsonschema`，用于按 [OpenAPI 3.1 表单契约](openapi.json) 检查实际上传回执、发布表单与过期草稿的冲突响应。红联按项保留请求标识，一纸千年按整批核对；两者普通表单成功都返回 303。使用 `Accept: application/json` 的上传请求成功返回 200，失败通过 `code`、`error`、`retryable` 和可选的 `field`、`retry_after` 指导处理。发布操作成功仍按表单跳转。
+`--upload` 和 `--editor` 按 [OpenAPI 表单契约](openapi.json) 校验上传回执、发布表单、保存结果和过期草稿的冲突响应。两类学生空间逐件保留请求标识；脚本不可用时普通表单仍可整批提交。上传和发布成功时，普通表单返回 303，接受 JSON 的请求返回 200 和下一页地址。失败时根据 `code`、`error`、`retryable` 和可选的 `field`、`retry_after` 提示处理。
+
+`--editor` 检查锁定小组、指定目标、分页内多选、封面与顺序、撤销、未保存离开提醒、断线后保留输入、预览发布、归档后只读与紧急撤回。`--operations` 还核对同号变更、筛选导出和个人码打印范围。
 
 `--workbench` 验证同校跨征集方式开期、修改本期任务、复用设置、无路线和无全营的小组课堂，并检查手机与桌面宽度。Go 用例覆盖独立前端与旧链接、名单重新分组、调组后进度与选材一致、发布快照、教师权限和各类存储独立迁移。
 

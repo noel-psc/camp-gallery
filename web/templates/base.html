@@ -3,21 +3,22 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light"><title>{{.Title}}</title>
-  <link rel="stylesheet" href="{{asset "style.css"}}"><script src="{{asset "app.js"}}" defer></script>
-  {{if .IsAdmin}}<link rel="stylesheet" href="{{asset "workbench.css"}}"><script src="{{asset "teacher.js"}}" defer></script>{{end}}
+  <link rel="stylesheet" href="{{asset "style.css"}}">
+  <script type="module" src="{{asset "dist/common.js"}}"></script>
+  {{if .IsAdmin}}<link rel="stylesheet" href="{{asset "workbench.css"}}">{{end}}
   {{if or .IsAdmin (eq .ActiveNav "login")}}<link rel="stylesheet" href="{{asset "teacher.css"}}">{{end}}
   {{if eq .ActiveNav "students"}}<link rel="stylesheet" href="{{asset "roster.css"}}">{{end}}
-  {{if .Projects}}<link rel="stylesheet" href="{{asset "projects.css"}}"><script src="{{asset "projects.js"}}" defer></script>{{end}}
+  {{if .Projects}}<link rel="stylesheet" href="{{asset "projects.css"}}">{{end}}
   {{if .Team}}<link rel="stylesheet" href="{{asset "team.css"}}">{{end}}
   {{if .Exports}}<link rel="stylesheet" href="{{asset "exports.css"}}">{{end}}
   {{if .Operations}}<link rel="stylesheet" href="{{asset "operations.css"}}">{{end}}
 </head>
-<body{{if useWorkOSS}} data-oss-upload="1"{{end}}>
+<body{{if .IsAdmin}} class="teacher-site"{{end}}{{if useWorkOSS}} data-oss-upload="1"{{end}}>
 {{if .IsAdmin}}{{template "teacher-header" .}}
 {{else if ne .ActiveNav "login"}}
 <header class="site-header"><div class="header-inner">
   <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">S</span><span>SWEET少年<small>学生作品空间</small></span></a>
-  <nav aria-label="主导航"><a class="nav-secondary" href="/admin/login">管理入口</a></nav>
+  <nav aria-label="主导航"><a class="nav-secondary" href="/admin/login">教师登录</a></nav>
 </div></header>
 {{end}}
 <main class="page {{if .ActiveNav}}admin-page{{end}}">
@@ -26,5 +27,4 @@
   {{if .Error}}<div class="flash flash-error" role="alert">{{.Error}}</div>{{end}}
   {{template "content" .}}
 </main>
-{{if and (not .IsAdmin) (ne .ActiveNav "login")}}<footer class="site-footer">把创意留住，让成长被看见</footer>{{end}}
 </body></html>{{end}}

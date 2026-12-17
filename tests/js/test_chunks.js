@@ -1,12 +1,13 @@
 const assert = require('node:assert/strict');
 const { Blob, File } = require('node:buffer');
 const { webcrypto } = require('node:crypto');
-const { readFileSync } = require('node:fs');
+const { buildSync } = require('esbuild');
 const { join } = require('node:path');
 const { test } = require('node:test');
 const vm = require('node:vm');
 
-const source = readFileSync(join(__dirname, '../../web/static/chunks.js'), 'utf8');
+const source = buildSync({ entryPoints: [join(__dirname, '../../frontend/chunks.ts')],
+  format: 'iife', globalName: 'chunks', write: false }).outputFiles[0].text;
 const part = 2 * 1024 * 1024;
 
 function setup({ direct = true, offset = 0, failures = 0 } = {}) {
@@ -39,7 +40,7 @@ function setup({ direct = true, offset = 0, failures = 0 } = {}) {
   }
   const window = { Blob, FormData, crypto: webcrypto };
   const document = { body: { dataset: direct ? { ossUpload: '1' } : {} } };
-  vm.runInNewContext(source, { window, document, location, URL, Blob, File, TextEncoder, crypto: webcrypto,
+  const { transfer } = vm.runInNewContext(`${source}\nchunks`, { window, document, location, URL, Blob, File, TextEncoder, crypto: webcrypto,
     XMLHttpRequest: Request, setTimeout: callback => callback() });
   const progress = [];
   function submit(bytes) {
@@ -48,7 +49,7 @@ function setup({ direct = true, offset = 0, failures = 0 } = {}) {
     data.set('request_id', 'receipt');
     data.set('title', '活动合影');
     if (bytes) data.append('files', new File([bytes], '私人照片.png'));
-    return window.campChunks(location.href, data, 60000, sent => progress.push(sent));
+    return transfer(location.href, data, 60000, sent => progress.push(sent));
   }
   return { requests, submit, progress };
 }

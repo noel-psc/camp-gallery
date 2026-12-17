@@ -4,115 +4,85 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>课堂展示 · {{.Current.Station.Name}} · {{.Campaign.Title}}</title>
   <link rel="stylesheet" href="{{asset "collaborative.css"}}">
-  <script src="{{asset "collaborative-map.js"}}" defer></script>
+  <link rel="stylesheet" href="{{asset "gallery.css"}}">
+  <link rel="stylesheet" href="{{asset "present.css"}}">
+  <script type="module" src="{{asset "dist/common.js"}}"></script>
+  <script type="module" src="{{asset "dist/gallery.js"}}"></script>
+  <script type="module" src="{{asset "dist/present.js"}}"></script>
 </head>
 <body class="collaborative-body collaborative-present-body">
 {{$st := .Current.Station}}
-<div id="collaborative-present-shell" class="collaborative-present-shell" data-finale="{{$st.IsFinale}}">
-  <header class="collaborative-present-bar">
-    <nav class="collaborative-row-gap" aria-label="展示内容">
-      {{if not .Campaign.GroupsOnly}}<button type="button" data-mode="history">{{if .Campaign.Historical}}历史讲解{{else}}站点讲解{{end}}</button>{{end}}
-      {{if .Current.Group}}
-        <button type="button" data-mode="report">小组汇报</button>
-      {{else if .FirstGroupStationNo}}
-        <a href="{{.PresentURL .FirstGroupStationNo}}" data-mode="report">小组汇报</a>
-      {{end}}
-      {{if $st.IsFinale}}
-        <button type="button" data-mode="finale">全营总结</button>
-      {{else if .Campaign.FinaleNo}}
-        <a href="{{.PresentURL .Campaign.FinaleNo}}" data-mode="finale">全营总结</a>
-      {{end}}
-    </nav>
-    <div class="collaborative-row-gap">
-      <button type="button" id="collaborative-present-map-toggle" aria-controls="collaborative-present-map" aria-expanded="false" class="collaborative-btn collaborative-btn-soft collaborative-btn-sm">{{if .Campaign.GroupsOnly}}选择成果{{else}}全部站点{{end}}</button>
-      <button type="button" id="collaborative-present-fullscreen" class="collaborative-btn collaborative-btn-soft collaborative-btn-sm">全屏</button>
-      <a class="collaborative-link" href="{{.DetailURL $st.StationNo}}">退出投屏</a>
-    </div>
-  </header>
-  <nav id="collaborative-present-map" class="collaborative-order-bar collaborative-mb" aria-label="{{if .Campaign.GroupsOnly}}选择成果{{else}}按课程顺序选择站点{{end}}" hidden>
-    {{range .Stations}}
-    <a data-jump class="collaborative-order-btn {{if eq .Station.StationNo $st.StationNo}}is-active{{end}}" href="{{$.PresentURL .Station.StationNo}}">
-      <small>{{if $.Campaign.GroupsOnly}}{{if .Published}}已发布{{else}}整理中{{end}}{{else}}{{printf "%02d" .Station.HistoryOrder}}{{if .Published}} <i class="collaborative-dot is-published" title="已发布"></i>{{end}}{{end}}</small>
-      <strong>{{.Station.Name}}</strong>
-    </a>
-    {{end}}
-  </nav>
-  <div class="collaborative-present-heading">
-    <h1 class="collaborative-present-title">{{$st.Name}}</h1>
-    <span>{{if .Campaign.GroupsOnly}}{{.Campaign.Title}}{{else}}路线第{{$st.HistoryOrder}}站 · {{if $st.IsFinale}}全营共同终点{{else if .Current.Group}}{{.Current.Group.Name}}{{else}}教学站{{end}}{{end}}</span>
-    <div class="collaborative-row-gap">
-      {{with .PrevStation}}<a id="collaborative-present-prev" data-jump class="collaborative-btn collaborative-btn-soft collaborative-btn-sm" href="{{$.PresentURL .StationNo}}">{{if $.Campaign.GroupsOnly}}← {{.Name}}{{else}}上一站{{end}}</a>{{end}}
-      {{with .NextStation}}<a id="collaborative-present-next" data-jump class="collaborative-btn collaborative-btn-soft collaborative-btn-sm" href="{{$.PresentURL .StationNo}}">{{if $.Campaign.GroupsOnly}}{{.Name}} →{{else}}下一站{{end}}</a>{{end}}
-    </div>
-  </div>
-  <main class="collaborative-panel collaborative-present-stage">
-    {{if not .Campaign.GroupsOnly}}
-    <section id="collaborative-present-history">
-      {{if or $st.HistTime $st.Location}}<h2>{{$st.HistTime}}{{if and $st.HistTime $st.Location}} · {{end}}{{$st.Location}}</h2>{{end}}
-      {{if $st.Story}}<div class="collaborative-present-story">{{$st.Story}}</div>
-      {{with .Current.Question .Campaign}}<p><strong>想一想：</strong>{{.}}</p>{{end}}{{end}}
-      {{with $st.TaskSummary}}<div class="collaborative-task-box"><strong>课堂任务：</strong>{{.}}</div>{{end}}
-      {{if and (not .Current.Published) (or $st.IsFinale .Current.Group)}}<p class="collaborative-meta">{{if $st.IsFinale}}全营{{else}}本组{{end}}成果正在整理</p>{{end}}
-    </section>
-    {{else if not .Current.Published}}
-    <p>{{if $st.IsFinale}}全营{{else}}本组{{end}}成果正在整理</p>
-    {{end}}
-    {{if .Current.Published}}
-    {{$ver := .Current.Version}}
-    <section id="collaborative-present-report" {{if not .Campaign.GroupsOnly}}hidden{{end}}>
-      <div class="collaborative-section-head">
-        <h2>{{$ver.Title}}</h2>
-        <div class="collaborative-row-gap" id="collaborative-slide-controls">
-          <button type="button" id="collaborative-slide-prev" class="collaborative-btn collaborative-btn-soft collaborative-btn-sm">上一件</button>
-          <span id="collaborative-slide-count" aria-live="polite"></span>
-          <button type="button" id="collaborative-slide-next" class="collaborative-btn collaborative-btn-sm">下一件</button>
-        </div>
+{{$detail := .DetailURL $st.StationNo}}
+{{$badge := .Campaign.Title}}{{if not .Campaign.GroupsOnly}}{{$badge = printf "路线%s" .Current.Badge}}{{end}}
+{{$pending := ""}}
+{{if not .Current.Published}}
+  {{if $st.IsFinale}}{{$pending = "全营成果正在整理"}}{{else if .Current.Group}}{{$pending = "本组成果正在整理"}}{{end}}
+{{end}}
+<div id="present">
+  <div class="collaborative-present-shell">
+    <nav class="collaborative-present-bar" aria-label="课堂展示">
+      <div class="present-tools">
+        {{with .PrevStation}}<a href="{{$.PresentURL .StationNo}}">{{if $.Campaign.GroupsOnly}}← {{.Name}}{{else}}上一站{{end}}</a>{{end}}
+        {{with .NextStation}}<a href="{{$.PresentURL .StationNo}}">{{if $.Campaign.GroupsOnly}}{{.Name}} →{{else}}下一站{{end}}</a>{{end}}
       </div>
-      {{with $ver.Summary}}<section data-slide class="collaborative-present-story">{{.}}</section>{{end}}
-      {{if .FinaleSections}}
-        {{range $section := .FinaleSections}}
-          {{range .Items}}
-            {{template "collaborative_present_item" (dict "SharePath" $.SharePath "Item" . "Label" $section.Label)}}
+      <a href="{{$detail}}">退出投屏</a>
+    </nav>
+    <div class="collaborative-present-heading"><h1 class="collaborative-present-title">{{$st.Name}}</h1><span>{{$badge}}</span></div>
+    <main class="collaborative-present-stage">
+      {{if and (not .Campaign.GroupsOnly) (or (not $st.IsFinale) (not .Current.Published))}}
+        {{if or $st.HistTime $st.Location}}<h2>{{$st.HistTime}}{{if and $st.HistTime $st.Location}} · {{end}}{{$st.Location}}</h2>{{end}}
+        {{with $st.Story}}<div class="collaborative-present-story">{{.}}</div>
+          {{with $.Current.Question $.Campaign}}<p><strong>想一想：</strong>{{.}}</p>{{end}}
+        {{end}}
+        {{with $st.TaskSummary}}<p class="collaborative-present-story"><strong>课堂任务：</strong>{{.}}</p>{{end}}
+      {{else if .Current.Published}}
+        <h2>{{.Current.Version.Title}}</h2>
+        {{with .Current.Version.Summary}}<div class="collaborative-present-story">{{.}}</div>{{end}}
+      {{end}}
+      {{if .Current.Published}}<a href="{{$detail}}#works">查看完整成果</a>{{else if $pending}}<p>{{$pending}}</p>{{end}}
+    </main>
+  </div>
+  {{/* Only the selected public work travels with the ordered links. */}}
+  <script type="application/json" id="present-data">
+  {
+    "current": {{.PresentURL $st.StationNo}}, "detail": {{$detail}}, "badge": {{$badge}}, "pending": {{$pending}},
+    {{if not .Campaign.GroupsOnly}}
+      "lesson": {{dict "historical" .Campaign.Historical "time" $st.HistTime "place" $st.Location "story" $st.Story "question" (.Current.Question .Campaign) "task" $st.TaskSummary}},
+    {{end}}
+    "stops": [{{range $i, $view := .Stations}}{{if $i}},{{end}}
+      {{$mode := "history"}}{{if .Station.IsFinale}}{{$mode = "finale"}}{{else if .Group}}{{$mode = "report"}}{{end}}
+      {{dict "url" ($.PresentURL .Station.StationNo) "name" .Station.Name "order" .Station.HistoryOrder "published" .Published "mode" $mode}}
+    {{end}}]
+    {{if .Current.Published}}
+      {{$ver := .Current.Version}}
+      ,"report": {"title": {{$ver.Title}}, "version": {{$ver.VersionNo}}, "slides": [
+        {{$first := true}}
+        {{with $ver.Summary}}{{dict "kind" "text" "body" .}}{{$first = false}}{{end}}
+        {{if .FinaleSections}}
+          {{range $section := .FinaleSections}}{{range .Items}}
+            {{if not $first}},{{end}}{{template "present_item" (dict "SharePath" $.SharePath "Item" . "Label" $section.Label)}}{{$first = false}}
+          {{end}}{{end}}
+        {{else}}
+          {{range $ver.Items}}
+            {{if not $first}},{{end}}{{template "present_item" (dict "SharePath" $.SharePath "Item" . "Label" "")}}{{$first = false}}
           {{end}}
         {{end}}
-      {{else}}
-        {{range $ver.Items}}{{template "collaborative_present_item" (dict "SharePath" $.SharePath "Item" .)}}{{end}}
-      {{end}}
-      {{with $ver.ProcessNote}}<section data-slide><h3>{{if $st.IsFinale}}共同收尾说明{{else}}制作过程{{end}}</h3><div class="collaborative-present-story">{{.}}</div></section>{{end}}
-      {{with $ver.ReflectionNote}}<section data-slide><h3>同学们的感想</h3><div class="collaborative-present-story">{{.}}</div></section>{{end}}
-    </section>
+        {{with $ver.ProcessNote}}
+          {{$label := "制作过程"}}{{if $st.IsFinale}}{{$label = "共同收尾说明"}}{{end}}
+          {{if not $first}},{{end}}{{dict "kind" "text" "title" $label "body" .}}{{$first = false}}
+        {{end}}
+        {{with $ver.ReflectionNote}}{{if not $first}},{{end}}{{dict "kind" "text" "title" "同学们的感想" "body" .}}{{end}}
+      ]}
     {{end}}
-  </main>
-  <footer class="collaborative-present-help">← → 或翻页笔翻页，↑ ↓ {{if .Campaign.GroupsOnly}}切换成果{{else}}切站{{end}}，F 全屏，Esc 关闭大图</footer>
+  }
+  </script>
 </div>
-<div id="collaborative-lightbox" class="collaborative-lightbox" hidden role="dialog" aria-modal="true" aria-label="原图预览">
-  <img id="collaborative-lightbox-img" class="collaborative-lightbox-img" alt="作品原图">
-  <div class="collaborative-lightbox-bar">
-    <button id="collaborative-lightbox-prev" type="button" class="collaborative-btn collaborative-btn-soft collaborative-btn-sm" aria-label="上一张" hidden>← 上一张</button>
-    <span id="collaborative-lightbox-caption"></span>
-    <button id="collaborative-lightbox-next" type="button" class="collaborative-btn collaborative-btn-soft collaborative-btn-sm" aria-label="下一张" hidden>下一张 →</button>
-    <button id="collaborative-lightbox-close" type="button" class="collaborative-btn collaborative-btn-sm">关闭</button>
-  </div>
-</div>
+<div id="gallery-lightbox"></div>
 </body>
 </html>{{end}}
 
-{{define "collaborative_present_item"}}
+{{define "present_item"}}
   {{$it := .Item}}
-  <article class="collaborative-media-item" data-slide>
-    {{if eq $it.Kind "image"}}
-      <a href="{{.SharePath}}/media/{{$it.PublicID}}" data-lightbox-src="{{.SharePath}}/media/{{$it.PublicID}}" data-lightbox-caption="{{$it.Title}}">
-        <img src="{{.SharePath}}/media/{{$it.PublicID}}?size=preview" srcset="{{.SharePath}}/media/{{$it.PublicID}}?size=preview 480w, {{.SharePath}}/media/{{$it.PublicID}}?size=medium 1280w" sizes="(max-width: 720px) 100vw, 480px" alt="{{$it.Title}}" loading="lazy" decoding="async">
-      </a>
-    {{else if eq $it.Kind "video"}}
-      <video controls preload="none" playsinline data-collaborative-video src="{{.SharePath}}/media/{{$it.PublicID}}" aria-label="{{$it.Title}}"></video>
-      <div class="collaborative-flash collaborative-flash-warn video-fallback-tip" hidden>视频无法播放，<a href="{{.SharePath}}/media/{{$it.PublicID}}?download=1">下载视频</a></div>
-    {{end}}
-    <div>
-      <h3>{{if .Label}}{{.Label}} · {{end}}{{$it.Title}}</h3>
-      {{if eq $it.Kind "doc"}}<a class="collaborative-btn collaborative-btn-soft" href="{{.SharePath}}/media/{{$it.PublicID}}?download=1">下载 DOCX</a>{{end}}
-      {{with $it.Body}}<div class="collaborative-present-story">{{.}}</div>{{end}}
-      {{with $it.Caption}}<p>{{.}}</p>{{end}}
-    </div>
-  </article>
+  {{$url := ""}}{{if ne $it.Kind "note"}}{{$url = printf "%s/media/%s" .SharePath $it.PublicID}}{{end}}
+  {{dict "kind" $it.Kind "title" $it.Title "body" $it.Body "caption" $it.Caption "label" .Label "url" $url}}
 {{end}}

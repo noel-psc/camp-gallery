@@ -11,8 +11,8 @@ import (
 )
 
 type workbenchEntry struct {
-	ProjectID, SessionNo         int64
-	ProjectTitle, School, HeldOn string
+	ProjectID    int64
+	ProjectTitle string
 	individual.Activity
 	Collaborative, CampPublished, HasFinale bool
 	GroupPublished, GroupCount, Missing     int

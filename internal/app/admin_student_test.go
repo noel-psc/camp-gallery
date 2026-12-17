@@ -53,6 +53,21 @@ func TestAdminStudentChangesPreserveSpaceAndDeleteOnlySelectedStudent(t *testing
 	}
 }
 
+func TestArchivedRosterProtectsStudentAndOriginalWorks(t *testing.T) {
+	s := newTestSite(t)
+	s.seed(t, 1)
+	s.login(t)
+	s.upload(t, "token-0", identity.Token(), "纸艺作品", "photo.png", tinyPNG, 200)
+	s.post(t, "/admin/activities/1", url.Values{"action": {"archive"}}, 303)
+	const path = "/admin/students/token-0"
+	s.post(t, path, url.Values{"action": {"save"}, "class_name": {"一班"}, "name": {"改名"}, "student_number": {"001"}}, 403)
+	s.post(t, path, url.Values{"action": {"delete"}, "confirm_delete": {"yes"}}, 403)
+	page := s.get(t, "/s/token-0", 200)
+	if !strings.Contains(page, "学生0") || !strings.Contains(page, "纸艺作品") {
+		t.Fatal("archived student or work changed")
+	}
+}
+
 func TestAdminStudentValidationAndCSRF(t *testing.T) {
 	s := newTestSite(t)
 	s.seed(t, 2)

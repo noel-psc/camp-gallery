@@ -4,41 +4,68 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{.Campaign.Title}} · 班级纪念册</title>
   <link rel="stylesheet" href="{{asset "collaborative-book.css"}}">
-  <script src="{{asset "collaborative-book.js"}}" defer></script>
+  {{if .Stations}}<script type="module" src="{{asset "dist/book.js"}}"></script>{{end}}
 </head>
 <body>
-  <nav><a href="{{.SharePath}}/works">返回小组作品</a>{{if .Stations}}<button type="button" hidden>打印 / 保存 PDF</button>{{end}}</nav>
+  {{if .Stations}}
+    <nav aria-label="纪念册操作">
+      <a href="{{.SharePath}}/works">返回小组作品</a>
+      <div id="book-print"></div>
+    </nav>
+  {{end}}
   <main>
-    <header>
-      <p>班级纪念册{{if .Campaign.ActivityDate}}　{{.Campaign.ActivityDate}}{{end}}</p>
+    <header id="contents">
+      <p class="book-label">班级纪念册{{with .Campaign.ActivityDate}}<span>{{.}}</span>{{end}}</p>
       <h1>{{.Campaign.Title}}</h1>
-      <p>{{.Campaign.Intro}}</p>
+      {{with .Campaign.Intro}}<p>{{.}}</p>{{end}}
       {{if .Stations}}
-      <ol aria-label="{{if .Campaign.GroupsOnly}}已收录成果{{else}}已收录站点{{end}}">
-        {{range $index, $view := .Stations}}<li><a href="#{{if $.Campaign.GroupsOnly}}work{{else}}station{{end}}-{{.Station.StationNo}}"><b>{{if $.Campaign.GroupsOnly}}{{printf "%02d" (addInt $index 1)}}{{else}}{{printf "%02d" .Station.HistoryOrder}}{{end}}</b><strong>{{.Station.Name}}</strong><span>{{.Version.Title}}</span></a></li>{{end}}
-      </ol>
-      <aside><img src="{{.SharePath}}/book/share.png" width="112" height="112" alt="全班公开回看码">
-        <div>扫码回看全班作品和视频<br><a href="{{.SharePath}}">{{.PublicShareURL}}</a></div>
-      </aside>
-      {{else}}<p>老师发布作品后，这里会{{if not .Campaign.GroupsOnly}}按站点顺序{{end}}收录各组的创作{{if .Campaign.FinaleNo}}和全营成果{{end}}。</p><a href="{{.SharePath}}">{{if .Campaign.GroupsOnly}}查看小组作品{{else}}查看课程站点{{end}}</a>{{end}}
+        <ol aria-label="{{if .Campaign.GroupsOnly}}已收录成果{{else}}已收录站点{{end}}">
+          {{range $index, $view := .Stations}}
+            <li><a href="#{{if $.Campaign.GroupsOnly}}work{{else}}station{{end}}-{{.Station.StationNo}}">
+              <b>{{if $.Campaign.GroupsOnly}}{{printf "%02d" (addInt $index 1)}}{{else}}{{printf "%02d" .Station.HistoryOrder}}{{end}}</b>
+              <strong>{{.Station.Name}}</strong><span>{{.Version.Title}}</span>
+            </a></li>
+          {{end}}
+        </ol>
+        <aside>
+          <span class="book-picture"><img src="{{.SharePath}}/book/share.png" width="112" height="112" alt="全班公开回看码"></span>
+          <div>回看全班作品和视频<br><a href="{{.SharePath}}">{{.PublicShareURL}}</a></div>
+        </aside>
+      {{else}}
+        <p>老师还没有发布作品。</p>
+        <a href="{{.SharePath}}">{{if .Campaign.GroupsOnly}}查看小组作品{{else}}查看课程站点{{end}}</a>
+      {{end}}
     </header>
     {{range $index, $view := .Stations}}
-    <article id="{{if $.Campaign.GroupsOnly}}work{{else}}station{{end}}-{{.Station.StationNo}}">
-      <div class="heading"><b>{{if $.Campaign.GroupsOnly}}{{printf "%02d" (addInt $index 1)}}{{else}}{{printf "%02d" .Station.HistoryOrder}}{{end}}</b><div><strong>{{.Station.Name}}{{if not $.Campaign.GroupsOnly}} · {{if .Station.IsFinale}}全营共同终点{{else}}{{.Group.Name}}{{end}}{{end}}</strong><h2>{{.Version.Title}}</h2></div></div>
-      <div class="source"><a href="{{$.DetailURL .Station.StationNo}}#works">{{if not $.Campaign.GroupsOnly}}本站{{end}}公开成果 · 第{{.Version.VersionNo}}版</a>
-      {{if .Station.SourceURL}}<br>资料来源：<a href="{{.Station.SourceURL}}">{{or .Station.SourceLabel .Station.SourceURL}}</a>{{else if .Station.SourceLabel}}<br>资料来源：{{.Station.SourceLabel}}{{end}}</div>
+    <article id="{{if $.Campaign.GroupsOnly}}work{{else}}station{{end}}-{{.Station.StationNo}}" data-version="{{.Version.VersionNo}}">
+      <div class="heading">
+        <b>{{if $.Campaign.GroupsOnly}}{{printf "%02d" (addInt $index 1)}}{{else}}{{printf "%02d" .Station.HistoryOrder}}{{end}}</b>
+        <div>
+          <strong>{{.Station.Name}}{{if not $.Campaign.GroupsOnly}} · {{if .Station.IsFinale}}全营共同终点{{else}}{{.Group.Name}}{{end}}{{end}}</strong>
+          <h2>{{.Version.Title}}</h2>
+        </div>
+      </div>
+      <div class="source">
+        <a href="{{$.DetailURL .Station.StationNo}}#works">查看公开成果（第{{.Version.VersionNo}}版）</a>
+        {{if .Station.SourceURL}}<br>资料来源：<a href="{{.Station.SourceURL}}">{{or .Station.SourceLabel .Station.SourceURL}}</a>{{else if .Station.SourceLabel}}<br>资料来源：{{.Station.SourceLabel}}{{end}}
+      </div>
       {{with .Version.Summary}}<p>{{.}}</p>{{end}}
-      {{if .Version.ProcessNote}}<h3>{{if .Station.IsFinale}}共同收尾{{else}}活动记录{{end}}</h3><p>{{.Version.ProcessNote}}</p>{{end}}
       {{range .Version.Items}}
         {{if eq .Kind "image"}}
-        <figure><img src="{{$.SharePath}}/media/{{.PublicID}}?size=preview" srcset="{{$.SharePath}}/media/{{.PublicID}}?size=preview 480w, {{$.SharePath}}/media/{{.PublicID}}?size=medium 1280w" sizes="(max-width: 720px) 100vw, 480px" alt="{{.Title}}"><figcaption>{{.Title}}{{with .Caption}} · {{.}}{{end}}</figcaption></figure>
+          <figure>
+            <span class="book-picture"><img loading="lazy" src="{{$.SharePath}}/media/{{.PublicID}}?size=preview" srcset="{{$.SharePath}}/media/{{.PublicID}}?size=preview 480w, {{$.SharePath}}/media/{{.PublicID}}?size=medium 1280w" sizes="(max-width: 720px) 92vw, 690px" alt="{{.Title}}"></span>
+            <figcaption>{{.Title}}{{with .Caption}} · {{.}}{{end}}</figcaption>
+          </figure>
         {{else if eq .Kind "note"}}
-        <h3>{{.Title}}</h3><p>{{.Body}}</p>
+          {{with .Title}}<h3>{{.}}</h3>{{end}}<p>{{.Body}}</p>
+          {{with .Caption}}<p class="book-caption">{{.}}</p>{{end}}
         {{else}}
-        <p><a href="{{$.SharePath}}/media/{{.PublicID}}">{{if eq .Kind "video"}}视频{{else}}文档{{end}} · {{.Title}}</a>{{with .Caption}}　{{.}}{{end}}</p>
+          <p><a href="{{$.SharePath}}/media/{{.PublicID}}{{if eq .Kind "doc"}}?download=1{{end}}">{{if eq .Kind "video"}}观看视频{{else}}下载文档{{end}}：{{.Title}}</a>{{with .Caption}}　{{.}}{{end}}</p>
         {{end}}
       {{end}}
+      {{if .Version.ProcessNote}}<h3>{{if .Station.IsFinale}}共同收尾{{else}}活动记录{{end}}</h3><p>{{.Version.ProcessNote}}</p>{{end}}
       {{with .Version.ReflectionNote}}<h3>我们的感想</h3><p>{{.}}</p>{{end}}
+      <a class="book-index" href="#contents">回到目录</a>
     </article>
     {{end}}
   </main>

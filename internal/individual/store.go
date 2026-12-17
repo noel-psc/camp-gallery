@@ -21,15 +21,15 @@ func GetActivity(ctx context.Context, db *sql.DB, id int64) (Activity, error) {
 	return a, err
 }
 
-const activitySummary = `SELECT a.id,a.title,a.deadline,a.archived,a.created_at,
+const activitySummary = `SELECT a.id,a.title,a.deadline,a.archived,a.created_at,p.session_no,p.school,p.held_on,
 (SELECT count(*) FROM students WHERE activity_id=a.id),
 (SELECT count(*) FROM students s WHERE s.activity_id=a.id AND EXISTS (SELECT 1 FROM works w WHERE w.student_id=s.id)),
 (SELECT count(*) FROM works w JOIN students s ON s.id=w.student_id WHERE s.activity_id=a.id)
-FROM activities a`
+FROM activities a JOIN project_sessions p ON p.kind='individual' AND p.activity_id=a.id`
 
 func scanActivity(row interface{ Scan(...any) error }) (Activity, error) {
 	var a Activity
-	err := row.Scan(&a.ID, &a.Title, &a.Deadline, &a.Archived, &a.CreatedAt, &a.Students, &a.Submitted, &a.Works)
+	err := row.Scan(&a.ID, &a.Title, &a.Deadline, &a.Archived, &a.CreatedAt, &a.SessionNo, &a.School, &a.HeldOn, &a.Students, &a.Submitted, &a.Works)
 	return a, err
 }
 

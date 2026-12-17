@@ -81,27 +81,19 @@ func (a *App) collaborativePresent(w http.ResponseWriter, r *http.Request) {
 		a.collaborativeFail(w, r, sharePath, 404, "没有找到这份成果")
 		return
 	}
-	var firstGroupStationNo int
-	for i := range views {
-		if views[i].Group != nil {
-			firstGroupStationNo = views[i].Station.StationNo
-			break
-		}
-	}
 	var sections []collaborativeFinaleSection
 	if camp.Historical && current.Station.IsFinale && current.Published {
 		sections = buildFinaleSections(current.Version.Items)
 	}
 	a.collaborativeRender(w, r, "collaborative_present", collaborativePage{
-		Title:               "课堂投屏 · " + current.Station.Name,
-		Campaign:            camp,
-		SharePath:           sharePath,
-		Stations:            views,
-		Current:             current,
-		PrevStation:         prev,
-		NextStation:         next,
-		FinaleSections:      sections,
-		FirstGroupStationNo: firstGroupStationNo,
+		Title:          "课堂投屏 · " + current.Station.Name,
+		Campaign:       camp,
+		SharePath:      sharePath,
+		Stations:       views,
+		Current:        current,
+		PrevStation:    prev,
+		NextStation:    next,
+		FinaleSections: sections,
 	}, 200)
 }
 

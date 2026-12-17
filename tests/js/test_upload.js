@@ -1,318 +1,208 @@
 const assert = require('node:assert/strict');
-const { readFileSync } = require('node:fs');
-const { join } = require('node:path');
-const { test } = require('node:test');
-const vm = require('node:vm');
+const { before, test } = require('node:test');
 
-const source = readFileSync(join(__dirname, '../../web/static/upload.js'), 'utf8');
+let createSubmission, mediaKind, summary, transfer;
+before(async () => {
+  ({ createSubmission, mediaKind, summary } = await import('../../frontend/personal-upload.ts'));
+  ({ transfer } = await import('../../frontend/camp-upload-transport.ts'));
+});
 
-class Element {
-  constructor(text = '') {
-    this.textContent = text;
-    this.hidden = true;
-    this.disabled = false;
-    this.dataset = {};
-    this.listeners = {};
-    this.attributes = {};
-    this.children = [];
-    this.classList = { add() {}, remove() {} };
-  }
-  addEventListener(type, listener) { (this.listeners[type] ||= []).push(listener); }
-  emit(type, event = {}) { this.listeners[type]?.forEach((fn) => fn(event)); }
-  setAttribute(name, value) { this.attributes[name] = value; }
-  removeAttribute(name) { delete this.attributes[name]; }
-  replaceChildren() { this.children = []; }
-  append(...children) { this.children.push(...children); }
+const limits = { maxFiles: 100, maxUploadMB: 200, maxChars: 20000, timeoutMs: 66000, formats: ['.png', '.jpg', '.mp4', '.docx'] };
+const student = { url: '/s/first', csrf: 'form-value', requestId: 'initial-request-id' };
+const fields = { title: '参观日记', number: '003' };
+const success = { ok: true, redirect: 'https://untrusted.example' };
+const photo = name => new File(['image'], name);
+const lost = new Error('没有收到保存结果，请重试。');
+
+function setup(reply, overrides = {}) {
+  const calls = [];
+  const queue = createSubmission(student, { ...limits, ...overrides }, async (url, data, timeout, progress) => {
+    const name = data.get('files')?.name || '正文';
+    const call = { url, timeout, data, name, id: data.get('request_id') };
+    calls.push(call);
+    return reply(call, calls.length, progress);
+  });
+  return { queue, calls };
 }
 
-function setup({ valid = true, sendError = false, available = true } = {}) {
-  const elements = Object.fromEntries([
-    'upload-form', 'upload-feedback', 'upload-status', 'upload-percent',
-    'upload-progress', 'upload-details', 'selected-files', 'file-drop',
-  ].map((id) => [id, new Element()]));
-  const form = elements['upload-form'];
-  const button = new Element('上传作品 ↑');
-  const file = new Element();
-  const documentFile = new Element();
-  documentFile.files = [];
-  const title = new Element();
-  const article = new Element();
-  article.value = '';
-  const requestInput = new Element();
-  requestInput.value = 'initial-request-id';
-  const preDisabled = new Element();
-  preDisabled.disabled = true;
-  file.files = [{name: 'chosen-photo.png', size: 1024}, {name: 'chosen-video.mp4', size: 2048}];
-  const controls = [requestInput, file, documentFile, title, article, preDisabled, button];
-  const requests = [];
-  const navigation = [];
-  form.action = 'http://localhost/s/first';
-  form.dataset.maxUploadMb = '200';
-  form.dataset.maxFiles = '100';
-  form.dataset.maxChars = '20000';
-  form.dataset.formats = '.png,.mp4,.docx';
-  form.dataset.timeoutMs = '66000';
-  form.reportValidity = () => valid;
-  form.querySelector = (s) => s.includes('request_id') ? requestInput : s.includes('file') ? file : button;
-  form.querySelectorAll = (selector) => selector === 'input[type="file"]' ? [file, documentFile] : controls;
+test('only an acknowledged save navigates, never a duplicate click, all-bytes-sent or the server-supplied URL', async () => {
+  let finish, report;
+  const { queue, calls } = setup((_, __, progress) => new Promise(resolve => { finish = resolve; report = progress; }));
+  queue.choose('work-files', [photo('照片.PNG')]);
+  assert.equal(summary(queue.snapshot()).action, '交照片');
+  const pending = queue.submit(fields);
+  queue.remove(queue.snapshot().files[0].key);
+  queue.write('不能改变传输中的内容');
+  queue.drop([photo('other.png')]);
+  await queue.submit(fields);
+  assert.equal(calls.length, 1);
+  const { url, timeout, data, id } = calls[0];
+  assert.equal(url, student.url);
+  assert.equal(timeout, limits.timeoutMs);
+  assert.match(id, /^[A-Za-z0-9_-]{8,100}$/);
+  assert.equal([...data.keys()][0], 'csrf');
+  assert.equal(data.get('csrf'), student.csrf);
+  assert.equal(data.get('student_number'), '003');
+  assert.equal(data.get('title'), fields.title);
+  assert.deepEqual(data.getAll('files').map(file => file.name), ['照片.PNG']);
+  assert.equal(data.has('article'), false);
+  report(null, '已发送 2.0 KB');
+  assert.equal(queue.snapshot().progress.percent, null);
+  report(25, '1.0 MB / 4.0 MB');
+  assert.equal(queue.snapshot().progress.percent, 25);
+  assert.equal(queue.snapshot().progress.detail, '1.0 MB / 4.0 MB');
+  report(100, '传输完成，正在保存…');
+  assert.equal(queue.snapshot().complete, false);
+  assert.equal(queue.snapshot().files[0].state, 'sending');
+  finish(success);
+  assert.equal(await pending, student.url);
+  assert.equal(queue.snapshot().complete, true);
+  assert.match(summary(queue.snapshot()).status, /老师已收到/);
+  await queue.submit(fields);
+  assert.equal(calls.length, 1);
+});
 
-  class Request extends Element {
-    constructor() { super(); this.upload = new Element(); this.headers = {}; requests.push(this); }
+test('a lost receipt in the middle of three photos retries exactly that photo with its original ID', async () => {
+  const { queue, calls } = setup((_, i) => { if (i === 2) throw lost; return success; });
+  queue.choose('work-files', ['1.jpg', '2.png', '3.jpg'].map(photo));
+  assert.equal(await queue.submit(fields), undefined);
+  const batch = queue.snapshot();
+  assert.deepEqual(batch.files.map(item => item.state), ['saved', 'failed', 'saved']);
+  assert.equal(summary(batch).status, '交了 2 张，还有 1 张没传上去');
+  assert.equal(summary(batch).action, '重传这张');
+  assert.equal(new Set(calls.map(call => call.id)).size, 3);
+  assert.equal(await queue.submit(fields), student.url);
+  assert.deepEqual(calls.map(call => call.name), ['1.jpg', '2.png', '3.jpg', '2.png']);
+  assert.equal(calls[1].id, calls[3].id);
+});
+
+test('selective retry of DOCX and article keeps both original receipts separate from each other and from saved media', async () => {
+  const { queue, calls } = setup((_, i) => { if (i === 2 || i === 3) throw lost; return success; });
+  queue.choose('work-files', [photo('片段.mp4')]);
+  queue.choose('work-documents', [new File(['doc'], '记录.DOCX')]);
+  queue.write('今天我做了纸。\n我想带给妈妈看。');
+  await queue.submit(fields);
+  const { files, article } = queue.snapshot();
+  assert.equal(files[1].error, lost.message);
+  assert.equal(article.state, 'failed');
+  assert.equal(calls[2].data.get('article'), article.body);
+  assert.equal(calls[2].data.has('files'), false);
+  assert.equal(await queue.submit(fields, article.key), undefined);
+  assert.equal(calls[3].id, calls[2].id);
+  assert.equal(queue.snapshot().article.state, 'saved');
+  queue.remove(files[0].key);
+  assert.equal(summary(queue.snapshot()).saved, 2);
+  assert.equal(await queue.submit(fields), student.url);
+  assert.equal(calls[4].id, calls[1].id);
+  assert.deepEqual(calls.map(call => call.name), ['片段.mp4', '记录.DOCX', '正文', '正文', '记录.DOCX']);
+});
+
+test('changing title or student number, editing text or choosing a new file never reuses the old receipt', async () => {
+  const { queue, calls } = setup(() => { throw lost; });
+  queue.write('我写的文章');
+  await queue.submit(fields);
+  assert.equal(summary(queue.snapshot()).action, '重传文章');
+  await queue.submit({ ...fields, title: '改名' });
+  await queue.submit({ title: '改名', number: '004' });
+  queue.write('我写的文章（修改后）');
+  await queue.submit({ title: '改名', number: '004' });
+  assert.equal(calls[3].data.get('article'), '我写的文章（修改后）');
+  queue.write('');
+  queue.choose('work-files', [photo('same.png')]);
+  await queue.submit(fields);
+  queue.choose('work-files', [new File(['different'], 'same.png')]);
+  await queue.submit(fields);
+  assert.equal(new Set(calls.map(call => call.id)).size, 6);
+});
+
+test('drag adds to the correct pickers, camera shots accumulate, reselect and remove affect only intended files', async () => {
+  const { queue, calls } = setup(() => success);
+  queue.choose('work-camera', [photo('first.jpg')]);
+  queue.choose('work-camera', [photo('second.jpg')]);
+  queue.drop([photo('report.docx'), photo('old.jpg')]);
+  queue.choose('work-files', [photo('<img onerror=alert(1)>.PNG'), photo('clip.mp4')]);
+  const { files } = queue.snapshot();
+  assert.deepEqual(files.map(item => mediaKind(item.file)), ['photo', 'photo', 'document', 'photo', 'video']);
+  assert.equal(files[2].source, 'work-documents');
+  queue.remove(files[0].key);
+  queue.choose('work-documents', []);
+  await queue.submit(fields);
+  assert.deepEqual(calls.map(call => call.name), ['second.jpg', '<img onerror=alert(1)>.PNG', 'clip.mp4']);
+});
+
+test('validation covers all three pickers together before any bytes are sent, and counts text by code point', async () => {
+  for (const [overrides, message] of [[{ maxFiles: 2 }, /最多 2 个/], [{ formats: ['.jpg'] }, /暂不支持.*记录.docx/],
+    [{ maxUploadMB: 1 }, /1 MB/], [{ maxChars: 1 }, /最多 1 字/]]) {
+    const { queue, calls } = setup(() => success, overrides);
+    queue.choose('work-camera', [photo('first.jpg')]);
+    queue.choose('work-files', [new File([new Uint8Array(1024 * 1024)], 'second.jpg')]);
+    queue.choose('work-documents', [photo('记录.docx')]);
+    queue.write('𠮷字');
+    assert.equal(queue.snapshot().article.length, 2);
+    assert.match(queue.snapshot().error, message);
+    await queue.submit(fields);
+    assert.equal(calls.length, 0);
+  }
+  const { queue, calls } = setup(() => success, { maxChars: 1 });
+  queue.write('    ');
+  await queue.submit(fields);
+  assert.match(queue.snapshot().error, /选文件或写文章/);
+  queue.choose('work-files', [new File([], 'empty.jpg')]);
+  await queue.submit(fields);
+  assert.match(queue.snapshot().error, /空文件/);
+  queue.choose('work-files', []);
+  queue.write(' 𠮷 ');
+  await queue.submit(fields);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].data.get('article'), '𠮷');
+});
+
+test('429 pauses the queue rather than flooding the server when a class submits together', async () => {
+  const { queue, calls } = setup(() => { throw Object.assign(new Error('请等 20 秒'), { retryAfter: 20 }); });
+  queue.drop(['1.png', '2.png'].map(photo));
+  queue.write('活动记录');
+  await queue.submit(fields);
+  assert.match(queue.snapshot().files[0].error, /20 秒/);
+  assert.equal(summary(queue.snapshot()).failed, 3);
+  await queue.submit(fields);
+  assert.equal(calls.length, 1);
+});
+
+test('the individual form and HTTP transport preserve pending selections across unconfirmed responses', async t => {
+  const originalWindow = globalThis.window, originalXHR = globalThis.XMLHttpRequest;
+  t.after(() => {
+    if (originalWindow === undefined) delete globalThis.window; else globalThis.window = originalWindow;
+    if (originalXHR === undefined) delete globalThis.XMLHttpRequest; else globalThis.XMLHttpRequest = originalXHR;
+  });
+  globalThis.window = {};
+  const requests = [];
+  globalThis.XMLHttpRequest = class {
+    upload = {};
+    headers = {};
     open(method, url) { this.method = method; this.url = url; }
     setRequestHeader(name, value) { this.headers[name] = value; }
     send(data) {
-      if (sendError) throw new Error('connection failed');
       this.data = data;
+      requests.push(this);
+      if (requests.length === 1) throw new DOMException('InvalidStateError');
     }
-  }
-  class Multipart {
-    constructor() {
-      // Disabled fields must still be present in the real submitted body.
-      assert.equal(file.disabled, false);
-      assert.equal(title.disabled, false);
-      assert.equal(requestInput.disabled, false);
-      this.id = requestInput.value;
-      this.files = [...file.files, ...documentFile.files];
-      this.article = article.value;
-    }
-    get(name) { if (name === 'request_id') return this.id; if (name === 'article') return this.article; }
-  }
-  let nextID = 0;
-  const window = {
-    XMLHttpRequest: Request,
-    FormData: Multipart,
-    DataTransfer: class {},
-    crypto: { randomUUID: () => `new-request-${++nextID}` },
-    location: { assign: (url) => navigation.push(url) },
   };
-  if (!available) delete window.XMLHttpRequest;
-  vm.runInNewContext(source, {
-    window, XMLHttpRequest: Request, FormData: Multipart,
-    document: { getElementById: (id) => elements[id], createElement: () => new Element() },
-    DOMParser: class {
-      parseFromString(text) {
-        return { querySelector: () => ({ textContent: text }) };
-      }
-    },
-  });
-  function submit() {
-    let prevented = false;
-    form.emit('submit', { preventDefault: () => { prevented = true; } });
-    return prevented;
+  const queue = createSubmission(student, limits, transfer);
+  queue.choose('work-documents', [photo('记录.docx')]);
+  await queue.submit(fields);
+  assert.match(queue.snapshot().files[0].error, /无法连接服务器/);
+  for (const [status, responseText] of [[200, '<html>'], [200, '{"ok":false}'], [400, '{"error":"格式错误"}'], [403, '{"error":"上传时间已结束"}'], [409, '{"error":"标识冲突"}'], [500, '']]) {
+    const pending = queue.submit(fields);
+    const request = requests.at(-1);
+    assert.equal(request.method, 'POST');
+    assert.equal(request.url, student.url);
+    assert.equal(request.data.get('files').name, '记录.docx');
+    assert.equal(request.headers['X-Upload-ID'], requests[0].data.get('request_id'));
+    Object.assign(request, { status, responseText });
+    request.onload();
+    assert.equal(await pending, undefined);
+    assert.equal(queue.snapshot().progress, null);
+    assert.equal(queue.snapshot().files[0].state, 'failed');
+    if (status === 403) assert.match(queue.snapshot().files[0].error, /上传时间已结束/);
   }
-  return { elements, form, button, file, documentFile, title, article, preDisabled, requestInput, requests, navigation, submit };
-}
-
-test('real byte progress, duplicate prevention, saving state and confirmed success', () => {
-  const ui = setup();
-  assert.equal(ui.elements['upload-feedback'].hidden, true);
-  assert.equal(ui.submit(), true);
-  const request = ui.requests[0];
-  assert.equal(request.method, 'POST');
-  assert.equal(request.url, ui.form.action);
-  assert.equal(request.headers.Accept, 'application/json');
-  assert.equal(request.headers['X-Upload-ID'], 'initial-request-id');
-  assert.equal(request.timeout, 66000);
-  assert.deepEqual(request.data.files, ui.file.files);
-  assert.equal(ui.button.disabled, true);
-  assert.equal(ui.file.disabled, true);
-  assert.equal(ui.form.attributes['aria-busy'], 'true');
-  assert.equal(ui.elements['upload-feedback'].hidden, false);
-  ui.submit();
-  assert.equal(ui.requests.length, 1);
-
-  request.upload.emit('progress', { lengthComputable: true, loaded: 1048576, total: 4194304 });
-  assert.equal(ui.elements['upload-progress'].value, 25);
-  assert.equal(ui.elements['upload-percent'].textContent, '25%');
-  assert.equal(ui.elements['upload-details'].textContent, '1.0 MB / 4.0 MB');
-  request.upload.emit('load');
-  assert.equal(ui.elements['upload-progress'].value, 100);
-  assert.equal(ui.elements['upload-feedback'].dataset.state, 'saving');
-  assert.match(ui.elements['upload-status'].textContent, /正在保存/);
-  assert.equal(ui.navigation.length, 0);
-  assert.equal(ui.button.disabled, true);
-
-  request.status = 200;
-  request.responseText = JSON.stringify({ok: true, redirect: 'https://untrusted.example'});
-  request.emit('load');
-  assert.deepEqual(ui.navigation, [ui.form.action]);
-});
-
-test('unknown content length uses an indeterminate progress bar', () => {
-  const ui = setup();
-  ui.submit();
-  ui.requests[0].upload.emit('progress', { lengthComputable: false, loaded: 2048 });
-  assert.equal(ui.elements['upload-percent'].textContent, '');
-  assert.equal(ui.elements['upload-details'].textContent, '已发送 2.0 KB');
-});
-
-test('HTTP errors preserve files, show useful feedback and allow a fresh attempt', () => {
-  for (const [code, text] of [[400, '只支持常见图片和视频格式'], [403, '上传时间已结束'], [409, '标识冲突'], [413, ''], [429, ''], [507, ''], [500, '']]) {
-    const ui = setup();
-    ui.submit();
-    const request = ui.requests[0];
-    request.status = code;
-    request.responseText = text ? JSON.stringify({error:text}) : '<html>proxy error</html>';
-    request.emit('load');
-    assert.equal(ui.elements['upload-feedback'].dataset.state, 'error');
-    assert.equal(ui.button.disabled, false);
-    assert.equal(ui.button.textContent, '上传作品 ↑');
-    assert.equal(ui.file.disabled, false);
-    assert.equal(ui.preDisabled.disabled, true);
-    assert.equal(ui.form.attributes['aria-busy'], undefined);
-    assert.equal(ui.file.files.length, 2);
-    assert.equal(ui.navigation.length, 0);
-    if (text) assert.equal(ui.elements['upload-details'].textContent, text);
-    if (code === 413) assert.match(ui.elements['upload-details'].textContent, /200 MB/);
-    ui.submit();
-    assert.equal(ui.requests.length, 2);
-    assert.equal(ui.requests[1].headers['X-Upload-ID'], ui.requests[0].headers['X-Upload-ID']);
-    assert.equal(ui.elements['upload-feedback'].dataset.state, 'uploading');
-    assert.equal(ui.elements['upload-progress'].value, 0);
-  }
-});
-
-test('network failure, cancellation and timeout restore the form', () => {
-  for (const event of ['error', 'abort', 'timeout']) {
-    const ui = setup();
-    ui.submit();
-    ui.requests[0].emit(event);
-    assert.equal(ui.elements['upload-feedback'].dataset.state, 'error');
-    assert.equal(ui.button.disabled, false);
-    assert.equal(ui.navigation.length, 0);
-    ui.submit();
-    assert.equal(ui.requests.length, 2);
-    assert.equal(ui.requests[1].headers['X-Upload-ID'], ui.requests[0].headers['X-Upload-ID']);
-  }
-});
-
-test('synchronous request failure restores the form', () => {
-  const ui = setup({ sendError: true });
-  ui.submit();
-  assert.equal(ui.button.disabled, false);
-  assert.match(ui.elements['upload-details'].textContent, /无法连接服务器/);
-});
-
-test('invalid forms and browsers without XHR retain their native behavior', () => {
-  const invalid = setup({ valid: false });
-  invalid.submit();
-  assert.equal(invalid.requests.length, 0);
-  const fallback = setup({ available: false });
-  assert.equal(fallback.submit(), false);
-  assert.equal(fallback.requests.length, 0);
-});
-
-test('unexpected HTML or incomplete JSON never discards selected files', () => {
-  for (const body of ['<html>login page</html>', '{}', '{"ok":false}']) {
-    const ui = setup(); ui.submit();
-    Object.assign(ui.requests[0], { status: 200, responseText: body });
-    ui.requests[0].emit('load');
-    assert.equal(ui.navigation.length, 0);
-    assert.equal(ui.button.disabled, false);
-    assert.equal(ui.file.files.length, 2);
-  }
-});
-
-test('file and title changes create new batch IDs and show safe filenames', () => {
-  const ui = setup();
-  ui.file.files = [{name: '<img onerror=alert(1)>.png', size: 1048576}];
-  ui.file.emit('change');
-  assert.equal(ui.requestInput.value, 'new-request-1');
-  assert.equal(ui.elements['selected-files'].hidden, false);
-  const row = ui.elements['selected-files'].children[0];
-  assert.equal(row.children[0].textContent, '<img onerror=alert(1)>.png');
-  assert.equal(row.children[1].textContent, '1.0 MB');
-  ui.form.emit('input');
-  assert.equal(ui.requestInput.value, 'new-request-2');
-});
-
-test('drag and drop selects files and resets the upload batch', () => {
-  const ui = setup();
-  ui.elements['file-drop'].emit('drop', {preventDefault() {}, dataTransfer: {files: [{name: 'drop.png', size: 123}]}});
-  assert.equal(ui.file.files[0].name, 'drop.png');
-  assert.equal(ui.requestInput.value, 'new-request-1');
-});
-
-test('excessive file size and count stop before sending the request', () => {
-  for (const files of [Array.from({length:101}, () => ({size:1})), [{size:201 * 1024 * 1024}]]) {
-    const ui = setup(); ui.file.files = files; ui.submit();
-    assert.equal(ui.requests[0].data, undefined);
-    assert.equal(ui.button.disabled, false);
-    assert.match(ui.elements['upload-details'].textContent, /每次最多 100 个文件/);
-  }
-});
-
-
-test('personal upload checks the limits and formats provided for this form', () => {
-  for (const [field, value, message] of [['maxFiles', '1', /最多 1 个/], ['maxChars', '2', /最多 2 字/], ['formats', '.png', /chosen-video.mp4/]]) {
-    const ui = setup();
-    ui.form.dataset[field] = value;
-    ui.article.value = '测试文章';
-    ui.submit();
-    assert.equal(ui.requests[0].data, undefined);
-    assert.match(ui.elements['upload-details'].textContent, message);
-  }
-});
-
-test('pasted article submits without files and survives a failed request', () => {
-  const ui = setup();
-  ui.file.files = [];
-  ui.article.value = '今天的研学文章\n新的段落';
-  ui.submit();
-  assert.equal(ui.requests[0].data.article, ui.article.value);
-  assert.equal(ui.article.disabled, true);
-  ui.requests[0].emit('error');
-  assert.equal(ui.article.disabled, false);
-  assert.equal(ui.article.value, '今天的研学文章\n新的段落');
-  ui.form.emit('input');
-  assert.equal(ui.requestInput.value, 'new-request-1');
-});
-
-test('empty submissions and oversized pasted articles do not send', () => {
-  for (const text of ['', '   ', '字'.repeat(20001)]) {
-    const ui = setup();
-    ui.file.files = [];
-    ui.article.value = text;
-    ui.submit();
-    assert.equal(ui.requests[0].data, undefined);
-    assert.equal(ui.button.disabled, false);
-    assert.equal(ui.article.value, text);
-    assert.equal(ui.elements['upload-feedback'].dataset.state, 'error');
-  }
-});
-
-
-test('DOCX uses a dedicated document picker without media or capture hints', () => {
-  const template = readFileSync(join(__dirname, '../../web/templates/space.html'), 'utf8');
-  const inputs = [...template.matchAll(/<input\b[^>]*type="file"[^>]*>/g)].map((match) => match[0]);
-  const documents = inputs.find((input) => /id="work-documents"/.test(input));
-  assert.ok(documents, 'DOCX must have its own file input');
-  assert.match(documents, /name="files"/);
-  assert.match(documents, /accept="\.docx,application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document"/);
-  assert.doesNotMatch(documents, /image\/|video\/|capture/);
-  const media = inputs.find((input) => /id="work-files"/.test(input));
-  assert.doesNotMatch(media, /docx|capture/);
-});
-
-test('document-only selection is displayed, submitted and preserved after failure', () => {
-  const ui = setup();
-  ui.file.files = [];
-  ui.documentFile.files = [{name: '文章.docx', size: 4096}];
-  ui.documentFile.emit('change');
-  assert.equal(ui.requestInput.value, 'new-request-1');
-  assert.equal(ui.elements['selected-files'].children[0].children[0].textContent, '文章.docx');
-  ui.submit();
-  assert.equal(ui.requests[0].data.files[0].name, '文章.docx');
-  assert.equal(ui.documentFile.disabled, true);
-  ui.requests[0].emit('error');
-  assert.equal(ui.documentFile.disabled, false);
-  assert.equal(ui.documentFile.files[0].name, '文章.docx');
-});
-
-test('combined media and documents share the upload count and size limits', () => {
-  const ui = setup();
-  ui.documentFile.files = Array.from({length: 99}, () => ({name: '文章.docx', size: 1}));
-  ui.submit();
-  assert.equal(ui.requests[0].data, undefined);
-  assert.match(ui.elements['upload-details'].textContent, /每次最多 100 个文件/);
 });

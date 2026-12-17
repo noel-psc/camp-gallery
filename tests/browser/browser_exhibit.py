@@ -52,7 +52,7 @@ def fixtures(page):
 
 def publish(page, base, station, files):
     if files:
-        page.goto(base + '/admin/collaborative/upload?campaign=1')
+        page.goto(base + '/admin/collaborative/upload?campaign=1#teacher-group')
         form = page.locator('#teacher-group form')
         csrf = form.locator('[name=csrf]').input_value()
         number, place = STOPS[station]
@@ -82,6 +82,7 @@ def publish(page, base, station, files):
             expect(rows.nth(index)).to_contain_text(name)
     page.fill('#d-title', '沿途见闻' * 24 if station == 6 else f'研学手记{number if files else station}')
     page.fill('#d-proc', '小组的制作记录。' * 120 if station == 6 else '研学活动记录。')
+    page.once('dialog', lambda dialog: dialog.accept())
     page.click('[value=publish]')
     expect(page.locator('[value=withdraw]')).to_be_visible()
 
@@ -284,6 +285,27 @@ def check_gallery(page, share, doc):
     expect(page.locator('main')).to_contain_text('没有符合条件的公开作品')
 
 
+def check_route_fallback(browser, share):
+    native = browser.new_page(java_script_enabled=False)
+    native.goto(share)
+    native.locator('#route-pins a[href$="/station/6"]').click()
+    expect(native.locator('main h1')).to_have_text('静宁')
+    native.close()
+    page = browser.new_page(reduced_motion='reduce', viewport={'width': 390, 'height': 844})
+    page.route('**/collaborative-map-three.mjs*', lambda route: route.abort())
+    page.goto(share)
+    expect(page.locator('#collaborative-course')).to_be_visible()
+    expect(page.get_by_role('link', name='重试沙盘')).to_be_visible()
+    pin = page.locator('#route-pins [data-station-no="5"]')
+    pin.press('Enter')
+    expect(pin).to_have_attribute('aria-pressed', 'true')
+    expect(page.locator('[data-station-panel="5"] h2')).to_have_text('六盘山')
+    retry = page.get_by_role('link', name='重试沙盘')
+    assert retry.evaluate('link => link.href') == share + '?station=5'
+    fits(page)
+    page.close()
+
+
 def check_group_projector(page, base):
     page.goto(base + '/admin/projects?kind=collaborative')
     form = page.locator('#project-form')
@@ -306,6 +328,7 @@ def check_group_projector(page, base):
     page.fill('#d-title', '第二组的标本')
     page.fill('#d-sum', '两片叶子')
     page.fill('#d-proc', '观察叶脉')
+    page.once('dialog', lambda dialog: dialog.accept())
     page.click('[value=publish]')
     expect(page.locator('[value=withdraw]')).to_be_visible()
     page.set_viewport_size({'width': 360, 'height': 740})
@@ -337,7 +360,12 @@ def check_projector(page, share):
     assert page.locator('#collaborative-present-history').bounding_box()['width'] > 850
     page.keyboard.press('f')
     page.wait_for_function('!!document.fullscreenElement')
+    page.route('**/present?station=6', lambda route: route.abort(), times=1)
     page.keyboard.press('PageDown')
+    expect(page.get_by_role('button', name='重试')).to_be_visible()
+    expect(page.locator('h1')).to_have_text('两当')
+    assert page.evaluate('!!document.fullscreenElement')
+    page.get_by_role('button', name='重试').click()
     expect(page.locator('h1')).to_have_text('静宁')
     expect(page).to_have_title(f'课堂展示 · 静宁 · {THEME}')
     expect(page.locator('.collaborative-present-heading > span')).to_have_text('路线第5站 · 第5组')
@@ -415,10 +443,12 @@ def check(base, password):
             page.goto(base + f'/admin/collaborative/publish?campaign=1&station={station}')
             page.once('dialog', lambda dialog: dialog.accept())
             page.click('[value=withdraw]')
+            expect(page.locator('.collaborative-flash-success')).to_contain_text('已撤回')
             page.goto(share + '/works')
             expect(page.locator('.collaborative-work-card')).to_have_count(remaining)
         expect(page.locator('main')).to_contain_text('全营成果正在整理')
         check_map(page, share)
+        check_route_fallback(browser, share)
         check_group_projector(page, base)
         assert not errors, errors
         browser.close()

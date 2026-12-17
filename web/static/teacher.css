@@ -1,8 +1,8 @@
 .teacher-header {
   --accent: #2d604d;
-  background: #fffefa;
-  color: #253b30;
-  border-bottom: 1px solid #dfe5d9;
+  background: white;
+  color: var(--ink);
+  border-bottom: 1px solid var(--line);
   font: 15px/1.5 -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
 }
 .teacher-bar, #teacher-menu form { display: flex; align-items: center; }
@@ -18,16 +18,33 @@
 .teacher-header :is(a, button, summary):hover, .teacher-back:hover { text-decoration: underline; text-underline-offset: 4px; }
 .teacher-back { display: inline-block; color: #2d604d; font-size: 14px; font-weight: 600; text-decoration: none; margin-bottom: 14px; }
 .teacher-back::before { content: '‹'; margin-right: 7px; }
-body.teacher-site { --collaborative-crimson: #2d604d; --collaborative-crimson-deep: #244f40; --collaborative-cream: #f7f6f0; --collaborative-border: #dfe5d9; }
+body.teacher-site {
+  --green: #17634f; --muted: #566c64; --line: #dce5e0; --surface: #fff; --ink: #192f2b;
+  --collaborative-crimson: var(--green); --collaborative-crimson-deep: #164d40;
+  --collaborative-cream: #f7f9f8; --collaborative-border: var(--line); --collaborative-border-soft: #e4ece7;
+  --collaborative-ink: var(--ink); --collaborative-muted: var(--muted); --collaborative-radius: 8px;
+  background: var(--collaborative-cream); color: var(--ink);
+}
+.teacher-site .collaborative-main { max-width: 1168px; padding-top: 20px; }
+.teacher-context :is(button, select, summary) { min-height: 44px; }
+.teacher-site .collaborative-admin-bar :is(form, select, div) { min-width: 0; max-width: 100%; }
+#group-preference-picker, .locked-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.locked-group { font-size: 14px; margin-bottom: 12px; color: var(--muted); }
+.locked-group button { background: none; border: 0; color: var(--green); text-decoration: underline; text-underline-offset: 4px; }
 .teacher-site .collaborative-admin-bar { margin: 0; border-bottom: 0; }
-.teacher-context { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
-.teacher-context .teacher-back { margin: 0; overflow-wrap: anywhere; }
-.teacher-context details { font-size: 14px; }
+.teacher-context { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.teacher-context .teacher-back { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; line-height: 1.5; padding-block: 10px; }
+.teacher-context:has(details[open]) .teacher-back { flex-basis: 100%; }
+.teacher-context details { min-width: 0; font-size: 14px; }
 .teacher-context details[open] { flex-basis: 100%; }
-.teacher-context summary { cursor: pointer; color: #2d604d; }
+.teacher-context summary { display: flex; align-items: center; width: fit-content; cursor: pointer; color: var(--green); padding-block: 10px; }
+.teacher-context summary::after { content: ''; width: 6px; height: 6px; margin: 0 3px 4px 9px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.teacher-context details[open] summary::after { transform: rotate(225deg); margin-block: 4px 0; }
 .teacher-context .collaborative-admin-subnav { margin: 6px 0; gap: 0 18px; }
-.teacher-login { max-width: 420px; margin: 6vh auto; }
-.teacher-login h1 { font-size: 26px; }
+.teacher-login { max-width: 360px; margin: 8vh auto; }
+.teacher-login h1 { font-size: 28px; margin-bottom: 32px; }
+.teacher-login label, .teacher-login button { font-size: 16px; }
+.teacher-login p { padding-top: 20px; font-size: 14px; }
 @media (max-width: 860px) {
   .teacher-bar { padding: 0 18px; gap: 20px; min-height: 48px; }
 }

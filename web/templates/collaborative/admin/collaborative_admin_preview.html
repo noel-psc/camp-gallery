@@ -1,55 +1,75 @@
+{{define "previewAsset"}}
+  {{$item := .Item}}
+  {{$file := printf "/admin/collaborative/assets/%d/file?campaign=%d" $item.ID .Campaign}}
+  <article class="collaborative-media-item">
+    {{if eq $item.Kind "image"}}
+    <a href="{{$file}}" target="_blank" rel="noopener" data-lightbox-src="{{$file}}" data-lightbox-caption="{{$item.Title}}"><img src="{{$file}}&amp;size=preview" alt="{{$item.Title}}" loading="lazy"></a>
+    {{else if eq $item.Kind "video"}}
+    <video controls preload="none" playsinline data-collaborative-video src="{{$file}}" aria-label="{{$item.Title}}"></video>
+    <div class="video-fallback-tip" hidden>无法播放，<a href="{{$file}}&amp;download=1">下载原视频</a></div>
+    {{end}}
+    <strong>{{$item.Title}}</strong>
+    {{if eq $item.Kind "doc"}}<a href="{{$file}}&amp;download=1">下载 Word 文档：{{$item.OriginalName}}</a>
+    {{else if eq $item.Kind "note"}}<div class="collaborative-note-card">{{$item.Body}}</div>
+    {{else if not $item.Kind}}<span>这条素材不会展示。</span>{{end}}
+    {{with .Caption}}<p class="editor-detail">{{.}}</p>{{end}}
+  </article>
+{{end}}
+
 {{define "content"}}
-<section class="collaborative-panel collaborative-mb">
-  <div class="collaborative-toolbar">
+<link rel="stylesheet" href="{{asset "editor.css"}}">
+<script type="module" src="{{asset "dist/editor.js"}}"></script>
+{{$url := printf "/admin/collaborative/publish?campaign=%d&station=%d" .Campaign.ID .Showcase.StationID}}
+{{$missing := false}}{{range .DraftEntries}}{{if .Missing}}{{$missing = true}}{{end}}{{end}}
+<div class="editor editor-preview">
+  <header class="editor-line">
     <div>
-      <span class="collaborative-badge">草稿内部预览（不影响已发布版本）</span>
-      <h1>{{if .Showcase.DraftTitle}}{{.Showcase.DraftTitle}}{{else}}（未填标题）{{end}}</h1>
+      <strong>草稿内部预览 · 仅本期老师可见</strong>
+      <div>{{with .Campaign.School}}{{.}} · {{end}}第{{.Campaign.SessionNo}}期{{with .Campaign.HeldOn}} · {{.}}{{end}}　{{if .Showcase.IsFinale}}全营成果{{else}}{{.Showcase.GroupName}}{{end}}{{if not .Campaign.GroupsOnly}}（第{{.Showcase.HistoryOrder}}站 {{.Showcase.StationName}}）{{end}}</div>
     </div>
-    <a class="collaborative-btn collaborative-btn-soft collaborative-btn-sm" href="/admin/collaborative/publish?campaign={{.Campaign.ID}}&station={{.Showcase.StationID}}">返回继续编辑</a>
-  </div>
-  {{if .Showcase.DraftSummary}}<p class="collaborative-prose">{{.Showcase.DraftSummary}}</p>{{end}}
-  {{if .Showcase.DraftProcess}}<hr class="collaborative-divider"><h3>过程记录</h3><div class="collaborative-prose">{{.Showcase.DraftProcess}}</div>{{end}}
-  {{if .Showcase.DraftReflection}}<hr class="collaborative-divider"><h3>感想记录</h3><div class="collaborative-prose">{{.Showcase.DraftReflection}}</div>{{end}}
-  {{if and .Showcase.IsFinale .FinaleSections}}
-    {{range .FinaleSections}}
-    <hr class="collaborative-divider">
-    <h3>{{.Label}}</h3>
-    <div class="collaborative-media-grid">
-      {{range .Items}}
-      <article class="collaborative-media-item">
-        {{if eq .Kind "image"}}
-          <img src="/admin/collaborative/assets/{{.ID}}/file?campaign={{$.Campaign.ID}}&size=preview" alt="{{.Title}}">
-        {{else if eq .Kind "video"}}
-          <video controls preload="metadata" playsinline data-collaborative-video src="/admin/collaborative/assets/{{.ID}}/file?campaign={{$.Campaign.ID}}"></video>
-        {{else if eq .Kind "doc"}}
-          <div class="collaborative-note-card"><strong>{{.Title}}</strong><p class="collaborative-meta">{{.OriginalName}}</p></div>
-        {{else}}
-          <div class="collaborative-note-card"><strong>{{.Title}}</strong><div>{{.Body}}</div></div>
-        {{end}}
-        <strong>{{.Title}}</strong>
-        {{if .Caption}}<p class="collaborative-meta">{{.Caption}}</p>{{end}}
-      </article>
+    <a href="{{$url}}" class="collaborative-btn collaborative-btn-soft">{{if .Campaign.Archived}}返回查看草稿{{else}}返回继续编辑{{end}}</a>
+  </header>
+  <p class="editor-detail">{{if .Showcase.PublishedVersionID}}这份预览不影响<a href="{{.DetailURL .Showcase.StationNo}}#works" target="_blank" rel="noopener">家长正在看的公开版</a>。{{else}}这份成果还没有公开。{{end}}</p>
+  {{if $missing}}<p class="editor-warning" role="alert">有素材已被移除或不再属于这份草稿。{{if not .Campaign.Archived}}请返回核对，确认后重新保存草稿，再发布。{{end}}</p>{{end}}
+  <section class="editor-sheet">
+    <h1>{{if .Showcase.DraftTitle}}{{.Showcase.DraftTitle}}{{else}}未填标题{{end}}</h1>
+    {{with .Showcase.DraftSummary}}<p class="collaborative-prose">{{.}}</p>{{end}}
+    {{if .FinaleSections}}
+      {{range .FinaleSections}}
+        {{if .Items}}
+        <h2>{{.Label}}</h2>
+        <div class="collaborative-media-grid">
+          {{range .Items}}{{template "previewAsset" (dict "Item" . "Caption" .Caption "Campaign" $.Campaign.ID)}}{{end}}
+        </div>
+        {{else}}<p class="editor-detail">{{.Label}}暂无作品，公开时将隐藏这个板块。</p>{{end}}
       {{end}}
-    </div>
+    {{else if .DraftEntries}}
+      <div class="collaborative-media-grid">
+        {{range .DraftEntries}}{{if not .Missing}}{{template "previewAsset" (dict "Item" .Asset "Caption" .Caption "Campaign" $.Campaign.ID)}}{{end}}{{end}}
+      </div>
     {{end}}
-  {{else}}
-  <div class="collaborative-media-grid">
+    {{with .Showcase.DraftProcess}}<h2>{{if $.Showcase.IsFinale}}共同收尾说明{{else}}制作过程{{end}}</h2><div class="collaborative-prose">{{.}}</div>{{end}}
+    {{with .Showcase.DraftReflection}}<h2>同学们的感想</h2><div class="collaborative-prose">{{.}}</div>{{end}}
+  </section>
+  {{if and .CanManage (not .Campaign.Archived) (not $missing)}}
+  <form id="preview-form" method="post" action="{{$url}}">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <input type="hidden" name="showcase_id" value="{{.Showcase.ID}}">
+    <input type="hidden" name="draft_version" value="{{.Showcase.DraftVersion}}">
+    <input type="hidden" name="draft_title" value="{{.Showcase.DraftTitle}}">
+    <input type="hidden" name="draft_summary" value="{{.Showcase.DraftSummary}}">
+    <input type="hidden" name="draft_process" value="{{.Showcase.DraftProcess}}">
+    <input type="hidden" name="draft_reflection" value="{{.Showcase.DraftReflection}}">
+    {{if .Showcase.DraftCoverAssetID}}<input type="hidden" name="cover_asset_id" value="{{.Showcase.DraftCoverAssetID}}">{{end}}
     {{range .DraftEntries}}
-    <article class="collaborative-media-item">
-      {{if eq .Asset.Kind "image"}}
-        <img src="/admin/collaborative/assets/{{.Asset.ID}}/file?campaign={{$.Campaign.ID}}&size=preview" alt="{{.Asset.Title}}">
-      {{else if eq .Asset.Kind "video"}}
-        <video controls preload="metadata" playsinline data-collaborative-video src="/admin/collaborative/assets/{{.Asset.ID}}/file?campaign={{$.Campaign.ID}}"></video>
-      {{else if eq .Asset.Kind "doc"}}
-        <div class="collaborative-note-card"><strong>{{.Asset.Title}}</strong><p class="collaborative-meta">{{.Asset.OriginalName}}</p></div>
-      {{else}}
-        <div class="collaborative-note-card"><strong>{{.Asset.Title}}</strong><div>{{.Asset.Body}}</div></div>
-      {{end}}
-      <strong>{{.Asset.Title}}</strong>
-      {{if .Caption}}<p class="collaborative-meta">{{.Caption}}</p>{{end}}
-    </article>
+    <input type="hidden" name="item_asset_id" value="{{.Asset.ID}}">
+    <input type="hidden" name="item_role_{{.Asset.ID}}" value="{{.Role}}">
+    <input type="hidden" name="item_caption_{{.Asset.ID}}" value="{{.Caption}}">
     {{end}}
-  </div>
+    <div id="editor-operations" data-mode="preview">
+      <button type="submit" class="collaborative-btn" name="action" value="publish" data-confirm="确认公开发布{{with .Campaign.School}}{{.}}，{{end}}{{.Campaign.Title}}第{{.Campaign.SessionNo}}期{{with .Campaign.HeldOn}}（{{.}}）{{end}}，{{if .Showcase.IsFinale}}全营成果{{else}}{{.Showcase.GroupName}}{{end}}{{if not .Campaign.GroupsOnly}}（第{{.Showcase.HistoryOrder}}站 {{.Showcase.StationName}}）{{end}}的《{{.Showcase.DraftTitle}}》？拿到分享链接的家长将看到这份草稿。{{if .Showcase.PublishedVersionID}}原公开版将被替换。{{end}}">{{if .Showcase.PublishedVersionID}}更新发布{{else}}公开发布{{end}}</button>
+    </div>
+  </form>
   {{end}}
-</section>
+</div>
 {{end}}

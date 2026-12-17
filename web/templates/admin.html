@@ -1,100 +1,112 @@
 {{define "content"}}
-<div class="roster">
+<div class="roster" data-period="{{.Activity.Title}}{{with .Activity.School}} · {{.}}{{end}}{{with .Activity.SessionNo}} 第{{.}}期{{end}}">
   {{if .Preview}}
   <h1>核对学生名单</h1>
-  <p>{{.Activity.Title}} · {{.FormClass}} · 共 {{len .Preview.Rows}} 人</p>
-  <p>新增 {{.Preview.NewCount}} 人，保留原码 {{.Preview.Unchanged}} 人。{{if .Preview.ErrorCount}}<strong class="roster-error">有 {{.Preview.ErrorCount}} 处错误，请修改后再预览。</strong>{{else}}确认前不会更改本期名单。{{end}}</p>
+  <p>{{.Activity.Title}}{{with .Activity.School}} · {{.}}{{end}}{{with .Activity.SessionNo}} 第{{.}}期{{end}} · {{.FormClass}}，共 {{len .Preview.Rows}} 人</p>
+  <p>新增 {{.Preview.NewCount}} 人，保留原码 {{.Preview.Unchanged}} 人。{{if .Preview.ErrorCount}}<strong class="roster-error">有 {{.Preview.ErrorCount}} 处错误，请返回修改后再预览。</strong>{{else}}确认前不会更改本期名单。{{end}}</p>
+  <div id="roster-review" data-errors="{{.Preview.ErrorCount}}"></div>
   <table class="roster-table roster-preview" aria-label="导入预览">
     <thead><tr><th>学号</th><th>姓名</th><th>核对结果</th></tr></thead>
     <tbody>{{range .Preview.Rows}}
-      <tr><td data-label="学号">{{.StudentCode}}</td><td data-label="姓名">{{.Name}}</td><td data-label="核对结果" {{if eq .Status "error"}}class="roster-error"{{end}}>{{.Detail}}</td></tr>
+      <tr data-result="{{.Status}}"><td data-label="学号">{{.StudentCode}}</td><td data-label="姓名">{{.Name}}</td><td data-label="核对结果" {{if eq .Status "error"}}class="roster-error"{{end}}>{{.Detail}}</td></tr>
     {{end}}</tbody>
   </table>
-  <form class="roster-row" method="post" action="{{activityURL "/admin" .Activity.ID}}">
+  <form id="roster-confirm" method="post" action="{{activityURL "/admin" .Activity.ID}}">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     <input type="hidden" name="class_name" value="{{.FormClass}}">
-    <textarea hidden name="names">{{.FormNames}}</textarea>
-    {{if not .Preview.ErrorCount}}<button class="roster-primary" name="action" value="commit">确认导入名单</button>{{end}}
-    <button name="action" value="edit">返回修改</button>
-    <a href="{{activityURL "/admin" .Activity.ID}}">放弃草稿</a>
+    <textarea hidden name="names">
+{{.FormNames}}</textarea>
+    <div data-review-actions><div class="roster-row">
+      {{if not .Preview.ErrorCount}}<button class="roster-primary" name="action" value="commit">确认导入名单</button>{{end}}
+      <button name="action" value="edit">返回修改</button>
+      <a href="{{activityURL "/admin" .Activity.ID}}">放弃草稿</a>
+    </div></div>
   </form>
   {{else}}
-  <div class="roster-heading">
-    <h1>学生名单</h1>
+  <header class="roster-heading">
+    <div>
+      <h1>学生名单</h1>
+      <p>{{with .Activity.School}}{{.}} {{end}}{{with .Activity.SessionNo}}第{{.}}期 · {{end}}{{statusLabel .Activity}}，截止 {{.Activity.DeadlineLabel}}（北京时间）</p>
+    </div>
     <form method="get" action="/admin" class="roster-switch">
       <select id="activity" name="activity" aria-label="当前活动">
-        {{range .Activities}}<option value="{{.ID}}" {{if eq .ID $.Activity.ID}}selected{{end}}>{{.Title}}{{if .Archived}} · 已归档{{end}}</option>{{end}}
+        {{range .Activities}}<option value="{{.ID}}" {{if eq .ID $.Activity.ID}}selected{{end}}>{{.Title}} {{with .School}}{{.}} {{end}}{{with .SessionNo}}第{{.}}期 {{end}}{{with .HeldOn}}{{.}} {{end}}#{{.ID}}{{if .Archived}} · 已归档{{end}}</option>{{end}}
       </select>
       <button>切换</button>
     </form>
-  </div>
-  <p>本期 {{.Activity.Students}} 人，已提交 {{.Activity.Submitted}} 人，共 {{.Activity.Works}} 件作品。{{statusLabel .Activity}} · 截止 {{.Activity.DeadlineLabel}}（北京时间）</p>
+  </header>
   {{if .CanManage}}
     {{if .Activity.Archived}}
-    <p>恢复活动后可继续导入名单。</p>
+    <p>恢复活动后可导入名单、修改学生信息。</p>
     {{else}}
     <details class="roster-import" {{if or (not .Activity.Students) .FormNames .Error}}open{{end}}>
       <summary>导入名单</summary>
-      <form method="post" action="{{activityURL "/admin" .Activity.ID}}">
+      <form id="roster-draft" method="post" action="{{activityURL "/admin" .Activity.ID}}">
         <input type="hidden" name="csrf" value="{{.CSRF}}">
         <label for="class-name">班级</label>
         <input id="class-name" name="class_name" required maxlength="80" value="{{.FormClass}}" placeholder="例如：四年级一班">
         <label for="roster">学号、姓名</label>
-        <p id="roster-hint">从 Excel 复制「学号、姓名」两列粘贴到这里，可带表头，最多 200 人。请确认学号开头的零还在。</p>
-        <textarea id="roster" name="names" required rows="4" aria-describedby="roster-hint" placeholder="001 小明&#10;002 小红">{{.FormNames}}</textarea>
-        <button class="roster-primary" name="action" value="preview">预览名单</button>
+        <p id="roster-hint">从 Excel 粘贴这两列，可带表头，每次最多 200 人。请核对学号开头的零。</p>
+        <textarea id="roster" name="names" required rows="5" spellcheck="false" aria-describedby="roster-hint" placeholder="001 小明&#10;002 小红">
+{{.FormNames}}</textarea>
+        <div data-draft-actions><div class="roster-row">
+          <button class="roster-primary" name="action" value="preview">预览名单</button>
+          {{if .FormNames}}<a href="{{activityURL "/admin" .Activity.ID}}">放弃草稿</a>{{end}}
+        </div></div>
       </form>
     </details>
     {{end}}
   {{end}}
-
+  <p class="roster-progress">本期 {{.Activity.Students}} 人，已交 {{.Activity.Submitted}} 人，共 {{.Activity.Works}} 件作品。</p>
   <form method="get" action="/admin#students" id="students">
     <input type="hidden" name="activity" value="{{.Activity.ID}}">
-    <div class="roster-filters">
-      <input id="search" type="search" name="q" value="{{.Search}}" maxlength="80" placeholder="姓名、学号或班级" aria-label="搜索姓名、学号或班级" enterkeyhint="search">
-      <select name="class" aria-label="班级">
-        <option value="">全部班级</option>
-        {{range .Classes}}<option value="{{.}}" {{if eq . $.ClassFilter}}selected{{end}}>{{.}}</option>{{end}}
-      </select>
-      <select name="submission" aria-label="提交状态">
-        <option value="">全部状态</option>
-        <option value="missing" {{if eq .Submission "missing"}}selected{{end}}>未提交</option>
-        <option value="submitted" {{if eq .Submission "submitted"}}selected{{end}}>已提交</option>
-      </select>
-      <button class="roster-primary">筛选</button>
-      {{if or .Search .ClassFilter .Submission}}<a href="{{activityURL "/admin" .Activity.ID}}#students">清除筛选</a>{{end}}
-    </div>
-    <div class="roster-row">
-      <strong>共 {{len .Students}} 人</strong>
-      {{if and .CanManage .Activity.Students}}
-      <button formaction="/admin/qr-zip">下载学生二维码 ZIP</button>
-      <button name="format" value="csv">导出筛选名单</button>
-      <small>按筛选条件打包，每人一张 PNG，文件名为学号和姓名，如 001小禾.png。</small>
-      {{end}}
+    <div id="individual-filters" data-count="{{len .Students}}">
+      <div class="roster-filters">
+        <input id="search" type="search" name="q" value="{{.Search}}" maxlength="80" placeholder="姓名、学号或班级" aria-label="搜索姓名、学号或班级" enterkeyhint="search">
+        <select name="class" aria-label="班级">
+          <option value="">全部班级</option>
+          {{range .Classes}}<option value="{{.}}" {{if eq . $.ClassFilter}}selected{{end}}>{{.}}</option>{{end}}
+        </select>
+        <select name="submission" aria-label="提交状态">
+          <option value="">全部状态</option>
+          <option value="missing" {{if eq .Submission "missing"}}selected{{end}}>未交</option>
+          <option value="submitted" {{if eq .Submission "submitted"}}selected{{end}}>已交</option>
+        </select>
+        <button class="roster-primary">筛选</button>
+        {{if or .Search .ClassFilter .Submission}}<a href="{{activityURL "/admin" .Activity.ID}}#students">清除筛选</a>{{end}}
+      </div>
+      <div class="roster-row roster-results">
+        <strong>共 {{len .Students}} 人</strong>
+        {{if and .CanManage .Activity.Students}}
+        <button formaction="/admin/qr-zip" {{if not .Students}}disabled{{end}}>下载学生二维码 ZIP</button>
+        <button name="format" value="csv" {{if not .Students}}disabled{{end}}>导出筛选名单</button>
+        {{end}}
+      </div>
     </div>
   </form>
   {{if .Students}}
   <table class="roster-table students-table" aria-label="学生名单">
-    <thead><tr><th>学生</th><th>班级</th><th>提交状态</th><th>操作</th></tr></thead>
+    <thead><tr><th>学生 / 学号</th><th>班级</th><th>提交情况</th><th>操作</th></tr></thead>
     <tbody>{{range .Students}}
       <tr>
-        <td><strong>{{.Name}}</strong> <small>学号 {{if .StudentNumber}}{{.StudentNumber}}{{else}}待补充{{end}}</small></td>
+        <td><strong>{{.Name}}</strong> <small>{{if .StudentNumber}}{{.StudentNumber}}{{else}}学号待补充{{end}}</small></td>
         <td>{{.ClassName}}</td>
-        <td>{{if .Count}}已提交 {{.Count}} 件{{else}}未提交{{end}}</td>
+        <td {{if not .Count}}class="outstanding"{{end}}>{{if .Count}}已交 {{.Count}} 件{{else}}未交{{end}}</td>
         <td class="roster-controls"><div class="roster-row">
           <a href="{{spaceURL .}}" target="_blank" rel="noopener">查看</a>
           {{if isOpen $.Activity}}<a class="roster-upload" href="{{spaceURL .}}?edit=1" target="_blank" rel="noopener">代传</a>{{end}}
           {{if $.CanManage}}
           <a href="/admin/qr-zip?activity={{$.Activity.ID}}&amp;student={{.ID}}">下载二维码</a>
-          <a href="/admin/students/{{.Token}}">修改信息</a>
+          {{if not $.Activity.Archived}}<a href="/admin/students/{{.Token}}">修改信息</a>{{end}}
           {{end}}
         </div></td>
       </tr>
     {{end}}</tbody>
   </table>
   {{else if .Activity.Students}}<p>没有符合条件的学生。请核对姓名、学号或清除筛选。</p>
-  {{else}}<p>本期还没有学生。{{if not .CanManage}}请联系本期负责人导入名单。{{end}}</p>{{end}}
+  {{else}}<p>本期还没有学生。{{if not .CanManage}}请联系本期负责人添加学生。{{end}}</p>{{end}}
   {{if .CanManage}}
+  {{if .Activity.Students}}<p>二维码按学号和姓名命名，每人一张 PNG。请单独发给学生或家长，不要发到班级群。</p>{{end}}
   <div class="roster-row roster-footer">
     <form method="post" action="{{activityURL "/admin/exports" .Activity.ID}}">
       <input type="hidden" name="csrf" value="{{.CSRF}}"><button>导出本期作品 ZIP</button>
@@ -104,4 +116,5 @@
   {{end}}
   {{end}}
 </div>
+<script type="module" src="{{asset "dist/roster.js"}}"></script>
 {{end}}

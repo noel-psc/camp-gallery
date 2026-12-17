@@ -3,6 +3,7 @@ package app
 import (
 	"archive/zip"
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -167,6 +168,34 @@ func TestQueuedExportOwnerAndRequester(t *testing.T) {
 	if page := teacher.get(t, "/admin/exports", 200); strings.Contains(page, `href="`+adminURL+`"`) || !strings.Contains(page, `href="`+teacherURL+`"`) {
 		t.Fatal("center mixed two requesters' archives")
 	}
+	readProgress := func(path string, dst any) {
+		t.Helper()
+		req, err := http.NewRequest("GET", teacher.server.URL+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Accept", "application/json")
+		resp, err := teacher.client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != 200 || resp.Header.Get("Cache-Control") != "no-store" {
+			t.Fatalf("expected private progress response: %d", resp.StatusCode)
+		}
+		decoder := json.NewDecoder(resp.Body)
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(dst); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var desk exportEntry
+	var center exportsPage
+	readProgress(status, &desk)
+	readProgress("/admin/exports", &center)
+	if desk.ID != teacherJob || desk.State != "done" || len(center.Entries) != 1 || center.Entries[0] != desk || center.Pending {
+		t.Fatal("progress must identify only the requesting teacher's completed archive")
+	}
 	// Retain ownership of the other activity with the same numeric ID.
 	if _, err := s.app.db.Exec(`UPDATE teacher_roles SET kind='individual' WHERE kind='collaborative'`); err != nil {
 		t.Fatal(err)
@@ -175,6 +204,10 @@ func TestQueuedExportOwnerAndRequester(t *testing.T) {
 	teacher.get(t, status, 403)
 	if strings.Contains(teacher.get(t, "/admin/exports", 200), "小组研学 #") {
 		t.Fatal("handover did not remove previous owner's download")
+	}
+	readProgress("/admin/exports", &center)
+	if center.Entries == nil || len(center.Entries) != 0 {
+		t.Fatal("revoked export must disappear from live progress")
 	}
 	var requester int64
 	if err := s.app.db.QueryRow(`SELECT teacher_id FROM jobs WHERE id=?`, teacherJob).Scan(&requester); err != nil {

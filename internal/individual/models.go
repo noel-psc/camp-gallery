@@ -8,7 +8,8 @@ import (
 )
 
 type Activity struct {
-	ID                         int64
+	ID, SessionNo              int64
+	School, HeldOn             string
 	Title, Deadline, CreatedAt string
 	Archived                   bool
 	Students, Submitted, Works int

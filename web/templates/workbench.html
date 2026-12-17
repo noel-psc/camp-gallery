@@ -1,30 +1,35 @@
 {{define "content"}}
 {{with .Workbench}}
-<div class="workbench">
+<section class="workbench">
   <div class="wb-heading">
     <h1>活动工作台</h1>
     {{if not $.Staff}}<div class="wb-create"><a class="button" href="/admin/projects">举办活动</a></div>{{end}}
   </div>
-  {{if and $.Staff (not .Total)}}<p class="wb-empty">还没有分配给你的活动，请联系总管理员。</p>{{end}}
   <nav class="wb-filters" aria-label="按活动状态筛选">
     <a href="/admin/workbench" {{if not .Filter}}aria-current="page"{{end}}>全部 <span>{{.Total}}</span></a>
     {{range .Sections}}
       <a href="/admin/workbench?status={{.Status}}" {{if eq .Status $.Workbench.Filter}}aria-current="page"{{end}}>{{.Label}} <span>{{len .Entries}}</span></a>
     {{end}}
   </nav>
-  <script src="{{asset "live.js"}}" defer></script>
+  <div class="wb-tools">
+    <div id="workspace-filter"></div>
+    <span id="live-status" role="status" data-live-total="{{.Total}}">刷新页面查看进度</span>
+  </div>
+  {{if and (not .Total) (not .Filter)}}
+    <p class="wb-empty">{{if $.Staff}}还没有分配给你的活动，请联系总管理员。{{else}}还没有活动。<a href="/admin/projects">选择项目，开设第一期</a>{{end}}</p>
+  {{end}}
   {{range .Sections}}
     {{if or (not $.Workbench.Filter) (eq $.Workbench.Filter .Status)}}
       {{$section := .}}
       {{range .Entries}}
-      <article class="wb-row" id="{{if .Collaborative}}campaign{{else}}activity{{end}}-{{.ID}}">
+      <article class="wb-row" data-scope="{{.Kind}}" id="{{if .Collaborative}}campaign{{else}}activity{{end}}-{{.ID}}">
         <div class="wb-period">
-          <div class="wb-type">{{if .Collaborative}}小组研学{{else}}个人创作{{end}}{{with .PeriodLabel}} · {{.}}{{end}}{{if $.Staff}} · {{if .CanManage}}负责人{{else}}助教{{end}}{{end}}</div>
           <h2><a href="/admin/sessions/{{.Kind}}/{{.ID}}">{{.Title}}</a></h2>
-          {{if or .School .HeldOn}}<div>{{.School}} {{.HeldOn}}</div>{{end}}
-          <div class="wb-deadline"><strong class="wb-{{$section.Status}}">{{$section.Label}}</strong> {{.DeadlineLabel}}{{if eq $section.Status "active"}} 截止{{end}}</div>
+          {{if or .School .HeldOn}}<div class="wb-school">{{.School}} {{.HeldOn}}</div>{{end}}
+          <div class="wb-identity"><span>{{if .Collaborative}}小组研学{{else}}个人创作{{end}}</span>{{with .PeriodLabel}} <span>{{.}}</span>{{end}}{{if $.Staff}} <span>{{if .CanManage}}负责人{{else}}助教{{end}}</span>{{end}}</div>
+          <div class="wb-deadline"><strong class="wb-{{$section.Status}}">{{$section.Label}}</strong> 截止时间 {{.DeadlineLabel}}</div>
         </div>
-        {{template "progress" .}}
+        <div class="wb-progress" aria-live="polite" {{if .HasFinale}}data-has-finale{{end}}>{{template "progress" .}}</div>
         <div class="wb-actions">
           <a href="{{template "roster-url" .}}">学生名单</a>
           <a class="button button-soft" href="/admin/sessions/{{.Kind}}/{{.ID}}">进入本期</a>
@@ -35,7 +40,8 @@
       {{end}}
     {{end}}
   {{end}}
-  <p class="wb-note"><span id="live-status" role="status" data-live-total="{{.Total}}">刷新页面可查看最新进度。</span>截止时间为北京时间。小组和全营素材不计入个人提交人数。</p>
-</div>
+  {{if .Total}}<p class="wb-note">时间均为北京时间。已交人数只统计个人作品，含老师代传。</p>{{end}}
+</section>
+<script type="module" src="{{asset "dist/live.js"}}"></script>
 {{end}}
 {{end}}

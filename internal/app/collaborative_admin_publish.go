@@ -46,6 +46,14 @@ func (a *App) resolveAdminStationID(ctx context.Context, campID int64, raw strin
 	return st.ID, nil
 }
 
+func publicationSaved(w http.ResponseWriter, r *http.Request, target string) {
+	if wantsJSON(r) {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "redirect": target})
+		return
+	}
+	http.Redirect(w, r, target, http.StatusSeeOther)
+}
+
 func (a *App) collaborativeAdminPublish(w http.ResponseWriter, r *http.Request) {
 	camp, ok := a.collaborativeAdminCampaignFromQuery(w, r)
 	if !ok {
@@ -101,7 +109,7 @@ func (a *App) collaborativeAdminPublish(w http.ResponseWriter, r *http.Request) 
 				return
 			}
 			a.audit(r, "collaborative", camp.ID, "撤回展示", sh.ID)
-			http.Redirect(w, r, fmt.Sprintf("/admin/collaborative/publish?campaign=%d&station=%d&notice=%s", camp.ID, stationID, url.QueryEscape("已撤回公开发布，草稿和素材已保留")), 303)
+			publicationSaved(w, r, fmt.Sprintf("/admin/collaborative/publish?campaign=%d&station=%d&notice=%s", camp.ID, stationID, url.QueryEscape("已撤回公开发布，草稿和素材已保留")))
 			return
 		default:
 			a.fail(w, r, 400, "无效操作")
@@ -176,7 +184,7 @@ func (a *App) collaborativeAdminPublish(w http.ResponseWriter, r *http.Request) 
 				return
 			}
 			a.audit(r, "collaborative", camp.ID, "发布成果", sh.ID)
-			http.Redirect(w, r, fmt.Sprintf("/admin/collaborative/publish?campaign=%d&station=%d&notice=%s", camp.ID, stationID, url.QueryEscape("成果已公开发布")), 303)
+			publicationSaved(w, r, fmt.Sprintf("/admin/collaborative/publish?campaign=%d&station=%d&notice=%s", camp.ID, stationID, url.QueryEscape("成果已公开发布")))
 			return
 		}
 		if err := collaborative.SaveShowcaseDraft(r.Context(), a.db, sh, expectedVer, items, a.now()); err != nil {
@@ -189,10 +197,10 @@ func (a *App) collaborativeAdminPublish(w http.ResponseWriter, r *http.Request) 
 		}
 		a.audit(r, "collaborative", camp.ID, "保存草稿", sh.ID)
 		if action == "save_draft" {
-			http.Redirect(w, r, fmt.Sprintf("/admin/collaborative/publish?campaign=%d&station=%d&notice=%s", camp.ID, stationID, url.QueryEscape("草稿已保存，线上公开版本不受影响")), 303)
+			publicationSaved(w, r, fmt.Sprintf("/admin/collaborative/publish?campaign=%d&station=%d&notice=%s", camp.ID, stationID, url.QueryEscape("草稿已保存，线上公开版本不受影响")))
 			return
 		}
-		http.Redirect(w, r, fmt.Sprintf("/admin/collaborative/publish/preview?campaign=%d&station=%d", camp.ID, stationID), 303)
+		publicationSaved(w, r, fmt.Sprintf("/admin/collaborative/publish/preview?campaign=%d&station=%d", camp.ID, stationID))
 		return
 	}
 

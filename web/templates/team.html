@@ -11,16 +11,14 @@
   <label>姓名（选填）<input name="display_name" maxlength="40" autocomplete="off"></label>
   <label>登录账号<input name="username" required maxlength="48" autocomplete="off"></label>
   <label>初始密码<input type="password" name="password" required maxlength="128" autocomplete="new-password" placeholder="12 至 128 字节"></label>
-  <button class="button">创建账号</button>
+  <div class="account-action"><button class="button" type="submit">创建账号</button></div>
 </form>
-<p>账号可用中英文、数字和 . _ @ -，最多 48 字节。姓名留空时显示账号。</p>
+<p>账号可用中英文、数字和 . _ @ -，最多 48 字节。密码为 12 至 128 字节。创建后还需指定期次和分工。</p>
 {{end}}
-{{define "team-search"}}
-<input type="search" name="username" list="teacher-names" required maxlength="48" autocomplete="off" placeholder="搜索姓名或账号" aria-label="搜索{{.}}姓名或账号">
-<div class="team-matches" aria-live="polite"></div>
-{{end}}
+{{define "team-search"}}<input type="search" name="username" list="teacher-names" required maxlength="48" autocomplete="off" placeholder="搜索姓名或账号" aria-label="搜索{{.}}姓名或账号"><div class="team-matches" aria-live="polite"></div>{{end}}
+{{define "role-scope"}}「{{.Title}}」第{{.Number}}期 {{.School}} {{.HeldOn}}{{end}}
 {{define "content"}}
-<script src="{{asset "team.js"}}" defer></script>
+<script type="module" src="{{asset "dist/team.js"}}"></script>
 <div class="team workbench">
   <div class="wb-heading">
     <h1>{{.Title}}</h1>
@@ -35,11 +33,10 @@
     {{if .Team.Teachers}}
     <details>
       <summary>管理已有账号（{{len .Team.Teachers}}）</summary>
-      <input type="search" id="account-search" placeholder="搜索姓名或账号" aria-label="搜索已有账号" autocomplete="off" hidden>
-      <p id="account-empty" role="status" hidden>没有匹配的教师。</p>
+      <div id="account-filter" class="team-filter"></div>
       {{range .Team.Teachers}}
       <div class="team-account">
-        <div>{{template "teacher-name" .}}</div>
+        <div data-search-text>{{template "teacher-name" .}}</div>
         <form method="post" action="/admin/team" class="team-inline">
           <input type="hidden" name="csrf" value="{{$.CSRF}}">
           <input type="hidden" name="action" value="rename">
@@ -52,7 +49,7 @@
           <input type="hidden" name="action" value="reset">
           <input type="hidden" name="username" value="{{.Username}}">
           <input type="password" name="password" required maxlength="128" autocomplete="new-password" placeholder="新密码，12 至 128 字节" aria-label="{{.Username}} 的新密码">
-          <button class="button button-soft" data-confirm="重置密码后，{{.Username}} 需要重新登录。确定重置吗？">重置密码</button>
+          <div class="account-action"><button class="button button-soft" type="submit" data-confirm="重置密码后，{{.Username}} 需要重新登录。确定重置吗？">重置密码</button></div>
         </form>
         <form method="post" action="/admin/team">
           <input type="hidden" name="csrf" value="{{$.CSRF}}">
@@ -70,11 +67,12 @@
   </section>
   <h2>按期分工</h2>
   {{end}}
-  {{if .Staff}}<p>可搜索你负责的各期教师。找不到时，输入完整登录账号添加助教。</p>{{end}}
+  {{if .Staff}}<p>只能搜索你负责的各期教师。找不到时，输入完整登录账号添加助教。</p>{{end}}
+  {{if not .Team.Focus}}<div id="team-filter" class="team-filter"></div>{{end}}
   {{range .Team.Periods}}
   {{$period := .}}
   <article class="team-period" id="{{.Kind}}-{{.ID}}">
-    <div class="wb-period">
+    <div class="wb-period" data-search-text>
       <div class="wb-type {{if eq .Kind "collaborative"}}wb-group{{end}}">{{if eq .Kind "collaborative"}}小组研学{{else}}个人创作{{end}}{{if .Archived}}（已归档）{{end}}</div>
       <h2>{{.Title}}</h2>
       <p>{{if ne .Title .Project}}{{.Project}} · {{end}}第{{.Number}}期 {{.School}} {{.HeldOn}}</p>
@@ -91,7 +89,7 @@
           <input type="hidden" name="csrf" value="{{$.CSRF}}">
           {{template "period-fields" .}}
           <input type="hidden" name="username" value="{{.Owner.Username}}">
-          <button name="action" value="remove" class="text-button danger" data-confirm="移除后，{{.Owner.Username}} 将失去本期权限。确定移除负责人吗？">移除负责人</button>
+          <button name="action" value="remove" class="text-button danger" data-confirm="{{template "role-scope" .}}：移除后，{{.Owner.Username}} 将失去本期权限。确定移除负责人吗？">移除负责人</button>
         </form>
         {{end}}
       </div>
@@ -101,8 +99,7 @@
         <input type="hidden" name="csrf" value="{{$.CSRF}}">
         {{template "period-fields" .}}
         <input type="hidden" name="action" value="owner">
-        {{template "team-search" "负责人"}}
-        <button type="submit" class="button button-soft" {{if .Owner.Username}}data-confirm="交接后，原负责人 {{.Owner.Username}} 将失去本期权限。确定更换吗？"{{end}}>{{if .Owner.Username}}更换负责人{{else}}指定负责人{{end}}</button>
+        <div class="role-choice">{{template "team-search" "负责人"}}<button type="submit" class="button button-soft" {{if .Owner.Username}}data-confirm="{{template "role-scope" .}}：交接后，原负责人 {{.Owner.Username}} 将失去本期权限。确定更换吗？"{{end}}>{{if .Owner.Username}}更换负责人{{else}}指定负责人{{end}}</button></div>
       </form>
       {{end}}
     </section>
@@ -115,7 +112,7 @@
           <input type="hidden" name="csrf" value="{{$.CSRF}}">
           {{template "period-fields" $period}}
           <input type="hidden" name="username" value="{{.Username}}">
-          <button name="action" value="remove" class="text-button danger" data-confirm="确定移除 {{.Username}} 的本期助教权限吗？">移除助教</button>
+          <button name="action" value="remove" class="text-button danger" data-confirm="{{template "role-scope" $period}}：确定移除 {{.Username}} 的本期助教权限吗？">移除助教</button>
         </form>
       </div>
       {{else}}<p>暂无助教</p>{{end}}
@@ -123,8 +120,7 @@
         <input type="hidden" name="csrf" value="{{$.CSRF}}">
         {{template "period-fields" .}}
         <input type="hidden" name="action" value="assistant">
-        {{template "team-search" "助教"}}
-        <button type="submit" class="button">添加助教</button>
+        <div class="role-choice">{{template "team-search" "助教"}}<button type="submit" class="button">添加助教</button></div>
       </form>
     </section>
   </article>
@@ -135,14 +131,12 @@
     <h2 id="reuse-title">复用往期分工</h2>
     <form method="get" action="/admin/team#reuse" class="team-inline">
       {{template "period-fields" .Team.Focus}}
-      <select name="from_period" aria-label="选择往期分工">
-        {{range .Team.Sources}}<option value="{{.Number}}" {{if and $.Team.Preview (eq $.Team.Preview.From .Number)}}selected{{end}}>第{{.Number}}期 {{.School}} {{.HeldOn}} {{if eq .Kind "collaborative"}}小组研学{{else}}个人创作{{end}}</option>{{end}}
-      </select>
-      <button class="button button-soft">预览分工</button>
+      <div class="reuse-picker"><select name="from_period" aria-label="选择往期分工">{{range .Team.Sources}}<option value="{{.Number}}" {{if and $.Team.Preview (eq $.Team.Preview.From .Number)}}selected{{end}}>第{{.Number}}期 {{.School}} {{.HeldOn}} {{if eq .Kind "collaborative"}}小组研学{{else}}个人创作{{end}}</option>{{end}}</select><button class="button button-soft">预览分工</button></div>
     </form>
     {{with .Team.Preview}}
-    <div class="team-preview">
+    <div class="team-preview" data-from="{{.From}}">
       <h3>从第{{.From}}期添加到第{{$.Team.Focus.Number}}期</h3>
+      <p>{{template "role-scope" $.Team.Focus}}</p>
       {{range .Members}}
       <div class="team-member">
         <div>{{if eq .Role "owner"}}负责人{{else}}助教{{end}}　{{if .DisplayName}}{{.DisplayName}}（{{.Username}}）{{else}}{{.Username}}{{end}}</div>

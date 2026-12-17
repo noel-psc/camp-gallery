@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import secrets
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -12,12 +13,6 @@ from urllib.error import URLError
 from urllib.request import urlopen
 
 from playwright.sync_api import expect, sync_playwright
-
-
-PORTS = {'--workbench': 18764, '--operations': 18793, '--upload': 18794, '--book': 18795,
-         '--staff': 18803, '--chunks': 18807, '--live': 18808, '--exports': 18809}
-ADDR = '127.0.0.1:' + str(next((port for flag, port in PORTS.items() if flag in sys.argv), 18763))
-BASE = 'http://' + ADDR
 
 
 def view(page):
@@ -369,9 +364,9 @@ def check_map(page, share):
     expect(stage).to_have_attribute('data-mode', 'cloud', timeout=20000)
     page.set_viewport_size({'width': 1360, 'height': 900})
     page.route('**/collaborative-detail.mjs?*', lambda route: route.abort())
-    open_sandbox(page, share)
+    page.goto(share)
     expect(page.locator('#collaborative-map-status')).to_contain_text('三维沙盘加载失败')
-    page.click('[aria-controls="collaborative-course"]')
+    expect(page.get_by_role('link', name='重试沙盘')).to_be_visible()
     expect(page.locator('#collaborative-course')).to_be_visible()
     page.click('.collaborative-order-btn[data-station-select="2"]')
     expect(page.locator('[data-station-panel="2"]')).to_be_visible()
@@ -632,7 +627,12 @@ def check(password):
             check_operations(browser, BASE, password)
             browser.close()
             return
-        page = browser.new_page(has_touch=True)
+        page = browser.new_context(has_touch=True).new_page()
+        if '--editor' in sys.argv:
+            from browser_editor import check_editor
+            check_editor(page, BASE, password)
+            browser.close()
+            return
         if '--book' in sys.argv:
             from browser_book import check_book
             check_book(page, BASE, password)
@@ -655,7 +655,7 @@ def check(password):
         page.fill('#password', password)
         page.click('form button')
         expect(page.locator('.collaborative-kpi-row')).to_be_visible()
-        page.goto(BASE + '/admin/collaborative/upload')
+        page.goto(BASE + '/admin/collaborative/upload#teacher-camp')
         page.fill('#teacher-camp textarea', '全营作品测试')
         page.click('#teacher-camp button[type=submit]')
         expect(page.locator('.collaborative-media-item')).to_contain_text('全营作品测试')
@@ -668,6 +668,7 @@ def check(password):
         page.click('[value=save_and_preview]')
         expect(page.locator('.collaborative-media-item')).to_contain_text('全营作品测试')
         page.click('text=返回继续编辑')
+        page.once('dialog', lambda dialog: dialog.accept())
         page.click('[value=publish]')
         expect(page.locator('[value=withdraw]')).to_be_visible()
         page.goto(BASE + '/collaborative')
@@ -695,6 +696,10 @@ def check(password):
 with tempfile.TemporaryDirectory() as tmp:
     binary = Path(tmp) / 'camp'
     subprocess.run(['go', 'build', '-o', binary, './cmd/camp'], check=True)
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1', 0))
+        ADDR = '127.0.0.1:' + str(sock.getsockname()[1])
+    BASE = 'http://' + ADDR
     password = secrets.token_hex(16)
     server = subprocess.Popen([binary], cwd=tmp, env={
         'ADMIN_PASSWORD': password, 'PUBLIC_BASE_URL': BASE,

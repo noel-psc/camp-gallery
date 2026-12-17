@@ -18,7 +18,7 @@ func TestOrdinarySessionOmitsStoryPrompts(t *testing.T) {
 	if !strings.Contains(page, "古风连环画") || !strings.Contains(page, `id="upload-form"`) {
 		t.Fatal("missing session task or submission form")
 	}
-	if strings.Contains(page, `id="prompt-tools"`) || strings.Contains(page, "prompts.js") {
+	if strings.Contains(page, `id="prompt-tools"`) {
 		t.Fatal("ordinary session loaded story prompts")
 	}
 }
@@ -31,11 +31,8 @@ func TestPromptToolsInStudentSubmissionPage(t *testing.T) {
 	}
 	check := func(path string) {
 		page := s.get(t, path, 200)
-		if strings.Count(page, `data-copy-prompt=`) != 5 {
-			t.Fatal("expected five prompt copy buttons")
-		}
-		if !strings.Contains(page, "/static/prompts.js?v=") || !strings.Contains(page, `id="prompt-manual" hidden`) {
-			t.Fatal("missing script or hidden fallback")
+		if !strings.Contains(page, `id="prompt-tools"`) || !strings.Contains(page, "创作提示词") {
+			t.Fatal("story course is missing prompt tools")
 		}
 		if strings.Contains(page, "请参考我上传的人像照片") || strings.Contains(page, "请帮我润色我上传的故事") {
 			t.Fatal("full prompts exposed on page")

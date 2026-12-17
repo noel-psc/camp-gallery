@@ -1,26 +1,30 @@
 {{define "content"}}
 {{$ex := .Exhibit}}
 {{$filtered := or .GroupFilter .StationFilter .KindFilter}}
-<section class="collaborative-hero">
+<div class="gallery-exhibit">
+<header class="collaborative-hero">
   {{if .Campaign.GroupsOnly}}
     <h1>{{.Campaign.Title}}</h1>
     {{with .Campaign.Intro}}<p class="collaborative-hero-intro">{{.}}</p>{{end}}
     <div class="collaborative-hero-meta">
       {{with .Campaign.ActivityDate}}<span>{{.}}</span>{{end}}
-      <span>{{len .Groups}} 个学习小组</span>
       {{if gt .StatsStudents 0}}<span>{{.StatsStudents}} 位同学共同创作</span>{{end}}
     </div>
   {{else}}<h1>小组作品</h1>{{end}}
   {{if $ex.Published}}
-    <p class="collaborative-hero-intro">{{len .Groups}} 个小组中，已有 {{$ex.Published}} 组发布作品。{{if $filtered}}符合筛选条件的有 {{len $ex.Shown}} 组。{{end}}</p>
+    <p class="gallery-count">{{if $filtered}}找到 {{len $ex.Shown}} 组作品{{else}}{{len .Groups}} 个小组，{{$ex.Published}} 组已发布{{end}}</p>
   {{else}}
-    <p class="collaborative-hero-intro">各组作品正在整理。{{if .Campaign.Historical}}先选一站，读读长征路上的故事。{{else if not .Campaign.GroupsOnly}}可以先看看<a href="{{.SharePath}}">各站的任务</a>。{{end}}</p>
+    <p class="gallery-count">各组作品正在整理。{{if .Campaign.Historical}}选一站，读读长征路上的故事。{{else if not .Campaign.GroupsOnly}}可以先看看<a href="{{.SharePath}}">各站的任务</a>。{{end}}</p>
   {{end}}
-</section>
+</header>
 {{if or $ex.Published $filtered}}
-<div class="collaborative-exhibit-filter collaborative-mb">
+<div class="collaborative-exhibit-filter collaborative-mb collaborative-no-print">
   <details>
-    <summary>筛选作品{{if $filtered}} · 已筛选{{end}}</summary>
+    <summary>筛选作品{{if $filtered}}<span class="gallery-applied">
+      {{range .Groups}}{{if eq $.GroupFilter .GroupNo}}{{.Name}} {{end}}{{end}}
+      {{if .StationFilter}}{{range .Stations}}{{if and .Group (eq $.StationFilter .Station.StationNo)}}{{.Station.Name}} {{end}}{{end}}{{end}}
+      {{if eq .KindFilter "image"}}图片{{else if eq .KindFilter "video"}}视频{{else if eq .KindFilter "doc"}}文档{{else if eq .KindFilter "note"}}文字记录{{end}}
+    </span>{{end}}</summary>
     <form class="collaborative-form{{if .Campaign.GroupsOnly}} collaborative-group-filter{{end}}" method="get" action="{{.SharePath}}/works">
       <label>小组<select name="group">
         <option value="">全部小组</option>
@@ -29,7 +33,7 @@
       {{if not .Campaign.GroupsOnly}}
       <label>站点<select name="station">
         <option value="">全部站点</option>
-        {{range .Stations}}{{if .Group}}<option value="{{.Station.StationNo}}" {{if eq $.StationFilter .Station.StationNo}}selected{{end}}>{{.Station.HistoryOrder}}. {{.Station.Name}}</option>{{end}}{{end}}
+        {{range .Stations}}{{if .Group}}<option value="{{.Station.StationNo}}" data-group="{{.Group.GroupNo}}" {{if eq $.StationFilter .Station.StationNo}}selected{{end}}>第{{.Station.HistoryOrder}}站 {{.Station.Name}}</option>{{end}}{{end}}
       </select></label>
       {{end}}
       <label>作品类型<select name="kind">
@@ -41,6 +45,7 @@
       </select></label>
       <button class="collaborative-btn" type="submit">筛选</button>
     </form>
+    <div id="gallery-filter-help"></div>
   </details>
   {{if $filtered}}<a class="collaborative-link" href="{{.SharePath}}/works">清除筛选</a>{{end}}
 </div>
@@ -57,15 +62,15 @@
       <div class="collaborative-work-card-body">
         {{$detail := $.DetailURL .Station.StationNo}}
         <span class="collaborative-meta">{{.Group.Name}}{{if not $.Campaign.GroupsOnly}} · {{.Station.Name}}{{end}}</span>
-        <h2><a href="{{$detail}}#works">{{.Version.Title}}</a></h2>
+        <h2 id="group-title-{{.Group.GroupNo}}"><a href="{{$detail}}#works">{{.Version.Title}}</a></h2>
         {{with .Highlight}}<p>{{.}}</p>{{end}}
-        <a class="collaborative-link" href="{{$detail}}#works">查看完整成果</a>
+        <a class="collaborative-link" href="{{$detail}}#works" aria-describedby="group-title-{{.Group.GroupNo}}">查看完整成果</a>
       </div>
     </article>
   {{end}}
 </section>
 {{else if $filtered}}
-<p>没有符合条件的公开作品。<a href="{{.SharePath}}/works">查看全部小组</a></p>
+<p>没有符合条件的公开作品。换一个小组或作品类型试试。</p>
 {{end}}
 {{with $ex.Pending}}
 <section class="collaborative-exhibit-progress">
@@ -76,6 +81,7 @@
 </section>
 {{end}}
 {{with $ex.Finale}}
-<p class="collaborative-mt"><a href="{{$.DetailURL .Station.StationNo}}">{{if not $.Campaign.GroupsOnly}}{{.Station.Name}} · {{end}}{{if .Published}}全营成果：{{.Version.Title}}{{else}}全营成果正在整理{{end}}</a></p>
+<p class="gallery-finale"><a href="{{$.DetailURL .Station.StationNo}}">{{if not $.Campaign.GroupsOnly}}{{.Station.Name}} · {{end}}{{if .Published}}全营成果：{{.Version.Title}}{{else}}全营成果正在整理{{end}}</a></p>
 {{end}}
+</div>
 {{end}}

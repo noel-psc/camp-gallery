@@ -3,27 +3,26 @@
 
 <section class="collaborative-panel collaborative-mb collaborative-space{{if .Editable}} collaborative-space-editable{{end}}">
   <div class="collaborative-space-task">
-    <h1>{{.Student.Name}} 的个人空间</h1>
-    {{if .SessionTask}}<p><strong>本期任务：</strong>{{.SessionTask}}</p>{{end}}
-    <p>{{.Student.ClassName}}　编号 {{.Student.StudentCode}}　<strong>{{.Group.Name}}</strong></p>
+    <h1>{{.Student.Name}}的个人空间</h1>
+    <p><strong>{{.Group.Name}}</strong>　{{.Student.ClassName}}　编号 {{.Student.StudentCode}}</p>
+    {{if .SessionTask}}<p class="camp-task-text"><strong>{{if and .Editable .Campaign.GroupsOnly}}今天的任务{{else}}本期任务{{end}}：</strong>{{.SessionTask}}</p>{{end}}
     {{if not .Campaign.GroupsOnly}}
     <div class="collaborative-space-station">
       <span>第{{.Station.HistoryOrder}}站</span>
       <h2>{{.Station.Name}}</h2>
     </div>
     {{if .Station.TaskSummary}}
-      <p><strong>{{if .Editable}}今天的任务{{else}}本站任务{{end}}：</strong>{{.Station.TaskSummary}}</p>
-    {{else if and .Editable (not .SessionTask)}}
-      <p>请向老师确认今天要交什么。</p>
+      <p class="camp-task-text"><strong>{{if .Editable}}今天的任务{{else}}本站任务{{end}}：</strong>{{.Station.TaskSummary}}</p>
     {{end}}
     {{end}}
-    <p class="collaborative-space-deadline">{{if not .Editable}}<strong>{{.Campaign.StatusLabel .Now}} · 只读回看</strong><br>{{end}}提交截止：{{.Campaign.DeadlineLabel}}</p>
-    <p class="collaborative-meta">个人码只给本人和家长使用。分享时请用<a href="{{.SharePath}}">全班公开成果页</a>，不要转发本页。</p>
+    {{if and .Editable (not .SessionTask) (or .Campaign.GroupsOnly (not .Station.TaskSummary))}}<p>请问老师今天要交什么。</p>{{end}}
+    <p class="collaborative-space-deadline">{{if not .Editable}}<strong>{{.Campaign.StatusLabel .Now}}，现在只能看作品。</strong><br>{{end}}提交截止：{{.Campaign.DeadlineLabel}}</p>
+    <p class="collaborative-meta">个人码只给你和家长用，不要转发本页。分享作品请用<a href="{{.SharePath}}">全班公开成果页</a>。</p>
   </div>
   {{if .Editable}}
   {{$limits := .UploadLimits}}
-  <form id="collaborative-student-upload-form" class="collaborative-form" method="post" action="/m/{{.Student.Token}}/upload" enctype="multipart/form-data"
-        data-collaborative-upload-form
+  <form id="collaborative-student-upload-form" class="collaborative-form camp-upload" method="post" action="/m/{{.Student.Token}}/upload" enctype="multipart/form-data"
+        data-collaborative-upload-form data-upload-limits
         data-formats="{{$limits.Formats}}"
         data-max-files="{{$limits.MaxFiles}}"
         data-max-image-mb="{{$limits.MaxImageMB}}"
@@ -36,21 +35,12 @@
         data-timeout-ms="{{.UploadTimeoutMS}}">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     <input type="hidden" name="request_id" value="{{.RequestID}}">
+    <fieldset>
     <div class="collaborative-space-actions">
-      <label for="collaborative-work-photo">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h4l2-3h6l2 3h4v14H3z"/><circle cx="12" cy="13" r="4"/></svg>
-        拍照<input id="collaborative-work-photo" type="file" name="files" accept="image/*" capture="environment" data-collaborative-camera>
-      </label>
-      <label for="collaborative-work-files">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6V4h7l2 3h9v13H3zM3 10h18"/></svg>
-        选文件<input id="collaborative-work-files" type="file" name="files" multiple accept="{{$limits.Accept}}">
-      </label>
-      <button type="button" data-collaborative-write aria-controls="collaborative-write-area" aria-expanded="false" hidden>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 13-13 4 4L8 20l-5 1zM14 6l4 4"/></svg>
-        写感想
-      </button>
+      <label for="collaborative-work-photo">拍照<input id="collaborative-work-photo" type="file" name="files" accept="image/*" capture="environment" data-collaborative-camera></label>
+      <label for="collaborative-work-files">选文件<input id="collaborative-work-files" type="file" name="files" multiple accept="{{$limits.Accept}}"></label>
     </div>
-    <noscript>拍照和选文件可分别选择；不选文件也能直接写感想。</noscript>
+    <div data-upload-files></div>
     <details class="collaborative-space-rules">
       <summary>支持哪些格式？一次能交多少？</summary>
       <ul>
@@ -60,45 +50,34 @@
         <li>每次最多 {{$limits.MaxFiles}} 个文件，合计不超过 {{.Campaign.MaxSubmitMB}} MB。感想最多 {{.Campaign.MaxTextChars}} 字。</li>
       </ul>
     </details>
-    <ul class="collaborative-preview-list" data-collaborative-preview-list hidden></ul>
     <div id="collaborative-write-area">
       <label for="collaborative-work-body">文字感想</label>
       <textarea id="collaborative-work-body" name="body" rows="4" placeholder="今天和组员一起做了什么？"></textarea>
-      <div class="collaborative-char-count" data-collaborative-char-count>0 / {{.Campaign.MaxTextChars}} 字</div>
+      <div class="collaborative-char-count" data-collaborative-char-count></div>
     </div>
-    <div>
-      <label for="collaborative-work-title">作品名称（选填）</label>
+    <details class="collaborative-space-rules">
+      <summary>给作品起个名字（选填）</summary>
+      <label for="collaborative-work-title" class="collaborative-sr-only">作品名称</label>
       <input id="collaborative-work-title" type="text" name="title" maxlength="100">
-    </div>
-    <div class="collaborative-progress-box" data-collaborative-feedback role="status" hidden>
-      <div class="collaborative-section-head">
-        <strong data-collaborative-status>准备上传</strong>
-        <span data-collaborative-percent>0%</span>
-      </div>
-      <progress max="100" value="0" aria-label="上传进度"></progress>
-      <p class="collaborative-meta" data-collaborative-detail></p>
-    </div>
-    <div class="collaborative-row-gap">
-      <button type="submit" class="collaborative-btn">交给老师</button>
-      <button type="button" class="collaborative-btn collaborative-btn-soft" data-collaborative-retry-failed hidden>仅重试失败项</button>
-    </div>
+    </details>
+    <div data-upload-actions><button type="submit" class="collaborative-btn">交给老师</button></div>
+    </fieldset>
   </form>
-  <script src="{{asset "chunks.js"}}" defer></script>
-  <script src="{{asset "collaborative-upload.js"}}" defer></script>
   {{end}}
 </section>
 
-<section class="collaborative-panel collaborative-space-works">
+<section class="collaborative-space-works" data-max-text-chars="{{.Campaign.MaxTextChars}}">
   <h2>我的作品（{{len .Assets}}）</h2>
-  <p class="collaborative-meta">交给老师后，只有标有「已入选公开成果」的作品才会在全班展示。</p>
 
   {{if not .Assets}}
-    <div class="collaborative-empty-box">还没有作品。{{if .Editable}}可以拍照、选文件，也可以只写感想。{{else}}如需补交，请联系老师。{{end}}</div>
+    <p>还没有作品。{{if .Editable}}照片、视频、文档和感想都可以单独交。{{else}}如需补交，请联系老师。{{end}}</p>
   {{else}}
+    <p>只有标着“已入选公开成果”的作品才会在全班展示。</p>
     <details class="collaborative-space-rules"><summary>在微信里怎么保存作品？</summary>点开图片后长按保存。视频无法下载时，请点微信右上角，在浏览器中打开。</details>
+    <div data-work-filter></div>
     <div class="collaborative-media-grid">
       {{range .Assets}}
-      <article class="collaborative-media-item">
+      <article class="collaborative-media-item" {{if .IsPublished}}data-published{{end}}>
         {{if eq .Kind "image"}}
           <a href="/m/{{$.Student.Token}}/media/{{.ID}}?v={{.Filename}}" data-lightbox-src="/m/{{$.Student.Token}}/media/{{.ID}}?v={{.Filename}}" data-lightbox-caption="{{.Title}}">
             <img src="/m/{{$.Student.Token}}/media/{{.ID}}?v={{.Filename}}&size=preview" srcset="/m/{{$.Student.Token}}/media/{{.ID}}?v={{.Filename}}&size=preview 480w, /m/{{$.Student.Token}}/media/{{.ID}}?v={{.Filename}}&size=medium 1280w" sizes="(max-width: 720px) 100vw, 480px" alt="{{.Title}}" loading="lazy">
@@ -132,9 +111,9 @@
           <form class="collaborative-form" method="post" action="/m/{{$.Student.Token}}/assets/{{.ID}}">
             <input type="hidden" name="csrf" value="{{$.CSRF}}">
             <input type="hidden" name="asset_version" value="{{if eq .Kind "note"}}note{{else}}{{.Filename}}{{end}}">
-            <input type="text" name="title" value="{{.Title}}" maxlength="100" required aria-label="作品名称">
-            {{if eq .Kind "note"}}<textarea name="body" rows="3" required aria-label="感想正文">{{.Body}}</textarea>{{end}}
-            <div class="collaborative-row-gap">
+            <label>作品名称<input type="text" name="title" value="{{.Title}}" maxlength="100" required></label>
+            {{if eq .Kind "note"}}<label>感想正文<textarea name="body" rows="3" required>{{.Body}}</textarea></label>{{end}}
+            <div class="collaborative-row-gap" data-work-actions>
               <button type="submit" class="collaborative-btn collaborative-btn-soft collaborative-btn-sm" name="action" value="save">保存修改</button>
               <button type="submit" class="collaborative-btn collaborative-btn-danger collaborative-btn-sm" name="action" value="delete" formnovalidate data-confirm="{{if .IsPublished}}从个人空间移除不会撤回公开版。需要撤回请联系老师。确定移除吗？{{else}}移除后无法恢复。确定移除这件作品吗？{{end}}">移除</button>
             </div>
@@ -146,4 +125,5 @@
     </div>
   {{end}}
 </section>
+{{if or .Editable .Assets}}<script type="module" src="{{asset "dist/camp-upload.js"}}"></script>{{end}}
 {{end}}

@@ -9,8 +9,11 @@
 先运行本地检查，再登录并构建推送。此操作会向仓库发布镜像，请自行选择发布时机：
 
 ```bash
+pnpm install --frozen-lockfile
+pnpm typecheck
+pnpm build
 go test -race ./...
-node --test tests/js/test_upload.js
+node --test tests/js/test_*.js
 export ACR_REGISTRY=crpi-krl99lxt28fuqfvk.cn-shanghai.personal.cr.aliyuncs.com
 export ACR_NAMESPACE=noel-dev
 # 按安装的工具二选一；交互输入仓库凭证。

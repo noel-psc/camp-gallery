@@ -130,11 +130,11 @@ func TestRegressionStaticAssetsUseContentIdentity(t *testing.T) {
 	s := newTestSite(t)
 	s.seed(t, 1)
 	page := s.get(t, "/s/token-0", 200)
-	data, err := web.Files.ReadFile("static/upload.js")
+	data, err := web.Files.ReadFile("static/dist/personal.js")
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := fmt.Sprintf("/static/upload.js?v=%x", sha256.Sum256(data))
+	want := fmt.Sprintf("/static/dist/personal.js?v=%x", sha256.Sum256(data))
 	if !strings.Contains(page, want) {
 		t.Fatal("script URL not bound to embedded file content")
 	}

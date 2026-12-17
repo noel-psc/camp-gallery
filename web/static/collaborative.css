@@ -473,17 +473,6 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
   padding: 18px 16px; text-align: center; color: var(--collaborative-muted); font-size: 14px;
 }
 
-/* Lightbox */
-.collaborative-lightbox {
-  position: fixed; inset: 0; z-index: 80; background: rgba(25, 30, 28, 0.9);
-  display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px;
-}
-.collaborative-lightbox-img { min-height: 0; max-width: 94vw; max-height: 78vh; object-fit: contain; }
-#collaborative-lightbox-caption { max-width: min(90vw, 35em); overflow-wrap: anywhere; max-height: 18vh; overflow-y: auto; }
-.collaborative-lightbox-bar {
-  margin-top: 12px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; color: #FFFFFF;
-}
-.collaborative-lightbox-hint { margin: 8px 0 0; font-size: 12.5px; color: rgba(255, 255, 255, 0.78); }
 
 /* Forms, Student Space & Collapsible Inline Controls */
 .collaborative-form { display: grid; gap: 12px; }
@@ -532,34 +521,6 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
 }
 .collaborative-station-fold[open] summary { padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px solid var(--collaborative-border-soft); }
 
-/* Projection mode */
-.collaborative-present-shell { max-width: 1540px; margin: 0 auto; padding: 12px 3vw 24px; overflow-wrap: anywhere; }
-.collaborative-present-bar, .collaborative-present-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; }
-.collaborative-present-bar { justify-content: space-between; border-bottom: 1px solid var(--collaborative-border); padding-bottom: 10px; }
-.collaborative-present-bar [data-mode] {
-  background: transparent; border: none; border-bottom: 3px solid transparent; color: var(--collaborative-muted);
-  font-weight: 600; text-decoration: none; padding: 6px 0; font-size: clamp(16px, 1.6vw, 22px);
-}
-.collaborative-present-bar [aria-current] { color: var(--collaborative-crimson-deep); border-color: var(--collaborative-crimson); }
-.collaborative-present-heading { margin: 14px 0; }
-.collaborative-present-heading span { flex: 1; color: var(--collaborative-muted); font-size: clamp(15px, 1.5vw, 21px); }
-.collaborative-present-shell .collaborative-btn-sm { font-size: clamp(14px, 1.2vw, 18px); }
-.collaborative-present-title { font-size: clamp(28px, 3.4vw, 50px); line-height: 1.2; margin: 0; }
-.collaborative-present-stage { font-size: clamp(19px, 2vw, 32px); padding: clamp(18px, 2.5vw, 40px); }
-.collaborative-present-stage h2 { font-size: 1.12em; margin: 0; }
-.collaborative-present-stage h3, .collaborative-present-stage .collaborative-task-box { font-size: 1em; }
-.collaborative-present-stage .collaborative-task-box { white-space: pre-line; margin-bottom: 0; }
-.collaborative-present-stage .collaborative-meta { font-size: .8em; margin-bottom: 0; }
-.collaborative-present-story { white-space: pre-line; line-height: 1.75; }
-#collaborative-present-history .collaborative-present-story { margin-top: 18px; }
-.collaborative-present-stage .collaborative-section-head h2 { flex: 1 1 60%; }
-#collaborative-slide-controls { font-size: 16px; font-variant-numeric: tabular-nums; }
-.collaborative-present-stage .collaborative-media-item { border: none; padding: 0; align-items: center; gap: 14px; }
-.collaborative-present-stage .collaborative-media-item > a { width: 100%; }
-.collaborative-present-stage .collaborative-media-item :is(img, video) { aspect-ratio: auto; object-fit: contain; max-height: 52vh; }
-.collaborative-present-stage .collaborative-media-item > div { width: 100%; }
-.collaborative-present-stage .collaborative-media-item p { margin: 0; }
-.collaborative-present-help { color: var(--collaborative-muted); margin-top: 12px; text-align: center; }
 ::view-transition-group(root) { animation-duration: 120ms; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 
@@ -578,32 +539,14 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
   padding: 8px 0 16px; margin-bottom: 16px; border-bottom: 1px solid var(--collaborative-border-soft); font-size: 13.5px;
 }
-.collaborative-kpi-row {
-  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 14px;
-}
-.collaborative-kpi-box {
-  background: var(--collaborative-cream); border: 1px solid var(--collaborative-border-soft);
-  border-radius: var(--collaborative-radius-sm); padding: 14px 16px;
-}
-.collaborative-kpi-box strong { display: block; font-size: 24px; color: var(--collaborative-ink); font-variant-numeric: tabular-nums; }
-.collaborative-kpi-box span { font-size: 13px; color: var(--collaborative-muted); }
-
-.collaborative-table-wrap { overflow-x: auto; }
-.collaborative-table { width: 100%; border-collapse: collapse; font-size: 14px; }
-.collaborative-table th, .collaborative-table td { padding: 11px 8px; border-bottom: 1px solid var(--collaborative-border-soft); text-align: left; vertical-align: top; }
-.collaborative-table th { color: var(--collaborative-muted); font-weight: 600; font-size: 13px; }
-.collaborative-two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; }
 
 @media (max-width: 900px) {
   .collaborative-header { position: static; }
   .collaborative-header-inner, .collaborative-main, .collaborative-footer { padding-left: 16px; padding-right: 16px; }
   .collaborative-panel { padding: 18px; }
-  .collaborative-route-grid, .collaborative-lesson, .collaborative-two-col, .collaborative-kpi-row { grid-template-columns: 1fr; }
+  .collaborative-route-grid, .collaborative-lesson { grid-template-columns: 1fr; }
   .collaborative-lesson { gap: 10px; }
   .collaborative-public #works { scroll-margin-top: 12px; }
-  #collaborative-present-map { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-  .collaborative-present-heading span { flex-basis: 9em; }
-  .collaborative-present-help { display: none; }
   .collaborative-station-card { position: static; }
   .collaborative-desktop-only { display: none !important; }
   .collaborative-zoom-controls {

@@ -10,7 +10,7 @@ func ScanCampaign(scanner interface{ Scan(...any) error }) (Campaign, error) {
 	var archived, isDefault int
 	err := scanner.Scan(
 		&c.ID, &c.Slug, &c.ShareToken, &c.Title, &c.Subtitle, &c.Intro, &c.ActivityDate, &c.Deadline, &archived, &isDefault,
-		&c.MapEnabled, &c.Historical, &c.GroupsOnly, &c.GroupCount, &c.StationCount, &c.FinaleID, &c.FinaleNo,
+		&c.MapEnabled, &c.Historical, &c.GroupsOnly, &c.GroupCount, &c.StationCount, &c.FinaleID, &c.FinaleNo, &c.FinaleOrder,
 		&c.AboutBG, &c.AboutSchool, &c.AboutMethod, &c.AboutSources, &c.AboutGuide,
 		&c.MaxImageMB, &c.MaxVideoMB, &c.MaxTextChars, &c.MaxSubmitImages, &c.MaxSubmitVideos, &c.MaxSubmitMB, &c.MaxPublishImages, &c.MaxPublishVideos, &c.CreatedAt,
 	)
@@ -26,6 +26,7 @@ map_enabled,historical,groups_only,
 (SELECT count(*) FROM session_stations WHERE campaign_id=collaborative_sessions.id),
 COALESCE((SELECT id FROM session_stations WHERE campaign_id=collaborative_sessions.id AND is_finale=1),0),
 COALESCE((SELECT station_no FROM session_stations WHERE campaign_id=collaborative_sessions.id AND is_finale=1),0),
+COALESCE((SELECT history_order FROM session_stations WHERE campaign_id=collaborative_sessions.id AND is_finale=1),0),
 about_bg,about_school,about_method,about_sources,about_guide,
 max_image_mb,max_video_mb,max_text_chars,max_submit_images,max_submit_videos,max_submit_mb,max_publish_images,max_publish_videos,created_at`
 
@@ -45,7 +46,7 @@ func GetCampaignByID(ctx context.Context, db *sql.DB, id int64) (Campaign, error
 }
 
 func ListCampaigns(ctx context.Context, db *sql.DB, campaignID int64) ([]Campaign, error) {
-	rows, err := db.QueryContext(ctx, `SELECT c.id,c.title,c.archived,c.is_default,s.session_no
+	rows, err := db.QueryContext(ctx, `SELECT c.id,c.title,c.archived,c.is_default,s.session_no,s.school,s.held_on
 		FROM project_sessions s JOIN collaborative_sessions c ON c.id=s.activity_id
 		WHERE s.kind='collaborative' AND s.project_id=(SELECT project_id FROM project_sessions WHERE kind='collaborative' AND activity_id=?)
 		ORDER BY s.session_no DESC`, campaignID)
@@ -56,7 +57,7 @@ func ListCampaigns(ctx context.Context, db *sql.DB, campaignID int64) ([]Campaig
 	var list []Campaign
 	for rows.Next() {
 		var c Campaign
-		if err := rows.Scan(&c.ID, &c.Title, &c.Archived, &c.IsDefault, &c.SessionNo); err != nil {
+		if err := rows.Scan(&c.ID, &c.Title, &c.Archived, &c.IsDefault, &c.SessionNo, &c.School, &c.HeldOn); err != nil {
 			return nil, err
 		}
 		list = append(list, c)

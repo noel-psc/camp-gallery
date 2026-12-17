@@ -5,21 +5,23 @@
   <title>{{.Title}}</title>
   <link rel="stylesheet" href="{{asset "collaborative.css"}}">
   {{if eq .ActiveNav "campaigns"}}<link rel="stylesheet" href="{{asset "workbench.css"}}">{{end}}
-  <script src="{{asset "collaborative-map.js"}}" defer></script>
-  <script src="{{asset "collaborative-admin.js"}}" defer></script>
+  <script type="module" src="{{asset "dist/common.js"}}"></script>
   <link rel="stylesheet" href="{{asset "teacher.css"}}">
+  {{if or (eq .ActiveNav "publish") (eq .ActiveNav "inbox")}}
+  <link rel="stylesheet" href="{{asset "gallery.css"}}">
+  <script type="module" src="{{asset "dist/gallery.js"}}"></script>
+  {{end}}
   {{if eq .ActiveNav "students"}}
   <link rel="stylesheet" href="{{asset "roster.css"}}">
   <link rel="stylesheet" href="{{asset "classroom.css"}}">
   {{end}}
-  <script src="{{asset "teacher.js"}}" defer></script>
 </head>
 <body class="collaborative-body teacher-site"{{if .Campaign.Archived}} data-collaborative-archived="1"{{end}}{{if useWorkOSS}} data-oss-upload="1"{{end}}>
 {{template "teacher-header" .}}
 <main class="collaborative-main{{if eq .ActiveNav "students"}} classroom{{end}}">
   <div class="collaborative-no-print">
     <div class="teacher-context">
-      <a class="teacher-back" href="/admin/sessions/collaborative/{{.Campaign.ID}}">{{.Campaign.Title}} · 本期工作台</a>
+      <a class="teacher-back" href="/admin/sessions/collaborative/{{.Campaign.ID}}" aria-label="返回本期工作台：{{.Campaign.Title}}">{{.Campaign.Title}}</a>
       <details><summary>本期工具</summary>
       <nav class="collaborative-admin-subnav" aria-label="本期工具">
       <a href="{{.SharePath}}" target="_blank" rel="noopener">公开页</a>
@@ -35,11 +37,10 @@
       <a href="/admin/collaborative/inbox?campaign={{.Campaign.ID}}" {{if eq .ActiveNav "inbox"}}aria-current="page"{{end}}>素材收集箱</a>
       <a href="/admin/collaborative/publish?campaign={{.Campaign.ID}}" {{if eq .ActiveNav "publish"}}aria-current="page"{{end}}>草稿与发布</a>
       </nav>
-      {{if eq .ActiveNav "students"}}{{template "period-controls" .}}{{end}}
+      {{template "period-controls" .}}
       </details>
     </div>
-    {{if ne .ActiveNav "students"}}{{template "period-controls" .}}{{end}}
-    <div id="collaborative-group-lock-banner" class="collaborative-flash collaborative-flash-warn" hidden></div>
+    {{if eq .ActiveNav "upload"}}<div id="group-preference"></div>{{end}}
     {{if .Campaign.Archived}}
     <div class="collaborative-flash collaborative-flash-warn" role="status">
       <strong>本期活动已归档。</strong>学生不能再上传或修改作品。教师仍可查看、<a href="/admin/collaborative/upload?campaign={{.Campaign.ID}}">补录素材</a>。{{if .CanManage}}你还可以导出资料或撤回公开展示。{{end}}
@@ -51,6 +52,7 @@
   {{if .Error}}<div class="collaborative-flash collaborative-flash-error collaborative-no-print" role="alert">{{.Error}}</div>{{end}}
   {{template "content" .}}
 </main>
+{{if or (eq .ActiveNav "publish") (eq .ActiveNav "inbox")}}<div id="gallery-lightbox"></div>{{end}}
 </body>
 </html>{{end}}
 
@@ -60,19 +62,15 @@
     <label for="collaborative-campaign-switch">项目期次</label>
     <select id="collaborative-campaign-switch" name="campaign">
       {{range .Campaigns}}
-        <option value="{{.ID}}" {{if eq .ID $.Campaign.ID}}selected{{end}}>第{{.SessionNo}}期　{{.Title}}{{if .IsDefault}}（默认）{{end}}{{if .Archived}} · 已归档{{end}}</option>
+        <option value="{{.ID}}" {{if eq .ID $.Campaign.ID}}selected{{end}}>{{with .School}}{{.}} · {{end}}第{{.SessionNo}}期{{with .HeldOn}} · {{.}}{{end}}　{{.Title}}{{if .IsDefault}}（默认）{{end}}{{if .Archived}} · 已归档{{end}}</option>
       {{end}}
     </select>
     <button type="submit" class="collaborative-btn collaborative-btn-soft collaborative-btn-sm">切换</button>
   </form>
   <div class="collaborative-flex-row">
-    <label for="collaborative-group-lock">锁定本组</label>
-    <select id="collaborative-group-lock" data-campaign="{{.Campaign.ID}}">
-      <option value="">不锁定（每次手动选）</option>
-      {{range .Groups}}
-        <option value="{{.GroupNo}}">{{.Name}}{{if not $.Campaign.GroupsOnly}}（第{{.HistoryOrder}}站 {{.StationName}}）{{end}}</option>
-      {{end}}
-    </select>
+    <div id="group-preference-picker" data-campaign="{{.Campaign.ID}}">
+      <template>{{range .Groups}}<option value="{{.GroupNo}}">{{.Name}}{{if not $.Campaign.GroupsOnly}}（第{{.HistoryOrder}}站 {{.StationName}}）{{end}}</option>{{end}}</template>
+    </div>
     <span class="collaborative-badge {{if .Campaign.Editable .Now}}collaborative-badge-green{{else}}collaborative-badge-muted{{end}}">{{.Campaign.StatusLabel .Now}}</span>
   </div>
 </div>

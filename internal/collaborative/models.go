@@ -28,9 +28,11 @@ type Campaign struct {
 	NoFinale         bool
 	FinaleID         int64
 	FinaleNo         int
+	FinaleOrder      int
 	GroupCount       int
 	StationCount     int
 	SessionNo        int
+	School, HeldOn   string
 	AboutBG          string
 	AboutSchool      string
 	AboutMethod      string

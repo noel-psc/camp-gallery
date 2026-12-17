@@ -1,7 +1,7 @@
 {{define "content"}}
 <section class="collaborative-panel collaborative-center-box">
-  <h1>请稍等一下</h1>
-  <p class="collaborative-meta">{{if .Error}}{{.Error}}{{else}}页面暂时不可用，请核对链接或联系老师。{{end}}</p>
-  {{if .SharePath}}<a class="collaborative-btn collaborative-btn-soft" href="{{.SharePath}}">返回课程首页</a>{{end}}
+  <h1>暂时无法打开此页</h1>
+  {{if not .Error}}<p>请核对链接或联系老师。</p>{{end}}
+  {{if .SharePath}}<a class="collaborative-btn" href="{{.SharePath}}">返回课程首页</a>{{else}}<a class="collaborative-btn" href="/">扫码说明</a>{{end}}
 </section>
 {{end}}

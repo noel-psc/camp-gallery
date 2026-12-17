@@ -1,20 +1,16 @@
 {{define "content"}}
-<section class="hero">
-  <div class="hero-copy">
-    <h1>SWEET少年的<br><em>创想空间</em></h1>
-    <p class="hero-description">扫描你的专属二维码，上传照片、视频和文章，把本次研学营的创作留存下来。</p>
-  </div>
+<section class="entry" aria-labelledby="entry-title">
+  <h1 id="entry-title">扫老师发的二维码</h1>
+  <p>交作品和看全班展览，用的是不同的码。不用注册。</p>
+  <dl>
+    <dt>个人码</dt>
+    <dd>交作品前，先核对页面上的姓名和班级。交完再扫这个码，就能查看和下载自己的作品。<strong>个人码只给本人和家长用。</strong></dd>
+    <dt>全班分享码</dt>
+    <dd>看老师已发布的小组作品。这里不能上传，也看不到同学的个人空间。</dd>
+  </dl>
+  <details id="how-it-works">
+    <summary>没找到自己的作品，怎么办？</summary>
+    <p>先确认扫的是本次活动的个人码。姓名不对，或者找不到二维码，请联系老师。活动截止后仍可查看已交的作品。</p>
+  </details>
 </section>
-<section id="how-it-works" class="how-section">
-  <div class="section-heading">
-    <div><h2>使用说明</h2></div>
-    <p>学生无需注册账号，直接扫码进入个人空间。</p>
-  </div>
-  <ol class="steps">
-    <li><h3>找到专属二维码</h3><p>扫描老师发给你的个人二维码，打开自己的作品空间。</p></li>
-    <li><h3>上传今天的创作</h3><p>支持选择照片、短视频、Word 文档或直接粘贴文章正文，提交时显示实时进度。</p></li>
-    <li><h3>随时回看与下载</h3><p>截止前可再次扫码补充、改名或删除作品；截止后转为只读，仍可查看与保存原文件。</p></li>
-  </ol>
-</section>
-<div class="home-note"><p>请妥善保管老师发放的个人二维码，勿随意转发至公开群聊。</p></div>
 {{end}}

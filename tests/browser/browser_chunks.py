@@ -45,8 +45,7 @@ def interrupted_upload(page, picker, submit, failed, *, reselect):
     expect(page.locator(failed)).to_contain_text('网络连接中断')
     assert offsets == [0, PART], offsets
     if reselect:
-        if page.locator('[data-collaborative-upload-form]').count():
-            page.once('dialog', lambda dialog: dialog.accept())
+        page.once('dialog', lambda dialog: dialog.accept())
         page.reload()
         page.set_input_files(picker, PHOTO)
     with page.expect_response(lambda r: '/chunks/finish' in r.url) as receipt:
@@ -97,7 +96,7 @@ def check_chunks(browser, base, password):
     assert original.value.path().read_bytes() == PHOTO['buffer']
     student.close()
 
-    teacher.goto(base + '/admin/collaborative/upload?campaign=1')
+    teacher.goto(base + '/admin/collaborative/upload?campaign=1#teacher-camp')
     interrupted_upload(teacher, '#teacher-camp input[type=file]', '#teacher-camp button[type=submit]',
                        '#teacher-camp [data-collaborative-detail]', reselect=True)
     teacher.wait_for_url('**/admin/collaborative/inbox?campaign=1*')

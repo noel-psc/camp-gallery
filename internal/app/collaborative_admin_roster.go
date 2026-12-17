@@ -222,6 +222,7 @@ func (a *App) collaborativeAdminStudents(w http.ResponseWriter, r *http.Request)
 					return
 				}
 			}
+			page.AddStudent = &collaborative.Student{ClassName: cls, StudentCode: code, Name: name, GroupNo: gno}
 		case "update_student":
 			sid, err := parseID(formVal("student_id"))
 			name := strings.Join(strings.Fields(formVal("name")), " ")
@@ -287,9 +288,12 @@ func (a *App) collaborativeAdminStudents(w http.ResponseWriter, r *http.Request)
 			Campaign: camp.ID, Archived: camp.Archived, CanManage: page.CanManage, GroupsOnly: camp.GroupsOnly,
 			Groups: make([]rosterGroup, len(page.Groups)), Classes: []string{}, Students: make([]rosterStudent, 0, len(students)),
 		}
-		if err := a.db.QueryRowContext(r.Context(), `SELECT school,session_no FROM project_sessions WHERE kind='collaborative' AND activity_id=?`, camp.ID).Scan(&view.School, &view.Period); err != nil {
-			a.internal(w, r, err)
-			return
+		view.School, view.Period = page.Campaign.School, page.Campaign.SessionNo
+		if refresh {
+			if err := a.db.QueryRowContext(r.Context(), `SELECT school,session_no FROM project_sessions WHERE kind='collaborative' AND activity_id=?`, camp.ID).Scan(&view.School, &view.Period); err != nil {
+				a.internal(w, r, err)
+				return
+			}
 		}
 		for i, g := range page.Groups {
 			view.Groups[i] = rosterGroup{No: g.GroupNo, Name: g.Name, Station: g.StationName, Order: g.HistoryOrder}

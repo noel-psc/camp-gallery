@@ -54,7 +54,6 @@ type collaborativePage struct {
 	Stations                              []collaborativeStationView
 	PolylinePoints                        string
 	ActiveStationNo                       int
-	FirstGroupStationNo                   int
 	Current                               collaborativeStationView
 	PrevStation, NextStation              *collaborative.Station
 	FinaleSections                        []collaborativeFinaleSection
@@ -77,6 +76,7 @@ type collaborativePage struct {
 	FreeSpace        string
 	PublicShareURL   string
 	Roster           *collaborativeRoster
+	AddStudent       *collaborative.Student
 	RosterText       string
 	RosterSources    []individual.Activity
 	RosterSourceID   int64

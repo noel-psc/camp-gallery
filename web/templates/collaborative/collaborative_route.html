@@ -1,26 +1,27 @@
 {{define "content"}}
 
-<section class="collaborative-hero">
+<link rel="stylesheet" href="{{asset "route.css"}}">
+<header class="collaborative-hero route-heading">
   <h1>{{.Campaign.Title}}</h1>
-  {{with .Campaign.Intro}}<p class="collaborative-hero-intro">{{.}}</p>{{end}}
   <div class="collaborative-hero-meta">
-    {{if .Campaign.ActivityDate}}<span>{{.Campaign.ActivityDate}}</span>{{end}}
+    {{with .Campaign.ActivityDate}}<span>{{.}}</span>{{end}}
     <span>{{.StatsStations}} {{if .Campaign.Historical}}处历史节点{{else}}个站点{{end}}</span>
     <span>{{.StatsGroups}} 个学习小组</span>
-    {{if gt .StatsStudents 0}}<span>{{.StatsStudents}} 位同学共同创作</span>{{end}}
+    {{if gt .StatsStudents 0}}<span>{{.StatsStudents}} 位同学参加</span>{{end}}
   </div>
-</section>
+  {{with .Campaign.Intro}}<details><summary>活动介绍</summary><p class="collaborative-hero-intro">{{.}}</p></details>{{end}}
+</header>
 
 {{if .Campaign.MapEnabled}}
-<section id="collaborative-map-workspace" class="collaborative-route-grid">
-  <div class="collaborative-panel collaborative-map-card">
+<section id="collaborative-map-workspace" class="collaborative-route-grid" aria-label="课程路线与站点">
+  <div class="collaborative-map-card">
+    <div id="route-tools"></div>
     {{if .Campaign.Historical}}
-    <div class="collaborative-map-choice" role="group" aria-label="地图类型">
-      <button type="button" aria-controls="collaborative-sandbox" aria-pressed="true">三维沙盘</button>
-      <button type="button" aria-controls="collaborative-course" aria-pressed="false">十站路线</button>
+    <div id="route-feedback" hidden>
+      <div id="collaborative-map-status" role="status">正在加载三维沙盘，可先选站。</div>
     </div>
     {{end}}
-    <div id="collaborative-course" {{if .Campaign.Historical}}hidden{{else}}class="collaborative-schematic"{{end}}>
+    <div id="collaborative-course" {{if not .Campaign.Historical}}class="collaborative-schematic"{{end}}>
       <div class="collaborative-course-scroll">
         <svg class="collaborative-map-svg" viewBox="{{if .Campaign.Historical}}125 84 810 480{{else}}0 0 1000 620{{end}}" role="group" aria-label="{{if .Campaign.Historical}}长征十站课程路线{{else}}站点示意图{{end}}，选择站点查看简介">
           {{if .Campaign.Historical}}
@@ -40,30 +41,27 @@
           {{end}}
           <polyline class="collaborative-map-route-halo" points="{{.PolylinePoints}}"/>
           <polyline class="collaborative-map-route-line" points="{{.PolylinePoints}}"/>
-          <g class="collaborative-course-arrows" aria-hidden="true"></g>
-          {{range .Stations}}
-          <g role="button" tabindex="0" data-station-select="{{.Station.StationNo}}" data-station-no="{{.Station.StationNo}}"
-             aria-pressed="{{eq .Station.StationNo $.ActiveStationNo}}" aria-label="第{{.Station.HistoryOrder}}站 {{.Station.Name}}{{with .Group}}，第{{.GroupNo}}组{{end}}"
-             class="collaborative-map-node {{if .Published}}is-published{{end}} {{if eq .Station.StationNo $.ActiveStationNo}}is-active{{end}}">
-            <circle class="collaborative-map-node-halo" cx="{{.PinX}}" cy="{{.PinY}}" r="25"/>
-            {{if .Station.IsFinale}}<circle class="collaborative-map-node-finale-ring" cx="{{.PinX}}" cy="{{.PinY}}" r="21"/>{{end}}
-            <circle class="collaborative-map-node-ring" cx="{{.PinX}}" cy="{{.PinY}}" r="16"/>
-            <text class="collaborative-map-node-num" x="{{.PinX}}" y="{{.PinY}}">{{.Station.HistoryOrder}}</text>
-            {{if $.Campaign.Historical}}
-            <text class="collaborative-map-node-name" x="{{mapLabelX .Station}}" y="{{mapLabelY .Station}}" text-anchor="{{mapLabelAnchor .Station}}">{{.Station.Name}}</text>
-            {{else}}
-            <text class="collaborative-map-node-name" x="{{.PinX}}" y="{{addInt .PinY 42}}" text-anchor="middle">{{printf "%.5s" .Station.Name}}</text>
+          <g id="route-pins">
+            {{range .Stations}}
+            <a href="{{$.SharePath}}/station/{{.Station.StationNo}}" aria-label="第{{.Station.HistoryOrder}}站 {{.Station.Name}}{{with .Group}}，第{{.GroupNo}}组{{end}}"
+               class="collaborative-map-node {{if .Published}}is-published{{end}} {{if eq .Station.StationNo $.ActiveStationNo}}is-active{{end}}">
+              <circle class="collaborative-map-node-ring" cx="{{.PinX}}" cy="{{.PinY}}" r="16"/>
+              <text class="collaborative-map-node-num" x="{{.PinX}}" y="{{.PinY}}">{{.Station.HistoryOrder}}</text>
+              {{if $.Campaign.Historical}}
+              <text class="collaborative-map-node-name" x="{{mapLabelX .Station}}" y="{{mapLabelY .Station}}" text-anchor="{{mapLabelAnchor .Station}}">{{.Station.Name}}</text>
+              {{else}}
+              <text class="collaborative-map-node-name" x="{{.PinX}}" y="{{addInt .PinY 42}}" text-anchor="middle">{{printf "%.5s" .Station.Name}}</text>
+              {{end}}
+            </a>
             {{end}}
           </g>
-          {{end}}
         </svg>
       </div>
-      <button type="button" id="collaborative-course-zoom" aria-pressed="false">放大路线</button>
     </div>
     {{if .Campaign.Historical}}
-    <div id="collaborative-sandbox">
+    <div id="collaborative-sandbox" hidden inert>
     <div id="collaborative-map-viewport" class="collaborative-map-viewport">
-      <div class="collaborative-zoom-controls" aria-label="3D 沙盘视角控制">
+      <div class="collaborative-zoom-controls" role="group" aria-label="三维沙盘视角">
         <button type="button" id="collaborative-mode-cloud" class="is-active" aria-pressed="true" title="云图：Sentinel-2 卫星影像">云图</button>
         <button type="button" id="collaborative-mode-model" aria-pressed="false" title="模型图：按海拔分层设色">模型图</button>
         <button type="button" id="collaborative-toggle-contours" aria-pressed="false" title="显示或隐藏地形等高线（250m / 1000m）">等高线</button>
@@ -90,7 +88,6 @@
            data-normal-url="{{asset "vendor/map-normal.webp"}}">
         <svg class="collaborative-route-arrows" aria-hidden="true"><path/><path class="collaborative-tour-head" d="M12 0L-10 -9L-6 0L-10 9Z" visibility="hidden"/></svg>
       </div>
-      <div id="collaborative-map-status" class="collaborative-map-status" role="status">正在加载地图，等待时可使用下方站点列表。</div>
       <div id="collaborative-map-hint" class="collaborative-map-hint" aria-hidden="true">左键平移 · 右键旋转 · 滚轮缩放</div>
     </div>
 
@@ -118,20 +115,12 @@
         <span id="collaborative-texture-status" role="status"></span>
         <button type="button" id="collaborative-texture-retry" hidden>重试加载</button>
       </div>
-      <span id="collaborative-relief-note">1 倍为真实比例，滑块不改变海拔读数。卫星影像：Sentinel-2 · 基础高程：Mapzen / USGS。</span>
-      {{if useRouteTiles}}
-      <details class="collaborative-meta">
-        <summary>沿线分级地图 · 数据来源</summary>
-        <p>全图影像：<a href="https://cloudless.eox.at">EOxCloudless</a> by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016)，<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>，已裁切、重采样、转码。沿线及概览过渡区：Contains modified Copernicus Sentinel data 2025。沿线影像约 30 米，放大后显示更细的地形。已减弱部分蓝色屋顶，影像不代表历史原貌。</p>
-        <p>produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.</p>
-        <p>produced using Copernicus WorldDEM-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.</p>
-      </details>
-      {{else}}
-      <small>局部影像：Contains modified Copernicus Sentinel data 2024</small>
-      {{end}}
+      <span id="collaborative-relief-note">调到 1 倍可看实际坡度。改变起伏不影响海拔读数。</span>
     </div>
-
     </div>
+    {{end}}
+    <div id="route-stations" class="collaborative-order-bar" role="group" aria-label="按课程顺序选站"></div>
+    {{if .Campaign.Historical}}
     <div class="collaborative-map-caption">
       <strong>箭头指向下一站，连线不代表实际行军轨迹</strong>
       <div class="collaborative-map-legend">
@@ -141,6 +130,41 @@
         {{if .Campaign.FinaleNo}}<span class="collaborative-legend-item"><i class="collaborative-dot is-finale" aria-hidden="true"></i>永坪终点</span>{{end}}
       </div>
     </div>
+    {{end}}
+  </div>
+
+  <aside id="route-station" class="collaborative-panel collaborative-station-card" aria-label="所选站点">
+    {{range .Stations}}
+    <div data-station-panel="{{.Station.StationNo}}" {{if ne .Station.StationNo $.ActiveStationNo}}hidden{{end}}>
+      <span class="collaborative-badge">{{.Badge}}</span>
+      <h2>{{.Station.Name}}</h2>
+      {{if or .Station.HistTime .Station.Location}}<p class="collaborative-meta">{{.Station.HistTime}}{{if and .Station.HistTime .Station.Location}} · {{end}}{{.Station.Location}}</p>{{end}}
+      {{with .Station.Story}}<div class="collaborative-prose">{{.}}</div>{{end}}
+      {{with .Station.TaskSummary}}<div class="collaborative-task-box"><strong>课堂任务：</strong>{{.}}</div>{{end}}
+      {{if .Published}}
+      <p><strong>已发布成果：</strong>{{.Version.Title}}</p>
+      {{else if or .Station.IsFinale .Group}}
+      <p class="collaborative-meta">{{if .Station.IsFinale}}全营{{else}}本组{{end}}成果正在整理</p>
+      {{end}}
+      <a class="collaborative-btn collaborative-btn-full" href="{{$.SharePath}}/station/{{.Station.StationNo}}">{{if .Station.IsFinale}}查看全营成果{{else if .Published}}查看本站作品{{else}}查看本站详情{{end}}</a>
+    </div>
+    {{end}}
+  </aside>
+</section>
+
+{{if .Campaign.Historical}}
+<section class="route-sources" aria-label="地图与史料">
+    <details class="collaborative-route-history collaborative-meta">
+      <summary>地图数据来源</summary>
+      <p>卫星影像：Sentinel-2。基础高程：Mapzen / USGS。</p>
+      {{if useRouteTiles}}
+        <p>全图影像：<a href="https://cloudless.eox.at">EOxCloudless</a> by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016)，<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>，已裁切、重采样、转码。沿线及概览过渡区：Contains modified Copernicus Sentinel data 2025。沿线影像约 30 米，放大后显示更细的地形。已减弱部分蓝色屋顶，影像不代表历史原貌。</p>
+        <p>produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.</p>
+        <p>produced using Copernicus WorldDEM-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.</p>
+      {{else}}
+      <p>局部影像：Contains modified Copernicus Sentinel data 2024</p>
+      {{end}}
+    </details>
     <details class="collaborative-route-history collaborative-meta">
       <summary>红二十五军实际经过了哪些地方？</summary>
       <p>红军确实翻过山岭，也曾沿河谷和公路行进。三维红线在已知地点间参考今天的地形，尽量绕开陡坡。推演没有还原当年的道路、渡口和临时改道，播放速度也不表示行军速度。把地形起伏调到 1 倍，可以看实际坡度。</p>
@@ -151,56 +175,31 @@
       <p><strong>四坡村之后为什么又向西？</strong>8 月 21 日泾川四坡村战斗后，部队在灵台、崇信等地回旋，从华亭安口转向北进，经四十里铺、镇原、庆阳、合水板桥、豹子川，9 月 9 日到达永宁山一带，15 日抵达永坪镇，次日会师。</p>
       <a href="https://www.dswxyjy.org.cn/n1/2026/0903/c244516-40791810.html" target="_blank" rel="noopener noreferrer">河南党史研究室 · 长征路线图与行程</a> · <a href="https://www.cngsda.net/shjj/33212.jhtml" target="_blank" rel="noopener noreferrer">甘肃省委党史研究室 · 在甘肃的历程</a>
     </details>
+</section>
+{{end}}
+<script id="route-data" type="application/json">{
+  "active":{{.ActiveStationNo}},"share":{{.SharePath}},
+  "stations":[{{range $i, $item := .Stations}}{{if $i}},{{end}}{
+    "no":{{.Station.StationNo}},"order":{{.Station.HistoryOrder}},"name":{{.Station.Name}},
+    "published":{{.Published}},"finale":{{.Station.IsFinale}},"x":{{.PinX}},"y":{{.PinY}},
+    {{with .Group}}"group":{{.GroupNo}},{{end}}{{with .MapGroupNo}}"mapGroup":{{.}},{{end}}
+    {{if $.Campaign.Historical}}
+    "mapX":{{.Station.MapX}},"mapY":{{.Station.MapY}},
+    "detailDem":{{asset (printf "vendor/detail/%d.bin" .Station.StationNo)}},
+    "detailPhoto":{{asset (printf "vendor/detail/%d.webp" .Station.StationNo)}},
+    "label":[{{mapLabelX .Station}},{{mapLabelY .Station}},{{mapLabelAnchor .Station}},{{.Station.Name}}]
+    {{else}}
+    "label":[{{.PinX}},{{addInt .PinY 42}},"middle",{{printf "%.5s" .Station.Name}}]
     {{end}}
-    <div class="collaborative-order-bar" aria-label="按课程顺序切换站点">
-      {{range .Stations}}
-      <button type="button"
-              class="collaborative-order-btn {{if eq .Station.StationNo $.ActiveStationNo}}is-active{{end}}"
-              data-station-no="{{.Station.StationNo}}"
-              {{if $.Campaign.Historical}}
-              data-detail-dem="{{asset (printf "vendor/detail/%d.bin" .Station.StationNo)}}"
-              data-detail-photo="{{asset (printf "vendor/detail/%d.webp" .Station.StationNo)}}"
-              {{end}}
-              data-station-select="{{.Station.StationNo}}"
-              data-history-order="{{.Station.HistoryOrder}}"
-              {{with .MapGroupNo}}data-group-no="{{.}}"{{end}}
-              data-map-x="{{.Station.MapX}}"
-              data-map-y="{{.Station.MapY}}"
-              data-name="{{.Station.Name}}"
-              data-published="{{.Published}}"
-              data-finale="{{.Station.IsFinale}}"
-              aria-pressed="{{if eq .Station.StationNo $.ActiveStationNo}}true{{else}}false{{end}}">
-        <small>{{printf "%02d" .Station.HistoryOrder}}{{with .MapGroupNo}}·{{.}}组{{end}}</small>
-        <strong>{{.Station.Name}}</strong>
-      </button>
-      {{end}}
-    </div>
-  </div>
-
-  <aside class="collaborative-panel collaborative-station-card" aria-live="polite">
-    {{range .Stations}}
-    <div data-station-panel="{{.Station.StationNo}}" {{if ne .Station.StationNo $.ActiveStationNo}}hidden{{end}}>
-      <span class="collaborative-badge">{{.Badge}}</span>
-      <h2>{{.Station.Name}}</h2>
-      {{if or .Station.HistTime .Station.Location}}<p class="collaborative-meta">{{.Station.HistTime}}{{if and .Station.HistTime .Station.Location}} · {{end}}{{.Station.Location}}</p>{{end}}
-      <div class="collaborative-prose">{{.Station.Story}}</div>
-      {{if .Station.TaskSummary}}
-      <div class="collaborative-task-box"><strong>课堂任务：</strong>{{.Station.TaskSummary}}</div>
-      {{end}}
-      {{if .Published}}
-      <p class="collaborative-meta"><strong>已发布成果：</strong>{{.Version.Title}}</p>
-      {{else if or .Station.IsFinale .Group}}
-      <div class="collaborative-empty-box collaborative-mb">{{if .Station.IsFinale}}全营{{else}}本组{{end}}成果正在整理</div>
-      {{end}}
-      <a class="collaborative-btn collaborative-btn-full" href="{{$.SharePath}}/station/{{.Station.StationNo}}">{{if .Station.IsFinale}}查看全营成果{{else}}进入本站详情{{end}}</a>
-    </div>
-    {{end}}
-  </aside>
-
-  {{else}}
+  }{{end}}]
+}</script>
+<script type="module" src="{{asset "dist/route.js"}}"></script>
+<details class="route-list">
+  <summary>各站详情与作品</summary>
+{{else}}
 <section class="collaborative-reading-wrap">
-  {{end}}
-  <div {{if .Campaign.MapEnabled}}class="collaborative-mobile-stations"{{end}} aria-label="站点快速列表">
+{{end}}
+  <nav aria-label="站点快速列表">
     <div class="collaborative-station-list-grid">
       {{range .Stations}}
       <a class="collaborative-station-row-link {{if eq .Station.StationNo $.ActiveStationNo}}is-active{{end}}"
@@ -215,6 +214,6 @@
       </a>
       {{end}}
     </div>
-  </div>
-</section>
+  </nav>
+{{if .Campaign.MapEnabled}}</details>{{else}}</section>{{end}}
 {{end}}

@@ -52,6 +52,10 @@ func (a *App) sessionDesk(w http.ResponseWriter, r *http.Request) {
 			a.internal(w, r, err)
 			return
 		}
+		if wantsJSON(r) {
+			writeJSON(w, http.StatusOK, d.Export)
+			return
+		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		if err := a.views["session"].ExecuteTemplate(w, "desk-export", Page{Session: d, CSRF: a.csrfToken(w, r)}); err != nil {
 			a.logger.Error("render failed", "page", "desk-export", "error", err)
@@ -89,7 +93,8 @@ func (a *App) loadSessionDesk(ctx context.Context, kind string, id int64) (*sess
 		if err != nil {
 			return nil, err
 		}
-		d.Activity = individual.Activity{ID: id, Title: camp.Title, Archived: camp.Archived, Deadline: camp.Deadline, Students: counts.Students, Submitted: counts.Submitted, Works: counts.Works}
+		d.ID, d.Title, d.Archived, d.Deadline = id, camp.Title, camp.Archived, camp.Deadline
+		d.Students, d.Submitted, d.Works = counts.Students, counts.Submitted, counts.Works
 		d.Collaborative, d.GroupsOnly, d.HasFinale = true, camp.GroupsOnly, !camp.NoFinale
 		d.GroupPublished, d.GroupCount, d.CampPublished = counts.GroupPublished, counts.GroupCount, counts.CampPublished
 		d.SharePath = "/c/" + url.PathEscape(camp.ShareToken)

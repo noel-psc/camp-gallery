@@ -1,0 +1,81 @@
+.route-heading {
+  padding: 0;
+  margin-bottom: 16px;
+  border: 0;
+}
+.route-heading h1 { font-size: clamp(23px, 3vw, 32px); margin-bottom: 6px; }
+.route-heading .collaborative-hero-meta { gap: 4px 1em; font-size: 14px; }
+.route-heading summary, .route-list summary, .route-sources summary {
+  width: fit-content;
+  padding: 9px 0;
+  font-size: 15px;
+  cursor: pointer;
+  color: var(--collaborative-crimson-deep);
+}
+.route-heading .collaborative-hero-intro { margin-bottom: 0; }
+
+#collaborative-map-workspace { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
+#collaborative-map-workspace .collaborative-map-card { padding: 0; }
+#route-tools:not(:empty) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+#route-tools .collaborative-map-choice { margin: 0; align-items: center; }
+#route-tools .collaborative-map-choice a { padding: 9px; }
+#route-tools button { min-height: 44px; }
+#route-tools #collaborative-course-zoom { position: static; margin: 0; padding: 7px 12px; font-size: 14px; }
+#route-tools .collaborative-map-choice + #collaborative-course-zoom { margin-left: auto; }
+#route-tools .route-current-link { display: none; }
+#route-feedback { color: var(--collaborative-muted); font-size: 14px; }
+#route-feedback .is-error { color: var(--collaborative-crimson-deep); margin-bottom: 10px; }
+#route-stations:empty { display: none; }
+#route-stations .collaborative-order-btn { min-height: 54px; font-size: 14px; justify-content: center; }
+#route-stations .collaborative-order-btn small { font-size: 12px; line-height: 1.5; opacity: 1; }
+#route-stations .is-active { background: var(--collaborative-card); color: var(--collaborative-crimson-deep); }
+#route-stations .is-active strong { font-weight: 700; }
+#route-pins .collaborative-map-node:focus-visible { outline: 3px solid var(--collaborative-ink); outline-offset: 3px; }
+#collaborative-course.is-enlarged .collaborative-map-svg { max-width: none; }
+#collaborative-map-workspace .collaborative-map-caption { font-size: 13px; line-height: 1.55; }
+#collaborative-map-workspace .collaborative-map-caption strong { color: var(--collaborative-ink); }
+#route-station { min-width: 0; }
+#route-station .collaborative-badge {
+  padding: 0;
+  font-size: 15px;
+  color: var(--collaborative-crimson-deep);
+  background: none;
+  border: 0;
+}
+#route-station .collaborative-meta { font-size: 14px; margin: 6px 0; }
+#route-station .collaborative-task-box {
+  padding: 12px 0 0;
+  font-size: 15px;
+  border: 0;
+  border-top: 1px solid var(--collaborative-border);
+  border-radius: 0;
+  background: none;
+}
+#route-station .collaborative-btn { min-height: 44px; margin-top: 6px; font-size: 16px; }
+.route-sources { margin-top: 22px; }
+.route-sources .collaborative-route-history, .route-list {
+  font-size: 15px;
+  margin-top: 0;
+  border-top: 1px solid var(--collaborative-border);
+}
+.route-sources p { max-width: 68ch; }
+.route-list .collaborative-station-row-link { gap: 14px; }
+.route-list .collaborative-station-row-link > span { flex-shrink: 0; }
+
+@media (max-width: 900px) {
+  #collaborative-map-workspace { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  #route-tools .route-current-link { display: inline-block; padding: 9px 0; font-weight: 600; margin-left: auto; }
+  #route-tools .collaborative-map-choice button { padding-inline: 10px; }
+  #collaborative-map-workspace .collaborative-zoom-controls button { min-height: 44px; }
+  #route-stations .collaborative-order-btn { min-height: 58px; }
+  #route-station { padding: 16px; }
+}
+@media (min-width: 901px) and (max-width: 1030px) {
+  #collaborative-map-workspace #collaborative-sandbox ~ #route-stations { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}

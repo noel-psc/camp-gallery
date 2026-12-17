@@ -5,7 +5,10 @@ from playwright.sync_api import expect
 
 
 def check_workbench(page, base, password):
-    page.goto(base + '/admin/login')
+    page.goto(base + '/')
+    expect(page.locator('main')).to_contain_text('个人码')
+    expect(page.locator('main')).to_contain_text('全班分享码')
+    page.get_by_role('link', name='教师登录').click()
     page.fill('#username', 'admin')
     page.fill('#password', password)
     page.click('form button')
@@ -112,6 +115,8 @@ def check_workbench(page, base, password):
         expect(page.locator('.period-line')).to_have_count(period)
     expect(page.locator('#period-1')).to_contain_text('设计一张书签')
     expect(page.locator('#period-2')).to_contain_text('合力完成一个纸灯笼')
+    personal = page.locator('#period-1 a[href^="/admin/sessions/individual/"]').first.get_attribute('href')
+    check_story_tools(page.context, base, personal.rsplit('/', 1)[1])
     page.click('#period-2 summary')
     page.fill('#period-2 textarea', '每组一盏灯')
     page.click('#period-2 button')
@@ -159,6 +164,7 @@ def check_workbench(page, base, password):
     page.get_by_role('button', name='恢复本期').click()
     page.get_by_role('link', name='小组进度').click()
     page.locator('.teacher-context summary').click()
+    expect(page.locator('#collaborative-campaign-switch option:checked')).to_contain_text('示例小学 · 第2期 · 2027-02-15')
     expect(page.locator('.collaborative-admin-subnav').get_by_text('教师代传')).to_be_visible()
     expect(page.locator('body')).not_to_contain_text('全营成果')
     page.goto(base + public)
@@ -170,3 +176,33 @@ def check_workbench(page, base, password):
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), width
         if output := os.getenv('SMOKE_SCREENSHOTS'):
             page.screenshot(path=Path(output) / f'groups-{width}.png', full_page=True)
+
+
+def check_story_tools(context, base, activity):
+    teacher = context.new_page()
+    teacher.goto(base + '/admin?activity=' + activity)
+    teacher.fill('#class-name', '绘本班')
+    teacher.fill('#roster', '001 小纸船')
+    teacher.get_by_role('button', name='预览名单').click()
+    teacher.get_by_role('button', name='确认导入名单').click()
+    space = teacher.locator('tbody a[href^="/s/"]').first.get_attribute('href')
+    # Disable clipboard APIs in a separate student context, as in a restricted webview.
+    teacher.close()
+    student = context.browser.new_page(viewport={'width': 390, 'height': 844})
+    student.add_init_script('''
+        Object.defineProperty(navigator, 'clipboard', {value: undefined});
+        document.execCommand = () => false;
+    ''')
+    student.goto(base + space)
+    student.locator('#prompt-heading').click()
+    buttons = student.locator('[data-copy-prompt]')
+    expect(buttons).to_have_count(5)
+    buttons.first.click()
+    expect(student.locator('#prompt-status')).to_contain_text('自动复制未成功')
+    manual = student.locator('#prompt-manual-text')
+    expect(manual).to_be_focused()
+    assert manual.evaluate('t => t.readOnly && t.selectionStart === 0 && t.selectionEnd === t.value.length && t.value.length > 0')
+    student.locator('#prompt-manual-close').click()
+    expect(manual).to_be_hidden()
+    expect(buttons.first).to_be_focused()
+    student.close()

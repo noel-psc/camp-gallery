@@ -53,7 +53,7 @@ def check_staff(browser, base, password):
     for name, secret in accounts.items():
         assign(owner, 'assistant', name)
         page = login(name, secret)
-        page.goto(base + '/admin/collaborative/upload?campaign=1')
+        page.goto(base + '/admin/collaborative/upload?campaign=1#teacher-camp')
         page.fill('#teacher-camp textarea', '小组课堂记录 ' + name)
         page.click('#teacher-camp button[type=submit]')
         expect(page.locator('body')).to_contain_text('小组课堂记录 ' + name)
@@ -77,8 +77,11 @@ def check_staff(browser, base, password):
     with second.expect_response(lambda r: r.request.method == 'POST' and r.url == draft) as response:
         second.click('[value=save_draft]')
     assert response.value.status == 409
+    expect(second.locator('.editor-warning[role=alert]')).to_contain_text('本次操作未生效')
+    expect(second.locator('#d-title')).to_have_value('过期草稿')
     owner.goto(draft)
     expect(owner.locator('#d-title')).to_have_value('永坪课堂记录')
+    owner.once('dialog', lambda dialog: dialog.accept())
     owner.click('[value=publish]')
     expect(owner.locator('[value=withdraw]')).to_be_visible()
     owner.on('dialog', lambda dialog: dialog.accept())

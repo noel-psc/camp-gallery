@@ -194,7 +194,7 @@ func (a *App) listExports(ctx context.Context) (*exportsPage, error) {
 		return nil, err
 	}
 	defer rows.Close()
-	page := &exportsPage{}
+	page := &exportsPage{Entries: []exportEntry{}}
 	for rows.Next() {
 		var e exportEntry
 		if err := e.scan(rows); err != nil {
@@ -228,9 +228,9 @@ func (a *App) exportCenter(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, r, err)
 		return
 	}
-	if page.Pending {
-		// Refresh the document, not the #export-ID fragment from the POST redirect.
-		w.Header().Set("Refresh", "5; url=/admin/exports")
+	if wantsJSON(r) {
+		writeJSON(w, http.StatusOK, page)
+		return
 	}
 	a.render(w, r, "exports", Page{Title: "下载中心", ActiveNav: "exports", Exports: page}, 200)
 }

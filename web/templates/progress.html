@@ -1,17 +1,15 @@
 {{define "roster-url"}}{{if .Collaborative}}/admin/collaborative/students?campaign={{.ID}}{{else}}/admin?activity={{.ID}}{{end}}{{end}}
 {{define "progress"}}
-<div class="wb-progress" aria-live="polite">
-  <dl class="wb-counts">
-    <div><dt>学生</dt><dd data-live-students>{{.Students}} 人</dd></div>
-    <div><dt>已交</dt><dd data-live-submitted>{{.Submitted}} 人</dd></div>
-    <div><dt>未交</dt><dd><a data-live-missing href="{{template "roster-url" .}}&amp;submission=missing" aria-label="查看未交名单，{{.Missing}} 人">{{.Missing}} 人</a></dd></div>
-    <div><dt>作品</dt><dd data-live-works>{{.Works}} 件</dd></div>
-  </dl>
-  {{if .Collaborative}}
-  <div class="wb-publishing">
-    <span data-live-groups>已发布 {{.GroupPublished}} / {{.GroupCount}} 组</span>
-    {{if .HasFinale}}<span data-live-camp>全营成果{{if .CampPublished}}已发布{{else}}未发布{{end}}</span>{{end}}
-  </div>
-  {{end}}
+<dl class="wb-counts">
+  <div><dt>学生</dt><dd data-live-students data-live-roster>{{.Students}} 人</dd></div>
+  <div><dt>已交</dt><dd data-live-submitted>{{.Submitted}} 人</dd></div>
+  <div><dt>未交</dt><dd><a data-live-missing href="{{template "roster-url" .}}&amp;submission=missing" aria-label="查看未交名单，{{.Missing}} 人">{{.Missing}} 人</a></dd></div>
+  <div><dt>作品</dt><dd data-live-works>{{.Works}} 件</dd></div>
+</dl>
+{{if .Collaborative}}
+<div class="wb-publishing">
+  <span data-live-groups>已发布 {{.GroupPublished}} / {{.GroupCount}} 组</span>
+  {{if .HasFinale}}<span data-live-camp data-live-finale>全营成果{{if .CampPublished}}已发布{{else}}未发布{{end}}</span>{{end}}
 </div>
+{{end}}
 {{end}}

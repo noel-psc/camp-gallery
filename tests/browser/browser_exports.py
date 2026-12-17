@@ -21,7 +21,7 @@ def check_exports(browser, base, password):
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     page.get_by_role('button', name='确认导入名单').click()
     expect(page.locator('tbody')).to_contain_text('小禾')
-    page.goto(base + '/admin/collaborative/upload?campaign=1')
+    page.goto(base + '/admin/collaborative/upload?campaign=1#teacher-camp')
     page.fill('#teacher-camp [name=title]', '全营课堂笔记')
     page.fill('#teacher-camp textarea', '共同记录这次研学。')
     page.click('#teacher-camp button[type=submit]')
@@ -47,6 +47,12 @@ def check_exports(browser, base, password):
         row = page.locator('.exports li').filter(has_text=label)
         expect(row.get_by_text('下载 ZIP')).to_be_visible()
 
+    page.get_by_role('button', name='需重新导出').click()
+    expect(page.locator('.exports')).to_contain_text('没有符合条件的导出记录')
+    page.get_by_role('button', name='可下载').click()
+    for label in ('个人创作 #1', '小组研学 #1'):
+        expect(page.locator('.exports li').filter(has_text=label).get_by_text('下载 ZIP')).to_be_visible()
+
     for width in [360, 1280]:
         page.set_viewport_size({'width': width, 'height': 820})
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
@@ -57,4 +63,11 @@ def check_exports(browser, base, password):
         }''')
         if output := os.getenv('SMOKE_SCREENSHOTS'):
             page.screenshot(path=Path(output) / f'exports-{width}.png', full_page=True)
+    page.goto(base + '/admin/operations?tab=audit')
+    page.get_by_role('searchbox').fill('申请导出资料')
+    page.get_by_role('combobox', name='按类型筛选').select_option('collaborative')
+    expect(page.locator('.ops li:visible')).to_have_count(1)
+    expect(page.locator('.ops li:visible')).to_contain_text('小组研学 #1')
+    page.get_by_role('button', name='清除筛选').click()
+    expect(page.locator('.ops li').filter(has_text='个人创作 #1').filter(has_text='申请导出资料')).to_be_visible()
     page.close()

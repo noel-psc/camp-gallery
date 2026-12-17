@@ -183,6 +183,12 @@ func (a *App) collaborativeAdminBasePage(ctx context.Context, camp collaborative
 		}
 		campaigns = filtered
 	}
+	for i := range campaigns {
+		if period := &campaigns[i]; period.ID == camp.ID {
+			camp.SessionNo, camp.School, camp.HeldOn = period.SessionNo, period.School, period.HeldOn
+			break
+		}
+	}
 	groups, err := collaborative.ListGroups(ctx, a.db, camp.ID)
 	if err != nil {
 		return collaborativePage{}, err

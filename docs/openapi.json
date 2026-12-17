@@ -1,6 +1,6 @@
 {
   "openapi": "3.1.0",
-  "info": {"title": "研学项目与教师工作台", "version": "1.7.0", "description": "普通表单成功后 303 跳转。Accept: application/json 时，未登录 GET /admin/login 返回 csrf，GET /admin/projects 及项目详情返回授权项目数组（含期次），两类名单 action=preview 返回 Rows、NewCount、Unchanged、ConflictCount、ErrorCount。命令行与网页共用登录、CSRF 和权限。"},
+  "info": {"title": "研学项目与教师工作台", "version": "1.8.0", "description": "普通表单成功后 303 跳转。Accept: application/json 时，未登录 GET /admin/login 返回 csrf，GET /admin/projects 及项目详情返回授权项目数组（含期次），两类名单 action=preview 返回 Rows、NewCount、Unchanged、ConflictCount、ErrorCount。命令行与网页共用登录、CSRF 和权限。"},
   "paths": {
     "/admin/login": {
       "get":{"summary":"教师与总管理员登录表单","responses":{"200":{"description":"登录表单"},"303":{"description":"已登录"}}},
@@ -8,7 +8,13 @@
     },
     "/admin/sessions/{kind}/{id}": {
       "parameters":[{"name":"kind","in":"path","required":true,"schema":{"type":"string","enum":["individual","collaborative"]}},{"name":"id","in":"path","required":true,"schema":{"type":"integer","minimum":1}}],
-      "get":{"summary":"本期工作台，按征集方式与活动编号定位，不使用项目内期号","responses":{"200":{"description":"本期统计、现场操作及有权限的收尾操作"},"403":{"description":"未获本期授权"},"404":{"description":"期次不存在"}}}
+      "get":{
+        "summary":"本期工作台，按征集方式与活动编号定位，不使用项目内期号",
+        "parameters":[{"name":"view","in":"query","description":"export 仅返回当前申请人的本期打包进度，需有管理权限。","schema":{"const":"export"}}],
+        "responses":{"200":{"description":"工作台页面或打包进度。仅 view=export 且接受 JSON 时提供进度对象。","content":{
+          "text/html":{"schema":{"type":"string"}},"application/json":{"schema":{"$ref":"#/components/schemas/ExportEntry"}}
+        }},"403":{"description":"未获本期授权"},"404":{"description":"期次不存在"}}
+      }
     },
     "/admin/team": {
       "get":{"summary":"教师团队及本期分工","description":"kind 与 activity_id 一起传入时聚焦该期。总管理员可用 from_period 预览同项目往期分工。","responses":{"200":{"description":"教师团队或分工预览"},"403":{"description":"无管理权限"}}},
@@ -96,7 +102,14 @@
       "responses":{"200":{"description":"progress 默认为当前授权统计；名单模式只发送空对象，收到后按原筛选条件请求最新名单。ping 为心跳，access 表示权限变化。断线后重新建立连接。","content":{"text/event-stream":{"schema":{"type":"string"}}}},"403":{"description":"无本期权限"}}
     }},
     "/admin/exports": {
-      "get":{"summary":"查看本人下载中心","responses":{"200":{"description":"近 48 小时的记录及未完成任务"}}},
+      "get":{"summary":"查看本人下载中心","responses":{
+        "200":{"description":"本人仍有权限的近 48 小时记录及未完成任务","content":{
+          "text/html":{"schema":{"type":"string"}},
+          "application/json":{"schema":{"type":"object","required":["Entries","Pending"],"properties":{
+            "Entries":{"type":"array","items":{"$ref":"#/components/schemas/ExportEntry"}},"Pending":{"type":"boolean"}
+          }}}
+        }},"403":{"description":"无管理权限"}
+      }},
       "post":{"summary":"申请打包，activity 与 campaign 必须且只能提供一个",
         "parameters":[{"name":"activity","in":"query","schema":{"type":"integer"}},{"name":"campaign","in":"query","schema":{"type":"integer"}}],
         "requestBody":{"required":true,"content":{"application/x-www-form-urlencoded":{"schema":{"type":"object","required":["csrf"],"properties":{"csrf":{"type":"string"}}}}}},
@@ -135,7 +148,8 @@
         ],
         "requestBody": {"required": true, "content": {"application/x-www-form-urlencoded": {"schema": {"$ref": "#/components/schemas/Publication"}}}},
         "responses": {
-          "303": {"description": "保存后返回编辑页或预览页"},
+          "200": {"description":"接受 JSON 时，操作成功后返回本站编辑页或预览页地址。","content":{"application/json":{"schema":{"$ref":"#/components/schemas/PublicationReceipt"}}}},
+          "303": {"description": "普通表单保存后返回编辑页或预览页"},
           "400": {"$ref": "#/components/responses/Failure"},
           "409": {"$ref": "#/components/responses/Failure"},
           "default": {"$ref": "#/components/responses/Failure"}
@@ -167,6 +181,19 @@
       }}
     },
     "schemas": {
+      "ExportEntry": {
+        "type":"object","additionalProperties":false,
+        "required":["ID","Scope","ActivityID","Title","State","Created","Expires","Size"],
+        "properties":{
+          "ID":{"type":"integer","minimum":0,"description":"打包任务编号。本期尚未申请时为 0。"},
+          "Scope":{"enum":["individual","collaborative",""]},"ActivityID":{"type":"integer"},"Title":{"type":"string"},
+          "State":{"type":"string"},"Created":{"type":"string"},"Expires":{"type":"string"},"Size":{"type":"string"}
+        }
+      },
+      "PublicationReceipt": {
+        "type":"object","additionalProperties":false,"required":["ok","redirect"],
+        "properties":{"ok":{"const":true},"redirect":{"type":"string","pattern":"^/admin/collaborative/publish(\\?|/preview\\?)"}}
+      },
       "CollaborativeRoster": {
         "type":"object", "additionalProperties":false,
         "required":["campaign","school","period","archived","canManage","groupsOnly","classes","groups","students","total","submitted","filters","qrURL"],

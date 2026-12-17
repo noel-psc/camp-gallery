@@ -3,7 +3,7 @@
   "private": true,
   "packageManager": "pnpm@12.21.0",
   "scripts": {
-    "build": "esbuild frontend/roster.tsx --bundle --minify --platform=browser --target=es2020 --jsx=automatic --outfile=web/static/dist/roster.js",
+    "build": "node frontend/build.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

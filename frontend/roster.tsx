@@ -1,5 +1,8 @@
 import { memo, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { mountImport } from './roster/import';
+import { mountIndividual } from './roster/individual';
+import { PrintCodes } from './roster/print';
 
 type Filters = { q: string; class: string; group: string; submission: string };
 type Group = { no: number; name: string; station: string; order: number };
@@ -19,32 +22,30 @@ type Roster = {
 };
 
 const path = '/admin/collaborative/students';
-const root = document.getElementById('classroom-list')!;
-const initial: Roster = JSON.parse(document.getElementById('roster-data')!.textContent!);
 const clear = { q: '', class: '', group: '', submission: '' };
-const campaign = String(initial.campaign);
 
-function query(filters: Filters) {
-  const params = new URLSearchParams({ campaign });
+function query(campaign: number, filters: Filters) {
+  const params = new URLSearchParams({ campaign: String(campaign) });
   for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value);
   return params.toString();
 }
 
 // A teacher can be reading down the list or editing a name when a submission
 // arrives. Counts advance immediately; changing the set/order of rows is explicit.
-function useRoster() {
+function useRoster(initial: Roster, entered: string) {
   const [filters, setFilters] = useState(initial.filters);
   const [view, setView] = useState({ data: initial, rows: initial.students });
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
-  const [search, setSearch] = useState(filters.q);
-  const key = query(filters);
+  const [search, setSearch] = useState(entered);
+  const key = query(initial.campaign, filters);
 
   function select(next: Filters) {
     setSearch(next.q);
-    if (query(next) !== key) {
-      history.pushState(null, '', `${path}?${query(next)}#roster`);
+    const nextKey = query(initial.campaign, next);
+    if (nextKey !== key) {
+      history.pushState(null, '', `${path}?${nextKey}#roster`);
       setFilters(next);
     } else {
       setRetry(n => n + 1);
@@ -79,15 +80,16 @@ function useRoster() {
         const response = await fetch(`${path}?${key}&view=roster`, {
           signal: controller.signal, headers: { Accept: 'application/json' },
         });
+        if (controller.signal.aborted || !status.isConnected) return;
         if (response.redirected || [401, 403, 404].includes(response.status)) {
-          location.reload();
+          location.replace(`${path}?${key}`);
           return;
         }
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const data: Roster = await response.json();
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || !status.isConnected) return;
         if (data.archived !== initial.archived || data.canManage !== initial.canManage) {
-          location.reload();
+          location.replace(`${path}?${key}`);
           return;
         }
         const replace = apply;
@@ -122,16 +124,46 @@ function useRoster() {
       controller.abort();
       status.removeEventListener('rosterchange', refresh);
     };
-  }, [filters, retry]);
+  }, [initial, filters, key, retry]);
 
   return { ...view, filters, search, setSearch, select, pending, failed, retryLoad: () => setRetry(n => n + 1),
     accept: () => setView(current => ({ data: current.data, rows: current.data.students })) };
 }
 
-const StudentRow = memo(function StudentRow({ student, data }: { student: Student; data: Roster }) {
+type RowProps = { student: Student; data: Roster; csrf: string };
+
+function StudentEdit({ student, data, csrf }: RowProps) {
+  const [saved, setSaved] = useState(student);
+  const [name, setName] = useState(saved.name);
+  const [group, setGroup] = useState(saved.group);
+  const changed = saved.name !== student.name || saved.group !== student.group;
+  const dirty = name !== saved.name || group !== saved.group;
+  return <form method="post" action={`${path}?campaign=${data.campaign}`}>
+    <input type="hidden" name="csrf" value={csrf} />
+    <input type="hidden" name="student_id" value={student.id} />
+    <label>姓名<input name="name" value={name} onChange={e => setName(e.target.value)} maxLength={80} required /></label>
+    <label>小组<select name="group_no" value={group} onChange={e => setGroup(Number(e.target.value))}>
+      {data.groups.map(g => <option key={g.no} value={g.no}>{g.name}{!data.groupsOnly && ` · ${g.station}`}</option>)}
+    </select></label>
+    {changed ? <p className="roster-error" role="alert">这名学生的信息已变。请核对新信息再修改。</p> :
+      group !== saved.group && <p role="status">个人作品会转入新组，已发布的成果和二维码不变。</p>}
+    <div className="row-buttons">
+      <button className="roster-primary" name="action" value="update_student" disabled={changed}>保存</button>
+      {changed || dirty ? <button type="button" onClick={() => {
+        setSaved(student);
+        setName(student.name);
+        setGroup(student.group);
+      }}>{changed ? '载入新信息' : '撤销修改'}</button> :
+        <button className="roster-error" name="action" value="reset_token" formNoValidate
+          data-confirm={`重置${student.className}的${student.name}（${student.code}）的访问码？原二维码立即失效，作品保留。请重新下载并发送新二维码。`}>重置访问码</button>}
+    </div>
+  </form>;
+}
+
+const StudentRow = memo(function StudentRow({ student, data, csrf }: RowProps) {
   const [editing, setEditing] = useState(false);
   const group = data.groups[student.group - 1];
-  const id = `campaign=${campaign}&student=${student.id}`;
+  const id = `campaign=${data.campaign}&student=${student.id}`;
   return <tr>
     <td className="pupil"><strong>{student.name}</strong><small>{student.code}</small></td>
     <td className="grade">{student.className}</td>
@@ -144,26 +176,15 @@ const StudentRow = memo(function StudentRow({ student, data }: { student: Studen
         <summary aria-label={`${student.name}的更多操作`}>更多</summary>
         {editing && <div className="student-edit">
           <a href={`${data.qrURL}?${id}`}>下载二维码</a>
-          {!data.archived && <form method="post" action={`${path}?campaign=${campaign}`}>
-            <input type="hidden" name="csrf" value={root.dataset.csrf} />
-            <input type="hidden" name="student_id" value={student.id} />
-            <label>姓名<input name="name" defaultValue={student.name} maxLength={80} required /></label>
-            <label>小组<select name="group_no" defaultValue={student.group}>
-              {data.groups.map(g => <option key={g.no} value={g.no}>{g.name}</option>)}
-            </select></label>
-            <div className="row-buttons">
-              <button className="roster-primary" name="action" value="update_student">保存</button>
-              <button className="roster-error" name="action" value="reset_token" data-confirm="重置后原二维码立即失效，原作品保留，需重新下载并发送新二维码。确定重置吗？">重置访问码</button>
-            </div>
-          </form>}
+          {!data.archived && <StudentEdit student={student} data={data} csrf={csrf} />}
         </div>}
       </details>}
     </td>
   </tr>;
 });
 
-function Classroom() {
-  const { data, rows, filters, select, pending, failed, retryLoad, accept, search, setSearch } = useRoster();
+function Classroom({ initial, entered, csrf }: { initial: Roster; entered: string; csrf: string }) {
+  const { data, rows, filters, select, pending, failed, retryLoad, accept, search, setSearch } = useRoster(initial, entered);
   const changed = rows !== data.students;
   const busy = pending || data.filters.q !== filters.q || data.filters.class !== filters.class ||
     data.filters.group !== filters.group || data.filters.submission !== filters.submission;
@@ -180,7 +201,7 @@ function Classroom() {
       event.preventDefault();
       change({});
     }}>
-      <input type="hidden" name="campaign" value={campaign} />
+      <input type="hidden" name="campaign" value={data.campaign} />
       <input type="hidden" name="submission" value={filters.submission} />
       <div className="lookup">
         <div className="search-box">
@@ -189,7 +210,8 @@ function Classroom() {
         </div>
         <select name="class" aria-label="班级" value={filters.class} onChange={e => change({ class: e.target.value })}>
           <option value="">全部班级</option>
-          {data.classes.map(cls => <option key={cls}>{cls}</option>)}
+          {filters.class && !data.classes.includes(filters.class) && <option value={filters.class}>{filters.class}</option>}
+          {data.classes.map(cls => <option key={cls} value={cls}>{cls}</option>)}
         </select>
         <select name="group" aria-label="按小组筛选" value={filters.group} onChange={e => change({ group: e.target.value })}>
           <option value="">全部小组</option>
@@ -204,8 +226,9 @@ function Classroom() {
           </button>)}
         </div>
         {data.qrURL && <div className="downloads">
-          <button data-download formAction={data.qrURL} disabled={unavailable}>下载学生二维码 ZIP</button>
+          <button data-download formAction={data.qrURL} disabled={unavailable} aria-label="下载学生二维码 ZIP">个人码 ZIP</button>
           <button data-download className="roster-primary" name="format" value="csv" disabled={unavailable}>导出名单{!unavailable && `（${rows.length} 人）`}</button>
+          <PrintCodes disabled={unavailable} rows={rows} />
         </div>}
       </div>
     </form>
@@ -216,9 +239,16 @@ function Classroom() {
     </div>
     {!busy && (rows.length ? <table className="students-table" aria-label="学生名单">
       <thead><tr><th>学生 / 编号</th><th>班级</th><th>{data.groupsOnly ? '小组' : '小组与站点'}</th><th>提交情况</th><th>操作</th></tr></thead>
-      <tbody>{rows.map(student => <StudentRow key={student.id} student={student} data={data} />)}</tbody>
+      <tbody>{rows.map(student => <StudentRow key={student.id} student={student} data={data} csrf={csrf} />)}</tbody>
     </table> : <p className="empty-roster">{filters.submission === 'missing' && data.total ? '这些学生都交齐了。' : filtered ? '没有符合条件的学生。' : data.canManage ? '本期还没有学生。' : '本期还没有学生，请联系负责人导入名单。'}</p>)}
   </>;
 }
 
-createRoot(root).render(<Classroom />);
+mountImport();
+mountIndividual();
+const root = document.getElementById('classroom-list');
+if (root) {
+  const initial: Roster = JSON.parse(document.getElementById('roster-data')!.textContent!);
+  const entered = root.querySelector<HTMLInputElement>('[name=q]')!.value;
+  createRoot(root).render(<Classroom initial={initial} csrf={root.dataset.csrf!} entered={entered} />);
+}

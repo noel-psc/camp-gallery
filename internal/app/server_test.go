@@ -219,10 +219,10 @@ func TestPagesAndSecurity(t *testing.T) {
 	s.seed(t, 1)
 	s.get(t, "/", 200)
 	s.get(t, "/healthz", 200)
-	s.get(t, "/static/upload.js", 200)
+	s.get(t, "/static/dist/personal.js", 200)
 	s.get(t, "/admin", 303)
 	body := s.get(t, "/s/token-0", 200)
-	if !strings.Contains(body, "上传第一件作品") || !strings.Contains(body, "学生0") {
+	if !strings.Contains(body, `id="upload-form"`) || !strings.Contains(body, "学生0") {
 		t.Fatal("missing upload UI or identity")
 	}
 	request, _ := http.NewRequest("POST", s.server.URL+"/admin", strings.NewReader("class_name=1&names=001+A"))

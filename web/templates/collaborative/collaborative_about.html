@@ -1,24 +1,36 @@
 {{define "content"}}
-<div class="collaborative-reading-wrap">
-  <section class="collaborative-hero">
+<div class="collaborative-reading-wrap gallery-course">
+  <header class="collaborative-hero">
     <h1>{{.Campaign.Title}}</h1>
     {{with .Campaign.Intro}}<p class="collaborative-hero-intro">{{.}}</p>{{end}}
-  </section>
-  <article class="collaborative-panel collaborative-stack">
-    <section>
+    <div class="gallery-heading">
+      {{with .Campaign.ActivityDate}}<span class="collaborative-meta">{{.}}</span>{{end}}
+      <div id="gallery-contents"></div>
+    </div>
+  </header>
+  <article>
+    <section id="course" data-gallery-chapter="课程安排" tabindex="-1">
       <h2>{{.Campaign.GroupCount}} 个小组{{if not .Campaign.GroupsOnly}}，{{.Campaign.StationCount}} 个站点{{end}}</h2>
       {{with .Campaign.AboutMethod}}<div class="collaborative-prose">{{.}}</div>{{end}}
-      <p>{{if .Campaign.Historical}}在<a href="{{.SharePath}}">长征路线</a>上按先后顺序读故事。{{else if not .Campaign.GroupsOnly}}打开<a href="{{.SharePath}}">课程站点</a>，了解每一站的任务。{{end}}想找孩子的作品，可以按组查看<a href="{{.SharePath}}/works">小组作品</a>。{{with .Campaign.FinaleNo}}全班共同完成的作品收在<a href="{{$.DetailURL .}}">全营成果</a>里。{{end}}</p>
+      <nav class="gallery-course-links" aria-label="查看课程和作品">
+        <a href="{{.SharePath}}/works">按小组看作品</a>
+        {{if not .Campaign.GroupsOnly}}<a href="{{.SharePath}}">{{if .Campaign.Historical}}沿长征路线读故事{{else}}查看课程站点{{end}}</a>{{end}}
+        {{with .Campaign.FinaleNo}}<a href="{{$.DetailURL .}}">查看全营成果</a>{{end}}
+      </nav>
     </section>
-    <section>
-      <h2>交作品和看展，扫哪个码？</h2>
-      <p><strong>个人码</strong>打开孩子自己的空间，可以交作品、回看和下载。请妥善保管，不要转发到群里。上传格式和大小限制见个人空间。</p>
-      <p><strong>全班分享码</strong>打开这里，家人可以看老师已经发布的作品。这里不能上传，也看不到孩子的个人空间。</p>
+    <section id="codes" data-gallery-chapter="该扫哪个码？" tabindex="-1">
+      <h2>该扫哪个码？</h2>
+      <dl>
+        <dt>全班分享码</dt>
+        <dd>家人扫码就能看老师已经发布的作品。这里不能交作品，也看不到孩子的个人空间。</dd>
+        <dt>个人码</dt>
+        <dd>{{if .Campaign.Editable .Now}}孩子扫码进入个人空间交作品，也能回看和下载。{{else}}本期{{if .Campaign.Archived}}已归档{{else}}已截止{{end}}，孩子仍能扫码回看和下载自己的作品。{{end}}<strong>个人码只给孩子和家长用，请勿转发到群里。</strong></dd>
+      </dl>
     </section>
-    {{with .Campaign.AboutBG}}<section><h2>课程背景</h2><div class="collaborative-prose">{{.}}</div></section>{{end}}
-    {{with .Campaign.AboutSchool}}<section><h2>校本课程联系</h2><div class="collaborative-prose">{{.}}</div></section>{{end}}
-    {{with .Campaign.AboutSources}}<section><h2>资料来源</h2><div class="collaborative-prose">{{.}}</div></section>{{end}}
-    {{with .Campaign.AboutGuide}}<details><summary>使用说明</summary><div class="collaborative-prose">{{.}}</div></details>{{end}}
+    {{with .Campaign.AboutBG}}<section id="background" data-gallery-chapter="课程背景" tabindex="-1"><h2>课程背景</h2><div class="collaborative-prose">{{.}}</div></section>{{end}}
+    {{with .Campaign.AboutSchool}}<section id="school" data-gallery-chapter="校本课程" tabindex="-1"><h2>校本课程联系</h2><div class="collaborative-prose">{{.}}</div></section>{{end}}
+    {{with .Campaign.AboutSources}}<section id="sources" data-gallery-chapter="资料来源" tabindex="-1"><h2>资料来源</h2><div class="collaborative-prose">{{.}}</div></section>{{end}}
+    {{with .Campaign.AboutGuide}}<details id="guide" data-gallery-chapter="使用说明" tabindex="-1"><summary>使用说明</summary><div class="collaborative-prose">{{.}}</div></details>{{end}}
   </article>
 </div>
 {{end}}

@@ -1,1 +1,16 @@
-{{define "content"}}<section class="panel login-panel teacher-login"><div><h1>教师登录</h1><form method="post"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="next" value="{{.Next}}"><label for="username">登录账号</label><input id="username" name="username" required autocomplete="username" maxlength="48"><label for="password">密码</label><input id="password" type="password" name="password" required autocomplete="current-password" placeholder="请输入密码"><button class="button full-width">进入管理后台 <span aria-hidden="true">→</span></button></form><p class="form-hint">学生上传作品，请直接扫描自己的二维码。</p></div></section>{{end}}
+{{define "content"}}
+<section class="teacher-login">
+  <h1>教师登录</h1>
+  <form method="post">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <input type="hidden" name="next" value="{{.Next}}">
+    <label for="username">登录账号</label>
+    <input id="username" name="username" required autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="48">
+    <label for="password">密码</label>
+    <input id="password" type="password" name="password" required autocomplete="current-password">
+    <div id="login-submit"><button class="button full-width">登录</button></div>
+  </form>
+  <p>学生和家长请<a href="/">扫码进入作品空间</a>。</p>
+</section>
+<script type="module" src="{{asset "dist/login.js"}}"></script>
+{{end}}

@@ -76,7 +76,7 @@ func TestCollaborativeCustomCoursePages(t *testing.T) {
 	if err != nil || len(students) != 1 {
 		t.Fatalf("expected one student: %v", err)
 	}
-	check("/m/"+students[0].Token, "小明 的个人空间", "第1站")
+	check("/m/"+students[0].Token, students[0].Name, "第1站")
 	for _, course := range []collaborative.Campaign{camp, collaborativeDefaultCampaign(t, s.app)} {
 		if _, err := s.app.db.Exec(`UPDATE collaborative_sessions SET map_enabled=0 WHERE id=?`, course.ID); err != nil {
 			t.Fatal(err)

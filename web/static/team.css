@@ -6,13 +6,20 @@
 .team h3 { font-size: 16px; margin: 0; }
 .team .button, .team .text-button { flex-shrink: 0; font-size: 14px; min-height: 42px; padding: 8px 12px; }
 .team .text-button { padding-inline: 0; }
+.team input::placeholder { color: var(--wb-text); }
+.team .button:disabled { cursor: default; }
+.team-filter:not(:empty) { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 18px; margin: 10px 0; }
+.team-filter input { max-width: 24rem; }
+.account-action, .reuse-picker { display: contents; }
+.account-action .danger { grid-column: 1 / -1; }
+.team-inline:has(.account-action) { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
 .team input:not([type=hidden]):not([type=file]), .team select { font-size: 16px; font-weight: 400; margin: 0; padding: 8px 10px; }
 .team-accounts { background: var(--surface); padding: 16px; margin-bottom: 20px; border-block: 1px solid var(--line); }
 .team-accounts summary { cursor: pointer; color: var(--green); font-weight: 650; padding: 6px 0; }
 .team-accounts label { margin: 0; font-size: 14px; display: grid; gap: 6px; min-width: 0; }
 .team-create, .team-account, .team-period { display: grid; gap: 12px; }
 .team-create { align-items: end; margin-top: 12px; }
-.team-account { align-items: center; border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; }
+.team-account { align-items: start; border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; }
 .team-period { padding: 22px 0; border-bottom: 1px solid var(--line); scroll-margin-top: 16px; }
 .team-period:target { box-shadow: inset 0 3px var(--green); }
 .team-period > *, .team-account > * { min-width: 0; }
@@ -20,18 +27,25 @@
 .team-member, .team-inline { display: flex; align-items: center; gap: 10px; }
 .team-member { justify-content: space-between; min-height: 42px; }
 .team-member form { flex: none; }
-.team-picker { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin-top: 8px; }
-.team-picker > button { grid-area: 1 / 2; }
-.team-picker > button:disabled { cursor: default; }
+.role-choice { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin-top: 8px; align-items: center; }
+.role-choice > button { grid-area: 1 / 2; }
 .team-matches { grid-column: 1 / -1; color: var(--wb-text); max-height: 15rem; overflow-y: auto; }
 .team-matches:empty { display: none; }
-.team-matches button { display: block; width: 100%; padding: 10px; background: var(--surface); color: var(--green); border: 0; border-bottom: 1px solid var(--line); text-align: left; }
+.team-matches button { display: block; width: 100%; min-height: 44px; padding: 10px; background: var(--surface); color: var(--green); border: 0; border-bottom: 1px solid var(--line); text-align: left; font-size: 15px; overflow-wrap: anywhere; }
 .team-matches button:hover, .team-matches button:focus-visible { background: var(--sage); outline-offset: -3px; }
 .team-reuse { padding: 20px 0; }
 .team-reuse .team-inline, .team-preview { max-width: 40rem; }
 .team-preview { margin-top: 16px; }
 .team-preview .team-member { flex-wrap: wrap; gap: 0 12px; border-bottom: 1px solid var(--line); padding: 8px 0; }
 .team-preview form { margin-top: 12px; }
+@media (prefers-reduced-motion: reduce) { .team .button { transition: none; } }
+@container workbench (max-width: 30rem) {
+  .team-accounts { padding-inline: 0; background: transparent; }
+  .team-account { grid-template-columns: 1fr auto; align-items: center; gap: 8px; }
+  .team-account > .team-inline { grid-column: 1 / -1; }
+  .team-account > form:last-child { grid-area: 1 / 2; }
+  .team-reuse .team-inline { display: grid; grid-template-columns: minmax(0, 1fr); }
+}
 @container workbench (min-width: 36rem) {
   .team-create { grid-template-columns: 1fr 1fr; }
   .team-account { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
