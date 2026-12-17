@@ -127,13 +127,9 @@ func TestLiveTeacherScopeAndRevocation(t *testing.T) {
 		"/admin/sessions/individual/1":    "/admin?activity=1",
 		"/admin/sessions/collaborative/2": "/admin/collaborative/students?campaign=2",
 	} {
-		resp, err := teacher.client.Get(teacher.server.URL + path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		resp.Body.Close()
-		if resp.StatusCode != 303 || resp.Header.Get("Location") != target {
-			t.Fatalf("%s: expected redirect to %s, got %d %q", path, target, resp.StatusCode, resp.Header.Get("Location"))
+		page := teacher.get(t, path, 200)
+		if !strings.Contains(page, `href="`+target+`">教师管理</a>`) || strings.Contains(page, `class="students-table"`) {
+			t.Fatalf("%s did not separate the class screen from the correct management page", path)
 		}
 	}
 	if page := teacher.get(t, "/admin?activity=1", 200); strings.Contains(page, `id="roster-draft"`) || strings.Contains(page, `/admin/qr-zip`) || strings.Contains(page, `/admin/team?kind=individual`) {
@@ -157,6 +153,9 @@ func TestLiveTeacherScopeAndRevocation(t *testing.T) {
 	}
 	role("remove", "collaborative", "2")
 	campaign.revoked(t)
+	for _, path := range []string{"", "/works", "/about", "/station/1", "/group/1", "/finale"} {
+		teacher.get(t, "/admin/sessions/collaborative/2"+path, 403)
+	}
 	roster.revoked(t)
 	teacher.get(t, "/admin/live?campaign=2", 403)
 	admin.upload(t, "token-0", identity.Token(), "我的记录", "one.png", tinyPNG, 200)

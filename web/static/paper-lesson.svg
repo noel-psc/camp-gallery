@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 330" fill="none">
+  <defs>
+    <clipPath id="paper"><path d="M37 63 117 51 138 51 259 37 327 32 402 23 470 18 493 266 374 278 321 282 164 300 133 301 63 310 59 272 52 211Z"/></clipPath>
+    <pattern id="fibres" width="53" height="43" patternUnits="userSpaceOnUse">
+      <path d="M7 11 22 8M34 26l5 1M1 35l3-1m18-10 6-2M43 3l5-1" stroke="#79694b" stroke-width=".8" opacity=".15"/>
+    </pattern>
+  </defs>
+  <path d="M69 22 499 56 481 302 426 300 308 289 265 288 109 274 50 271Z" fill="#b9cbbd"/>
+  <path d="m42 36 439-2-4 252-27 3-330-3-83 2Z" fill="#e1d6b7"/>
+  <g clip-path="url(#paper)">
+    <path fill="#fffdf0" d="M20 10h490v307H20z"/>
+    <g transform="rotate(-6 260 165)">
+      <circle cx="338" cy="101" r="32" fill="#d97a53"/>
+      <path d="M14 151Q61 132 107 156L189 106 223 127 258 106 294 135 315 128 348 140 406 95 460 135 514 138V205H14Z" fill="#d5dfcd"/>
+      <path d="M0 160 76 121 88 127 105 118 166 154 198 141 242 174 285 143 361 177 414 141 486 112 520 189V235H0Z" fill="#99bba8"/>
+      <path d="M0 172Q75 111 159 171T307 207Q431 123 520 143V240H0Z" fill="#4c816b"/>
+      <path d="M0 166Q89 147 181 186L242 202Q153 211 98 238L0 247Z" fill="#295c50"/>
+      <path d="M0 246Q118 210 283 188T520 152V340H0Z" fill="#e7efe2"/>
+      <g stroke="#729484" stroke-linecap="round" opacity=".58">
+        <path d="M129 234h59m-21-8h41m81-28h34m44-5h43m-181 58h119m-66 8h32m-100 5h48m-142-3h43m219-34h86"/>
+        <path d="M245 213h12m87-6h37m15 45h12m-347 3h18m104 22h52m86-9h42"/>
+      </g>
+      <path d="M241 220q50 10 100-2l-16 14h-66Z" fill="#8e4d34"/>
+      <path d="M263 221l29-47v49Z" fill="#fffbe9"/><path d="m295 185 23 34-23 3Z" fill="#dcb878"/>
+      <path d="M293 171v52" stroke="#745036" stroke-width="2"/>
+      <g stroke="#365d50" stroke-width="2" stroke-linecap="round">
+        <path d="M215 82q10 2 13 9 4-9 13-10m11-12q7 0 10 6 4-7 11-6M422 243q-4-46-30-101m19 53q8-17 28-28m-24 46q-17-14-41-17m40 4q-4-50 4-71"/>
+      </g>
+      <path d="M0 278Q83 225 151 271L0 315ZM278 322Q376 220 520 227V322Z" fill="#265246"/>
+      <path fill="#2d644e" d="M400 158q-31-15-29-56 34 25 29 56m15 14q-13-42 14-75 7 38-14 75m9 6q36-43 67-32-30 31-67 32m-19 27q-43-2-70-37 52 7 70 37m13 20q32-43 67-30-29 30-67 30"/>
+      <path fill="#75976b" d="M414 186q-28-24-61-24 33 30 61 24m-33 14q-27-5-55 17 31 5 55-17"/>
+      <rect x="73" y="68" width="16" height="32" rx="1" fill="#b45537"/>
+      <path d="M77 72h8v10h-8zm4 0v10m-4 5h8v9m-8-4h8" stroke="#f9e9c9" stroke-width="1.3"/>
+    </g>
+    <path fill="url(#fibres)" d="M20 10h490v307H20z"/>
+  </g>
+</svg>

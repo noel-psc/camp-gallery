@@ -172,6 +172,7 @@ func NewApp(c config.Config, logger *slog.Logger) (*App, error) {
 		},
 
 		"rosterURL":   rosterURL,
+		"courseURL":   courseURL,
 		"activityURL": func(path string, id int64) string { return fmt.Sprintf("%s?activity=%d", path, id) },
 		"dateLabel": func(value string) string {
 			t, err := time.Parse(time.RFC3339Nano, value)
@@ -183,7 +184,7 @@ func NewApp(c config.Config, logger *slog.Logger) (*App, error) {
 	}
 	// Each page owns its content definition while sharing the same shell.
 	funcs["isOpen"] = func(activity individual.Activity) bool { return activity.Editable(a.now()) }
-	for _, name := range []string{"home", "space", "admin", "activities", "projects", "project_materials", "student", "login", "error", "team", "exports", "operations"} {
+	for _, name := range []string{"home", "space", "course", "admin", "activities", "projects", "project_materials", "student", "login", "error", "team", "exports", "operations"} {
 		t, err := template.New("base.html").Funcs(funcs).ParseFS(web.Files, "templates/base.html", "templates/teacher_header.html", "templates/"+name+".html")
 		if err != nil {
 			a.Close()
@@ -206,7 +207,7 @@ func NewApp(c config.Config, logger *slog.Logger) (*App, error) {
 	a.mux.HandleFunc("GET /admin/login", a.login)
 	a.mux.HandleFunc("POST /admin/login", a.login)
 	a.mux.HandleFunc("GET /admin/workbench", a.adminOnly(http.RedirectHandler("/admin/projects", http.StatusSeeOther).ServeHTTP))
-	a.mux.HandleFunc("GET /admin/sessions/{kind}/{id}", a.adminOnly(a.redirectPeriod))
+	a.mux.HandleFunc("GET /admin/sessions/individual/{courseID}", a.adminOnly(a.individualCourse))
 	for _, path := range []string{"/admin/projects", "/admin/projects/{project}"} {
 		a.mux.HandleFunc("GET "+path, a.adminOnly(a.projects))
 		a.mux.HandleFunc("POST "+path, a.adminOnly(a.projects))
@@ -329,7 +330,7 @@ func (a *App) render(w http.ResponseWriter, r *http.Request, name string, page P
 			page.Period, err = a.periodNav(r.Context(), focus.Kind, focus.ID)
 		case page.Exports != nil:
 			page.Period, err = a.periodNav(r.Context(), page.Exports.Scope, page.Exports.ActivityID)
-		case name == "admin" || name == "activities" || name == "student":
+		case name == "admin" || name == "activities" || name == "student" || name == "course":
 			page.Period, err = a.periodNav(r.Context(), "individual", page.Activity.ID)
 		}
 		if err != nil {

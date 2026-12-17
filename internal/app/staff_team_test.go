@@ -147,7 +147,7 @@ func TestTeamOwnerScopeAndHandover(t *testing.T) {
 	owner.get(t, "/admin/collaborative/students?campaign=1", 403)
 	owner.get(t, "/admin?activity=1", 200)
 	page = owner.get(t, "/admin/projects", 200)
-	if strings.Contains(page, `/admin/collaborative/students?campaign=1`) || !strings.Contains(page, `href="/admin?activity=1"`) {
+	if strings.Contains(page, `/admin/sessions/collaborative/1`) || !strings.Contains(page, `href="/admin/sessions/individual/1"`) {
 		t.Fatal("handover must revoke only the old owner's selected period")
 	}
 	var role string

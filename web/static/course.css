@@ -1,0 +1,66 @@
+.course-nav {
+  display: flex;
+  align-items: center;
+  gap: clamp(14px, 3vw, 32px);
+  max-width: 1160px;
+  margin-inline: auto;
+  padding: 4px 24px;
+  font-size: 15px;
+}
+.course-nav a, .class-title {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--collaborative-crimson-deep, var(--green));
+  text-decoration: none;
+  text-underline-offset: 4px;
+}
+.course-nav a:first-child::before { content: '‹'; padding-right: 7px; }
+.course-nav .course-manage { margin-inline-start: auto; font-weight: 650; }
+.course-nav a:hover, .class-title:hover { text-decoration: underline; }
+.course-info { font-size: 14px; margin: 0; color: var(--collaborative-muted, var(--muted)); }
+.course-intro, .class-task, .creation-task { white-space: pre-line; line-height: 1.8; }
+.class-header { border-top: 1px solid var(--collaborative-border-soft); }
+.class-header .collaborative-header-inner { padding-block: 4px; }
+.class-header .collaborative-nav { width: 100%; justify-content: space-between; }
+.class-header .collaborative-nav a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; }
+.class-header .collaborative-public-tools { display: flex; border: 0; padding: 0; }
+.class-title { font-size: 15px; margin-bottom: 10px; }
+.collaborative-main .course-intro, .class-task { max-width: 48em; margin: 12px 0 0; font-size: 16px; }
+.class-task strong { margin-right: 1em; color: var(--collaborative-crimson-deep); }
+.creation-course { min-height: 100vh; overflow-wrap: anywhere; }
+.creation-course .course-nav { max-width: 1184px; padding-inline: 32px; border-bottom: 1px solid var(--line); }
+.creation-course .page { padding-block: clamp(30px, 6vw, 88px); }
+.creation { max-width: 56rem; margin: 0 auto; }
+.creation-title h1 { font-size: clamp(32px, 5vw, 64px); margin: 12px 0 20px; text-wrap: balance; }
+.creation-title .course-intro { font-size: clamp(18px, 2vw, 22px); color: var(--ink); max-width: 36em; margin-bottom: 0; }
+.creation-body { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(14em, 1fr); gap: clamp(32px, 7vw, 100px); margin-top: clamp(32px, 4vw, 60px); border-top: 1px solid var(--line); padding-block: 32px; }
+.creation-body h2 { color: var(--green); font-size: 21px; }
+.creation-body p { margin-bottom: 10px; line-height: 1.8; }
+.creation-brief > p { font-size: 18px; color: var(--ink); }
+.creation-handoff time { font-weight: 600; }
+.creation #prompt-tools { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 8px; }
+.creation #prompt-tools summary { width: fit-content; }
+.paper-course { background: #f6f3e8; --line: #d7d6c2; --green: #275d49; --ink: #243f35; --muted: #526154; }
+.paper-course .creation { max-width: none; }
+.paper-course .creation-title { display: grid; grid-template-columns: minmax(0, 1fr) 46%; align-items: center; gap: 3%; }
+.paper-course .creation-title img { width: 100%; height: auto; }
+.paper-course .creation-title h1, .paper-course .creation-title .course-intro, .paper-course .creation-body h2 { font-family: 'Songti SC', STSong, SimSun, 'Noto Serif CJK SC', serif; }
+.paper-course .creation-title h1 { font-size: clamp(36px, 5.8vw, 76px); line-height: 1.24; }
+@media (max-width: 960px) {
+  .class-header .collaborative-header-inner { padding-block: 0; }
+  .class-header .collaborative-nav { justify-content: flex-end; }
+  .class-header .collaborative-public-tools { gap: 24px; }
+  .class-header .collaborative-public-links a { padding: 0; }
+}
+@media (max-width: 760px) {
+  .course-nav, .creation-course .course-nav { padding-inline: 16px; font-size: 14px; }
+  .creation-course .page { padding-inline: 20px; }
+  .creation-body, .paper-course .creation-title { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .paper-course .creation-title img { width: min(88%, 22rem); margin: auto; }
+  .paper-course .creation-title h1 { font-size: clamp(36px, 11vw, 54px); margin: 8px 0 16px; }
+  .creation-body { margin-top: 24px; padding-top: 24px; }
+  .creation-body h2 { font-size: 20px; }
+  .creation-handoff { border-top: 1px solid var(--line); padding-top: 22px; }
+}
+@media print { .course-nav { display: none; } }

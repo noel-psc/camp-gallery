@@ -13,7 +13,8 @@ def check_exports(browser, base, password):
     page.fill('#password', password)
     page.click('form button')
     page.wait_for_url(base + '/admin/projects')
-    page.click('a[href="/admin?activity=1"]')
+    page.click('a[href="/admin/sessions/individual/1"]')
+    page.get_by_role('link', name='教师管理').click()
     page.fill('#class-name', '一班')
     page.fill('#roster', '001 小禾')
     page.get_by_role('button', name='预览名单').click()
@@ -31,7 +32,8 @@ def check_exports(browser, base, password):
     ]:
         if scope == 'campaign':
             page.click('.teacher-home')
-            page.click('a[href="/admin/collaborative/students?campaign=1"]')
+            page.click('a[href="/admin/sessions/collaborative/1"]')
+            page.get_by_role('link', name='教师管理').click()
         works.click()
         if scope == 'campaign':
             page.click('a[href="/admin/collaborative/upload?campaign=1"]')

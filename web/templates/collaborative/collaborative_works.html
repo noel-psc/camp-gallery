@@ -5,16 +5,17 @@
 <header class="collaborative-hero">
   {{if .Campaign.GroupsOnly}}
     <h1>{{.Campaign.Title}}</h1>
-    {{with .Campaign.Intro}}<p class="collaborative-hero-intro">{{.}}</p>{{end}}
+    {{if not .Period}}{{with .Campaign.Intro}}<p class="collaborative-hero-intro">{{.}}</p>{{end}}{{end}}
     <div class="collaborative-hero-meta">
-      {{with .Campaign.ActivityDate}}<span>{{.}}</span>{{end}}
+      {{if .Period}}{{template "course-info" .Period}}{{else}}{{with .Campaign.ActivityDate}}<span>{{.}}</span>{{end}}{{end}}
       {{if gt .StatsStudents 0}}<span>{{.StatsStudents}} 位同学共同创作</span>{{end}}
     </div>
+    {{if .Period}}{{template "class-intro" .}}{{end}}
   {{else}}<h1>小组作品</h1>{{end}}
   {{if $ex.Published}}
     <p class="gallery-count">{{if $filtered}}找到 {{len $ex.Shown}} 组作品{{else}}{{len .Groups}} 个小组，{{$ex.Published}} 组已发布{{end}}</p>
   {{else}}
-    <p class="gallery-count">各组作品正在整理。{{if .Campaign.Historical}}选一站，读读长征路上的故事。{{else if not .Campaign.GroupsOnly}}可以先看看<a href="{{.SharePath}}">各站的任务</a>。{{end}}</p>
+    <p class="gallery-count">各组作品正在整理。{{if .Campaign.Historical}}选一站，读读长征路上的故事。{{else if not .Campaign.GroupsOnly}}可以先看看<a href="{{.CoursePath}}">各站的任务</a>。{{end}}</p>
   {{end}}
 </header>
 {{if or $ex.Published $filtered}}
@@ -25,7 +26,7 @@
       {{if .StationFilter}}{{range .Stations}}{{if and .Group (eq $.StationFilter .Station.StationNo)}}{{.Station.Name}} {{end}}{{end}}{{end}}
       {{if eq .KindFilter "image"}}图片{{else if eq .KindFilter "video"}}视频{{else if eq .KindFilter "doc"}}文档{{else if eq .KindFilter "note"}}文字记录{{end}}
     </span>{{end}}</summary>
-    <form class="collaborative-form{{if .Campaign.GroupsOnly}} collaborative-group-filter{{end}}" method="get" action="{{.SharePath}}/works">
+    <form class="collaborative-form{{if .Campaign.GroupsOnly}} collaborative-group-filter{{end}}" method="get" action="{{.CoursePath}}/works">
       <label>小组<select name="group">
         <option value="">全部小组</option>
         {{range .Groups}}<option value="{{.GroupNo}}" {{if eq $.GroupFilter .GroupNo}}selected{{end}}>{{.Name}}</option>{{end}}
@@ -47,7 +48,7 @@
     </form>
     <div id="gallery-filter-help"></div>
   </details>
-  {{if $filtered}}<a class="collaborative-link" href="{{.SharePath}}/works">清除筛选</a>{{end}}
+  {{if $filtered}}<a class="collaborative-link" href="{{.CoursePath}}/works">清除筛选</a>{{end}}
 </div>
 {{end}}
 {{if $ex.Shown}}

@@ -89,7 +89,21 @@ func (a *App) collaborativeEntry(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) collaborativeCampaignFromPath(w http.ResponseWriter, r *http.Request) (collaborative.Campaign, bool) {
-	camp, err := collaborative.GetCampaignByShare(r.Context(), a.db, r.PathValue("share"))
+	var camp collaborative.Campaign
+	var err error
+	if raw := r.PathValue("courseID"); raw != "" {
+		id, parseErr := parseID(raw)
+		if parseErr != nil {
+			a.fail(w, r, 404, "没有找到本期活动")
+			return camp, false
+		}
+		if !a.collaborativeAdminRequireMember(w, r, id) {
+			return camp, false
+		}
+		camp, err = collaborative.GetCampaignByID(r.Context(), a.db, id)
+	} else {
+		camp, err = collaborative.GetCampaignByShare(r.Context(), a.db, r.PathValue("share"))
+	}
 	if errors.Is(err, sql.ErrNoRows) {
 		a.collaborativeFail(w, r, "", 404, "没有找到这个活动成果页面，请核对分享链接或二维码")
 		return collaborative.Campaign{}, false

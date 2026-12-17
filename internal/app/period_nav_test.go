@@ -68,8 +68,6 @@ func TestPeriodNavigationAndBookmarks(t *testing.T) {
 	s.login(t)
 	for old, want := range map[string]string{
 		"/admin/workbench?status=archived": "/admin/projects",
-		"/admin/sessions/individual/1":     "/admin?activity=1",
-		"/admin/sessions/collaborative/1":  "/admin/collaborative/students?campaign=1",
 		"/admin/collaborative?campaign=1":  "/admin/collaborative/students?campaign=1",
 	} {
 		resp, err := s.client.Get(s.server.URL + old)
@@ -94,7 +92,7 @@ func TestPeriodNavigationAndBookmarks(t *testing.T) {
 		}
 		for _, path := range paths {
 			page := s.get(t, path, 200)
-			if !strings.Contains(page, fmt.Sprintf(`href="/admin/projects/%d"`, projectID)) || strings.Contains(page, "开设第") {
+			if !strings.Contains(page, fmt.Sprintf(`href="/admin/projects/%d"`, projectID)) || !strings.Contains(page, `href="/admin/sessions/`+kind+`/1"`) || strings.Contains(page, "开设第") {
 				t.Errorf("%s: project link or form scope is wrong", path)
 			}
 			_, tabs, ok := strings.Cut(page, `aria-label="本期导航">`)
@@ -107,6 +105,36 @@ func TestPeriodNavigationAndBookmarks(t *testing.T) {
 					t.Errorf("%s missing %s", path, target)
 				}
 			}
+		}
+	}
+}
+
+func TestCourseHomeVisibility(t *testing.T) {
+	s := newTestSite(t)
+	const teaching = "/admin/sessions/collaborative/1"
+	const privateTask = "课堂分工说明甲"
+	for _, path := range []string{teaching, teaching + "/station/6", teaching + "/works", teaching + "/about", "/admin/sessions/individual/1"} {
+		s.get(t, path, 303)
+	}
+	s.login(t)
+	camp := collaborativeDefaultCampaign(t, s.app)
+	share := "/c/" + camp.ShareToken
+	if _, err := s.app.db.Exec(`UPDATE project_sessions SET task=? WHERE kind='collaborative' AND activity_id=1`, privateTask); err != nil {
+		t.Fatal(err)
+	}
+	for _, suffix := range []string{"", "/about", "/works", "/station/6"} {
+		lesson := s.get(t, teaching+suffix, 200)
+		for _, want := range []string{`href="` + teaching + `/about"`, `href="` + teaching + `/works"`, `href="` + share + `/book"`, `href="` + share + `/present`, `href="/admin/collaborative/students?campaign=1"`} {
+			if !strings.Contains(lesson, want) {
+				t.Errorf("missing same-period course navigation on %q", suffix)
+			}
+		}
+		if suffix == "" && (!strings.Contains(lesson, privateTask) || !strings.Contains(lesson, camp.Intro) || !strings.Contains(lesson, teaching+"/station/6")) {
+			t.Fatal("course lost its classroom task, introduction or stops")
+		}
+		public := s.get(t, share+suffix, 200)
+		if strings.Contains(public, teaching) || strings.Contains(public, privateTask) || !strings.Contains(public, share+"/works") {
+			t.Errorf("sharing a lesson exposed teacher context on %q", suffix)
 		}
 	}
 }
@@ -124,6 +152,16 @@ func TestSameNamedProjectsKeepOwnShareLinks(t *testing.T) {
 	second := s.get(t, "/admin/collaborative/publish?campaign=2", 200)
 	if current.ID != 2 || current.Archived || !strings.Contains(first, "/c/"+original.ShareToken) || !strings.Contains(second, "/c/"+current.ShareToken) || strings.Contains(first, current.ShareToken) || strings.Contains(second, original.ShareToken) {
 		t.Fatal("same name, number or default selection crossed a period boundary")
+	}
+	if public := s.get(t, "/c/"+original.ShareToken, 200); !strings.Contains(public, `href="/admin/collaborative/students?campaign=1"`) {
+		t.Fatal("teacher management from a shared page must stick to the shared period")
+	}
+	originalCourse := s.get(t, "/admin/sessions/collaborative/1", 200)
+	if !strings.Contains(originalCourse, "/c/"+original.ShareToken+"/present") || strings.Contains(originalCourse, current.ShareToken) {
+		t.Fatal("switching default changed the course opened from the project")
+	}
+	if page := s.get(t, "/admin/sessions/individual/2", 200); !strings.Contains(page, "本期已归档") || strings.Contains(page, `/c/`) {
+		t.Fatal("archived individual period must still show the private activity")
 	}
 	if personal := s.get(t, "/admin?activity=2&view=works", 200); strings.Contains(personal, `/c/`) || strings.Contains(personal, `/admin/collaborative/`) {
 		t.Fatal("personal period linked to group publications")

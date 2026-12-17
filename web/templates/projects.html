@@ -18,7 +18,7 @@
     <div class="project-shelf">
       {{range .Projects.List}}
         {{$single := eq (len .Sessions) 1}}
-        <a class="project-link" href="{{if $single}}{{with index .Sessions 0}}{{rosterURL .Kind .ID}}{{end}}{{else}}/admin/projects/{{.ID}}{{end}}" aria-labelledby="project-{{.ID}}" aria-describedby="project-info-{{.ID}}">
+        <a class="project-link" href="{{if $single}}{{with index .Sessions 0}}{{courseURL .Kind .ID}}{{end}}{{else}}/admin/projects/{{.ID}}{{end}}" aria-labelledby="project-{{.ID}}" aria-describedby="project-info-{{.ID}}">
           {{if .Course.Historical}}{{template "route-cover"}}{{else if eq .Title "一纸千年"}}{{template "paper-cover"}}{{end}}
           <h2 id="project-{{.ID}}">{{.Title}}</h2>
           <div class="project-meta" id="project-info-{{.ID}}">
@@ -47,6 +47,7 @@
     <h1>{{.Title}}</h1>
     {{if not $.Staff}}<a class="text-link" href="/admin/projects/{{.ID}}?edit=project">编辑项目</a>{{end}}
   </div>
+  {{with .Description}}<p class="project-intro">{{.}}</p>{{end}}
   <div class="project-menu">
     <h2>活动期次</h2>
     <a href="/admin/projects/{{.ID}}/materials">项目资料</a>
@@ -55,7 +56,7 @@
   {{if gt (len .Sessions) 3}}<div class="project-search" id="period-filter"></div>{{end}}
   {{range .Sessions}}
     <article class="period-line" id="period-{{.Number}}">
-      <a class="period-link" data-search-text href="{{rosterURL .Kind .ID}}">
+      <a class="period-link" data-search-text href="{{courseURL .Kind .ID}}">
         <h3>第{{.Number}}期</h3>
         <div>
           {{with .School}}<strong>{{.}}</strong>{{end}}
@@ -82,7 +83,6 @@
   {{else}}
     <p class="project-empty">还没有开期。开设后就可以导入学生名单。</p>
   {{end}}
-  {{if .Description}}<details class="project-intro"><summary>项目介绍</summary><p>{{.Description}}</p></details>{{end}}
 {{end}}
 {{end}}
 

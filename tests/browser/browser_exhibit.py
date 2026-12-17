@@ -128,7 +128,7 @@ def check_theme_and_stations(page, share):
         expect(stage).to_have_attribute('data-mode', 'cloud', timeout=30000)
         capture(page, f'home-{width}')
 
-        stage.evaluate('el => el.scrollIntoView({block:"center", behavior:"instant"})')
+        stage.evaluate('el => el.scrollIntoView({block:"center", behavior:"instant"})', timeout=30000)
         pins = stage.locator('.collaborative-3d-label[data-station-no="6"], .collaborative-3d-label[data-station-no="5"]')
         assert pins.evaluate_all('''els => els.every(el => {
             const r = el.getBoundingClientRect();
@@ -144,7 +144,7 @@ def check_theme_and_stations(page, share):
             expect(panel).to_be_visible()
             expect(panel.locator('h2')).to_have_text(name)
             expect(panel.locator('.collaborative-badge')).to_contain_text(f'第{number}组')
-            assert panel.locator('a').evaluate('a => a.href') == f'{share}/station/{station}'
+            expect(panel.locator('a')).to_have_js_property('href', f'{share}/station/{station}', timeout=30000)
             if station == 6 and os.getenv('SMOKE_SCREENSHOTS'):
                 # Frame the pair for the handoff, without changing the selected stop.
                 page.evaluate('''() => {
@@ -308,6 +308,58 @@ def check_route_fallback(browser, share):
     page.close()
 
 
+def check_teaching_route(page, base, share):
+    page.goto(base + '/admin/projects')
+    page.locator('.project-link').filter(has_text=THEME).click()
+    course = base + '/admin/sessions/collaborative/1'
+    page.wait_for_url(course)
+    expect(page.locator('main h1')).to_have_text(THEME)
+    expect(page.locator('.course-intro')).to_contain_text('何家冲')
+    expect(page.locator('.students-table, .period-tabs, #session-form, a[href^="/m/"]')).to_have_count(0)
+    expect(page.locator('[data-station-panel]')).to_have_count(10)
+    expect(page.locator('#collaborative-map-stage')).to_have_attribute('data-mode', 'cloud', timeout=30000)
+    nav = page.locator('.collaborative-public-links')
+    for width, height in [(1360, 900), (390, 844)]:
+        page.set_viewport_size({'width': width, 'height': height})
+        fits(page)
+        expect(page.locator('.course-manage')).to_be_visible()
+        tools = page.locator('.collaborative-public-tools')
+        expect(tools.get_by_text('班级纪念册')).to_be_visible()
+        expect(tools.get_by_text('课堂投屏')).to_be_visible()
+        expect(tools.get_by_text('课堂投屏')).to_have_js_property('href', share + '/present', timeout=30000)
+        assert page.locator('.course-nav a, .collaborative-public-links a, .collaborative-public-tools a').evaluate_all('''items => items.every(el => {
+            const r = el.getBoundingClientRect();
+            return r.height >= 44 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight &&
+                el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+        })'''), 'course navigation clipped or obscured'
+        capture(page, f'class-{width}')
+    page.locator('.route-list summary').click(timeout=30000)
+    page.locator('.collaborative-station-row-link').filter(has_text='静宁').click(timeout=30000)
+    page.wait_for_url(course + '/station/6')
+    expect(page.locator('#task')).to_contain_text('第5组')
+    expect(page.locator('main')).to_contain_text('渡过渭河')
+    capture(page, 'class-jingning')
+    page.locator('a[rel=next]').click()
+    page.wait_for_url(course + '/station/5')
+    expect(page.locator('#task')).to_contain_text('第6组')
+    page.go_back()
+    page.reload()
+    expect(page.locator('h1')).to_have_text('静宁')
+    nav.get_by_text('关于课程').click()
+    expect(page.locator('#background')).to_contain_text(THEME)
+    nav.get_by_text('小组作品').click()
+    page.wait_for_url(course + '/works')
+    expect(page.locator('.collaborative-work-card')).to_have_count(3)
+    capture(page, 'class-works')
+    nav.get_by_text('全营成果').click()
+    page.wait_for_url(course + '/station/10')
+    page.locator('.course-manage').click()
+    page.wait_for_url(base + '/admin/collaborative/students?campaign=1')
+    page.locator('.period-course').click()
+    page.wait_for_url(course)
+    expect(page.locator('.course-intro')).to_be_visible()
+
+
 def check_group_projector(page, base):
     page.goto(base + '/admin/projects?new=project&kind=collaborative')
     form = page.locator('#project-form')
@@ -433,6 +485,7 @@ def check(base, password):
         publish(page, base, 1, [])
         publish(page, base, 6, files)
         publish(page, base, 5, [picture('山路记录.png', (440, 200), '#46674e')])
+        check_teaching_route(page, base, share)
         check_gallery(page, share, files[-1][2])
         check_projector(page, share)
         publish(page, base, 10, [])

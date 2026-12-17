@@ -4,12 +4,16 @@
 <header class="collaborative-hero route-heading">
   <h1>{{.Campaign.Title}}</h1>
   <div class="collaborative-hero-meta">
-    {{with .Campaign.ActivityDate}}<span>{{.}}</span>{{end}}
+    {{if .Period}}{{template "course-info" .Period}}{{else}}{{with .Campaign.ActivityDate}}<span>{{.}}</span>{{end}}{{end}}
     <span>{{.StatsStations}} {{if .Campaign.Historical}}处历史节点{{else}}个站点{{end}}</span>
     <span>{{.StatsGroups}} 个学习小组</span>
     {{if gt .StatsStudents 0}}<span>{{.StatsStudents}} 位同学参加</span>{{end}}
   </div>
-  {{with .Campaign.Intro}}<details><summary>活动介绍</summary><p class="collaborative-hero-intro">{{.}}</p></details>{{end}}
+  {{if .Period}}
+    {{template "class-intro" .}}
+  {{else}}
+    {{with .Campaign.Intro}}<details><summary>活动介绍</summary><p class="collaborative-hero-intro">{{.}}</p></details>{{end}}
+  {{end}}
 </header>
 
 {{if .Campaign.MapEnabled}}
@@ -43,7 +47,7 @@
           <polyline class="collaborative-map-route-line" points="{{.PolylinePoints}}"/>
           <g id="route-pins">
             {{range .Stations}}
-            <a href="{{$.SharePath}}/station/{{.Station.StationNo}}" aria-label="第{{.Station.HistoryOrder}}站 {{.Station.Name}}{{with .Group}}，第{{.GroupNo}}组{{end}}"
+            <a href="{{$.CoursePath}}/station/{{.Station.StationNo}}" aria-label="第{{.Station.HistoryOrder}}站 {{.Station.Name}}{{with .Group}}，第{{.GroupNo}}组{{end}}"
                class="collaborative-map-node {{if .Published}}is-published{{end}} {{if eq .Station.StationNo $.ActiveStationNo}}is-active{{end}}">
               <circle class="collaborative-map-node-ring" cx="{{.PinX}}" cy="{{.PinY}}" r="16"/>
               <text class="collaborative-map-node-num" x="{{.PinX}}" y="{{.PinY}}">{{.Station.HistoryOrder}}</text>
@@ -146,7 +150,7 @@
       {{else if or .Station.IsFinale .Group}}
       <p class="collaborative-meta">{{if .Station.IsFinale}}全营{{else}}本组{{end}}成果正在整理</p>
       {{end}}
-      <a class="collaborative-btn collaborative-btn-full" href="{{$.SharePath}}/station/{{.Station.StationNo}}">{{if .Station.IsFinale}}查看全营成果{{else if .Published}}查看本站作品{{else}}查看本站详情{{end}}</a>
+      <a class="collaborative-btn collaborative-btn-full" href="{{$.CoursePath}}/station/{{.Station.StationNo}}">{{if .Station.IsFinale}}查看全营成果{{else if .Published}}查看本站作品{{else}}查看本站详情{{end}}</a>
     </div>
     {{end}}
   </aside>
@@ -178,7 +182,7 @@
 </section>
 {{end}}
 <script id="route-data" type="application/json">{
-  "active":{{.ActiveStationNo}},"share":{{.SharePath}},
+  "active":{{.ActiveStationNo}},"share":{{.CoursePath}},
   "stations":[{{range $i, $item := .Stations}}{{if $i}},{{end}}{
     "no":{{.Station.StationNo}},"order":{{.Station.HistoryOrder}},"name":{{.Station.Name}},
     "published":{{.Published}},"finale":{{.Station.IsFinale}},"x":{{.PinX}},"y":{{.PinY}},
@@ -204,7 +208,7 @@
       {{range .Stations}}
       <a class="collaborative-station-row-link {{if eq .Station.StationNo $.ActiveStationNo}}is-active{{end}}"
          data-station-no="{{.Station.StationNo}}"
-         href="{{$.SharePath}}/station/{{.Station.StationNo}}">
+         href="{{$.CoursePath}}/station/{{.Station.StationNo}}">
         <div>
           <strong>{{.Station.Name}}</strong>
           <div class="collaborative-meta">{{.Badge}}{{with .Station.HistTime}} · {{.}}{{end}}</div>

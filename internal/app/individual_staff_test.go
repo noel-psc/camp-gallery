@@ -81,7 +81,7 @@ func TestStaffProjectIsolation(t *testing.T) {
 			}
 			home := get("/admin/projects", s.app.projects)
 			for _, target := range []string{"individual", "collaborative"} {
-				if strings.Contains(home, `href="`+rosterURL(target, 1)+`"`) != (target == kind) {
+				if strings.Contains(home, `href="`+courseURL(target, 1)+`"`) != (target == kind) {
 					t.Fatalf("%s %s: home must link to only the assigned period", kind, role)
 				}
 			}

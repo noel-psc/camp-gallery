@@ -46,7 +46,7 @@ type collaborativePage struct {
 
 	Title, ActiveNav, CSRF, Notice, Error string
 	Campaign                              collaborative.Campaign
-	SharePath                             string
+	SharePath, CoursePath                 string
 	IsStudentSpace                        bool
 	StatsStudents, StatsGroups            int
 	StatsStations                         int
@@ -97,12 +97,12 @@ type collaborativePage struct {
 // Keep that storage detail out of links; route courses retain their original URLs.
 func (p *collaborativePage) DetailURL(no int) string {
 	if !p.Campaign.GroupsOnly {
-		return p.SharePath + "/station/" + strconv.Itoa(no)
+		return p.CoursePath + "/station/" + strconv.Itoa(no)
 	}
 	if no == p.Campaign.FinaleNo {
-		return p.SharePath + "/finale"
+		return p.CoursePath + "/finale"
 	}
-	return p.SharePath + "/group/" + strconv.Itoa(no)
+	return p.CoursePath + "/group/" + strconv.Itoa(no)
 }
 
 func (p *collaborativePage) PresentURL(no int) string {
@@ -130,6 +130,7 @@ func (a *App) collaborativeTemplateFuncs() template.FuncMap {
 	return template.FuncMap{
 		"administrator": a.adminAccount,
 		"rosterURL":     rosterURL,
+		"courseURL":     courseURL,
 		"useWorkOSS":    func() bool { return a.objects != nil },
 		"useOSSTiles":   func() bool { return a.tileSigner != nil },
 		"useRouteTiles": func() bool { return a.tileSigner != nil && len(a.tileSigner.route) > 0 },
@@ -196,7 +197,7 @@ func (a *App) collaborativeTemplateFuncs() template.FuncMap {
 func (a *App) registerCollaborative() error {
 	funcs := a.collaborativeTemplateFuncs()
 	for _, name := range []string{"collaborative_route", "collaborative_station", "collaborative_works", "collaborative_about", "collaborative_space", "collaborative_error"} {
-		t, err := template.New("collaborative_base.html").Funcs(funcs).ParseFS(web.Files, "templates/collaborative/collaborative_base.html", "templates/collaborative/"+name+".html")
+		t, err := template.New("collaborative_base.html").Funcs(funcs).ParseFS(web.Files, "templates/teacher_header.html", "templates/collaborative/collaborative_base.html", "templates/collaborative/"+name+".html")
 		if err != nil {
 			return err
 		}
@@ -215,12 +216,16 @@ func (a *App) registerCollaborative() error {
 	}
 
 	a.mux.HandleFunc("GET /collaborative", a.collaborativeEntry)
-	a.mux.HandleFunc("GET /c/{share}", a.collaborativeRoute)
-	a.mux.HandleFunc("GET /c/{share}/station/{no}", a.collaborativeStationDetail)
-	a.mux.HandleFunc("GET /c/{share}/group/{group}", a.collaborativeStationDetail)
-	a.mux.HandleFunc("GET /c/{share}/finale", a.collaborativeStationDetail)
-	a.mux.HandleFunc("GET /c/{share}/works", a.collaborativeWorks)
-	a.mux.HandleFunc("GET /c/{share}/about", a.collaborativeAbout)
+	coursePage := func(path string, handler http.HandlerFunc) {
+		a.mux.HandleFunc("GET /c/{share}"+path, handler)
+		a.mux.HandleFunc("GET /admin/sessions/collaborative/{courseID}"+path, a.adminOnly(handler))
+	}
+	coursePage("", a.collaborativeRoute)
+	coursePage("/station/{no}", a.collaborativeStationDetail)
+	coursePage("/group/{group}", a.collaborativeStationDetail)
+	coursePage("/finale", a.collaborativeStationDetail)
+	coursePage("/works", a.collaborativeWorks)
+	coursePage("/about", a.collaborativeAbout)
 	a.mux.HandleFunc("GET /c/{share}/present", a.collaborativePresent)
 	a.mux.HandleFunc("GET /c/{share}/book", a.collaborativeBook)
 	a.mux.HandleFunc("GET /c/{share}/book/share.png", a.collaborativeBookQR)
@@ -246,6 +251,18 @@ func (a *App) collaborativeRender(w http.ResponseWriter, r *http.Request, name s
 	}
 	if page.Notice == "" {
 		page.Notice = textutil.Truncate(r.URL.Query().Get("notice"), 200)
+	}
+	// Navigation stays in class. Media, publication previews, projection and
+	// the printed book always use the public share address.
+	page.CoursePath = page.SharePath
+	if code == http.StatusOK && r.PathValue("courseID") != "" {
+		period, err := a.periodNav(r.Context(), "collaborative", page.Campaign.ID)
+		if err != nil {
+			a.internal(w, r, err)
+			return
+		}
+		page.Period = period
+		page.CoursePath = courseURL(period.Kind, period.ID)
 	}
 	if code == http.StatusOK && a.renderFrontend(w, r, "collaborative", page.Campaign.ID, name, &page) {
 		return

@@ -5,16 +5,22 @@
   <meta name="color-scheme" content="light"><title>{{.Title}}</title>
   <link rel="stylesheet" href="{{asset "style.css"}}">
   <script type="module" src="{{asset "dist/common.js"}}"></script>
+  {{if eq .ActiveNav "course"}}
+  {{if .Period.StoryPrompts}}<link rel="stylesheet" href="{{asset "personal.css"}}">{{end}}
+  <link rel="stylesheet" href="{{asset "course.css"}}">
+  {{else}}
   {{if .IsAdmin}}<link rel="stylesheet" href="{{asset "workbench.css"}}">{{end}}
   {{if or .IsAdmin (eq .ActiveNav "login")}}<link rel="stylesheet" href="{{asset "teacher.css"}}">{{end}}
+  {{end}}
   {{if eq .ActiveNav "students" "works"}}<link rel="stylesheet" href="{{asset "roster.css"}}">{{end}}
   {{if .Projects}}<link rel="stylesheet" href="{{asset "projects.css"}}">{{end}}
   {{if .Team}}<link rel="stylesheet" href="{{asset "team.css"}}">{{end}}
   {{if .Exports}}<link rel="stylesheet" href="{{asset "exports.css"}}">{{end}}
   {{if .Operations}}<link rel="stylesheet" href="{{asset "operations.css"}}">{{end}}
 </head>
-<body{{if .IsAdmin}} class="teacher-site"{{end}}{{if useWorkOSS}} data-oss-upload="1"{{end}}>
-{{if .IsAdmin}}{{template "teacher-header" .}}
+<body{{if eq .ActiveNav "course"}} class="creation-course{{if eq .Period.Project "一纸千年"}} paper-course{{end}}"{{else if .IsAdmin}} class="teacher-site"{{end}}{{if useWorkOSS}} data-oss-upload="1"{{end}}>
+{{if eq .ActiveNav "course"}}{{template "course-nav" .Period}}
+{{else if .IsAdmin}}{{template "teacher-header" .}}
 {{else if ne .ActiveNav "login"}}
 <header class="site-header"><div class="header-inner">
   <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">S</span><span>SWEET少年<small>学生作品空间</small></span></a>
@@ -22,7 +28,7 @@
 </div></header>
 {{end}}
 <main class="page {{if .ActiveNav}}admin-page{{end}}">
-  {{template "period-nav" .}}
+  {{if ne .ActiveNav "course"}}{{template "period-nav" .}}{{end}}
   {{if .Notice}}<div class="flash flash-success" role="status">{{.Notice}}</div>{{end}}
   {{if .Error}}<div class="flash flash-error" role="alert">{{.Error}}</div>{{end}}
   {{template "content" .}}

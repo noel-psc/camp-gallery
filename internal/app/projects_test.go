@@ -70,10 +70,10 @@ func TestProjectOpeningWithoutCapacity(t *testing.T) {
 		if next != roster {
 			t.Fatalf("opening %s sent teacher to %s, want %s", kind, next, roster)
 		}
-		if detail := s.get(t, path, 200); !strings.Contains(detail, `href="`+roster+`"`) || strings.Contains(detail, `id="session-form"`) || strings.Contains(detail, `id="project-form"`) {
-			t.Fatalf("expected a roster link, not a setup form for %s", kind)
+		entry := fmt.Sprintf("/admin/sessions/%s/%d", kind, id)
+		if detail := s.get(t, path, 200); !strings.Contains(detail, `href="`+entry+`"`) || strings.Contains(detail, `href="`+roster+`"`) || strings.Contains(detail, `id="session-form"`) || strings.Contains(detail, `id="project-form"`) {
+			t.Fatalf("browsing %s should open the activity", kind)
 		}
-		entry := roster
 		if i > 0 {
 			entry = path
 		}
@@ -110,6 +110,9 @@ func TestProjectRepeatSameSchool(t *testing.T) {
 	}
 	if p := s.get(t, "/s/"+token, 200); !strings.Contains(p, "收集纸张纹理") || strings.Contains(p, "我的旧作") || strings.Contains(p, "设计书签") {
 		t.Fatal("task snapshot or work isolation lost")
+	}
+	if p := s.get(t, "/admin/sessions/individual/3", 200); !strings.Contains(p, "收集纸张纹理") || strings.Contains(p, "设计书签") || strings.Contains(p, token) || strings.Contains(p, "我的旧作") {
+		t.Fatal("class screen needs the period task without personal links or works")
 	}
 	if p := s.get(t, "/s/token-0", 200); !strings.Contains(p, "我的旧作") || !strings.Contains(p, "活动已归档") {
 		t.Fatal("archived student link changed")

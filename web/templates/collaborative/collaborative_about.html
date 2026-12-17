@@ -13,8 +13,8 @@
       <h2>{{.Campaign.GroupCount}} 个小组{{if not .Campaign.GroupsOnly}}，{{.Campaign.StationCount}} 个站点{{end}}</h2>
       {{with .Campaign.AboutMethod}}<div class="collaborative-prose">{{.}}</div>{{end}}
       <nav class="gallery-course-links" aria-label="查看课程和作品">
-        <a href="{{.SharePath}}/works">按小组看作品</a>
-        {{if not .Campaign.GroupsOnly}}<a href="{{.SharePath}}">{{if .Campaign.Historical}}沿长征路线读故事{{else}}查看课程站点{{end}}</a>{{end}}
+        <a href="{{.CoursePath}}/works">按小组看作品</a>
+        {{if not .Campaign.GroupsOnly}}<a href="{{.CoursePath}}">{{if .Campaign.Historical}}沿长征路线读故事{{else}}查看课程站点{{end}}</a>{{end}}
         {{with .Campaign.FinaleNo}}<a href="{{$.DetailURL .}}">查看全营成果</a>{{end}}
       </nav>
     </section>

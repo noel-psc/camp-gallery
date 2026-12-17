@@ -58,9 +58,8 @@
 .period-link strong { color: var(--ink); font-size: 17px; }
 .period-name { display: block; }
 .period-task, .period-task form { min-width: 0; }
-.period-task form, .period-task p, .project-intro p { margin: 6px 0 16px; max-width: 40rem; }
-.period-task p, .project-intro p { white-space: pre-line; color: var(--ink); font-size: 16px; }
-.project-intro { margin-top: 14px; }
+.period-task form, .period-task p, .project-book .project-intro { margin: 6px 0 16px; max-width: 46rem; }
+.period-task p, .project-book .project-intro { white-space: pre-line; color: var(--ink); font-size: 16px; }
 .project-sheet { max-width: 36rem; margin-inline: auto; }
 .project-sheet h1 { margin-bottom: 24px; }
 .project-sheet details { margin-bottom: 16px; }

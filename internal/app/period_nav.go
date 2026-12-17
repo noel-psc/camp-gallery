@@ -8,6 +8,7 @@ import (
 	"net/http"
 
 	"sweet-camp/internal/access"
+	"sweet-camp/internal/individual"
 	"sweet-camp/internal/project"
 )
 
@@ -18,16 +19,18 @@ type periodNav struct {
 	Number               int
 	Kind, Project, Title string
 	School, HeldOn, Task string
+	Description          string
+	StoryPrompts         bool
 }
 
 func (a *App) periodNav(ctx context.Context, kind string, id int64) (*periodNav, error) {
 	p := &periodNav{ID: id, Kind: kind}
-	err := a.db.QueryRowContext(ctx, `SELECT p.id,p.title,s.session_no,s.school,s.held_on,s.task,coalesce(i.title,c.title)
+	err := a.db.QueryRowContext(ctx, `SELECT p.id,p.title,s.session_no,s.school,s.held_on,s.task,coalesce(i.title,c.title),p.description,s.story_prompts
 		FROM project_sessions s JOIN projects p ON p.id=s.project_id
 		LEFT JOIN activities i ON s.kind='individual' AND i.id=s.activity_id
 		LEFT JOIN collaborative_sessions c ON s.kind='collaborative' AND c.id=s.activity_id
 		WHERE s.kind=? AND s.activity_id=?`, kind, id).Scan(
-		&p.ProjectID, &p.Project, &p.Number, &p.School, &p.HeldOn, &p.Task, &p.Title)
+		&p.ProjectID, &p.Project, &p.Number, &p.School, &p.HeldOn, &p.Task, &p.Title, &p.Description, &p.StoryPrompts)
 	if err != nil {
 		return nil, err
 	}
@@ -38,6 +41,10 @@ func (a *App) periodNav(ctx context.Context, kind string, id int64) (*periodNav,
 	return p, nil
 }
 
+func courseURL(kind string, id int64) string {
+	return fmt.Sprintf("/admin/sessions/%s/%d", kind, id)
+}
+
 func rosterURL(kind string, id int64) string {
 	if kind == "collaborative" {
 		return fmt.Sprintf("/admin/collaborative/students?campaign=%d", id)
@@ -45,20 +52,18 @@ func rosterURL(kind string, id int64) string {
 	return fmt.Sprintf("/admin?activity=%d", id)
 }
 
-// Previously bookmarked period links still open the selected class, including archived ones.
-func (a *App) redirectPeriod(w http.ResponseWriter, r *http.Request) {
-	kind := r.PathValue("kind")
-	id, err := parseID(r.PathValue("id"))
-	if err != nil || (kind != "individual" && kind != "collaborative") {
+// A course can be projected in class. Do not load the roster or any private works.
+func (a *App) individualCourse(w http.ResponseWriter, r *http.Request) {
+	id, err := parseID(r.PathValue("courseID"))
+	if err != nil {
 		a.fail(w, r, 404, "没有找到本期活动")
 		return
 	}
-	if access.Role(r.Context(), kind, id) == "" {
+	if access.Role(r.Context(), "individual", id) == "" {
 		a.fail(w, r, 403, "你没有本期活动的权限")
 		return
 	}
-	var exists int
-	err = a.db.QueryRowContext(r.Context(), `SELECT 1 FROM project_sessions WHERE kind=? AND activity_id=?`, kind, id).Scan(&exists)
+	activity, err := individual.GetActivity(r.Context(), a.db, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		a.fail(w, r, 404, "没有找到本期活动")
 		return
@@ -67,5 +72,5 @@ func (a *App) redirectPeriod(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, r, err)
 		return
 	}
-	http.Redirect(w, r, rosterURL(kind, id), http.StatusSeeOther)
+	a.render(w, r, "course", Page{Title: activity.Title, Activity: activity, ActiveNav: "course"}, 200)
 }

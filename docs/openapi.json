@@ -1,6 +1,6 @@
 {
   "openapi": "3.1.0",
-  "info": {"title": "研学项目与期次", "version": "1.9.0", "description": "普通表单成功后 303 跳转。Accept: application/json 时，未登录 GET /admin/login 返回 csrf，GET /admin/projects 及项目详情返回授权项目数组（含期次），两类名单 action=preview 返回 Rows、NewCount、Unchanged、ConflictCount、ErrorCount。命令行与网页共用登录、CSRF 和权限。"},
+  "info": {"title": "研学项目与期次", "version": "1.10.0", "description": "普通表单成功后 303 跳转。Accept: application/json 时，未登录 GET /admin/login 返回 csrf，GET /admin/projects 及项目详情返回授权项目数组（含期次），两类名单 action=preview 返回 Rows、NewCount、Unchanged、ConflictCount、ErrorCount。命令行与网页共用登录、CSRF 和权限。"},
   "paths": {
     "/admin/login": {
       "get":{"summary":"教师与总管理员登录表单","responses":{"200":{"description":"登录表单"},"303":{"description":"已登录"}}},
@@ -9,8 +9,9 @@
     "/admin/sessions/{kind}/{id}": {
       "parameters":[{"name":"kind","in":"path","required":true,"schema":{"type":"string","enum":["individual","collaborative"]}},{"name":"id","in":"path","required":true,"schema":{"type":"integer","minimum":1}}],
       "get":{
-        "summary":"从原期次地址进入学生名单","deprecated":true,
-        "responses":{"303":{"description":"进入原征集方式和活动编号对应的名单"},"403":{"description":"未获本期授权"},"404":{"description":"期次不存在"}}
+        "summary":"打开本期活动首页",
+        "description":"限本期教师。个人创作显示本期任务和创作提示，小组研学显示课程路线或小组作品。小组课程可在本期地址下访问 /about、/works、/station/{no}、/group/{group} 和 /finale，均按本期权限校验。投屏和纪念册使用本期公开地址。",
+        "responses":{"200":{"description":"活动页面，不含名单、学生个人链接或草稿"},"303":{"description":"未登录时转至教师登录页"},"403":{"description":"未获本期授权"},"404":{"description":"期次不存在"}}
       }
     },
     "/admin/team": {

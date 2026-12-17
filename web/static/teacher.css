@@ -18,12 +18,14 @@ body.teacher-site {
 #teacher-menu form { margin: 0; overflow-wrap: anywhere; }
 .teacher-back { display: inline-block; font-size: 14px; margin-bottom: 8px; }
 .teacher-back::before { content: '‹'; margin-right: 7px; }
-.teacher-header :is(a, button, summary):hover, .teacher-back:hover, .period-project:hover span, .period-tabs a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.teacher-header :is(a, button, summary):hover, .teacher-back:hover, .period-links a:hover, .period-tabs a:hover { text-decoration: underline; text-underline-offset: 4px; }
 .teacher-site :is(.collaborative-main, .admin-page) { max-width: 1184px; padding: 24px 32px 72px; margin-inline: auto; }
 .period-context { color: var(--muted); overflow-wrap: anywhere; font-size: 14px; }
-.period-project { display: flex; width: fit-content; align-items: center; gap: 8px 18px; min-height: 44px; padding-block: 6px; color: var(--ink); font-size: clamp(18px, 2vw, 23px); line-height: 1.35; font-weight: 650; text-decoration: none; }
-.period-project span { flex: none; font-size: 14px; font-weight: 500; color: var(--green); }
-.period-project span::after { content: ' ›'; }
+.period-links { display: flex; align-items: center; gap: 8px 18px; }
+.period-links a { display: flex; align-items: center; min-height: 44px; padding-block: 6px; text-decoration: none; }
+.period-course { color: var(--ink); font-size: clamp(18px, 2vw, 23px); line-height: 1.35; font-weight: 650; }
+.period-project { flex: none; font-size: 14px; font-weight: 500; color: var(--green); }
+.period-project::after { content: ' ›'; margin-inline-start: 4px; }
 .period-tabs { display: flex; gap: 36px; margin-block: 10px 24px; border-bottom: 1px solid var(--line); }
 .period-tabs a { font-size: 16px; text-align: center; text-decoration: none; min-width: 44px; color: var(--muted); padding-block: 10px; border-bottom: 3px solid transparent; }
 .period-tabs a[aria-current] { color: var(--green); font-weight: 700; border-color: currentColor; }
@@ -39,7 +41,7 @@ body.teacher-site {
 @media (max-width: 820px) {
   .teacher-bar { padding-inline: 16px; min-height: 46px; }
   .teacher-site :is(.collaborative-main, .admin-page) { padding: 12px 16px 48px; }
-  .period-project { width: 100%; justify-content: space-between; column-gap: 12px; }
+  .period-links { justify-content: space-between; column-gap: 12px; }
   .period-tabs { margin-block: 5px 16px; gap: 0; }
   .period-tabs a { flex: 1; }
 }

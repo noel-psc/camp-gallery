@@ -171,6 +171,12 @@ func TestCollaborativeScenario04DraftPublishWithdrawAndSnapshots(t *testing.T) {
 	if !strings.Contains(editor, "第1组公开版v1") || !strings.Contains(editor, "第1组未发布草稿v2") || !strings.Contains(editor, "已发布第1版") {
 		t.Fatal("the editor must distinguish the shared publication from the later draft")
 	}
+	for _, suffix := range []string{"", "/station/1", "/works"} {
+		class := s.get(t, fmt.Sprintf("/admin/sessions/collaborative/%d", camp.ID)+suffix, 200)
+		if !strings.Contains(class, "第1组公开版v1") || strings.Contains(class, "第1组未发布草稿v2") || strings.Contains(class, students[0].Token) || strings.Contains(class, students[0].Name) {
+			t.Errorf("class view %q must show only the published version", suffix)
+		}
+	}
 	pubPage := s.get(t, "/c/"+camp.ShareToken+"/station/1", 200)
 	if !strings.Contains(pubPage, "第1组公开版v1") || strings.Contains(pubPage, "第1组未发布草稿v2") {
 		t.Fatal("saving draft leaked into public page")
