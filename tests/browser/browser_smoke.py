@@ -464,7 +464,7 @@ def check_low_angle(page, touch):
         expect(stage).to_have_attribute('data-orbit', 'true', timeout=15000)
         assert abs(page.evaluate('window.CollaborativeMap3D.getView().direction[1]') - start['direction'][1]) > .1
         assert stage.get_attribute('data-level') == '3'
-        return int(stage.get_attribute('data-triangles'))
+        return canvas.screenshot()
     if touch:
         page.click('#collaborative-touch-orbit')
         session = page.context.new_cdp_session(page)
@@ -484,7 +484,15 @@ def check_low_angle(page, touch):
     expect(stage).to_have_attribute('data-orbit', 'false', timeout=15000)
     expect(stage).to_have_attribute('data-settled', 'true', timeout=45000)
     assert canvas.evaluate('el=>el.width') == full_width
-    assert 0 < held < int(stage.get_attribute('data-triangles')) / 2
+    # New distant tiles can arrive on release. At the same camera angle,
+    # the already loaded foreground must retain its shape and lighting.
+    from io import BytesIO
+    from PIL import Image, ImageChops
+    before = Image.open(BytesIO(held)).convert('RGB')
+    after = Image.open(BytesIO(canvas.screenshot())).convert('RGB')
+    w, h = before.size
+    diff = ImageChops.difference(before, after).crop((w//4, 2*h//3, 3*w//4, h-10)).convert('L')
+    assert sum(diff.histogram()[8:]) < diff.width * diff.height * .01, 'foreground changed on release'
     end = view(page)
     assert end['direction'][1] < .40 and abs(end['distance']-start['distance']) < .001
     expect(stage).to_have_attribute('data-level', '3')

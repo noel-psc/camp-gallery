@@ -1,9 +1,9 @@
 import * as THREE from './vendor/three.module.min.mjs';
 import terrainLegs from './collaborative-path.mjs?v=1';
 import { OrbitControls } from './vendor/OrbitControls.mjs';
-import { streamTerrain, reliefScale } from './collaborative-detail.mjs?v=10';
-import { orbitMesh, terrainGrid } from './collaborative-lod.mjs?v=9';
-import { streamPyramid } from './collaborative-pyramid.mjs?v=15';
+import { streamTerrain, reliefScale } from './collaborative-detail.mjs?v=11';
+import { clipTerrainRows, terrainGrid } from './collaborative-lod.mjs?v=10';
+import { streamPyramid } from './collaborative-pyramid.mjs?v=16';
 import { BBOX, WORLD_W, WORLD_D, clamp, parseDemBinary, resolveTerrain, sampleFloatGrid } from './collaborative-terrain.mjs?v=5';
 
 // WGS84 locality references, not historic building or crossing coordinates.
@@ -538,12 +538,20 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
   const routeProjection = new THREE.Matrix4();
   const projected = new THREE.Vector3();
   let arrowsDirty = true;
-  function updateRouteRange() {
+  function updateDrawRanges() {
     camera.updateMatrixWorld();
     surface.updateMatrix();
+    routeProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(surface.matrix);
+    routeFrustum.setFromProjectionMatrix(routeProjection);
+    // The light can see terrain outside the camera. Keep the full shadow caster
+    // for shadow updates, and clip only the colour pass on subsequent frames.
+    if (terrainMesh.visible) {
+      if (renderer.shadowMap.needsUpdate) terrainGeo.setDrawRange(0, Infinity);
+      else clipTerrainRows(terrainGeo, cols, rows, routeFrustum.planes);
+    }
+    if (routeIndex) tiles.clipToView(routeFrustum.planes);
     routeMesh.updateMatrix();
-    routeProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
-      .multiply(surface.matrix).multiply(routeMesh.matrix);
+    routeProjection.multiply(routeMesh.matrix);
     routeFrustum.setFromProjectionMatrix(routeProjection);
     let first = 0, last = sections.length-1;
     while (first<=last && !routeFrustum.intersectsBox(sections[first])) first++;
@@ -728,8 +736,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
   });
 
   let rafId = 0, disposed = false, inViewport = true, contextLost = false;
-  let redraw = true, simplified = false;
-  let cameraChanged = false, previousInput = false;
+  let redraw = true;
   function invalidate() {
     redraw = true;
     scheduleRAF();
@@ -1009,6 +1016,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     if (rotating) {
       rotating = false;
       tiles.setOrbit(false);
+      redraw = true;
     }
     scheduleRAF();
   });
@@ -1118,7 +1126,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
   controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN };
 
   controls.addEventListener('change', () => {
-    cameraChanged = arrowsDirty = true;
+    arrowsDirty = true;
     invalidate();
   });
   const ro = new ResizeObserver(() => {
@@ -1232,7 +1240,6 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     rafId = 0;
     if (disposed || contextLost || document.hidden || !inViewport) return;
     const dt = Math.min(clock.getDelta(), 0.08);
-    const input = cameraChanged;
 
     if (tour && !tour.paused && !tween) followTour(dt);
     if (tween && !tour?.paused) {
@@ -1259,30 +1266,22 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
       const follow = 1 - THREE.MathUtils.smoothstep(distance, 3, 6);
       const delta = (ground(target.x, target.z) - target.y) * follow;
       following = Math.abs(delta) > 1e-6;
-      if (following) target.y += delta * Math.min(1, dt * 10);
+      if (following) {
+        target.y += delta * Math.min(1, dt * 10);
+        // At close range a height change below OrbitControls' notification
+        // threshold can still shift the image several pixels.
+        arrowsDirty = redraw = true;
+      }
     }
     camera.position.add(target).sub(tmpVec);
     controls.update();
-    // OrbitControls also emits change when a newly loaded DEM lifts the
-    // camera. Only changes between frames count as navigation input.
-    cameraChanged = false;
     if (routeIndex && interacting && !rotating && gestureDirection.angleTo(camera.quaternion)>.001) {
       rotating = true;
       tiles.setOrbit(true);
     }
     const changed = tiles.update(camera, target, distance, dt, cloudMode, contourGroup.visible, interacting);
-    // Keep a lighter mesh through a drag or flight. A tap or an isolated
-    // wheel/button step can draw the final geometry directly.
-    const fast = moving === 'true' || (interacting && (input || simplified)) || (input && previousInput);
-    previousInput = input;
-    if (input || fast || following || changed || tiles.needsFrame) scheduleRAF();
+    if (moving === 'true' || following || changed || tiles.needsFrame) scheduleRAF();
     if (tiles.waitingForCoverage) return;
-    if (fast !== simplified) {
-      simplified = fast;
-      if (routeIndex) tiles.setMotion(fast);
-      redraw = true;
-    }
-    if (!routeIndex) orbitMesh(base,fast && !tiles.hasDetails);
     const scale = Math.min(1, distance / 19);
     if (changed || Math.abs(scale - lastScale) > 0.0001) {
       updateLayers(scale, changed);
@@ -1291,10 +1290,9 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     if (!redraw && !renderer.shadowMap.needsUpdate) return;
     redraw = false;
 
-    if (arrowsDirty) updateRouteRange();
+    if (arrowsDirty || renderer.shadowMap.needsUpdate) updateDrawRanges();
     renderer.render(scene, camera);
-    if (routeIndex && (changed || container.dataset.orbit !== String(rotating) || container.dataset.motion !== String(fast))) {
-      container.dataset.motion = String(fast);
+    if (routeIndex && (changed || container.dataset.orbit !== String(rotating))) {
       container.dataset.orbit = String(rotating);
       container.dataset.triangles = String(renderer.info.render.triangles);
     }
@@ -1383,7 +1381,6 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     destroy() {
       disposed = true;
       tiles.dispose();
-      if (!routeIndex) base.orbit?.dispose();
       slider.removeEventListener('input', updateRelief);
       quality.removeEventListener('change', updateQuality);
       detailBtn.removeEventListener('click', toggleDetail);

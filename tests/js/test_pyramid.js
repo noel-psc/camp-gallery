@@ -298,9 +298,8 @@ test('turning through uncovered terrain keeps drawing the resident survey withou
   const height = stream.heightAt(focus.x,focus.z,0);
   const initial = requests;
   const near = surface.children.slice();
-  const original = near[0].geometry;
+  const original = near.map(mesh => mesh.geometry);
   stream.setOrbit(true);
-  assert.notEqual(near[0].geometry,original);
   for (let i=0;i<=12;i++) {
     camera.position.setFromSphericalCoords(.16,1.19,i*Math.PI/6).add(focus);
     camera.lookAt(focus);
@@ -308,7 +307,7 @@ test('turning through uncovered terrain keeps drawing the resident survey withou
     assert.equal(stream.waitingForCoverage,false);
     assert.equal(requests,initial);
     assert.equal(stream.heightAt(focus.x,focus.z,0),height);
-    assert.ok(near.every(m=>surface.children.includes(m)));
+    assert.ok(near.every((mesh,i)=>surface.children.includes(mesh) && mesh.geometry===original[i]));
   }
   assert.ok(base.mesh.visible && base.mesh.geometry.drawRange.count>0);
   stream.setOrbit(false);
@@ -318,8 +317,7 @@ test('turning through uncovered terrain keeps drawing the resident survey withou
   assert.equal(stage.dataset.level,'3');
   assert.equal(stream.heightAt(focus.x,focus.z,0),height);
   assert.ok(surface.children.includes(near[0]));
-  assert.equal(near[0].geometry,original);
-  assert.ok(surface.children.some(m=>Number.isFinite(m.geometry.drawRange.count)), 'distant mesh stayed full density');
+  assert.equal(near[0].geometry,original[0]);
 });
 
 test('fine terrain cuts its parent and meets the parent edge without flattening the interior', async () => {
@@ -361,7 +359,7 @@ test('fine terrain cuts its parent and meets the parent edge without flattening 
 });
 
 test('zooming out restores lit terrain even if the parent was stitched under a finer survey', async () => {
-  const {assemble,orbitMesh} = await import('../../web/static/collaborative-lod.mjs');
+  const {assemble} = await import('../../web/static/collaborative-lod.mjs');
   const {meshTile} = await pyramid;
   const {region} = await grid;
   const {MeshStandardMaterial,PlaneGeometry} = await three;
@@ -377,12 +375,10 @@ test('zooming out restores lit terrain even if the parent was stitched under a f
   const parent = tile('2/66/49'), child = tile('3/132/98');
   const shown = new Map([[parent.bounds.id,parent],[child.bounds.id,child]]);
   assemble(shown,base,true);
-  orbitMesh(parent,true);
   parent.update(false,false);
   assert.equal(parent.mesh.geometry.attributes.color.count,parent.heights.length);
   shown.delete(child.bounds.id);
   assemble(shown,base,true);
-  orbitMesh(parent,false);
   const geometry = parent.mesh.geometry;
   const restored = geometry.attributes.normal.array.slice();
   geometry.computeVertexNormals();
@@ -393,41 +389,27 @@ test('zooming out restores lit terrain even if the parent was stitched under a f
   parent.dispose(); child.dispose(); base.geometry.dispose(); base.reliefMat.dispose();
 });
 
-test('orbit strips preserve every rim post, exclude child footprints and restore the full survey', async () => {
-  const {orbitMesh} = await import('../../web/static/collaborative-lod.mjs');
-  const {coverPatch} = await import('../../web/static/collaborative-detail.mjs');
-  const {PlaneGeometry,Mesh} = await three;
-  for (const [width,height,level,cut] of [[639,447,0,24],[264,264,1,44],[208,208,2,104],[312,312,3,0]]) {
-    const geometry = new PlaneGeometry(1,1,width,height);
-    const mesh = new Mesh(geometry);
-    const tile = {cols:width+1,rows:height+1,geometry,mesh,bounds:{level}};
-    const rect = {c0:0,r0:0,c1:cut,r1:cut};
-    for (const covered of [true,false]) {
-      if (cut) coverPatch(geometry,tile.cols,rect,covered);
-      orbitMesh(tile,true);
-      const {index,drawRange} = mesh.geometry;
-      assert.ok(drawRange.count <= index.count && drawRange.count < geometry.index.count*.3);
-      const rim = new Set();
-      let area = 0;
-      for (let i=0;i<drawRange.count;i+=3) {
-        const a=index.array[i], b=index.array[i+1], c=index.array[i+2];
-        const ax=a%tile.cols, ay=Math.floor(a/tile.cols);
-        const bx=b%tile.cols, by=Math.floor(b/tile.cols);
-        const cx=c%tile.cols, cy=Math.floor(c/tile.cols);
-        const twice=(by-ay)*(cx-ax)-(bx-ax)*(cy-ay);
-        assert.ok(twice>0);
-        if (covered) assert.ok(ax+bx+cx>=3*cut || ay+by+cy>=3*cut);
-        area+=twice/2;
-        rim.add(a);rim.add(b);rim.add(c);
-      }
-      assert.equal(area,width*height-(covered ? cut*cut : 0));
-      for(let y=0;y<=height;y++) assert.ok(rim.has(y*tile.cols+width));
-      if (covered) for(let x=0;x<cut;x++) assert.ok(rim.has(cut*tile.cols+x));
-      orbitMesh(tile,false);
-      assert.equal(mesh.geometry,geometry);
-    }
-    tile.orbit.dispose();geometry.dispose();mesh.material.dispose();
-  }
+test('clipping keeps visible peaks and the native grid, including rows at the edge of the camera', async () => {
+  const {terrainGrid,clipTerrainRows} = await import('../../web/static/collaborative-lod.mjs');
+  const {Plane,Vector3} = await three;
+  const cols = 17, rows = 33, stride = 6*(cols-1);
+  const heights = new Float32Array(cols*rows);
+  heights[cols*14+8] = 2;
+  const geo = terrainGrid(cols,rows,heights);
+  const original = geo.index.array.slice();
+  const clip = (...planes) => clipTerrainRows(geo,cols,rows,planes);
+  const cap = new Plane(new Vector3(0,0,-1),1);
+  const slope = new Plane(new Vector3(0,1,1),0);
+  clip(cap,slope);
+  const {start,count} = geo.drawRange;
+  assert.ok(start>0 && start+count<original.length);
+  assert.ok(start<=13*stride && start+count>=18*stride,'lost a peak or a neighbouring face');
+  assert.deepEqual(geo.index.array,original);
+  clip(new Plane(new Vector3(1,0,0),-15));
+  assert.equal(geo.drawRange.count,0);
+  clip(new Plane(new Vector3(1,0,0),15));
+  assert.deepEqual(geo.drawRange,{start:0,count:original.length});
+  geo.dispose();
 });
 
 test('LRU cache protects recent hits without retaining excess downloads', async () => {

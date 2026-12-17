@@ -1,6 +1,6 @@
 import { across, down } from './collaborative-grid.mjs?v=4';
 import { WORLD_W, WORLD_D, HEIGHT_SCALE, sampleHypsometricRGB, sampleFloatGrid } from './collaborative-terrain.mjs?v=5';
-import { coverPatch } from './collaborative-detail.mjs?v=10';
+import { coverPatch } from './collaborative-detail.mjs?v=11';
 import { BufferAttribute, BufferGeometry, Color } from './vendor/three.module.min.mjs';
 
 const world = { level:0, c0:0, r0:0, c1:across, r1:down };
@@ -72,59 +72,27 @@ export function terrainGrid(cols, rows, heights, b = world) {
   return geometry;
 }
 
-// Only the triangle list changes during orbit. Share positions, normals and
-// UVs; never build a second elevation field or change the imagery survey.
-function orbitGeometry(tile) {
-  const source = tile.geometry;
-  const cols = tile.cols ?? tile.bounds.samples, rows = tile.rows ?? cols;
-  // L2 quadrants span 104 cells; other survey cutouts can start every
-  // four cells. Never step across an edge of a finer child.
-  const step = tile.bounds?.level === 2 ? 8 : 4;
-  const w = cols-1, h = rows-1;
-  const count = Math.ceil(w/step)*Math.ceil(h/step);
-  let geo = tile.orbit;
-  if (!geo) {
-    geo = tile.orbit = new BufferGeometry();
-    for (const [name,attr] of Object.entries(source.attributes)) geo.setAttribute(name,attr);
-    // Boundary cells fan out to every original post, including cutouts.
-    const capacity = 2*count + 4*(w+h) + 4*step*Math.ceil((w+h)/step)*6;
-    geo.setIndex(new BufferAttribute(new Uint32Array(3*capacity),1));
+// Grid indices are contiguous by row. Retain every triangle in a row that
+// could enter the frustum, including peaks above a hidden valley floor.
+export function clipTerrainRows(geometry, cols, rows, planes) {
+  if (!geometry.boundingBox) geometry.computeBoundingBox();
+  const { min, max } = geometry.boundingBox;
+  // Grids are rotated -90° about X: grid (x, y, height) → surface (x, height, -y).
+  let first = -max.y, last = -min.y;
+  for (const { normal: n, constant } of planes) {
+    // For each plane, use the most permissive X and elevation in the survey.
+    const d = constant + n.x * (n.x > 0 ? max.x : min.x) + n.y * (n.y > 0 ? max.z : min.z);
+    if (n.z > 0) first = Math.max(first, -d / n.z);
+    else if (n.z < 0) last = Math.min(last, -d / n.z);
+    else if (d < 0) return geometry.setDrawRange(0, 0);
   }
-  geo.boundingSphere = source.boundingSphere;
-  if (tile.orbitVersion === source.index.version) return geo;
-  const full = source.index.array, out = geo.index.array;
-  const missing = (x,y)=>x<0 || x>=w || y<0 || y>=h || full[6*(y*w+x)+1]===0;
-  let offset = 0;
-  function triangle(a,b,c) {
-    out[offset++]=a; out[offset++]=b; out[offset++]=c;
-  }
-  // All nested survey footprints are multiples of four cells, including
-  // L1→L3. The last clipped world row and column are three cells wide.
-  for (let y=0;y<h;y+=step) for (let x=0;x<w;x+=step) {
-    if (missing(x,y)) continue;
-    const dx = Math.min(step,w-x), dy = Math.min(step,h-y);
-    const a=y*cols+x, b=a+dy*cols, c=b+dx, d=a+dx;
-    const left=missing(x-1,y), bottom=missing(x,y+dy);
-    const right=missing(x+dx,y), top=missing(x,y-1);
-    if (!(left || bottom || right || top)) {
-      triangle(a,b,d); triangle(b,c,d);
-      continue;
-    }
-    const mid = a+Math.floor(dy/2)*cols+Math.floor(dx/2);
-    for (let i=a, s=left?cols:dy*cols;i<b;i+=s) triangle(mid,i,i+s);
-    for (let i=b, s=bottom?1:dx;i<c;i+=s) triangle(mid,i,i+s);
-    for (let i=c, s=right?cols:dy*cols;i>d;i-=s) triangle(mid,i,i-s);
-    for (let i=d, s=top?1:dx;i>a;i-=s) triangle(mid,i,i-s);
-  }
-  geo.setDrawRange(0,offset);
-  geo.index.needsUpdate=true;
-  tile.orbitVersion=source.index.version;
-  return geo;
-}
-
-export function orbitMesh(tile, rotating) {
-  if (!tile.geometry) return;
-  tile.mesh.geometry = rotating && tile.mesh.visible ? orbitGeometry(tile) : tile.geometry;
+  if (first > last) return geometry.setDrawRange(0, 0);
+  // A stitched border post may move by half a row to meet a coarse knot.
+  const scale = (rows - 1) / (max.y - min.y);
+  const start = Math.max(0, Math.floor((first + max.y) * scale) - 1);
+  const end = Math.min(rows - 1, Math.ceil((last + max.y) * scale) + 1);
+  const rowSize = 6 * (cols - 1);
+  geometry.setDrawRange(start * rowSize, (end - start) * rowSize);
 }
 
 // A parent may keep three quadrants while the fourth is refined. Cut the
@@ -231,7 +199,7 @@ function stitch(tile, adjacent) {
   for (const attr of [position,uv,edge]) attr.needsUpdate = true;
   if (color) color.needsUpdate = true;
   gridNormals(geometry,b.samples,b.samples,band+1);
-  geometry.boundingSphere = null;
+  geometry.boundingBox = geometry.boundingSphere = null;
 }
 
 export function assemble(active, base, showBase) {

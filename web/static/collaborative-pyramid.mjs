@@ -2,7 +2,7 @@ import * as THREE from './vendor/three.module.min.mjs';
 import { WORLD_W, WORLD_D, HEIGHT_SCALE, parseDemBinary, terrainColors } from './collaborative-terrain.mjs?v=5';
 import { across, down, atCell, region } from './collaborative-grid.mjs?v=4';
 import { readElevation, storeElevation } from './collaborative-elevation-cache.mjs?v=1';
-import { assemble, tileAt, orbitMesh, terrainGrid } from './collaborative-lod.mjs?v=9';
+import { assemble, tileAt, clipTerrainRows, terrainGrid } from './collaborative-lod.mjs?v=10';
 
 const routeVersion = 'route-v1';
 const stepX = WORLD_W / across, stepZ = WORLD_D / down;
@@ -169,7 +169,6 @@ export function meshTile(b, data, base) {
       if (!cloud && !geo.attributes.color) {
         const colors = new THREE.BufferAttribute(terrainColors(dem.grid,null,heights),3);
         geo.setAttribute('color',colors);
-        this.orbit?.setAttribute('color',colors);
       }
       mesh.material = cloud ? photo : relief;
       lines.value = contours ? 1 : 0;
@@ -182,7 +181,7 @@ export function meshTile(b, data, base) {
       return f+g <= 1 ? heights[a]*(1-f-g)+heights[a+1]*f+heights[a+b.samples]*g
         : heights[a+b.samples+1]*(f+g-1)+heights[a+1]*(1-g)+heights[a+b.samples]*(1-f);
     },
-    dispose() { this.orbit?.dispose(); geo.dispose(); relief.dispose(); photo?.map.dispose(); photo?.dispose(); },
+    dispose() { geo.dispose(); relief.dispose(); photo?.map.dispose(); photo?.dispose(); },
   };
 }
 
@@ -226,20 +225,11 @@ export function streamPyramid(ids, base, surface, stage, status, mobile, wake) {
   let lastY, covered = true, lastPlan = -1;
   const inflight = new Map();
   let owners = [], dirty = false, lastCommit = 0, shownCloud = false;
-  let rotating = false, movingMesh = false;
+  let rotating = false;
   let limit = null;
   function describe() {
     const {name,image,elevation} = levels[level];
     status.textContent = `中心：${name} · ${cloud ? '影像约 '+image+' 米/像素 · ' : ''}高程约 ${elevation} 米/格`;
-  }
-  function drawMode(orbit) {
-    rotating = orbit;
-    // The cut-out backdrop is already stitched. Reveal it before turning so
-    // newly exposed ground can draw without waiting for a single network byte.
-    if (orbit && base.geometry) base.mesh.visible = true;
-    const fast = orbit || movingMesh;
-    orbitMesh(base,fast || active.size>0);
-    for (const tile of active.values()) orbitMesh(tile,fast || tile.bounds.level<level);
   }
   const matrix = new THREE.Matrix4(), frustum = new THREE.Frustum();
   let perimeter = [];
@@ -415,10 +405,9 @@ export function streamPyramid(ids, base, surface, stage, status, mobile, wake) {
     active = next;
     // Prepare the outer seam at commit time, never in the pointer-move loop.
     owners = assemble(active,base,true);
-    base.mesh.visible = background || !complete;
+    base.mesh.visible = background || !complete || rotating;
     perimeter = base.mesh.visible ? [] : border();
     level = focusTile(focus)?.bounds.level ?? 0;
-    drawMode(rotating);
     covered = true;
     if (complete) pending = null;
     lastCommit = elapsed;
@@ -442,12 +431,16 @@ export function streamPyramid(ids, base, surface, stage, status, mobile, wake) {
     // Keep the last frame across a jump until the new focus is available.
     get waitingForCoverage() { return !covered; },
     get needsFrame() { return stage.dataset.settled !== 'true'; },
-    setMotion(value) {
-      movingMesh = value;
-      drawMode(rotating);
+    clipToView(planes) {
+      for (const { geometry, bounds } of active.values()) {
+        clipTerrainRows(geometry, bounds.samples, bounds.samples, planes);
+      }
     },
     setOrbit(orbit) {
-      if (rotating!==orbit) drawMode(orbit);
+      rotating = orbit;
+      // The stationary survey already has a stitched backdrop. Reveal it
+      // while turning without changing any of the resident meshes.
+      if (orbit) base.mesh.visible = true;
     },
     update(camera, focus, distance, dt, satellite, lines, interacting = false) {
       elapsed += dt;
@@ -534,8 +527,6 @@ export function streamPyramid(ids, base, surface, stage, status, mobile, wake) {
         tile.dispose();
       }
       active.clear();
-      orbitMesh(base,false);
-      base.orbit?.dispose();
       owners = assemble(active,base,true);
     },
   };

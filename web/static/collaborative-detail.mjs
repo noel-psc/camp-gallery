@@ -273,7 +273,6 @@ export function streamTerrain(stations, base, surface, stage, status) {
       allowDetail = value !== 0;
       if (!allowDetail) for (const [b, slot] of active) release(b,slot);
     },
-    get hasDetails() { return active.size !== 0; },
     get needsFrame() { return animating; },
     update(camera, focus, distance, dt, cloud, contours) {
       if (allowDetail && distance < 5) {
