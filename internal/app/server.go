@@ -197,7 +197,7 @@ func NewApp(c config.Config, logger *slog.Logger) (*App, error) {
 		a.Close()
 		return nil, err
 	}
-	a.mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
+	a.mux.Handle("GET /static/", http.StripPrefix("/static/", staticHandler(static, a.assetHashes)))
 	a.mux.HandleFunc("GET /{$}", a.home)
 	a.mux.HandleFunc("GET /healthz", a.health)
 	a.mux.HandleFunc("GET /s/{token}", a.space)
