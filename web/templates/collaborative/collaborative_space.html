@@ -4,19 +4,14 @@
 <section class="collaborative-panel collaborative-mb collaborative-space{{if .Editable}} collaborative-space-editable{{end}}">
   <div class="collaborative-space-task">
     <h1>{{.Student.Name}}的个人空间</h1>
-    <p><strong>{{.Group.Name}}</strong>　{{.Student.ClassName}}　编号 {{.Student.StudentCode}}</p>
-    {{if .SessionTask}}<p class="camp-task-text"><strong>{{if and .Editable .Campaign.GroupsOnly}}今天的任务{{else}}本期任务{{end}}：</strong>{{.SessionTask}}</p>{{end}}
+    <p class="camp-identity"><strong>{{.Group.Name}}</strong><span>{{.Student.ClassName}}</span><span>编号 {{.Student.StudentCode}}</span></p>
     {{if not .Campaign.GroupsOnly}}
-    <div class="collaborative-space-station">
-      <span>第{{.Station.HistoryOrder}}站</span>
-      <h2>{{.Station.Name}}</h2>
-    </div>
-    {{if .Station.TaskSummary}}
-      <p class="camp-task-text"><strong>{{if .Editable}}今天的任务{{else}}本站任务{{end}}：</strong>{{.Station.TaskSummary}}</p>
+      <h2 class="collaborative-space-station"><span>第{{.Station.HistoryOrder}}站</span> {{.Station.Name}}</h2>
+      {{if .Station.TaskSummary}}<p class="camp-task-text"><strong>{{if .Editable}}今天的任务{{else}}本站任务{{end}}</strong> {{.Station.TaskSummary}}</p>{{end}}
     {{end}}
-    {{end}}
+    {{if .SessionTask}}<p class="camp-task-text"><strong>{{if and .Editable (or .Campaign.GroupsOnly (not .Station.TaskSummary))}}今天的任务{{else}}本期任务{{end}}</strong> {{.SessionTask}}</p>{{end}}
     {{if and .Editable (not .SessionTask) (or .Campaign.GroupsOnly (not .Station.TaskSummary))}}<p>请问老师今天要交什么。</p>{{end}}
-    <p class="collaborative-space-deadline">{{if not .Editable}}<strong>{{.Campaign.StatusLabel .Now}}，现在只能看作品。</strong><br>{{end}}提交截止：{{.Campaign.DeadlineLabel}}</p>
+    <p class="collaborative-space-deadline">{{if not .Editable}}<strong>{{.Campaign.StatusLabel .Now}}</strong>，仍可查看和下载作品。<br>{{end}}提交截止 <strong>{{.Campaign.DeadlineLabel}}</strong></p>
     <p class="collaborative-meta">个人码只给你和家长用，不要转发本页。分享作品请用<a href="{{.SharePath}}">全班公开成果页</a>。</p>
   </div>
   {{if .Editable}}
@@ -36,7 +31,12 @@
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     <input type="hidden" name="request_id" value="{{.RequestID}}">
     <fieldset>
-    <div class="collaborative-space-actions">
+    <div class="camp-submit-heading">
+      <h2>{{if .Assets}}再交作品{{else}}交作品{{end}}</h2>
+      {{if .Assets}}<a class="collaborative-btn collaborative-btn-soft" href="#my-works">查看已交的 {{len .Assets}} 件作品</a>{{end}}
+    </div>
+    <p class="camp-submit-hint">照片、视频、Word 文档和感想都能单独交。</p>
+    <div class="collaborative-space-actions camp-pickers">
       <label for="collaborative-work-photo">拍照<input id="collaborative-work-photo" type="file" name="files" accept="image/*" capture="environment" data-collaborative-camera></label>
       <label for="collaborative-work-files">选文件<input id="collaborative-work-files" type="file" name="files" multiple accept="{{$limits.Accept}}"></label>
     </div>
@@ -66,18 +66,22 @@
   {{end}}
 </section>
 
-<section class="collaborative-space-works" data-max-text-chars="{{.Campaign.MaxTextChars}}">
-  <h2>我的作品（{{len .Assets}}）</h2>
-
+<section id="my-works" class="collaborative-space-works" data-max-text-chars="{{.Campaign.MaxTextChars}}">
+  <h2>我的作品</h2>
   {{if not .Assets}}
-    <p>还没有作品。{{if .Editable}}照片、视频、文档和感想都可以单独交。{{else}}如需补交，请联系老师。{{end}}</p>
+    <p>{{if .Editable}}还没交作品。交给老师后，作品会出现在这里，不会自动公开。{{else}}还没交作品。如需补交，请联系老师。{{end}}</p>
   {{else}}
+    <p class="camp-received">老师已收到 {{len .Assets}} 件</p>
     <p>只有标着“已入选公开成果”的作品才会在全班展示。</p>
     <details class="collaborative-space-rules"><summary>在微信里怎么保存作品？</summary>点开图片后长按保存。视频无法下载时，请点微信右上角，在浏览器中打开。</details>
     <div data-work-filter></div>
     <div class="collaborative-media-grid">
       {{range .Assets}}
       <article class="collaborative-media-item" {{if .IsPublished}}data-published{{end}}>
+        <header>
+          <h3>{{.Title}}</h3>
+          {{if .IsPublished}}<span class="collaborative-badge collaborative-badge-green">已入选公开成果</span>{{else}}<span class="collaborative-badge collaborative-badge-muted">老师已收到</span>{{end}}
+        </header>
         {{if eq .Kind "image"}}
           <a href="/m/{{$.Student.Token}}/media/{{.ID}}?v={{.Filename}}" data-lightbox-src="/m/{{$.Student.Token}}/media/{{.ID}}?v={{.Filename}}" data-lightbox-caption="{{.Title}}">
             <img src="/m/{{$.Student.Token}}/media/{{.ID}}?v={{.Filename}}&size=preview" srcset="/m/{{$.Student.Token}}/media/{{.ID}}?v={{.Filename}}&size=preview 480w, /m/{{$.Student.Token}}/media/{{.ID}}?v={{.Filename}}&size=medium 1280w" sizes="(max-width: 720px) 100vw, 480px" alt="{{.Title}}" loading="lazy">
@@ -85,23 +89,19 @@
         {{else if eq .Kind "video"}}
           <video controls preload="metadata" playsinline data-collaborative-video src="/m/{{$.Student.Token}}/media/{{.ID}}?v={{.Filename}}" aria-label="{{.Title}}"></video>
           <div class="collaborative-flash collaborative-flash-warn video-fallback-tip" hidden>
-            该视频编码在当前浏览器可能无法播放，请 <a href="/m/{{$.Student.Token}}/media/{{.ID}}?v={{.Filename}}&download=1">下载查看</a>
+            这里播不了这段视频，请下载原文件后打开。
           </div>
         {{else if eq .Kind "doc"}}
-          <div class="collaborative-note-card">{{.OriginalName}}<br><a class="collaborative-link" href="/m/{{$.Student.Token}}/media/{{.ID}}?v={{.Filename}}&download=1">下载 DOCX</a></div>
+          <div class="collaborative-note-card">Word 文档{{if ne .OriginalName .Title}}<br>{{.OriginalName}}{{end}}</div>
         {{else}}
           <div class="collaborative-note-card">{{.Body}}</div>
         {{end}}
 
-        <div>
-          <strong>{{.Title}}</strong>
-          <div class="collaborative-meta">{{.SourceLabel}} · {{dateLabel .CreatedAt}}</div>
-          <div class="collaborative-row-gap">
-            {{if .IsPublished}}<span class="collaborative-badge collaborative-badge-green">已入选公开成果</span>{{else}}<span class="collaborative-badge collaborative-badge-muted">老师已收到</span>{{end}}
-            {{if and (ne .Kind "note") (ne .Kind "doc")}}
-              <a class="collaborative-link" href="/m/{{$.Student.Token}}/media/{{.ID}}?v={{.Filename}}&download=1">下载原文件</a>
-            {{end}}
-          </div>
+        <div class="camp-work-meta">
+          <span class="collaborative-meta">{{.SourceLabel}} · {{dateLabel .CreatedAt}}</span>
+          {{if ne .Kind "note"}}
+            <a class="collaborative-btn collaborative-btn-soft" href="/m/{{$.Student.Token}}/media/{{.ID}}?v={{.Filename}}&download=1">{{if eq .Kind "doc"}}下载 DOCX{{else}}下载原文件{{end}}</a>
+          {{end}}
         </div>
 
         {{if $.Editable}}

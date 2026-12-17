@@ -6,6 +6,8 @@ from jsonschema import validate
 
 from playwright.sync_api import expect
 
+from browser_exhibit import fixtures
+
 
 PNG = b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=')
 
@@ -41,7 +43,7 @@ def check_upload(browser, base, password):
     expect(task).to_contain_text('2099年')
     expect(task.locator('a')).to_have_count(1)
     assert task.locator('a').get_attribute('href').startswith('/c/')
-    for width, height in [(360, 800), (390, 844), (430, 932), (844, 390), (1280, 840)]:
+    for width, height in [(320, 740), (360, 800), (390, 844), (430, 932), (844, 390), (1360, 840)]:
         student.set_viewport_size({'width': width, 'height': height})
         assert student.evaluate('document.documentElement.scrollWidth <= innerWidth')
         if width < height:
@@ -63,6 +65,24 @@ def check_upload(browser, base, password):
             route.continue_()
 
     student.route('**/m/*/upload', lose_note_response)
+    name, mime, data = next(item for item in fixtures(student) if item[1].startswith('video/'))
+    student.set_input_files('#collaborative-work-files', {'name': name, 'mimeType': mime, 'buffer': data})
+    preview = student.locator('[data-upload-files] video')
+    expect(preview).to_be_visible()
+    expect(preview).to_have_js_property('controls', True)
+    expect(preview).to_have_js_property('autoplay', False)
+    expect(preview).to_have_js_property('paused', True)
+    assert preview.get_attribute('src').startswith('blob:')
+    preview.evaluate('v => v.play()')
+    expect(preview).to_have_js_property('paused', False)
+    student.get_by_role('button', name=f'移除 {name}').click()
+    expect(preview).to_have_count(0)
+    student.set_input_files('#collaborative-work-files', {'name': '打不开.mp4', 'mimeType': 'video/mp4', 'buffer': b'broken'})
+    expect(student.locator('[data-upload-files]')).to_contain_text('这里播不了这段视频')
+    student.get_by_role('button', name='移除 打不开.mp4').click()
+    expect(student.locator('[data-upload-files]')).to_be_hidden()
+    assert not sent
+
     photo = {'name': '现场.png', 'mimeType': 'image/png', 'buffer': PNG}
     student.set_input_files('#collaborative-work-photo', photo)
     student.set_input_files('#collaborative-work-files', {**photo, 'name': '副本.png'})
@@ -75,6 +95,7 @@ def check_upload(browser, base, password):
     assert student.evaluate("!window.dispatchEvent(new Event('beforeunload', {cancelable: true}))")
     student.get_by_role('button', name='交给老师').click()
     expect(student.locator('[data-collaborative-detail]')).to_contain_text('网络连接中断')
+    expect(student.locator('[data-collaborative-status]')).to_contain_text('老师已收到 1 项，还有 1 项没传上去')
     expect(student.locator('[data-collaborative-preview-list]')).to_contain_text('已保存')
     expect(student.locator('[data-collaborative-retry-failed]')).to_have_text('重传感想')
     student.locator('[data-collaborative-retry-failed]').click()
@@ -167,9 +188,24 @@ def check_upload(browser, base, password):
 
 
 def check_proxy(page, base, photo):
-    page.set_viewport_size({'width': 360, 'height': 800})
+    page.set_viewport_size({'width': 320, 'height': 800})
     upload = base + '/admin/collaborative/upload?campaign=1'
-    page.goto(upload)
+
+    def take_photo(mode):
+        section = page.locator('#teacher-' + mode)
+        picker = section.get_by_label('拍照', exact=True)
+        expect(picker).to_have_attribute('capture', 'environment')
+        expect(picker).to_have_attribute('accept', 'image/*')
+        expect(section.locator('input[type=file][multiple]')).to_be_visible()
+        picker.set_input_files(photo)
+
+    # The camera may return a photo before the classroom connection finishes loading the script.
+    delayed = []
+    page.route('**/dist/camp-upload.js*', lambda route: delayed.append(route), times=1)
+    page.goto(upload, wait_until='commit')
+    take_photo('student')
+    delayed[0].continue_()
+    page.get_by_role('button', name='移除 现场.png').click()
     student = page.locator('#collaborative-student-select')
     group = page.locator('#collaborative-target-group')
     search = page.locator('#collaborative-student-filter')
@@ -209,10 +245,12 @@ def check_proxy(page, base, photo):
     expect(group).to_have_value(group_id)
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     form.locator('textarea').fill('小组活动记录')
-    form.locator('input[type=file]').set_input_files(photo)
+    take_photo('group')
     form.locator('[name=auto_draft]').check()
     page.click('a[href="#teacher-camp"]')
     expect(page.locator('#teacher-camp textarea')).to_have_value('')
+    take_photo('camp')
+    page.locator('#teacher-camp').get_by_role('button', name='移除 现场.png').click()
     expect(page.locator('a[href="#teacher-group"]')).to_contain_text('未交完')
     page.click('a[href="#teacher-group"]')
     expect(form.locator('textarea')).to_have_value('小组活动记录')

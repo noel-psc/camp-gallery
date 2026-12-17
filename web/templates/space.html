@@ -1,29 +1,30 @@
 {{define "content"}}
 <link rel="stylesheet" href="{{asset "personal.css"}}">
-<div class="student-space{{if .Editing}} personal-writing{{end}}">
-  <div class="personal-brief">
-  <header class="personal-heading">
-    <h1>{{.Activity.Title}}</h1>
-    <p class="personal-name"><strong>{{.Student.Name}}</strong> {{.Student.ClassName}}{{if .Student.StudentNumber}}<span>学号 {{.Student.StudentNumber}}</span>{{end}}</p>
-    {{if .Editable}}<p>截止时间：<strong>{{.Activity.DeadlineLabel}}</strong>（北京时间）</p>
-    {{else}}<p><strong>{{if .Activity.Archived}}活动已归档{{else}}本次提交已截止{{end}}</strong>，仍可查看和下载作品。</p>{{end}}
-  </header>
-  {{if .SessionTask}}<section class="personal-task"><h2>本期任务</h2><p>{{.SessionTask}}</p></section>{{end}}
-  {{if and .Editable .StoryPrompts}}
-    <details id="prompt-tools">
-      <summary id="prompt-heading">创作提示词</summary>
-      <p>选一步，复制提示词，粘贴到老师指定的 AI 工具里。用照片前先问老师，不要粘贴个人码。</p>
-      <div id="personal-prompts"></div>
-      <noscript><p>请启用浏览器的 JavaScript 后复制提示词。</p></noscript>
-    </details>
-  {{end}}
-  </div>
+<div class="student-space">
+  <div class="personal-desk{{if .Editing}} personal-writing{{end}}">
+    <header class="personal-brief">
+      <h1>{{.Student.Name}}的个人空间</h1>
+      <p class="personal-name">{{.Student.ClassName}}{{if .Student.StudentNumber}}<span>学号 {{.Student.StudentNumber}}</span>{{end}}</p>
+      <h2>{{.Activity.Title}}</h2>
+      {{if .SessionTask}}<p class="personal-task"><strong>本期任务</strong> {{.SessionTask}}</p>{{end}}
+      <p class="personal-deadline">{{if not .Editable}}<strong>{{if .Activity.Archived}}活动已归档{{else}}本次提交已截止{{end}}</strong>，仍可查看和下载作品。<br>{{end}}提交截止 <strong>{{.Activity.DeadlineLabel}}</strong>（北京时间）</p>
+      <p class="personal-privacy">交给老师的作品不会自动公开。拿到个人码的人也能打开这页，请不要转发。</p>
+      {{if and .Editable .StoryPrompts}}
+        <details id="prompt-tools">
+          <summary id="prompt-heading">创作提示词</summary>
+          <p>选一步，复制提示词，粘贴到老师指定的 AI 工具里。用照片前先问老师，不要粘贴个人码。</p>
+          <div id="personal-prompts"></div>
+          <noscript><p>请启用浏览器的 JavaScript 后复制提示词。</p></noscript>
+        </details>
+      {{end}}
+    </header>
   {{if .Editing}}
     <section id="upload-area" aria-labelledby="personal-upload-heading">
       <div class="personal-heading-row">
         <h2 id="personal-upload-heading">{{if .Works}}再交作品{{else}}交作品{{end}}</h2>
-        {{if .Works}}<a href="#gallery">改名或删除已交作品</a>{{end}}
+        {{if .Works}}<a href="#gallery" class="button button-soft">查看已交的 {{len .Works}} 件作品</a>{{end}}
       </div>
+      <p class="personal-instructions">文件和文章可以分开交，也可以一起交。</p>
       <form id="upload-form" method="post" action="{{spaceURL .Student}}" enctype="multipart/form-data"
             data-student-number="{{.Student.StudentNumber}}"
             data-max-upload-mb="{{.MaxUploadMB}}" data-timeout-ms="{{.UploadTimeoutMS}}" data-max-files="{{fileLimit}}"
@@ -50,7 +51,7 @@
               <span id="document-file-summary" role="status"></span>
             </div>
           </div>
-          <p class="personal-drag-tip">可把文件拖到上面。选图片或文档时，可以一次选多个。</p>
+          <p class="personal-drag-tip">可以一次选多个文件，也可以把文件拖到上面。</p>
           <details id="file-types">
             <summary>能交哪些文件？</summary>
             <p>图片：JPG、PNG、GIF、WebP。视频：MP4、MOV、WebM。Word 文章：DOCX。</p>
@@ -67,13 +68,14 @@
       </form>
     </section>
   {{end}}
+  </div>
   {{if .Works}}
     <section id="gallery" aria-labelledby="gallery-heading">
       <div class="personal-heading-row">
         <div><h2 id="gallery-heading">我的作品</h2><p>老师已收到 {{len .Works}} 件</p></div>
         {{if .Editable}}
-          {{if .Editing}}<a href="{{spaceURL .Student}}">完成编辑</a>
-          {{else}}<div class="personal-actions"><a href="{{spaceURL .Student}}?edit=1#gallery">编辑作品</a><a class="button" href="{{spaceURL .Student}}?edit=1#upload-area">再交作品</a></div>{{end}}
+          {{if .Editing}}<a class="button button-soft" href="{{spaceURL .Student}}">完成编辑</a>
+          {{else}}<div class="personal-actions"><a class="button button-soft" href="{{spaceURL .Student}}?edit=1#gallery">编辑作品</a><a class="button" href="{{spaceURL .Student}}?edit=1#upload-area">再交作品</a></div>{{end}}
         {{end}}
       </div>
       <div class="gallery">
@@ -94,8 +96,8 @@
             <h3 id="work-{{.ID}}">{{.Title}}</h3>
             <div class="personal-actions">
               <time datetime="{{.CreatedAt}}">{{dateLabel .CreatedAt}} 提交</time>
-              {{if .IsArticle}}<a href="{{$media}}" target="_blank" rel="noopener">打开纯文本</a>{{end}}
-              <a class="work-download" href="{{$media}}{{if not .IsDocument}}&amp;download=1{{end}}">下载{{if .IsArticle}}文章{{else if .IsDocument}} DOCX{{else if .IsVideo}}视频{{else}}图片{{end}}</a>
+              {{if .IsArticle}}<a class="button button-soft" href="{{$media}}" target="_blank" rel="noopener">打开纯文本</a>{{end}}
+              <a class="button button-soft work-download" href="{{$media}}{{if not .IsDocument}}&amp;download=1{{end}}">下载{{if .IsArticle}}文章{{else if .IsDocument}} DOCX{{else if .IsVideo}}视频{{else}}图片{{end}}</a>
             </div>
             {{if $.Editing}}
               <details class="personal-editor">
@@ -122,7 +124,6 @@
   {{else if not .Editable}}
     <p>还没有交过作品。如有疑问，请联系老师。</p>
   {{end}}
-  <p class="personal-privacy">交给老师的作品不会自动公开。拿到个人码的人也能打开这页，请不要转发。</p>
 </div>
 {{if or .Editing (and .Editable .StoryPrompts)}}<script type="module" src="{{asset "dist/personal.js"}}"></script>{{end}}
 {{end}}

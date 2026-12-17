@@ -8,7 +8,7 @@
          data-max-submit-videos="{{.Campaign.MaxSubmitVideos}}" data-max-submit-mb="{{.Campaign.MaxSubmitMB}}" data-timeout-ms="{{.UploadTimeoutMS}}">
   <header>
     <h1>{{if .Campaign.Archived}}补录素材{{else}}教师代传{{end}}</h1>
-    <a href="/admin/collaborative/inbox?campaign={{.Campaign.ID}}">返回作品</a>
+    <a class="collaborative-btn collaborative-btn-soft" href="/admin/collaborative/inbox?campaign={{.Campaign.ID}}">返回作品</a>
   </header>
   {{if .Campaign.Archived}}<p>补录的作品不会自动加入草稿，也不会公开发布。</p>{{end}}
   <nav data-upload-modes aria-label="上传对象">
@@ -93,12 +93,13 @@
 {{$limits := .UploadLimits}}
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <input type="hidden" name="request_id" value="{{.RequestID}}">
-<label class="camp-files">选照片、视频或 DOCX 文档
-  <input type="file" name="files" multiple accept="{{$limits.Accept}}">
-</label>
+<div class="camp-pickers">
+  <label>拍照<input type="file" name="files" accept="image/*" capture="environment" data-collaborative-camera></label>
+  <label>选文件（可多选）<input type="file" name="files" multiple accept="{{$limits.Accept}}"></label>
+</div>
 <div data-upload-files></div>
 <details class="collaborative-space-rules">
-  <summary>文件格式和大小限制</summary>
+  <summary>照片、视频和 DOCX 文档的大小限制</summary>
   <ul>
     <li>JPG、JPEG、PNG、WebP：最多 {{.Campaign.MaxSubmitImages}} 张，每张不超过 {{$limits.MaxImageMB}} MB。</li>
     <li>MP4、MOV、WebM：最多 {{.Campaign.MaxSubmitVideos}} 段，每段不超过 {{$limits.MaxVideoMB}} MB。</li>

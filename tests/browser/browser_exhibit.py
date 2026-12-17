@@ -196,9 +196,8 @@ def check_student_tasks(page, base):
         expect(row).to_contain_text(f'第{number}组 · 第{number}站 {name}')
         page.goto(base + row.locator('a[href^="/m/"]').get_attribute('href'))
         task = page.locator('.collaborative-space-task')
-        expect(task.locator('.collaborative-space-station span')).to_have_text(f'第{number}站')
-        expect(task.locator('h2')).to_have_text(name)
-        expect(task.locator('p').filter(has_text='任务：')).to_contain_text(f'第{number}组')
+        expect(task.locator('.collaborative-space-station')).to_have_text(f'第{number}站 {name}')
+        expect(task.locator('.camp-task-text').first).to_contain_text(f'第{number}组')
         page.goto(roster)
 
 

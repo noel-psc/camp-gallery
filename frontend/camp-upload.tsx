@@ -85,7 +85,10 @@ function ModeLink({ label, id, current, queue }: { label: string; id: string; cu
 function Modes({ links }: { links: { id: string; label: string }[] }) {
   const [hash, setHash] = useState(location.hash);
   useEffect(() => {
-    const change = () => setHash(location.hash);
+    function change() {
+      document.querySelectorAll<HTMLVideoElement>('.camp-proxy [data-upload-files] video').forEach(video => video.pause());
+      setHash(location.hash);
+    }
     window.addEventListener('hashchange', change);
     return () => window.removeEventListener('hashchange', change);
   }, []);
@@ -104,43 +107,67 @@ function WriteNote({ field }: { field: HTMLTextAreaElement }) {
     onClick={() => open ? field.focus() : setOpen(true)}>写感想</button>;
 }
 
-const FilePreview = memo(function FilePreview({ item, maxImage, queue, busy }: {
-  item: FileItem; maxImage: number; queue: Queue; busy: boolean;
-}) {
-  const { file, kind, state } = item;
+function LocalPreview({ file, video }: { file: File; video: boolean }) {
   const [url, setURL] = useState('');
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
-    if (kind !== 'image' || !file.size || file.size > maxImage * 1024 * 1024) return;
+    if (failed) return;
     const src = URL.createObjectURL(file);
     setURL(src);
     return () => URL.revokeObjectURL(src);
-  }, [file, kind, maxImage]);
+  }, [file, failed]);
+  if (failed) return <p role="status">{video ? '这里播不了这段视频。请先在设备上打开，确认后再交。' : '这里看不到这张图片，请确认选对了文件。'}</p>;
+  if (!url) return null;
+  if (video) return <video src={url} controls playsInline preload="metadata" aria-label={`预览视频：${file.name}`}
+    onLoadedMetadata={event => { if (!event.currentTarget.videoWidth) setFailed(true); }} onError={() => setFailed(true)} />;
+  return <img className="collaborative-preview-thumb" src={url} alt="" onError={() => setFailed(true)} />;
+}
+
+const FilePreview = memo(function FilePreview({ item, limits, queue, busy }: {
+  item: FileItem; limits: Limits; queue: Queue; busy: boolean;
+}) {
+  const { file, kind, state } = item;
+  const preview = state !== 'saved' && (kind === 'image' || kind === 'video') && file.size > 0 && file.size <= limits[kind] * 1024 * 1024;
   const label = { saved: '已保存', failed: item.error, uploading: '上传中', pending: '还没交' }[state];
   return <li className="collaborative-preview-item" data-state={state}>
-    {url && <img className="collaborative-preview-thumb" src={url} alt="" />}
+    {preview && <LocalPreview file={file} video={kind === 'video'} />}
     <span>{file.name} <small>{formatBytes(file.size)}</small><br />{label}</span>
     {state !== 'saved' && !busy && <button type="button" aria-label={`移除 ${file.name}`}
-      className="collaborative-btn collaborative-btn-soft" onClick={() => queue.remove(item.requestId)}>移除</button>}
+      className="collaborative-btn collaborative-btn-soft" onClick={event => {
+        const row = event.currentTarget.closest('li')!;
+        const next = row.nextElementSibling?.querySelector('button') || row.previousElementSibling?.querySelector('button');
+        const picker = event.currentTarget.form!.querySelector<HTMLInputElement>('input[type=file][multiple]')!;
+        queue.remove(item.requestId);
+        (next || picker).focus();
+      }}>移除</button>}
   </li>;
 });
 
 function receipt(batch: Batch, student: boolean) {
   const { files, note, progress, error, warning } = batch;
   if (progress) return { ...progress, state: 'uploading', retry: '' };
-  const saved = files.filter(item => item.state === 'saved').length + Number(note?.state === 'saved');
-  const failed = files.filter(item => item.state === 'failed');
-  const missing = failed.length + Number(note?.state === 'failed');
-  const pending = files.some(item => item.state === 'pending') || note?.state === 'pending';
+  let saved = Number(note?.state === 'saved');
+  let missing = Number(note?.state === 'failed');
+  let pending = note?.state === 'pending';
+  let failed: FileItem | undefined;
+  for (const file of files) {
+    if (file.state === 'saved') saved++;
+    if (file.state === 'pending') pending = true;
+    if (file.state === 'failed') {
+      missing++;
+      failed ??= file;
+    }
+  }
   let status = '', detail = error, retry = '';
   if (missing) {
     const photos = student && !note && files.every(item => item.kind === 'image');
     const noun = photos ? '张' : '项';
-    const received = student ? '交了' : '已保存';
-    status = `${received} ${saved} ${noun}，还有 ${missing} ${noun}没传上去`;
-    const failure = failed.length ? `${failed[0].file.name}：${failed[0].error}` : `文字感想：${note!.error}`;
+    const received = student ? '老师已收到' : '已保存';
+    status = `${saved ? `${received} ${saved} ${noun}，还有 ` : ''}${missing} ${noun}没传上去`;
+    const failure = failed ? `${failed.file.name}：${failed.error}` : `文字感想：${note!.error}`;
     detail = `${failure}${saved ? ' 已保存的不用再传。' : ''}${pending ? ' 新加的内容请稍后单独交。' : ''}${error}`;
     retry = !student ? '仅重试失败项' : photos && missing === 1 ? '重传这张'
-      : !failed.length ? '重传感想' : `重传没交上的 ${missing} 项`;
+      : !failed ? '重传感想' : `重传没交上的 ${missing} 项`;
   } else if (error) {
     status = '无法提交';
   } else if (saved && pending) {
@@ -198,6 +225,7 @@ function Submit({ form, queue, limits, label }: { form: HTMLFormElement; queue: 
     const pick = (event: Event) => read(event.currentTarget as HTMLInputElement);
     async function submit(event: SubmitEvent) {
       event.preventDefault();
+      fields.preview.querySelectorAll('video').forEach(video => video.pause());
       const value = (name: string) => form.querySelector<HTMLInputElement | HTMLSelectElement>(`[name=${name}]`)?.value || '';
       const current = queue.snapshot();
       const retry = current.note?.state === 'failed' || current.files.some(file => file.state === 'failed');
@@ -224,8 +252,8 @@ function Submit({ form, queue, limits, label }: { form: HTMLFormElement; queue: 
   return <>
     {fields.actions && createPortal(<WriteNote field={fields.body} />, fields.actions)}
     {createPortal(<>{batch.note?.state === 'saved' ? '感想已保存' : `${batch.note?.length || 0} / ${limits.maxTextChars} 字`}</>, fields.count)}
-    {createPortal(<ul hidden={!batch.files.length} className="collaborative-preview-list" data-collaborative-preview-list="">
-      {batch.files.map(item => <FilePreview key={item.requestId} item={item} maxImage={limits.image} queue={queue} busy={busy} />)}
+    {createPortal(<ul hidden={!batch.files.length} className="collaborative-preview-list" data-collaborative-preview-list="" aria-label="已选择的文件">
+      {batch.files.map(item => <FilePreview key={item.requestId} item={item} limits={limits} queue={queue} busy={busy} />)}
     </ul>, fields.preview)}
     <div role="status" aria-atomic="true" className="collaborative-progress-box" data-collaborative-feedback=""
       hidden={!feedback.status} data-state={feedback.state}>
@@ -233,12 +261,12 @@ function Submit({ form, queue, limits, label }: { form: HTMLFormElement; queue: 
       <span data-collaborative-percent="">{feedback.percent !== null && `${feedback.percent}%`}</span>
       {busy && <progress max={100} value={feedback.percent ?? undefined} aria-label="上传进度" />}
       <p data-collaborative-detail="">{feedback.detail}</p>
-      {batch.redirect && !queue.isDirty() && <a href={batch.redirect}>查看作品</a>}
     </div>
-    <button className="collaborative-btn" type="submit" disabled={busy || waiting}
-      data-collaborative-retry-failed={feedback.retry ? '' : undefined}>
-      {busy ? '正在提交…' : waiting ? '请稍候再试' : feedback.retry || (photos ? '交照片' : label)}
-    </button>
+    {batch.redirect && !queue.isDirty() ? <a className="collaborative-btn" href={batch.redirect}>查看作品</a>
+      : <button className="collaborative-btn" type="submit" disabled={busy || waiting}
+        data-collaborative-retry-failed={feedback.retry ? '' : undefined}>
+        {busy ? '正在提交…' : waiting ? '请稍候再试' : feedback.retry || (photos ? '交照片' : label)}
+      </button>}
   </>;
 }
 

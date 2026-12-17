@@ -10,14 +10,16 @@ const Preview = memo(function Preview({ file }: { file: File }) {
   const [failed, setFailed] = useState(false);
   const kind = mediaKind(file);
   useEffect(() => {
-    if (!file.size || kind === 'document') return;
+    if (failed || !file.size || kind === 'document') return;
     const src = URL.createObjectURL(file);
     setURL(src);
     return () => URL.revokeObjectURL(src);
-  }, [file, kind]);
-  if (!url || failed) return null;
-  if (kind === 'video') return <video src={url} controls preload="metadata" playsInline
-    aria-label={`预览视频：${file.name}`} onError={() => setFailed(true)} />;
+  }, [file, kind, failed]);
+  if (failed) return <p role="status" className="personal-preview-hint">{kind === 'video'
+    ? '这里播不了这段视频。请先在设备上打开，确认后再交。' : '这里看不到这张图片，请确认选对了文件。'}</p>;
+  if (!url) return null;
+  if (kind === 'video') return <video src={url} controls preload="metadata" playsInline aria-label={`预览视频：${file.name}`}
+    onLoadedMetadata={event => { if (!event.currentTarget.videoWidth) setFailed(true); }} onError={() => setFailed(true)} />;
   return <button type="button" className="personal-preview" aria-expanded={expanded}
     aria-label={`${expanded ? '缩小' : '放大'}预览：${file.name}`} onClick={() => setExpanded(!expanded)}>
     <img loading="lazy" src={url} alt="" onError={() => setFailed(true)} />
@@ -126,6 +128,7 @@ function Submit({ form, queue }: { form: HTMLFormElement; queue: PersonalQueue }
     async function submit(event: SubmitEvent) {
       event.preventDefault();
       if (!form.reportValidity()) return;
+      fields.list.querySelectorAll('video').forEach(video => video.pause());
       write();
       const button = event.submitter;
       const only = button instanceof HTMLButtonElement && button.name === 'retry' ? Number(button.value) : undefined;
@@ -173,8 +176,9 @@ function Submit({ form, queue }: { form: HTMLFormElement; queue: PersonalQueue }
   const saving = progress?.percent === 100 && progress.detail.includes('正在保存');
   const message = progress ? `${saving ? '正在保存' : '正在交'}第 ${progress.index} 件，共 ${progress.total} 件`
     : complete ? '老师已收到，正在打开作品…' : status || (error ? '还不能交' : '');
-  const failure = files.find(file => file.state === 'failed')?.error || article?.error;
-  const detail = progress ? `${progress.label}：${progress.detail}` : error || failure;
+  const failure = failed && files.find(file => file.state === 'failed');
+  const detail = progress ? `${progress.label}：${progress.detail}`
+    : error || (failure ? `${failure.file.name}：${failure.error}` : article?.error);
   return <>
     {fields.pickers.map(input => createPortal(<SelectionSummary files={files} source={input.id as Selection['source']} />,
       input.closest('.file-drop')!.querySelector<HTMLElement>('[role=status]')!, input.id))}
@@ -187,13 +191,13 @@ function Submit({ form, queue }: { form: HTMLFormElement; queue: PersonalQueue }
     </>, fields.count)}
     <div id="upload-feedback" ref={feedback} tabIndex={-1} hidden={!message}
       data-state={saving ? 'saving' : progress ? 'uploading' : error || failed ? 'error' : 'done'}>
-      <div role="status" id="upload-status">{message}</div>
+      <div role="status" id="upload-status" aria-atomic="true">{message}</div>
       {progress && <div className="personal-progress">
         <progress id="upload-progress" max={100} value={progress.percent ?? undefined} aria-label={progress.label} />
         <span id="upload-percent">{progress.percent !== null && `${progress.percent}%`}</span>
       </div>}
       <p id="upload-details">{detail}</p>
-      {!!saved && !!remaining && !busy && <p>已交的不用再传，改名只会影响还没交的作品。</p>}
+      {!!saved && !!remaining && !busy && <p>老师已收到的作品不用再传。改名只会影响还没交的作品。</p>}
     </div>
     {saved && !remaining && !busy ? <a href={form.action} className="button">查看已交作品</a>
       : <button className="button upload-submit" type="submit" disabled={busy || waiting}>

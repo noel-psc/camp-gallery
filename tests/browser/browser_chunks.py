@@ -107,7 +107,7 @@ def check_chunks(browser, base, password):
     student.close()
 
     teacher.goto(base + '/admin/collaborative/upload?campaign=1#teacher-camp')
-    interrupted_upload(teacher, '#teacher-camp input[type=file]', '#teacher-camp button[type=submit]',
+    interrupted_upload(teacher, '#teacher-camp input[type=file][multiple]', '#teacher-camp button[type=submit]',
                        '#teacher-camp [data-collaborative-detail]', reselect=True)
     teacher.wait_for_url('**/admin/collaborative/inbox?campaign=1*')
     teacher.close()
