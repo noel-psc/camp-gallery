@@ -37,19 +37,19 @@ func TestTeacherSessionLifecycle(t *testing.T) {
 	}
 	login(s.app.cfg.AdminPassword, 401)
 	login(password, 303)
-	s.get(t, "/admin/workbench", 200)
+	s.get(t, "/admin/projects", 200)
 	exec("UPDATE teachers SET enabled=0,revision=revision+1")
-	s.get(t, "/admin/workbench", 303)
+	s.get(t, "/admin/projects", 303)
 	login(password, 401)
 	exec("UPDATE teachers SET enabled=1")
-	s.get(t, "/admin/workbench", 303)
+	s.get(t, "/admin/projects", 303)
 	login(password, 303)
 	s.post(t, "/admin/logout", nil, 303)
-	s.get(t, "/admin/workbench", 303)
+	s.get(t, "/admin/projects", 303)
 	login(password, 303)
 	future := s.app.now().Add(13 * time.Hour)
 	s.app.now = func() time.Time { return future }
-	s.get(t, "/admin/workbench", 303)
+	s.get(t, "/admin/projects", 303)
 }
 
 func TestTeacherMigrationFromSix(t *testing.T) {

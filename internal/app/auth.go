@@ -186,13 +186,10 @@ const (
 )
 
 func safeAdminNext(raw string) string {
-	if raw == "" {
-		return "/admin/workbench"
-	}
-	if strings.HasPrefix(raw, "/admin") && !strings.HasPrefix(raw, "//") && !strings.ContainsAny(raw, "\r\n\\") {
+	if strings.HasPrefix(raw, "/admin") && !strings.ContainsAny(raw, "\r\n\\") {
 		return raw
 	}
-	return "/admin"
+	return "/admin/projects"
 }
 
 func (a *App) adminOnly(next http.HandlerFunc) http.HandlerFunc {

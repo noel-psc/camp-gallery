@@ -12,6 +12,35 @@ import (
 
 const collaborativeInboxPageSize = 24
 
+// Start both pickers with the same counts as the live stream. Only stations
+// that collect work have a showcase, including the optional camp finale.
+func (a *App) loadCollaborativeEditorStations(ctx context.Context, page *collaborativePage) error {
+	views, _, _, _, err := a.loadCollaborativeRouteBundle(ctx, page.Campaign, false)
+	if err != nil {
+		return err
+	}
+	progress, err := a.liveCampaign(ctx, page.Campaign.ID)
+	if err != nil {
+		return err
+	}
+	page.GroupPublished = progress.GroupPublished
+	page.Progress = make(map[int64]liveStation, len(progress.Stations))
+	for _, station := range progress.Stations {
+		page.Progress[station.ID] = station
+	}
+	page.Stations = views[:0]
+	for _, view := range views {
+		if _, ok := page.Progress[view.Station.ID]; !ok {
+			continue
+		}
+		page.Stations = append(page.Stations, view)
+		if view.Station.ID == page.Showcase.StationID {
+			page.Current = view
+		}
+	}
+	return nil
+}
+
 type collaborativeInboxPager struct {
 	Total, Page, Pages           int
 	CurrentURL, PrevURL, NextURL string

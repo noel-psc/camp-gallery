@@ -13,7 +13,6 @@ import (
 	"sweet-camp/internal/individual"
 	"sweet-camp/internal/roster"
 	"sweet-camp/internal/session"
-	"sweet-camp/internal/submission"
 	"sweet-camp/internal/textutil"
 	"sweet-camp/web"
 )
@@ -71,28 +70,27 @@ type collaborativePage struct {
 	MaxUploadMB     int64
 
 	// Admin fields
-	Campaigns        []collaborative.Campaign
-	CurrentAdminPath string
-	FreeSpace        string
-	PublicShareURL   string
-	Roster           *collaborativeRoster
-	AddStudent       *collaborative.Student
-	RosterText       string
-	RosterSources    []individual.Activity
-	RosterSourceID   int64
-	Preview          *roster.Preview
-	Students         []collaborative.Student
-	Progress         map[int64]submission.Progress
-	Inbox            collaborativeInboxPager
-	StationIDFilter  int64
-	GroupIDFilter    int64
-	StudentIDFilter  int64
-	KindFilter       string
-	SourceFilter     string
-	Showcase         collaborative.Showcase
-	DraftEntries     []collaborativeDraftEntry
-	Staff            *access.Identity
-	CanManage        bool
+	Period          *periodNav
+	PublicShareURL  string
+	Roster          *collaborativeRoster
+	AddStudent      *collaborative.Student
+	RosterText      string
+	RosterSources   []individual.Activity
+	RosterSourceID  int64
+	Preview         *roster.Preview
+	Students        []collaborative.Student
+	GroupPublished  int
+	Progress        map[int64]liveStation
+	Inbox           collaborativeInboxPager
+	StationIDFilter int64
+	GroupIDFilter   int64
+	StudentIDFilter int64
+	KindFilter      string
+	SourceFilter    string
+	Showcase        collaborative.Showcase
+	DraftEntries    []collaborativeDraftEntry
+	Staff           *access.Identity
+	CanManage       bool
 }
 
 // In a groups-only course each group owns the slot with its group number.
@@ -131,6 +129,7 @@ type collaborativeDraftEntry struct {
 func (a *App) collaborativeTemplateFuncs() template.FuncMap {
 	return template.FuncMap{
 		"administrator": a.adminAccount,
+		"rosterURL":     rosterURL,
 		"useWorkOSS":    func() bool { return a.objects != nil },
 		"useOSSTiles":   func() bool { return a.tileSigner != nil },
 		"useRouteTiles": func() bool { return a.tileSigner != nil && len(a.tileSigner.route) > 0 },

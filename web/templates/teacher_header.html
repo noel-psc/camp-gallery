@@ -2,14 +2,10 @@
 <script type="module" src="{{asset "dist/teacher.js"}}"></script>
 <header class="teacher-header">
   <nav class="teacher-bar" aria-label="教师导航">
-    <a class="teacher-home" href="/admin/workbench" {{if not (or (eq .ActiveNav "projects") (eq .ActiveNav "materials") (eq .ActiveNav "team") (eq .ActiveNav "exports") (eq .ActiveNav "operations"))}}aria-current="page"{{end}}>工作台</a>
-    {{if .Staff.ManagesActivities}}<a href="/admin/team" {{if eq .ActiveNav "team"}}aria-current="page"{{end}}>教师团队</a>{{end}}
+    <a class="teacher-home" href="/admin/projects">{{if and (eq .ActiveNav "projects") (not .Projects.Current)}}SWEET少年{{else}}研学项目{{end}}</a>
     <details class="teacher-more">
-      <summary id="teacher-menu-toggle">更多</summary>
+      <summary id="teacher-menu-toggle">我的账号</summary>
       <div id="teacher-menu">
-        <a href="/admin/projects" {{if or (eq .ActiveNav "projects") (eq .ActiveNav "materials")}}aria-current="page"{{end}}>研学项目</a>
-        {{if .Staff.ManagesActivities}}<a href="/admin/exports" {{if eq .ActiveNav "exports"}}aria-current="page"{{end}}>下载中心</a>{{end}}
-        {{if not .Staff}}<a href="/admin/operations" {{if eq .ActiveNav "operations"}}aria-current="page"{{end}}>任务与记录</a>{{end}}
         <form method="post" action="/admin/logout">
           <span>{{if .Staff}}{{or .Staff.DisplayName .Staff.Username}}{{else}}{{administrator.DisplayName}} · 总管理员{{end}}</span>
           <input type="hidden" name="csrf" value="{{.CSRF}}"><button>退出</button>
@@ -18,4 +14,33 @@
     </details>
   </nav>
 </header>
+{{end}}
+
+{{define "roster-downloads"}}
+  <details class="downloads">
+    <summary>导出与打印</summary>
+    <div class="roster-row">
+      <small>个人码请单独发送，不要发到班级群。</small>
+      <button formaction="{{.}}">下载学生二维码 ZIP</button>
+      <button name="format" value="csv">导出名单</button>
+    </div>
+  </details>
+{{end}}
+
+{{define "period-nav"}}
+{{with .Period}}
+  <div class="period-context">
+    <a class="period-project" href="/admin/projects/{{.ProjectID}}">{{.Project}}<span>期次与资料</span></a>
+    <div>{{with .Title}}{{.}} · {{end}}{{with .School}}{{.}} · {{end}}第{{.Number}}期{{with .HeldOn}} · {{.}}{{end}}</div>
+  </div>
+  {{$group := eq .Kind "collaborative"}}
+  <nav class="period-tabs" aria-label="本期导航">
+    <a href="{{rosterURL .Kind .ID}}" {{if eq $.ActiveNav "students"}}aria-current="page"{{end}}>学生</a>
+    <a href="{{if $group}}/admin/collaborative/inbox?campaign={{.ID}}{{else}}/admin?activity={{.ID}}&amp;view=works{{end}}" {{if eq $.ActiveNav "works" "inbox" "upload" "exports"}}aria-current="page"{{end}}>作品</a>
+    {{if $group}}<a href="/admin/collaborative/publish?campaign={{.ID}}" {{if eq $.ActiveNav "publish"}}aria-current="page"{{end}}>展示</a>{{end}}
+    {{if $.CanManage}}
+    <a href="{{if $.Staff}}/admin/team?kind={{.Kind}}&amp;activity_id={{.ID}}{{else if $group}}/admin/collaborative/campaigns?campaign={{.ID}}{{else}}/admin/activities?activity={{.ID}}{{end}}" {{if eq $.ActiveNav "activities" "team" "campaigns" "stations" "groups"}}aria-current="page"{{end}}>设置</a>
+    {{end}}
+  </nav>
+{{end}}
 {{end}}

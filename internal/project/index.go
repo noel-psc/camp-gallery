@@ -25,23 +25,33 @@ type Index struct {
 	Collaborative bool
 	List          []Project
 	Current       *Project
-	Opened        *Session
+	Form          string
 }
 
 func List(ctx context.Context, db *sql.DB, selected int64) (*Index, error) {
+	return list(ctx, db, selected, "", true)
+}
+
+// Browse needs roster sizes only when choosing a list to copy. Work totals
+// belong to the JSON inventory, never the teacher's project picker.
+func Browse(ctx context.Context, db *sql.DB, selected int64, form string) (*Index, error) {
+	return list(ctx, db, selected, form, false)
+}
+
+func list(ctx context.Context, db *sql.DB, selected int64, form string, inventory bool) (*Index, error) {
 	rows, err := db.QueryContext(ctx, `SELECT p.id,p.kind,p.title,p.description,p.task,coalesce(d.groups_count,4),coalesce(d.stations_count,5),coalesce(d.map_enabled,0),coalesce(d.historical,0),s.activity_id,s.session_no,s.school,s.held_on,s.capacity,s.task,
  coalesce(d.groups_only,1),coalesce(d.no_finale,1),coalesce(s.kind,''),coalesce(s.story_prompts,0),
  coalesce(i.title,h.title,''),coalesce(i.archived,h.archived,0),
- CASE s.kind WHEN 'individual' THEN (SELECT count(*) FROM students WHERE activity_id=i.id) ELSE (SELECT count(*) FROM session_students WHERE campaign_id=h.id) END,
- CASE s.kind WHEN 'individual' THEN (SELECT count(*) FROM works w JOIN students st ON st.id=w.student_id WHERE st.activity_id=i.id) ELSE (SELECT count(*) FROM group_assets WHERE campaign_id=h.id AND deleted_by_student=0) END
+ CASE WHEN NOT ? THEN 0 WHEN s.kind='individual' THEN (SELECT count(*) FROM students WHERE activity_id=i.id) ELSE (SELECT count(*) FROM session_students WHERE campaign_id=h.id) END,
+ CASE WHEN NOT ? THEN 0 WHEN s.kind='individual' THEN (SELECT count(*) FROM works w JOIN students st ON st.id=w.student_id WHERE st.activity_id=i.id) ELSE (SELECT count(*) FROM group_assets WHERE campaign_id=h.id AND deleted_by_student=0) END
  FROM projects p LEFT JOIN project_sessions s ON s.project_id=p.id LEFT JOIN activities i ON s.kind='individual' AND i.id=s.activity_id LEFT JOIN collaborative_sessions h ON s.kind='collaborative' AND h.id=s.activity_id
  LEFT JOIN course_defaults d ON p.id=d.project_id
- WHERE ?=0 OR p.id=? ORDER BY p.id DESC,s.session_no DESC`, selected, selected)
+ WHERE ?=0 OR p.id=? ORDER BY p.id DESC,s.session_no DESC`, inventory || form == "session", inventory, selected, selected)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	page := new(Index)
+	page := &Index{Form: form}
 	for rows.Next() {
 		var p Project
 		var s Session
@@ -75,19 +85,6 @@ func List(ctx context.Context, db *sql.DB, selected int64) (*Index, error) {
 		page.Current = &page.List[0]
 	}
 	return page, nil
-}
-
-func (p Project) Summary() string {
-	schools := map[string]bool{}
-	var students, works int64
-	for _, s := range p.Sessions {
-		if s.School != "" {
-			schools[s.School] = true
-		}
-		students += s.Students
-		works += s.Works
-	}
-	return fmt.Sprintf("共 %d 期，已登记 %d 所学校，%d 人次，%d 件作品", len(p.Sessions), len(schools), students, works)
 }
 
 // The march theme is printed verbatim. The period is already shown by the

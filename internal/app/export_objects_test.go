@@ -72,8 +72,8 @@ func TestObjectExportDownloadAndCleanup(t *testing.T) {
 	if _, err := os.Stat(a.exportPath(id)); !os.IsNotExist(err) {
 		t.Fatalf("unexpected local ZIP: %v", err)
 	}
-	if page := s.get(t, "/admin/exports", 200); !strings.Contains(page, `href="`+path+`"`) || strings.Contains(page, "x-oss-signature") {
-		t.Fatal("download center must link to the authenticated endpoint")
+	if page := s.get(t, "/admin/exports?activity=1", 200); !strings.Contains(page, `href="`+path+`"`) || strings.Contains(page, "x-oss-signature") {
+		t.Fatal("period download history must link to the authenticated endpoint")
 	}
 	var key string
 	if err := a.db.QueryRow(`SELECT 'exports/' || filename FROM export_objects WHERE job_id=?`, id).Scan(&key); err != nil {

@@ -39,10 +39,12 @@ type collaborativeRoster struct {
 }
 
 type rosterGroup struct {
-	No      int    `json:"no"`
-	Name    string `json:"name"`
-	Station string `json:"station"`
-	Order   int    `json:"order"`
+	No        int    `json:"no"`
+	Name      string `json:"name"`
+	Station   string `json:"station"`
+	Order     int    `json:"order"`
+	Total     int    `json:"total"`
+	Submitted int    `json:"submitted"`
 }
 
 type rosterStudent struct {
@@ -91,7 +93,7 @@ func (a *App) collaborativeAdminStudents(w http.ResponseWriter, r *http.Request)
 		page.CanManage = access.CanManage(r.Context(), "collaborative", camp.ID)
 		page.Groups, err = collaborative.ListGroups(r.Context(), a.db, camp.ID)
 	default:
-		page, err = a.collaborativeAdminBasePage(r.Context(), camp, "students", "/admin/collaborative/students", "学生名单 · "+camp.Title)
+		page, err = a.collaborativeAdminBasePage(r.Context(), camp, "students", "学生名单 · "+camp.Title)
 	}
 	if err != nil {
 		a.internal(w, r, err)
@@ -331,9 +333,17 @@ func (page *collaborativePage) filterRoster(q url.Values, students []collaborati
 	}
 	for i := range students {
 		st := &students[i]
-		if view != nil && !classes[st.ClassName] {
-			classes[st.ClassName] = true
-			view.Classes = append(view.Classes, st.ClassName)
+		if view != nil {
+			// Keep each whole group's progress visible while looking for one student.
+			g := &view.Groups[st.GroupNo-1]
+			g.Total++
+			if st.AssetCount > 0 {
+				g.Submitted++
+			}
+			if !classes[st.ClassName] {
+				classes[st.ClassName] = true
+				view.Classes = append(view.Classes, st.ClassName)
+			}
 		}
 		if page.StudentIDFilter != 0 && st.ID != page.StudentIDFilter || group > 0 && st.GroupNo != group {
 			continue

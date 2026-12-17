@@ -43,9 +43,9 @@ jobs:
         run: |
           python -m pip install playwright==1.56.0 jsonschema
           python tests/browser/browser_smoke.py --lighting
-      - name: Teacher workspace, rosters and student submissions
+      - name: Project navigation, rosters and student submissions
         run: |
-          python tests/browser/browser_smoke.py --workbench
+          python tests/browser/browser_smoke.py --projects
           python tests/browser/browser_smoke.py --staff
           python tests/browser/browser_smoke.py --chunks
           python tests/browser/browser_smoke.py --live

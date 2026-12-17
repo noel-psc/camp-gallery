@@ -36,9 +36,9 @@ func (a *App) collaborativeAdminUpload(w http.ResponseWriter, r *http.Request) {
 			a.fail(w, r, 400, "无效上传模式")
 			return
 		}
-		notice := "教师上传已保存，请核对后决定是否加入发布草稿"
+		notice := "作品已上传。"
 		if camp.Archived {
-			notice = "补录素材已保存到素材收集箱，未加入草稿。"
+			notice = "已补录素材，未加入草稿。"
 		}
 		a.handleCollaborativeUpload(w, r, collaborativeUploadTarget{
 			Campaign:               camp,
@@ -51,7 +51,11 @@ func (a *App) collaborativeAdminUpload(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	page, err := a.collaborativeAdminBasePage(r.Context(), camp, "upload", "/admin/collaborative/upload", "教师代传 · "+camp.Title)
+	title := "教师代传"
+	if camp.Archived {
+		title = "补录素材"
+	}
+	page, err := a.collaborativeAdminBasePage(r.Context(), camp, "upload", title+" · "+camp.Title)
 	if err != nil {
 		a.internal(w, r, err)
 		return
@@ -73,13 +77,12 @@ func (a *App) collaborativeAdminInbox(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	page, err := a.collaborativeAdminBasePage(r.Context(), camp, "inbox", "/admin/collaborative/inbox", "素材收集箱 · "+camp.Title)
+	page, err := a.collaborativeAdminBasePage(r.Context(), camp, "inbox", "作品 · "+camp.Title)
 	if err != nil {
 		a.internal(w, r, err)
 		return
 	}
-	views, _, _, _, err := a.loadCollaborativeRouteBundle(r.Context(), camp, false)
-	if err != nil {
+	if err := a.loadCollaborativeEditorStations(r.Context(), &page); err != nil {
 		a.internal(w, r, err)
 		return
 	}
@@ -88,7 +91,6 @@ func (a *App) collaborativeAdminInbox(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, r, err)
 		return
 	}
-	page.Stations = views
 	page.Students = students
 	q := r.URL.Query()
 	page.StationIDFilter, _ = parseID(q.Get("station"))
@@ -293,8 +295,8 @@ func (a *App) collaborativeAdminAssetAction(w http.ResponseWriter, r *http.Reque
 		if strings.Contains(returnTo, "?") {
 			sep = "&"
 		}
-		http.Redirect(w, r, returnTo+sep+"notice="+url.QueryEscape("素材已移除（已发布快照不受影响）"), 303)
+		http.Redirect(w, r, returnTo+sep+"notice="+url.QueryEscape("素材已移除，公开版不变。"), 303)
 		return
 	}
-	http.Redirect(w, r, fmt.Sprintf("/admin/collaborative/inbox?campaign=%d&notice=%s", camp.ID, url.QueryEscape("素材已移除（已发布快照不受影响）")), 303)
+	http.Redirect(w, r, fmt.Sprintf("/admin/collaborative/inbox?campaign=%d&notice=%s", camp.ID, url.QueryEscape("素材已移除，公开版不变。")), 303)
 }

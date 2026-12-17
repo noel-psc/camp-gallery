@@ -11,25 +11,37 @@
 {{define "content"}}
 <link rel="stylesheet" href="{{asset "editor.css"}}">
 <script type="module" src="{{asset "dist/editor.js"}}"></script>
+<script type="module" src="{{asset "dist/live.js"}}"></script>
+{{$filtered := or .StationIDFilter .GroupIDFilter .StudentIDFilter .KindFilter .SourceFilter}}
 <section class="editor" id="editor-inbox">
   <header class="editor-line">
-    <div>
-      <h1>素材收集箱 <span class="editor-detail">{{.Inbox.Total}} 条</span></h1>
-      <div class="editor-detail">{{with .Campaign.School}}{{.}} · {{end}}第{{.Campaign.SessionNo}}期{{with .Campaign.HeldOn}} · {{.}}{{end}}</div>
+    <div class="collaborative-flex-row">
+      <h1>{{if $filtered}}筛选结果{{else}}全部作品{{end}} <span class="editor-detail">{{.Inbox.Total}} 件</span></h1>
+      <span id="live-status" class="editor-detail" role="status" data-live-campaign="{{.Campaign.ID}}"></span>
+      <a id="editor-refresh" href="{{.Inbox.CurrentURL}}" hidden>作品有变化，刷新查看</a>
     </div>
     {{template "inboxPager" .Inbox}}
+    <div class="collaborative-flex-row">
+      {{if .CanManage}}<a href="/admin/exports?campaign={{.Campaign.ID}}">下载记录</a>{{end}}
+      <a class="collaborative-btn" href="/admin/collaborative/upload?campaign={{.Campaign.ID}}">{{if .Campaign.Archived}}补录素材{{else}}教师代传{{end}}</a>
+    </div>
   </header>
+  <details class="work-filters" {{if $filtered}}open{{end}}>
+    <summary>筛选作品</summary>
   <form method="get" action="/admin/collaborative/inbox" class="editor-filters" autocomplete="off">
     <input type="hidden" name="campaign" value="{{.Campaign.ID}}">
     <div id="editor-scope">
-      <select name="station" aria-label="{{if .Campaign.GroupsOnly}}按成果归属筛选{{else}}按站点筛选{{end}}">
-        <option value="">{{if .Campaign.GroupsOnly}}全部成果{{else}}全部站点{{end}}</option>
-        {{range .Stations}}{{if or .Group .Station.IsFinale}}<option value="{{.Station.ID}}" data-number="{{.Station.StationNo}}" {{if eq $.StationIDFilter .Station.ID}}selected{{end}}>{{if not $.Campaign.GroupsOnly}}第{{.Station.HistoryOrder}}站 {{end}}{{.Station.Name}}</option>{{end}}{{end}}
+      <select name="station" aria-label="{{if .Campaign.GroupsOnly}}按作品归属筛选{{else}}按站点筛选{{end}}">
+        <option value="">{{if not .Campaign.GroupsOnly}}全部站点{{else if .Campaign.NoFinale}}全部小组{{else}}全部作品{{end}}</option>
+        {{range .Stations}}
+        {{$label := .Station.Name}}{{if not $.Campaign.GroupsOnly}}{{$label = printf "第%d站 %s" .Station.HistoryOrder .Station.Name}}{{end}}
+        <option value="{{.Station.ID}}" data-number="{{.Station.StationNo}}" data-label="{{$label}}" {{if eq $.StationIDFilter .Station.ID}}selected{{end}}>{{$label}} · {{(index $.Progress .Station.ID).Assets}} 件</option>
+        {{end}}
       </select>
       {{if or (not .Campaign.GroupsOnly) .GroupIDFilter}}
       <select name="group" aria-label="按小组筛选">
         <option value="">全部小组</option>
-        {{range .Groups}}<option value="{{.ID}}" data-station="{{.StationID}}" {{if eq $.GroupIDFilter .ID}}selected{{end}}>{{.Name}}</option>{{end}}
+        {{range .Groups}}<option value="{{.ID}}" data-station="{{.StationID}}" data-label="{{.Name}}" {{if eq $.GroupIDFilter .ID}}selected{{end}}>{{.Name}} · {{(index $.Progress .StationID).Assets}} 件</option>{{end}}
       </select>
       {{end}}
       <select name="student" aria-label="按学生筛选">
@@ -51,9 +63,10 @@
       <option value="teacher_group" {{if eq .SourceFilter "teacher_group"}}selected{{end}}>小组上传</option>
       {{if not .Campaign.NoFinale}}<option value="teacher_camp" {{if eq .SourceFilter "teacher_camp"}}selected{{end}}>全营上传</option>{{end}}
     </select>
-    <button type="submit" class="collaborative-btn">筛选</button>
-    <a href="/admin/collaborative/inbox?campaign={{.Campaign.ID}}">清空筛选</a>
+    <button type="submit" class="collaborative-btn collaborative-btn-soft">筛选</button>
+    {{if $filtered}}<a href="/admin/collaborative/inbox?campaign={{.Campaign.ID}}">清空筛选</a>{{end}}
   </form>
+  </details>
   {{if and .Assets (not .Campaign.Archived)}}
   <form class="editor-batch" id="collaborative-inbox-batch" method="post" action="/admin/collaborative/inbox/add-to-draft?campaign={{.Campaign.ID}}">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
@@ -94,26 +107,29 @@
           <input type="hidden" name="return_to" value="{{$.Inbox.CurrentURL}}">
           <button type="submit" class="collaborative-btn collaborative-btn-soft">选入{{if eq .Scope "camp"}}全营{{else}}本组{{end}}草稿</button>
         </form>
-        {{if and (not $.Campaign.NoFinale) (or (and $.Campaign.Historical (eq .Kind "image")) (and (not $.Campaign.Historical) (ne .StationID $.Campaign.FinaleID)))}}
-        <form method="post" action="/admin/collaborative/inbox/add-to-draft?campaign={{$.Campaign.ID}}">
-          <input type="hidden" name="csrf" value="{{$.CSRF}}">
-          <input type="hidden" name="asset_id" value="{{.ID}}">
-          <input type="hidden" name="station_id" value="{{$.Campaign.FinaleID}}">
-          {{if $.Campaign.Historical}}<input type="hidden" name="role" value="greeting_card">{{end}}
-          <input type="hidden" name="return_to" value="{{$.Inbox.CurrentURL}}">
-          <button type="submit" class="collaborative-text-btn">{{if $.Campaign.Historical}}选为永坪贺卡{{else}}选入全营草稿{{end}}</button>
-        </form>
-        {{end}}
-        <form method="post" action="/admin/collaborative/assets/{{.ID}}?campaign={{$.Campaign.ID}}">
-          <input type="hidden" name="csrf" value="{{$.CSRF}}">
-          <input type="hidden" name="return_to" value="{{$.Inbox.CurrentURL}}">
-          <button type="submit" class="collaborative-text-btn editor-danger" name="action" value="delete" data-confirm="从{{$.Campaign.Title}}第{{$.Campaign.SessionNo}}期{{if .GroupName}}{{.GroupName}}{{else}}全营{{end}}的素材箱删除{{if .Title}}《{{.Title}}》{{else}}{{.KindLabel}} #{{.ID}}{{end}}？草稿将不能再使用这条素材，已发布的公开版不变。">删除</button>
-        </form>
+        <details class="editor-more">
+          <summary>更多操作</summary>
+          {{if and (not $.Campaign.NoFinale) (or (and $.Campaign.Historical (eq .Kind "image")) (and (not $.Campaign.Historical) (ne .StationID $.Campaign.FinaleID)))}}
+          <form method="post" action="/admin/collaborative/inbox/add-to-draft?campaign={{$.Campaign.ID}}">
+            <input type="hidden" name="csrf" value="{{$.CSRF}}">
+            <input type="hidden" name="asset_id" value="{{.ID}}">
+            <input type="hidden" name="station_id" value="{{$.Campaign.FinaleID}}">
+            {{if $.Campaign.Historical}}<input type="hidden" name="role" value="greeting_card">{{end}}
+            <input type="hidden" name="return_to" value="{{$.Inbox.CurrentURL}}">
+            <button type="submit" class="collaborative-text-btn">{{if $.Campaign.Historical}}选为永坪贺卡{{else}}选入全营草稿{{end}}</button>
+          </form>
+          {{end}}
+          <form method="post" action="/admin/collaborative/assets/{{.ID}}?campaign={{$.Campaign.ID}}">
+            <input type="hidden" name="csrf" value="{{$.CSRF}}">
+            <input type="hidden" name="return_to" value="{{$.Inbox.CurrentURL}}">
+            <button type="submit" class="collaborative-text-btn editor-danger" name="action" value="delete" data-confirm="从{{$.Campaign.Title}}第{{$.Period.Number}}期{{if .GroupName}}{{.GroupName}}{{else}}全营{{end}}删除{{if .Title}}《{{.Title}}》{{else}}{{.KindLabel}} #{{.ID}}{{end}}？草稿将不能再使用这条素材，公开版不变。">删除</button>
+          </form>
+        </details>
       </fieldset>
       {{end}}
     </article>
     {{else}}
-    <div class="editor-empty">{{if or .StationIDFilter .GroupIDFilter .StudentIDFilter .KindFilter .SourceFilter}}没有符合条件的素材，请更换筛选条件。{{else}}本期还没有收到素材。<a href="/admin/collaborative/upload?campaign={{.Campaign.ID}}">教师代传</a>{{end}}</div>
+    <div class="editor-empty">{{if $filtered}}没有符合条件的作品，请更换筛选条件。{{else}}本期还没有收到作品。{{end}}</div>
     {{end}}
   </div>
   {{template "inboxPager" .Inbox}}

@@ -76,8 +76,9 @@ def publish(page, base, station, files):
     rows = page.locator('[data-draft-row]')
     expect(rows).to_have_count(len(files))
     if files:
-        expect(page.locator('main h1')).to_have_text(f'第{number}站 · {place}')
-        expect(page.locator('.collaborative-toolbar')).to_contain_text(f'归属：第{number}组')
+        chosen = page.locator('.editor-switch option:checked')
+        expect(chosen).to_contain_text(f'第{number}站 {place}')
+        expect(chosen).to_contain_text(f'第{number}组')
         for index, (name, _, _) in enumerate(files):
             expect(rows.nth(index)).to_contain_text(name)
     page.fill('#d-title', '沿途见闻' * 24 if station == 6 else f'研学手记{number if files else station}')
@@ -184,6 +185,7 @@ def check_theme_and_stations(page, share):
 def check_student_tasks(page, base):
     roster = base + '/admin/collaborative/students?campaign=1'
     page.goto(roster)
+    page.get_by_text('导入名单', exact=True).click()
     page.fill('#collaborative-roster-text', '测试班\t005\t小禾\t5\n测试班\t006\t小星\t6')
     page.get_by_role('button', name='预览名单').click()
     page.get_by_role('button', name='确认导入名单').click()
@@ -307,7 +309,7 @@ def check_route_fallback(browser, share):
 
 
 def check_group_projector(page, base):
-    page.goto(base + '/admin/projects?kind=collaborative')
+    page.goto(base + '/admin/projects?new=project&kind=collaborative')
     form = page.locator('#project-form')
     form.locator('[name=title]').fill('植物观察')
     form.locator('summary').click()
@@ -315,16 +317,17 @@ def check_group_projector(page, base):
     form.locator('[name=groups]').fill('2')
     form.locator('[name=no_finale]').check()
     form.locator('button').click()
+    page.get_by_role('link', name='开设新一期').click()
     form = page.locator('#session-form')
     form.locator('[name=school]').fill('示例小学')
     form.locator('[name=held_on]').fill('2027-04-01')
     form.locator('[name=capacity]').fill('24')
     form.locator('[name=deadline]').fill('2099-04-01T12:00')
     form.locator('button').click()
-    page.get_by_text('进入本期工作台', exact=True).click()
-    share = base + page.get_by_text('本期公开页', exact=True).get_attribute('href')
-    page.get_by_text('小组进度', exact=True).click()
-    page.get_by_text('编辑与发布', exact=True).last.click()
+    page.locator('.period-tabs').get_by_text('展示', exact=True).click()
+    share = base + page.get_by_text('公开页', exact=True).get_attribute('href')
+    page.locator('.editor-switch select').select_option(index=1)
+    page.locator('.editor-switch button').click()
     page.fill('#d-title', '第二组的标本')
     page.fill('#d-sum', '两片叶子')
     page.fill('#d-proc', '观察叶脉')

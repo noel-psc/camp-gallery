@@ -45,36 +45,6 @@ func GetCampaignByID(ctx context.Context, db *sql.DB, id int64) (Campaign, error
 	return ScanCampaign(row)
 }
 
-func ListCampaigns(ctx context.Context, db *sql.DB, campaignID int64) ([]Campaign, error) {
-	rows, err := db.QueryContext(ctx, `SELECT c.id,c.title,c.archived,c.is_default,s.session_no,s.school,s.held_on
-		FROM project_sessions s JOIN collaborative_sessions c ON c.id=s.activity_id
-		WHERE s.kind='collaborative' AND s.project_id=(SELECT project_id FROM project_sessions WHERE kind='collaborative' AND activity_id=?)
-		ORDER BY s.session_no DESC`, campaignID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var list []Campaign
-	for rows.Next() {
-		var c Campaign
-		if err := rows.Scan(&c.ID, &c.Title, &c.Archived, &c.IsDefault, &c.SessionNo, &c.School, &c.HeldOn); err != nil {
-			return nil, err
-		}
-		list = append(list, c)
-	}
-	return list, rows.Err()
-}
-
-func LoadProgress(ctx context.Context, db *sql.DB, c *Campaign) error {
-	return db.QueryRowContext(ctx, `SELECT
-		(SELECT count(*) FROM session_students WHERE campaign_id=?),
-		(SELECT count(DISTINCT s.id) FROM group_assets a`+AssetLocationSQL+`
-			WHERE a.campaign_id=? AND a.student_id IS NOT NULL AND a.deleted_by_student=0),
-		(SELECT count(*) FROM session_showcases WHERE campaign_id=? AND scope='group' AND published_version_id IS NOT NULL),
-		(SELECT count(*) FROM group_assets WHERE campaign_id=? AND scope='camp' AND deleted_by_student=0)`,
-		c.ID, c.ID, c.ID, c.ID).Scan(&c.StudentCount, &c.SubmittedCount, &c.GroupPublished, &c.CampAssetCount)
-}
-
 func ListStationsByHistory(ctx context.Context, db *sql.DB, campaignID int64) ([]Station, error) {
 	rows, err := db.QueryContext(ctx, `SELECT id,campaign_id,station_no,history_order,name,hist_time,location,map_x,map_y,story,source_label,source_url,task_summary,is_finale
 		FROM session_stations WHERE campaign_id=? ORDER BY history_order ASC, station_no ASC`, campaignID)

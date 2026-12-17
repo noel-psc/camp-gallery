@@ -638,9 +638,9 @@ def check(password):
             check_book(page, BASE, password)
             browser.close()
             return
-        if '--workbench' in sys.argv:
-            from browser_workbench import check_workbench
-            check_workbench(page, BASE, password)
+        if '--projects' in sys.argv:
+            from browser_projects import check_projects
+            check_projects(page, BASE, password)
             browser.close()
             return
         if '--lighting' in sys.argv:
@@ -654,7 +654,7 @@ def check(password):
         page.fill('#username', 'admin')
         page.fill('#password', password)
         page.click('form button')
-        expect(page.locator('.collaborative-kpi-row')).to_be_visible()
+        expect(page.locator('.period-tabs [aria-current]')).to_have_text('学生')
         page.goto(BASE + '/admin/collaborative/upload#teacher-camp')
         page.fill('#teacher-camp textarea', '全营作品测试')
         page.click('#teacher-camp button[type=submit]')

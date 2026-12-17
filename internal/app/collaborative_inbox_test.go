@@ -178,6 +178,10 @@ func TestCollaborativeReassignmentDraftAndPublication(t *testing.T) {
 	check(first.GroupID, 0, 0)
 	check(0, oldID, 0)
 	check(second.GroupID, newID, 2)
+	inbox := s.get(t, fmt.Sprintf("/admin/collaborative/inbox?campaign=%d", camp.ID), 200)
+	if !strings.Contains(inbox, first.GroupName+" · 0 件") || !strings.Contains(inbox, second.GroupName+" · 2 件") {
+		t.Fatal("group picker counts still reflect the original upload location")
+	}
 	var group, station int64
 	if err := s.app.db.QueryRow("SELECT group_id,station_id FROM group_assets WHERE id=?", photo).Scan(&group, &station); err != nil || group != first.GroupID || station != oldID {
 		t.Fatalf("upload history changed: group=%d station=%d err=%v", group, station, err)

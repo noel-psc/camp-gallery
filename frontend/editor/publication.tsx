@@ -1,12 +1,7 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 
 type Result = { ok: true; redirect: string } | { ok: false; error: string; code: string };
 type Issue = { text: string; review: boolean };
-
-function warnBeforeLeaving(event: BeforeUnloadEvent) {
-  event.preventDefault();
-  event.returnValue = true;
-}
 
 // Do not navigate on validation, conflict, session expiry, timeout or lost
 // responses. A retry always uses the original version; never silently rebase.
@@ -16,11 +11,17 @@ export function usePublication(form: HTMLFormElement, dirty = false, withdraw?: 
   const [issue, setIssue] = useState<Issue>();
   const busy = useRef(false);
   const protect = dirty || !!pending;
+  const warnBeforeLeaving = useCallback((event: BeforeUnloadEvent) => {
+    // The live stream removes the editor when this teacher loses access.
+    if (!form.isConnected) return;
+    event.preventDefault();
+    event.returnValue = true;
+  }, [form]);
   useLayoutEffect(() => {
     if (!protect) return;
     window.addEventListener('beforeunload', warnBeforeLeaving);
     return () => window.removeEventListener('beforeunload', warnBeforeLeaving);
-  }, [protect]);
+  }, [protect, warnBeforeLeaving]);
 
   useLayoutEffect(() => {
     async function submit(event: SubmitEvent) {
@@ -45,6 +46,7 @@ export function usePublication(form: HTMLFormElement, dirty = false, withdraw?: 
           setIssue({ text: '登录状态已变更。请在新标签页登录并核对最新版本。', review: true });
         } else {
           const result: Result = await response.json();
+          if (!form.isConnected) return;
           if (result.ok) {
             if (!response.ok || !result.redirect) throw new Error('Missing publication redirect');
             if (target === withdraw && dirty) {
@@ -76,7 +78,7 @@ export function usePublication(form: HTMLFormElement, dirty = false, withdraw?: 
       setPending('');
     }
     function restore(event: PageTransitionEvent) {
-      if (event.persisted && busy.current) location.reload();
+      if (event.persisted && busy.current && form.isConnected) location.reload();
     }
     form.addEventListener('submit', submit);
     withdraw?.addEventListener('submit', submit);
@@ -86,7 +88,7 @@ export function usePublication(form: HTMLFormElement, dirty = false, withdraw?: 
       withdraw?.removeEventListener('submit', submit);
       window.removeEventListener('pageshow', restore);
     };
-  }, [form, withdraw, dirty, withdrawn]);
+  }, [form, withdraw, dirty, withdrawn, warnBeforeLeaving]);
 
   return { pending, issue, withdrawn };
 }

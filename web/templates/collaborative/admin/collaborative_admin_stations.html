@@ -1,11 +1,11 @@
 {{define "content"}}
 <link rel="stylesheet" href="{{asset "course_settings.css"}}">
 <script type="module" src="{{asset "dist/settings.js"}}"></script>
-{{$readonly := or .Campaign.Archived .Staff}}
+{{$readonly := .Campaign.Archived}}
 <section class="course-book">
+  <a class="teacher-back" href="/admin/collaborative/campaigns?campaign={{.Campaign.ID}}">返回本期设置</a>
   <h1>站点与任务{{if $readonly}}（只读）{{end}}</h1>
-  <p class="course-scope">第{{.Campaign.SessionNo}}期　{{.Campaign.School}} {{.Campaign.HeldOn}}</p>
-  <p>本期共 {{.Campaign.StationCount}} 站。{{if not $readonly}}调整课程排序会交换两站的展示顺序，站点链接和分组不变。{{end}}教学站只展示课程内容，不收取作品。</p>
+  <p>共 {{.Campaign.StationCount}} 站。{{if not $readonly}}调整顺序时，两站互换位置，分组和链接不变。{{end}}</p>
   <div id="station-selector"></div>
   {{range $idx, $sv := .Stations}}
   {{$st := $sv.Station}}
@@ -15,28 +15,33 @@
       <span>{{$st.HistTime}}{{if and $st.HistTime $st.Location}}　{{end}}{{$st.Location}}</span>
     </summary>
     {{if $readonly}}
-    <fieldset class="collaborative-form" disabled>
+    <fieldset class="course-form" disabled>
     {{else}}
-    <form class="collaborative-form" method="post" data-editor="station" action="/admin/collaborative/stations?campaign={{$.Campaign.ID}}">
+    <form class="course-form" method="post" action="/admin/collaborative/stations?campaign={{$.Campaign.ID}}">
       <input type="hidden" name="csrf" value="{{$.CSRF}}">
       <input type="hidden" name="station_id" value="{{$st.ID}}">
     {{end}}
       <div class="course-pair">
         <div><label for="station-name-{{$st.ID}}">站点名称</label><input id="station-name-{{$st.ID}}" type="text" name="name" value="{{$st.Name}}" required maxlength="40"></div>
         <div><label for="station-order-{{$st.ID}}">课程排序 (1-{{$.Campaign.StationCount}})</label><input id="station-order-{{$st.ID}}" type="number" name="history_order" min="1" max="{{$.Campaign.StationCount}}" value="{{$st.HistoryOrder}}" required></div>
-        <div><label for="station-time-{{$st.ID}}">{{if $.Campaign.Historical}}历史{{end}}时间</label><input id="station-time-{{$st.ID}}" type="text" name="hist_time" value="{{$st.HistTime}}" maxlength="80"></div>
-        <div><label for="station-location-{{$st.ID}}">地点</label><input id="station-location-{{$st.ID}}" type="text" name="location" value="{{$st.Location}}" maxlength="120"></div>
       </div>
-      <div><label for="story-{{$st.ID}}">{{if $.Campaign.Historical}}历史背景故事{{else}}站点介绍{{end}}</label><textarea id="story-{{$st.ID}}" name="story" rows="4">{{$st.Story}}</textarea></div>
       <div>
-        <label for="task-{{$st.ID}}">课堂任务摘要</label>
-        <p id="task-note-{{$st.ID}}">{{if not $readonly}}写明本站需要准备的材料和活动步骤。{{if $sv.Group}}请说明本组要提交的作品。{{end}}{{end}}学生和家长都能看到。</p>
+        <label for="task-{{$st.ID}}">本站任务</label>
+        <p id="task-note-{{$st.ID}}">学生和家长都能看到。{{if and $sv.Group (not $readonly)}}请写明本组要交什么作品。{{else if and (not $sv.Group) (not $st.IsFinale)}}教学站不收作品。{{end}}</p>
         <textarea id="task-{{$st.ID}}" name="task_summary" rows="4" aria-describedby="task-note-{{$st.ID}}">{{$st.TaskSummary}}</textarea>
       </div>
-      <div class="course-pair">
-        <div><label for="source-{{$st.ID}}">资料来源名称</label><input id="source-{{$st.ID}}" type="text" name="source_label" value="{{$st.SourceLabel}}" maxlength="120"></div>
-        <div><label for="url-{{$st.ID}}">资料来源网址（选填）</label><input id="url-{{$st.ID}}" type="url" name="source_url" value="{{$st.SourceURL}}" placeholder="https://..."></div>
-      </div>
+      <details class="course-copy">
+        <summary>站点介绍与资料来源</summary>
+        <div class="course-pair">
+          <div><label for="station-time-{{$st.ID}}">{{if $.Campaign.Historical}}历史{{end}}时间</label><input id="station-time-{{$st.ID}}" type="text" name="hist_time" value="{{$st.HistTime}}" maxlength="80"></div>
+          <div><label for="station-location-{{$st.ID}}">地点</label><input id="station-location-{{$st.ID}}" type="text" name="location" value="{{$st.Location}}" maxlength="120"></div>
+        </div>
+        <div><label for="story-{{$st.ID}}">{{if $.Campaign.Historical}}历史背景故事{{else}}站点介绍{{end}}</label><textarea id="story-{{$st.ID}}" name="story" rows="4">{{$st.Story}}</textarea></div>
+        <div class="course-pair">
+          <div><label for="source-{{$st.ID}}">资料来源名称</label><input id="source-{{$st.ID}}" type="text" name="source_label" value="{{$st.SourceLabel}}" maxlength="120"></div>
+          <div><label for="url-{{$st.ID}}">资料来源网址（选填）</label><input id="url-{{$st.ID}}" type="url" name="source_url" value="{{$st.SourceURL}}" placeholder="https://..."></div>
+        </div>
+      </details>
       {{if $.Campaign.MapEnabled}}
       <details class="course-copy">
         <summary>{{if $.Campaign.Historical}}地图标签位置{{else}}地图坐标{{end}}</summary>

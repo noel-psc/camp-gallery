@@ -1,22 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 
-// Keep server pagination, permissions and native forms intact. Index only the
-// current page's stable labels, not progress counts that change while typing.
-export function listFilter(operations: boolean) {
-  const rows = Array.from(document.querySelectorAll<HTMLElement>(operations ? '.ops li' : '.wb-row'), row => ({
-    row, scope: row.dataset.scope,
-    text: (operations ? row : row.querySelector('.wb-period')!).textContent!.toLowerCase(),
+// Filtering the current page leaves the server's pagination and retry forms intact.
+export function listFilter() {
+  const rows = Array.from(document.querySelectorAll<HTMLElement>('.ops li'), row => ({
+    row, scope: row.dataset.scope, text: row.textContent!.toLowerCase(),
   }));
-  const scopes = operations
-    ? [['individual', '个人创作'], ['collaborative', '小组研学'], ['project', '项目'], ['team', '教师账号']]
-    : [['individual', '个人创作'], ['collaborative', '小组研学']];
-  const options = scopes.filter(([value]) => rows.some(row => row.scope === value));
-  const label = operations ? '在本页查找操作人、任务或编号' : '查找活动、学校或日期';
-  return <ListFilter rows={rows} options={options} label={label} unit={operations ? '条' : '期'} />;
+  const scopes = [['individual', '个人创作'], ['collaborative', '小组研学'], ['project', '项目'], ['team', '教师账号']];
+  return <ListFilter rows={rows} options={scopes.filter(([value]) => rows.some(row => row.scope === value))} />;
 }
 
 type Row = { row: HTMLElement; text: string; scope?: string };
-function ListFilter({ rows, options, label, unit }: { rows: Row[]; options: string[][]; label: string; unit: string }) {
+function ListFilter({ rows, options }: { rows: Row[]; options: string[][] }) {
+  const label = '在本页查找操作人、任务或编号';
   const search = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const [scope, setScope] = useState('');
@@ -37,7 +32,7 @@ function ListFilter({ rows, options, label, unit }: { rows: Row[]; options: stri
       <option value="">全部类型</option>
       {options.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
     </select>}
-    {(scope || query) && <span role="status">{count ? `共 ${count} ${unit}` : '没有符合条件的记录'}</span>}
+    {(scope || query) && <span role="status">{count ? `共 ${count} 条` : '没有符合条件的记录'}</span>}
     {(scope || query) && <button type="button" className="text-button" onClick={() => {
       search.current?.focus();
       setQuery('');

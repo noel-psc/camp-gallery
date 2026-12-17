@@ -115,7 +115,7 @@ function SaveControls({ form, label, style }: { form: HTMLFormElement; label: st
   return <>
     <button type="submit" className={style} data-confirm={swap ? `${swap}确定保存吗？` : undefined}>{label}</button>
     {dirty && <>
-      {form.dataset.editor !== 'individual' && <button className="settings-revert" type="reset">还原</button>}
+      <button className="settings-revert" type="reset">还原</button>
       <span role="status">{swap || note}</span>
     </>}
   </>;
@@ -127,7 +127,5 @@ for (const slot of document.querySelectorAll<HTMLElement>('.course-book .setting
 }
 const navigator = document.getElementById('station-selector');
 if (navigator) createRoot(navigator).render(<StationSelector />);
-const activities = document.getElementById('activity-filter');
-if (activities) sectionFilter(activities, '.activity-card', '搜索活动、学校或举办日期');
 const groups = document.getElementById('group-filter');
 if (groups) sectionFilter(groups, 'tbody tr', '搜索小组名称或组号');

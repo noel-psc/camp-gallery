@@ -46,7 +46,29 @@ func (a *App) projects(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, next, 303)
 		return
 	}
-	page, err := project.List(r.Context(), a.db, id)
+	var page *project.Index
+	api := wantsJSON(r)
+	if api {
+		page, err = project.List(r.Context(), a.db, id)
+	} else {
+		query := r.URL.Query()
+		form := ""
+		switch {
+		case id == 0 && query.Get("new") == "project", id != 0 && query.Get("edit") == "project":
+			form = "project"
+		case id != 0 && query.Get("new") == "session":
+			form = "session"
+		}
+		if form != "" && access.From(r.Context()) != nil {
+			a.fail(w, r, 403, "仅总管理员可管理项目")
+			return
+		}
+		if id == 0 && form == "project" {
+			page = &project.Index{Form: form, Collaborative: query.Get("kind") == "collaborative"}
+		} else {
+			page, err = project.Browse(r.Context(), a.db, id, form)
+		}
+	}
 	if errors.Is(err, sql.ErrNoRows) {
 		a.fail(w, r, 404, "没有找到项目")
 		return
@@ -55,26 +77,20 @@ func (a *App) projects(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, r, err)
 		return
 	}
-	if wantsJSON(r) {
+	if api {
 		writeJSON(w, http.StatusOK, page.List)
 		return
 	}
-	query := r.URL.Query()
-	page.Collaborative = query.Get("kind") == "collaborative"
 	title := "研学项目"
-	if page.Current != nil {
+	switch {
+	case page.Form == "session":
+		title = fmt.Sprintf("开设第%d期", page.Current.Next())
+	case page.Form == "project" && page.Current != nil:
+		title = "编辑项目"
+	case page.Form == "project":
+		title = "新建项目"
+	case page.Current != nil:
 		title = page.Current.Title
-		if number, err := parseID(query.Get("opened")); err == nil && access.From(r.Context()) == nil {
-			for i := range page.Current.Sessions {
-				s := &page.Current.Sessions[i]
-				if s.Number == number && !s.Archived {
-					page.Opened = s
-					break
-				}
-			}
-		}
-	} else if access.From(r.Context()) == nil {
-		title = "举办活动"
 	}
 	a.render(w, r, "projects", Page{Title: title, ActiveNav: "projects", Projects: page}, 200)
 }
@@ -288,10 +304,11 @@ func (a *App) saveProject(r *http.Request, id int64) (string, error) {
 			return "", err
 		}
 		a.audit(r, kind, activity, "开设新一期", id)
+		next := rosterURL(kind, activity)
 		if draft {
-			return fmt.Sprintf("/admin/collaborative/students?campaign=%d&from_period=%d", activity, rosterPeriod), nil
+			next += fmt.Sprintf("&from_period=%d", rosterPeriod)
 		}
-		return fmt.Sprintf("/admin/projects/%d?opened=%d", id, number), nil
+		return next, nil
 	default:
 		return invalid("请选择要执行的操作")
 	}

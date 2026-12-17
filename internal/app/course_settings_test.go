@@ -123,12 +123,13 @@ func TestGroupsOnlyIndependentDraftsAndPublication(t *testing.T) {
 	if drafts[0].DraftTitle != "银杏组成果" {
 		t.Fatalf("group name not reflected in draft: %q", drafts[0].DraftTitle)
 	}
-	for _, route := range []string{"", "/campaigns", "/groups", "/students", "/upload", "/inbox", "/publish", "/publish/preview"} {
+	s.get(t, path(""), 303)
+	for _, route := range []string{"/campaigns", "/groups", "/students", "/upload", "/inbox", "/publish", "/publish/preview"} {
 		body := s.get(t, path(route), 200)
 		if route == "/students" && !strings.Contains(body, "/admin/collaborative/qr-zip") {
 			t.Fatal("missing student QR download")
 		}
-		if !strings.Contains(body, "</html>") || (route == "" && !strings.Contains(body, "观察叶脉")) {
+		if !strings.Contains(body, "</html>") || (route == "/campaigns" && !strings.Contains(body, "观察叶脉")) {
 			t.Fatalf("incomplete page: %s", route)
 		}
 		for _, word := range []string{"站点", "第1站", "第2站", "本站", "全营", "贺卡", "课程地图", "教师代传及小组/", "银杏组 · 银杏组"} {

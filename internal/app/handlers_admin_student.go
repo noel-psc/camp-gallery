@@ -32,7 +32,7 @@ func (a *App) manageStudent(w http.ResponseWriter, r *http.Request) {
 		a.internal(w, r, err)
 		return
 	}
-	page := Page{Title: "修改学生信息", ActiveNav: "students", Student: child, Activity: activity, CanManage: true}
+	page := Page{Title: "学生信息 · " + activity.Title, ActiveNav: "students", Student: child, Activity: activity, CanManage: true}
 	if r.Method == http.MethodGet {
 		a.render(w, r, "student", page, 200)
 		return
@@ -41,7 +41,7 @@ func (a *App) manageStudent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if activity.Archived {
-		a.fail(w, r, http.StatusForbidden, "本期已归档，请先恢复活动再修改名单")
+		a.fail(w, r, http.StatusForbidden, "本期已归档，恢复后才能修改名单")
 		return
 	}
 	showError := func(message string) { page.Error = message; a.render(w, r, "student", page, 400) }
@@ -69,7 +69,7 @@ func (a *App) manageStudent(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if archived {
-			a.fail(w, r, http.StatusForbidden, "本期已归档，请先恢复活动再修改名单")
+			a.fail(w, r, http.StatusForbidden, "本期已归档，恢复后才能修改名单")
 			return
 		}
 		rows, err := tx.QueryContext(r.Context(), "SELECT filename,preview_filename FROM works WHERE student_id=?", child.ID)

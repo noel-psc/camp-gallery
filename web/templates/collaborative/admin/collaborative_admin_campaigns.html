@@ -1,88 +1,90 @@
 {{define "content"}}
 <link rel="stylesheet" href="{{asset "course_settings.css"}}">
 <script type="module" src="{{asset "dist/settings.js"}}"></script>
-{{$readonly := or .Campaign.Archived .Staff}}
-{{$context := printf "%s 第%d期 %s %s" .Campaign.Title .Campaign.SessionNo .Campaign.School .Campaign.HeldOn}}
-<div class="course-book">
-  <h1>{{if $readonly}}本期活动与上传限额（只读）{{else}}编辑本期活动与上传限额{{end}}</h1>
-  <p class="course-scope">{{$context}}</p>
-  <div class="campaign-layout">
-    <section>
-      {{if $readonly}}
-      <fieldset class="collaborative-form" disabled>
-      {{else}}
-      <form class="collaborative-form" data-editor="campaign" method="post" action="/admin/collaborative/campaigns?campaign={{.Campaign.ID}}">
-        <input type="hidden" name="csrf" value="{{.CSRF}}">
-        <input type="hidden" name="action" value="save">
-      {{end}}
-        <div><label for="c-title">活动名称</label><input id="c-title" type="text" name="title" value="{{.Campaign.Title}}" required maxlength="80"></div>
-        <div class="course-pair">
-          <div><label for="c-date">活动日期说明</label><input id="c-date" type="text" name="activity_date" value="{{.Campaign.ActivityDate}}" maxlength="80"></div>
-          <div><label for="c-deadline">学生上传截止时间（北京时间）</label><input id="c-deadline" type="datetime-local" step="1" name="deadline" value="{{.Campaign.DeadlineInput}}" required></div>
-        </div>
-        <fieldset class="course-limits">
-          <legend>学生每次能交多少</legend>
-          <div class="course-trio">
-            <div><label for="l-si">单次最多图片数</label><input id="l-si" type="number" name="max_submit_images" min="1" max="30" value="{{.Campaign.MaxSubmitImages}}" required></div>
-            <div><label for="l-sv">单次最多视频数</label><input id="l-sv" type="number" name="max_submit_videos" min="1" max="10" value="{{.Campaign.MaxSubmitVideos}}" required></div>
-            <div><label for="l-smb">单次总大小 (MB)</label><input id="l-smb" type="number" name="max_submit_mb" min="1" max="500" value="{{.Campaign.MaxSubmitMB}}" required></div>
-            <div><label for="l-img">单图上限 (MB)</label><input id="l-img" type="number" name="max_image_mb" min="1" max="50" value="{{.Campaign.MaxImageMB}}" required></div>
-            <div><label for="l-vid">单视频上限 (MB)</label><input id="l-vid" type="number" name="max_video_mb" min="1" max="200" value="{{.Campaign.MaxVideoMB}}" required></div>
-            <div><label for="l-txt">文字上限 (字)</label><input id="l-txt" type="number" name="max_text_chars" min="100" max="20000" value="{{.Campaign.MaxTextChars}}" required></div>
-          </div>
-        </fieldset>
-        <fieldset class="course-limits">
-          <legend>每组能发布多少</legend>
-          <div class="course-pair">
-            <div><label for="l-pi">小组精选图片上限</label><input id="l-pi" type="number" name="max_publish_images" min="1" max="30" value="{{.Campaign.MaxPublishImages}}" required></div>
-            <div><label for="l-pv">小组精选视频上限</label><input id="l-pv" type="number" name="max_publish_videos" min="1" max="10" value="{{.Campaign.MaxPublishVideos}}" required></div>
-          </div>
-        </fieldset>
-        <details class="course-copy">
-          <summary>公开页与课程介绍</summary>
-          {{if not .Campaign.GroupsOnly}}<label class="course-map"><input type="checkbox" name="map_enabled" value="1" {{if .Campaign.MapEnabled}}checked{{end}}> 在公开页显示课程地图</label>{{end}}
-          <div><label for="c-sub">副标题</label><input id="c-sub" type="text" name="subtitle" value="{{.Campaign.Subtitle}}" maxlength="120"></div>
-          <div><label for="c-intro">首页课程简介</label><textarea id="c-intro" name="intro" rows="3">{{.Campaign.Intro}}</textarea></div>
-          <div><label for="c-bg">课程背景</label><textarea id="c-bg" name="about_bg" rows="3">{{.Campaign.AboutBG}}</textarea></div>
-          <div><label for="c-school">校本课程联系</label><textarea id="c-school" name="about_school" rows="3">{{.Campaign.AboutSchool}}</textarea></div>
-          <div><label for="c-method">活动方式</label><textarea id="c-method" name="about_method" rows="3">{{.Campaign.AboutMethod}}</textarea></div>
-          <div><label for="c-sources">资料来源</label><textarea id="c-sources" name="about_sources" rows="2">{{.Campaign.AboutSources}}</textarea></div>
-          <div><label for="c-guide">使用说明</label><textarea id="c-guide" name="about_guide" rows="3">{{.Campaign.AboutGuide}}</textarea></div>
-        </details>
-      {{if $readonly}}
-      </fieldset>
-      {{else}}
-        <div class="settings-save"><button type="submit" class="collaborative-btn">保存设置</button></div>
-      </form>
-      {{end}}
-    </section>
-    {{if not .Staff}}
-    <aside class="course-actions">
-      <h2>本期课程</h2>
-      <p>{{.Campaign.GroupCount}} 个小组{{if .Campaign.GroupsOnly}}共用本期任务{{else}}，{{.Campaign.StationCount}} 个站点{{end}}{{if not .Campaign.NoFinale}}，另设全营成果{{end}}。</p>
-      {{if not .Campaign.GroupsOnly}}<a href="/admin/collaborative/stations?campaign={{.Campaign.ID}}">{{if .Campaign.Archived}}查看{{else}}编辑{{end}}站点与任务</a>{{end}}
-      <a href="/admin/collaborative/groups?campaign={{.Campaign.ID}}">{{if .Campaign.Archived}}查看{{else}}修改{{end}}小组名称</a>
-      <a href="/admin/projects">新建项目或开设新一期</a>
-      <div id="campaign-actions">
-        <h2>展示与归档</h2>
-        {{if .Campaign.IsDefault}}<p>/collaborative 当前展示本期。</p>{{else}}
-        <form method="post" action="/admin/collaborative/campaigns?campaign={{.Campaign.ID}}">
-          <input type="hidden" name="csrf" value="{{.CSRF}}">
-          <button type="submit" class="collaborative-btn collaborative-btn-soft" name="action" value="set_default" data-confirm="/collaborative 将展示「{{$context}}」。往期分享码不变。确定切换吗？">设为 /collaborative 默认展示期</button>
-        </form>
-        {{end}}
-        <form method="post" action="/admin/collaborative/campaigns?campaign={{.Campaign.ID}}">
-          <input type="hidden" name="csrf" value="{{.CSRF}}">
-          {{if .Campaign.Archived}}
-          <p>重新开放后，学生仍须在原截止时间前提交。设为默认展示期或新建活动不会解除本期归档。</p>
-          <button type="submit" class="collaborative-btn" name="action" value="restore">重新开放活动</button>
-          {{else}}
-          <button type="submit" class="collaborative-btn collaborative-btn-soft" name="action" value="archive" data-confirm="「{{$context}}」归档后学生不能再上传或编辑，已发布页面仍可查看。确定归档吗？">归档本期活动</button>
-          {{end}}
-        </form>
-      </div>
-    </aside>
-    {{end}}
+{{with .Campaign}}
+{{$context := printf "「%s」第%d期 %s %s" (or $.Period.Title $.Period.Project) $.Period.Number $.Period.School $.Period.HeldOn}}
+<section class="course-book period-settings" aria-label="本期设置">
+  <div class="course-links">
+    <a href="/admin/team?kind=collaborative&amp;activity_id={{.ID}}">教师分工</a>
+    {{if not .Archived}}<a href="/admin/projects/{{$.Period.ProjectID}}#period-{{$.Period.Number}}">修改本期任务</a>{{end}}
+    <a href="/admin/collaborative/groups?campaign={{.ID}}">小组名称</a>
+    {{if not .GroupsOnly}}<a href="/admin/collaborative/stations?campaign={{.ID}}">站点与任务</a>{{end}}
   </div>
-</div>
+  {{with $.Period.Task}}<p class="course-task"><strong>本期任务：</strong>{{.}}</p>{{end}}
+  {{if .Archived}}
+  <fieldset class="course-form" disabled>
+  {{else}}
+  <form class="course-form" method="post" action="/admin/collaborative/campaigns?campaign={{.ID}}">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <input type="hidden" name="action" value="save">
+  {{end}}
+    <div class="course-pair">
+      <div><label for="c-title">本期名称</label><input id="c-title" type="text" name="title" value="{{.Title}}" required maxlength="80"></div>
+      <div><label for="c-deadline">上传截止时间（北京时间）</label><input id="c-deadline" type="datetime-local" step="1" name="deadline" value="{{.DeadlineInput}}" required></div>
+    </div>
+    <div>
+      <details class="course-copy" id="course-limits">
+        <summary>上传与发布限额</summary>
+        <fieldset class="course-limits">
+          <legend>每次上传</legend>
+          <div class="course-trio">
+            <div><label for="l-si">图片（张）</label><input id="l-si" type="number" name="max_submit_images" min="1" max="30" value="{{.MaxSubmitImages}}" required></div>
+            <div><label for="l-sv">视频（个）</label><input id="l-sv" type="number" name="max_submit_videos" min="1" max="10" value="{{.MaxSubmitVideos}}" required></div>
+            <div><label for="l-txt">文字（字）</label><input id="l-txt" type="number" name="max_text_chars" min="100" max="20000" value="{{.MaxTextChars}}" required></div>
+            <div><label for="l-img">单张图片（MB）</label><input id="l-img" type="number" name="max_image_mb" min="1" max="50" value="{{.MaxImageMB}}" required></div>
+            <div><label for="l-vid">单个视频（MB）</label><input id="l-vid" type="number" name="max_video_mb" min="1" max="200" value="{{.MaxVideoMB}}" required></div>
+            <div><label for="l-smb">总大小（MB）</label><input id="l-smb" type="number" name="max_submit_mb" min="1" max="500" value="{{.MaxSubmitMB}}" required></div>
+          </div>
+        </fieldset>
+        <fieldset class="course-limits">
+          <legend>每组发布</legend>
+          <div class="course-pair">
+            <div><label for="l-pi">精选图片（张）</label><input id="l-pi" type="number" name="max_publish_images" min="1" max="30" value="{{.MaxPublishImages}}" required></div>
+            <div><label for="l-pv">精选视频（个）</label><input id="l-pv" type="number" name="max_publish_videos" min="1" max="10" value="{{.MaxPublishVideos}}" required></div>
+          </div>
+        </fieldset>
+      </details>
+      <details class="course-copy">
+        <summary>公开页与课程介绍</summary>
+        {{if not .GroupsOnly}}<label class="course-map"><input type="checkbox" name="map_enabled" value="1" {{if .MapEnabled}}checked{{end}}> 在公开页显示课程地图</label>{{end}}
+        <div><label for="c-date">公开页显示的活动日期</label><input id="c-date" type="text" name="activity_date" value="{{.ActivityDate}}" maxlength="80"></div>
+        <div><label for="c-sub">副标题</label><input id="c-sub" type="text" name="subtitle" value="{{.Subtitle}}" maxlength="120"></div>
+        <div><label for="c-intro">课程简介</label><textarea id="c-intro" name="intro" rows="3">{{.Intro}}</textarea></div>
+        <div><label for="c-bg">课程背景</label><textarea id="c-bg" name="about_bg" rows="3">{{.AboutBG}}</textarea></div>
+        <div><label for="c-school">与校本课程的联系</label><textarea id="c-school" name="about_school" rows="3">{{.AboutSchool}}</textarea></div>
+        <div><label for="c-method">活动方式</label><textarea id="c-method" name="about_method" rows="3">{{.AboutMethod}}</textarea></div>
+        <div><label for="c-sources">资料来源</label><textarea id="c-sources" name="about_sources" rows="2">{{.AboutSources}}</textarea></div>
+        <div><label for="c-guide">使用说明</label><textarea id="c-guide" name="about_guide" rows="3">{{.AboutGuide}}</textarea></div>
+      </details>
+    </div>
+  {{if .Archived}}
+  </fieldset>
+  {{else}}
+    <div class="settings-save"><button type="submit" class="collaborative-btn">保存设置</button></div>
+  </form>
+  {{end}}
+  <details class="course-default">
+    <summary>默认展示期</summary>
+    {{if .IsDefault}}
+    <p>打开 <a href="/collaborative">/collaborative</a> 会显示本期成果。</p>
+    {{else}}
+    <p>设为默认后，打开 <a href="/collaborative">/collaborative</a> 会显示本期成果。各期的分享码不变。</p>
+    <form method="post" action="/admin/collaborative/campaigns?campaign={{.ID}}">
+      <input type="hidden" name="csrf" value="{{$.CSRF}}">
+      <button class="collaborative-btn collaborative-btn-soft" name="action" value="set_default" data-confirm="确认将{{$context}}设为默认展示期？各期的分享码不变。">设为默认展示期</button>
+    </form>
+    {{end}}
+  </details>
+  <form id="campaign-actions" class="course-archive" method="post" action="/admin/collaborative/campaigns?campaign={{.ID}}">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    {{if .Archived}}
+    <p>本期已归档。恢复后，学生可以在截止时间前上传和修改作品，教师可以继续发布成果。</p>
+    <button class="collaborative-btn" name="action" value="restore">恢复本期</button>
+    {{else}}
+    <p>归档后，学生仍可扫码查看作品，但不能再上传或修改。教师可以补录作品或撤回展示，不能发布新成果。已发布的页面仍可查看。</p>
+    <button class="collaborative-btn collaborative-btn-soft" name="action" value="archive" data-confirm="确认归档{{$context}}？学生将不能再上传或修改作品，已发布的页面仍可查看。">归档本期</button>
+    {{end}}
+  </form>
+</section>
+{{end}}
 {{end}}

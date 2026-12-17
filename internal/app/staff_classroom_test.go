@@ -81,7 +81,7 @@ func TestMixedTeacherClassroom(t *testing.T) {
 		})
 	}
 	close(start)
-	teachers[0].get(t, fmt.Sprintf("/admin/collaborative?campaign=%d", camp.ID), 200)
+	teachers[0].get(t, fmt.Sprintf("/admin/collaborative/students?campaign=%d", camp.ID), 200)
 	wg.Wait()
 	var people, teams, images, videos, notes, total int
 	err = site.app.db.QueryRow(`SELECT count(distinct student_id),count(distinct CASE WHEN student_id IS NULL THEN group_id END),sum(kind='image'),sum(kind='video'),sum(kind='note'),count(*) FROM group_assets WHERE campaign_id=?`, camp.ID).Scan(&people, &teams, &images, &videos, &notes, &total)

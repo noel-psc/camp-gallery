@@ -155,7 +155,7 @@ func TestCollaborativeArchiveCampaignManagement(t *testing.T) {
 		t.Fatal("new campaign must be independent of the archived one")
 	}
 	page := s.get(t, path, 200)
-	if strings.Contains(page, "保存设置") || !strings.Contains(page, "重新开放活动") || !strings.Contains(page, `value="set_default"`) {
+	if strings.Contains(page, "保存设置") || !strings.Contains(page, "恢复本期") || !strings.Contains(page, `value="set_default"`) {
 		t.Fatal("archived campaign management offers the wrong actions")
 	}
 	s.post(t, path, url.Values{"action": {"set_default"}}, 303)

@@ -24,11 +24,11 @@ func parsePositiveInt64(raw string, minVal, maxVal, fallback int64) int64 {
 }
 
 func (a *App) collaborativeAdminCampaigns(w http.ResponseWriter, r *http.Request) {
-	camp, ok := a.collaborativeAdminCampaignFromQuery(w, r)
-	if !ok {
+	if !a.collaborativeAdminRequireRoot(w, r) {
 		return
 	}
-	if r.Method == http.MethodPost && !a.collaborativeAdminRequireRoot(w, r) {
+	camp, ok := a.collaborativeAdminCampaignFromQuery(w, r)
+	if !ok {
 		return
 	}
 	if r.Method == http.MethodPost {
@@ -66,19 +66,19 @@ func (a *App) collaborativeAdminCampaigns(w http.ResponseWriter, r *http.Request
 				a.internal(w, r, err)
 				return
 			}
-			notice = "活动信息与限额设置已保存"
+			notice = "本期设置已保存"
 		case "archive":
 			if _, err := a.db.ExecContext(r.Context(), "UPDATE collaborative_sessions SET archived=1 WHERE id=?", camp.ID); err != nil {
 				a.internal(w, r, err)
 				return
 			}
-			notice = "本期活动已归档，公开页面仍可浏览"
+			notice = "本期已归档，已发布的页面仍可查看"
 		case "restore":
 			if _, err := a.db.ExecContext(r.Context(), "UPDATE collaborative_sessions SET archived=0 WHERE id=?", camp.ID); err != nil {
 				a.internal(w, r, err)
 				return
 			}
-			notice = "活动已重新开放"
+			notice = "本期已恢复，上传截止时间不变"
 		case "set_default":
 			tx, err := a.db.BeginTx(r.Context(), nil)
 			if err != nil {
@@ -130,21 +130,17 @@ func (a *App) collaborativeAdminCampaigns(w http.ResponseWriter, r *http.Request
 				return
 			}
 			a.audit(r, "collaborative", newID, "新建活动", 0)
-			http.Redirect(w, r, fmt.Sprintf("/admin/collaborative?campaign=%d&notice=%s", newID, url.QueryEscape("协作活动已创建")), 303)
+			http.Redirect(w, r, fmt.Sprintf("/admin/collaborative/students?campaign=%d&notice=%s", newID, url.QueryEscape("协作活动已创建")), 303)
 			return
 		default:
 			a.fail(w, r, 400, "无效操作")
 			return
 		}
 		a.audit(r, "collaborative", camp.ID, notice, 0)
-		if r.FormValue("from") == "desk" {
-			http.Redirect(w, r, fmt.Sprintf("/admin/sessions/collaborative/%d?notice=%s", camp.ID, url.QueryEscape(notice)), 303)
-			return
-		}
 		http.Redirect(w, r, fmt.Sprintf("/admin/collaborative/campaigns?campaign=%d&notice=%s", camp.ID, url.QueryEscape(notice)), 303)
 		return
 	}
-	page, err := a.collaborativeAdminBasePage(r.Context(), camp, "campaigns", "/admin/collaborative/campaigns", "活动与限额 · "+camp.Title)
+	page, err := a.collaborativeAdminBasePage(r.Context(), camp, "campaigns", "本期设置 · "+camp.Title)
 	if err != nil {
 		a.internal(w, r, err)
 		return
@@ -153,6 +149,9 @@ func (a *App) collaborativeAdminCampaigns(w http.ResponseWriter, r *http.Request
 }
 
 func (a *App) collaborativeAdminStations(w http.ResponseWriter, r *http.Request) {
+	if !a.collaborativeAdminRequireRoot(w, r) {
+		return
+	}
 	camp, ok := a.collaborativeAdminCampaignFromQuery(w, r)
 	if !ok {
 		return
@@ -163,9 +162,6 @@ func (a *App) collaborativeAdminStations(w http.ResponseWriter, r *http.Request)
 		} else {
 			a.fail(w, r, 400, "本期各组共用同一项任务，请在小组设置中修改组名")
 		}
-		return
-	}
-	if r.Method == http.MethodPost && !a.collaborativeAdminRequireRoot(w, r) {
 		return
 	}
 	if r.Method == http.MethodPost {
@@ -243,7 +239,7 @@ func (a *App) collaborativeAdminStations(w http.ResponseWriter, r *http.Request)
 		http.Redirect(w, r, fmt.Sprintf("/admin/collaborative/stations?campaign=%d&notice=%s", camp.ID, url.QueryEscape("站点内容已保存")), 303)
 		return
 	}
-	page, err := a.collaborativeAdminBasePage(r.Context(), camp, "stations", "/admin/collaborative/stations", "站点与任务 · "+camp.Title)
+	page, err := a.collaborativeAdminBasePage(r.Context(), camp, "stations", "站点与任务 · "+camp.Title)
 	if err != nil {
 		a.internal(w, r, err)
 		return
@@ -258,11 +254,11 @@ func (a *App) collaborativeAdminStations(w http.ResponseWriter, r *http.Request)
 }
 
 func (a *App) collaborativeAdminGroups(w http.ResponseWriter, r *http.Request) {
-	camp, ok := a.collaborativeAdminCampaignFromQuery(w, r)
-	if !ok {
+	if !a.collaborativeAdminRequireRoot(w, r) {
 		return
 	}
-	if r.Method == http.MethodPost && !a.collaborativeAdminRequireRoot(w, r) {
+	camp, ok := a.collaborativeAdminCampaignFromQuery(w, r)
+	if !ok {
 		return
 	}
 	if r.Method == http.MethodPost {
@@ -306,7 +302,7 @@ func (a *App) collaborativeAdminGroups(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, fmt.Sprintf("/admin/collaborative/groups?campaign=%d&notice=%s", camp.ID, url.QueryEscape("小组名称已更新")), 303)
 		return
 	}
-	page, err := a.collaborativeAdminBasePage(r.Context(), camp, "groups", "/admin/collaborative/groups", "小组设置 · "+camp.Title)
+	page, err := a.collaborativeAdminBasePage(r.Context(), camp, "groups", "小组名称 · "+camp.Title)
 	if err != nil {
 		a.internal(w, r, err)
 		return

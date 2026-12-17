@@ -9,7 +9,7 @@ import (
 
 type Page struct {
 	Projects *project.Index
-	Session  *sessionDesk
+	Period   *periodNav
 	Preview  *roster.Preview
 
 	SessionTask                               string
@@ -21,8 +21,7 @@ type Page struct {
 	Team                                      *teamPage
 	Title, ActiveNav, CSRF, Notice, Error     string
 	Activity                                  individual.Activity
-	Activities                                []individual.Activity
-	Workbench                                 *workbenchPage
+	Submissions                               []studentWorks
 	Student                                   individual.Student
 	Students                                  []individual.Student
 	Works                                     []individual.Work
@@ -30,7 +29,7 @@ type Page struct {
 	ClassFilter, Search, FormClass, FormNames string
 	Submission                                string
 	Editing, Editable, IsAdmin                bool
-	RequestID, FreeSpace, Next                string
+	RequestID, Next                           string
 	MaxUploadMB                               int64
 	UploadTimeoutMS                           int64
 }

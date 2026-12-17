@@ -107,6 +107,32 @@ func TestCollaborativeScenario03DualUploadAndRestartPersistence(t *testing.T) {
 	}
 }
 
+func TestCollaborativeEditorsSkipTeachingOnlyFirstStop(t *testing.T) {
+	s := newTestSite(t)
+	s.login(t)
+	camp := seedFlexibleCourse(t, s, collaborative.Course{Groups: 1, Stations: 3}, 0)
+	group, err := collaborative.GetGroupByNo(t.Context(), s.app.db, camp.ID, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lesson, err := collaborative.GetStationByNo(t.Context(), s.app.db, camp.ID, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A stable station number identifies a course page, not its assigned group.
+	for _, pair := range [][2]int{{1, 4}, {2, 1}, {4, 2}} {
+		if _, err := s.app.db.Exec(`UPDATE session_stations SET station_no=? WHERE campaign_id=? AND station_no=?`, pair[1], camp.ID, pair[0]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, path := range []string{"inbox", "publish"} {
+		body := s.get(t, fmt.Sprintf("/admin/collaborative/%s?campaign=%d", path, camp.ID), 200)
+		if strings.Contains(body, lesson.Name) || !strings.Contains(body, group.StationName) {
+			t.Fatalf("%s should only offer stations that collect work", path)
+		}
+	}
+}
+
 func TestCollaborativeScenario04DraftPublishWithdrawAndSnapshots(t *testing.T) {
 	s := newTestSite(t)
 	s.login(t)
@@ -141,6 +167,10 @@ func TestCollaborativeScenario04DraftPublishWithdrawAndSnapshots(t *testing.T) {
 		"item_asset_id": {fmt.Sprintf("%d", assetID)},
 		"action":        {"save_draft"},
 	}, 303)
+	editor := s.get(t, fmt.Sprintf("/admin/collaborative/publish?campaign=%d&station=%d", camp.ID, st1.ID), 200)
+	if !strings.Contains(editor, "第1组公开版v1") || !strings.Contains(editor, "第1组未发布草稿v2") || !strings.Contains(editor, "已发布第1版") {
+		t.Fatal("the editor must distinguish the shared publication from the later draft")
+	}
 	pubPage := s.get(t, "/c/"+camp.ShareToken+"/station/1", 200)
 	if !strings.Contains(pubPage, "第1组公开版v1") || strings.Contains(pubPage, "第1组未发布草稿v2") {
 		t.Fatal("saving draft leaked into public page")
@@ -257,7 +287,7 @@ func TestCollaborativeScenario05AuthIDORAndLifecycle(t *testing.T) {
 	if loginResp.StatusCode != 303 || loginResp.Header.Get("Location") != "/admin/collaborative" {
 		t.Fatalf("next redirect = %d %q", loginResp.StatusCode, loginResp.Header.Get("Location"))
 	}
-	if safeAdminNext("//evil.com/admin") != "/admin" || safeAdminNext("/s/abc") != "/admin" {
+	if safeAdminNext("//evil.com/admin") != "/admin/projects" || safeAdminNext("/s/abc") != "/admin/projects" {
 		t.Fatal("open redirect accepted")
 	}
 

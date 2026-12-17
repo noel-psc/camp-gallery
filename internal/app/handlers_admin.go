@@ -1,6 +1,8 @@
 package app
 
 import (
+	"database/sql"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -18,59 +20,50 @@ import (
 )
 
 func (a *App) selectedPage(w http.ResponseWriter, r *http.Request) (Page, bool) {
-	activities, err := individual.ListActivities(r.Context(), a.db)
-	if err != nil {
-		a.internal(w, r, err)
-		return Page{}, false
-	}
-	if access.From(r.Context()) != nil {
-		visible := activities[:0]
-		for _, activity := range activities {
-			if access.Role(r.Context(), "individual", activity.ID) != "" {
-				visible = append(visible, activity)
-			}
-		}
-		activities = visible
-		if len(activities) == 0 {
-			a.fail(w, r, 403, "未分配个人创作活动")
-			return Page{}, false
-		}
-	}
-	if len(activities) == 0 {
-		a.fail(w, r, 400, "还没有活动")
-		return Page{}, false
-	}
-	selected := activities[0]
-	for _, activity := range activities {
-		if !activity.Archived {
-			selected = activity
-			break
-		}
-	}
+	ctx := r.Context()
+	var selected individual.Activity
 	if raw := r.URL.Query().Get("activity"); raw != "" {
 		id, err := parseID(raw)
 		if err != nil {
 			a.fail(w, r, 400, err.Error())
 			return Page{}, false
 		}
-		if access.Role(r.Context(), "individual", id) == "" {
+		if access.Role(ctx, "individual", id) == "" {
 			a.fail(w, r, 403, "无权访问该活动")
 			return Page{}, false
 		}
-		found := false
-		for _, activity := range activities {
-			if activity.ID == id {
-				selected = activity
-				found = true
-				break
-			}
-		}
-		if !found {
+		selected, err = individual.GetActivity(ctx, a.db, id)
+		if errors.Is(err, sql.ErrNoRows) {
 			a.fail(w, r, 400, "所选活动不存在")
 			return Page{}, false
 		}
+		if err != nil {
+			a.internal(w, r, err)
+			return Page{}, false
+		}
+	} else {
+		// Old links without a period open the newest assigned, unarchived activity first.
+		activities, err := individual.ListActivities(ctx, a.db)
+		if err != nil {
+			a.internal(w, r, err)
+			return Page{}, false
+		}
+		for _, activity := range activities {
+			if access.Role(ctx, "individual", activity.ID) != "" {
+				selected = activity
+				break
+			}
+		}
+		if selected.ID == 0 {
+			if access.From(ctx) != nil {
+				a.fail(w, r, 403, "未分配个人创作活动")
+			} else {
+				a.fail(w, r, 400, "还没有活动")
+			}
+			return Page{}, false
+		}
 	}
-	return Page{Title: "学生名单 · " + selected.Title, Activity: selected, Activities: activities, ActiveNav: "students", CanManage: access.CanManage(r.Context(), "individual", selected.ID)}, true
+	return Page{Title: "学生名单 · " + selected.Title, Activity: selected, ActiveNav: "students", CanManage: access.CanManage(ctx, "individual", selected.ID)}, true
 }
 
 func matchesRoster(terms []string, class, number, name string) bool {
@@ -86,23 +79,48 @@ func matchesRoster(terms []string, class, number, name string) bool {
 	return true
 }
 
-// The list, CSV and QR downloads must select exactly the same students.
-func (page *Page) filterRoster(q url.Values, students []individual.Student, singleID int64) {
+func (page *Page) rosterSearch(q url.Values) []string {
 	page.ClassFilter = q.Get("class")
 	page.Search = textutil.Truncate(q.Get("q"), 80)
+	return strings.Fields(strings.ToLower(page.Search))
+}
+
+// Both queries order by class before student number. Compute period-wide live
+// totals from the same snapshot as the rows, before applying the filters.
+func (page *Page) matchStudent(terms []string, child *individual.Student, works int) bool {
+	page.Activity.Students++
+	if works > 0 {
+		page.Activity.Submitted++
+		page.Activity.Works += works
+	}
+	if len(page.Classes) == 0 || page.Classes[len(page.Classes)-1] != child.ClassName {
+		page.Classes = append(page.Classes, child.ClassName)
+	}
+	return (page.ClassFilter == "" || child.ClassName == page.ClassFilter) && submission.Matches(page.Submission, works) &&
+		matchesRoster(terms, child.ClassName, child.StudentNumber, child.Name)
+}
+
+// The list, CSV and QR downloads must select exactly the same students.
+func (page *Page) filterRoster(q url.Values, students []individual.Student, singleID int64) {
+	terms := page.rosterSearch(q)
 	page.Submission = q.Get("submission")
-	terms := strings.Fields(strings.ToLower(page.Search))
 	page.Students = students[:0]
-	for _, child := range students {
-		// ListStudents orders by class before student number.
-		if len(page.Classes) == 0 || page.Classes[len(page.Classes)-1] != child.ClassName {
-			page.Classes = append(page.Classes, child.ClassName)
+	for i := range students {
+		child := &students[i]
+		if (singleID == 0 || child.ID == singleID) && page.matchStudent(terms, child, child.Count) {
+			page.Students = append(page.Students, *child)
 		}
-		if singleID != 0 && child.ID != singleID || page.ClassFilter != "" && child.ClassName != page.ClassFilter {
-			continue
-		}
-		if submission.Matches(page.Submission, child.Count) && matchesRoster(terms, child.ClassName, child.StudentNumber, child.Name) {
-			page.Students = append(page.Students, child)
+	}
+}
+
+func (page *Page) filterWorks(q url.Values, submissions []studentWorks) {
+	terms := page.rosterSearch(q)
+	page.Submission = "submitted"
+	page.Submissions = submissions[:0]
+	for i := range submissions {
+		entry := &submissions[i]
+		if page.matchStudent(terms, &entry.Student, len(entry.Works)) {
+			page.Submissions = append(page.Submissions, *entry)
 		}
 	}
 }
@@ -116,6 +134,18 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request) {
 	csv := r.Method == http.MethodGet && q.Get("format") == "csv"
 	if (r.Method == http.MethodPost || csv) && !page.CanManage {
 		a.fail(w, r, 403, "仅负责人可管理或导出名单")
+		return
+	}
+	if r.Method == http.MethodGet && !csv && q.Get("view") == "works" {
+		submissions, err := a.individualExportData(r.Context(), page.Activity.ID)
+		if err != nil {
+			a.internal(w, r, err)
+			return
+		}
+		page.ActiveNav = "works"
+		page.Title = "学生作品 · " + page.Activity.Title
+		page.filterWorks(q, submissions)
+		a.render(w, r, "admin", page, 200)
 		return
 	}
 	if r.Method == http.MethodPost {
@@ -174,14 +204,6 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	if access.From(r.Context()) == nil {
-		free, err := diskFree(a.cfg.DataDir)
-		if err == nil {
-			page.FreeSpace = humanBytes(free)
-		} else {
-			page.FreeSpace = "暂不可用"
-		}
-	}
 	code := 200
 	if page.Error != "" {
 		code = 400
@@ -197,7 +219,7 @@ func (a *App) activities(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	page.Title = "活动管理"
+	page.Title = "本期设置 · " + page.Activity.Title
 	page.ActiveNav = "activities"
 	if r.Method == http.MethodPost {
 		if !a.parseForm(w, r) {
@@ -264,11 +286,7 @@ func (a *App) updateActivity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.audit(r, "individual", id, "更新活动设置", 0)
-	next := fmt.Sprintf("/admin/activities?activity=%d&notice=", id)
-	if r.FormValue("from") == "desk" {
-		next = fmt.Sprintf("/admin/sessions/individual/%d?notice=", id)
-	}
-	http.Redirect(w, r, next+url.QueryEscape("活动设置已保存，旧二维码可继续访问"), 303)
+	http.Redirect(w, r, fmt.Sprintf("/admin/activities?activity=%d&notice=%s", id, url.QueryEscape("本期设置已保存，原二维码仍可使用")), 303)
 }
 func (a *App) qr(w http.ResponseWriter, r *http.Request) {
 	child, err := individual.GetStudent(r.Context(), a.db, r.PathValue("token"))

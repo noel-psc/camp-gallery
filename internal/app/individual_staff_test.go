@@ -65,33 +65,36 @@ func TestIndividualStaffAccess(t *testing.T) {
 	}
 }
 
-func TestStaffWorkbenchIsolation(t *testing.T) {
+func TestStaffProjectIsolation(t *testing.T) {
 	s := newTestSite(t)
 	for _, kind := range []string{"individual", "collaborative"} {
 		for _, role := range []string{"assistant", "owner"} {
-			r := staffRequest(httptest.NewRequest("GET", "/admin/workbench", nil), kind, 1, role)
-			w := httptest.NewRecorder()
-			s.app.workbench(w, r)
-			page := w.Body.String()
-			if w.Code != 200 || strings.Contains(page, `id="activity-1"`) != (kind == "individual") || strings.Contains(page, `id="campaign-1"`) != (kind == "collaborative") {
-				t.Fatalf("%s %s: expected only the assigned period", kind, role)
+			get := func(path string, handler http.HandlerFunc) string {
+				t.Helper()
+				r := staffRequest(httptest.NewRequest("GET", path, nil), kind, 1, role)
+				w := httptest.NewRecorder()
+				handler(w, r)
+				if w.Code != 200 {
+					t.Fatalf("%s %s: %d", role, path, w.Code)
+				}
+				return w.Body.String()
 			}
-			if !strings.Contains(page, `href="/admin/sessions/`+kind+`/1"`) || strings.Contains(page, "举办活动") {
-				t.Fatal("teacher must enter an assigned period without creation controls")
+			home := get("/admin/projects", s.app.projects)
+			for _, target := range []string{"individual", "collaborative"} {
+				if strings.Contains(home, `href="`+rosterURL(target, 1)+`"`) != (target == kind) {
+					t.Fatalf("%s %s: home must link to only the assigned period", kind, role)
+				}
 			}
-			r.SetPathValue("kind", kind)
-			r.SetPathValue("id", "1")
-			w = httptest.NewRecorder()
-			s.app.sessionDesk(w, r)
-			page = w.Body.String()
-			if w.Code != 200 || strings.Contains(page, "归档本期") || strings.Contains(page, "活动设置") || strings.Contains(page, "导出资料") != (role == "owner") || strings.Contains(page, "/admin/team?kind="+kind+"&amp;activity_id=1") != (role == "owner") {
-				t.Errorf("%s %s: incorrect workbench actions", kind, role)
+			if strings.Contains(home, "新建项目") || strings.Contains(home, "开设新一期") {
+				t.Fatal("staff cannot create projects or periods")
 			}
-			r.SetPathValue("id", "2")
-			w = httptest.NewRecorder()
-			s.app.sessionDesk(w, r)
-			if w.Code != http.StatusForbidden {
-				t.Fatal("unassigned period must not be visible")
+			handler := s.app.admin
+			if kind == "collaborative" {
+				handler = s.app.collaborativeAdminStudents
+			}
+			page := get(rosterURL(kind, 1), handler)
+			if strings.Contains(page, "归档本期") || strings.Contains(page, "/admin/team?kind="+kind+"&amp;activity_id=1") != (role == "owner") {
+				t.Errorf("%s %s: incorrect management actions", kind, role)
 			}
 		}
 	}

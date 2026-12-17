@@ -85,7 +85,8 @@ func TestProjectMixedEnrollment(t *testing.T) {
 	query(`SELECT task='' FROM project_sessions WHERE project_id=? AND session_no=2`, projectID)
 	s.post(t, "/admin/activities/1", url.Values{"action": {"archive"}}, 303)
 	s.post(t, path, url.Values{"action": {"task"}, "number": {"1"}, "task": {"归档后"}}, 409)
-	if p := s.get(t, "/admin/team", 200); !strings.Contains(p, "第5期 示例学校 2027-01-02") {
+	p := s.get(t, "/admin/team?kind=collaborative&activity_id=4", 200)
+	if !strings.Contains(p, "第5期") || !strings.Contains(p, "示例学校") || !strings.Contains(p, "2027-01-02") {
 		t.Fatal("teacher assignment lacks period context")
 	}
 }

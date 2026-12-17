@@ -14,13 +14,11 @@ import (
 
 	"sweet-camp/internal/access"
 	"sweet-camp/internal/collaborative"
-	"sweet-camp/internal/submission"
 	"sweet-camp/web"
 )
 
 func (a *App) registerCollaborativeAdmin(funcs template.FuncMap) error {
 	adminPages := []string{
-		"collaborative_admin_dash",
 		"collaborative_admin_campaigns",
 		"collaborative_admin_stations",
 		"collaborative_admin_groups",
@@ -58,14 +56,18 @@ func (a *App) registerCollaborativeAdmin(funcs template.FuncMap) error {
 				return
 			}
 			if camp.Archived && !slices.Contains(archivedActions, r.FormValue("action")) {
-				a.fail(w, r, http.StatusForbidden, "本期活动已归档。如需修改，请先在“活动与限额”中重新开放活动。")
+				a.fail(w, r, http.StatusForbidden, "本期已归档。请联系总管理员在设置中恢复本期后再修改。")
 				return
 			}
 			next(w, r.WithContext(context.WithValue(r.Context(), collaborativeAdminCampaignKey{}, camp)))
 		}))
 	}
 
-	a.mux.HandleFunc("GET /admin/collaborative", a.adminOnly(a.collaborativeAdminDash))
+	a.mux.HandleFunc("GET /admin/collaborative", a.adminOnly(func(w http.ResponseWriter, r *http.Request) {
+		if camp, ok := a.collaborativeAdminCampaignFromQuery(w, r); ok {
+			http.Redirect(w, r, rosterURL("collaborative", camp.ID), http.StatusSeeOther)
+		}
+	}))
 	a.mux.HandleFunc("GET /admin/collaborative/campaigns", a.adminOnly(a.collaborativeAdminCampaigns))
 	post("campaigns", a.collaborativeAdminCampaigns, "restore", "set_default", "create")
 	a.mux.HandleFunc("GET /admin/collaborative/stations", a.adminOnly(a.collaborativeAdminStations))
@@ -169,80 +171,25 @@ func (a *App) collaborativeAdminCampaignFromQuery(w http.ResponseWriter, r *http
 	return camp, true
 }
 
-func (a *App) collaborativeAdminBasePage(ctx context.Context, camp collaborative.Campaign, activeNav, adminPath, title string) (collaborativePage, error) {
-	campaigns, err := collaborative.ListCampaigns(ctx, a.db, camp.ID)
+func (a *App) collaborativeAdminBasePage(ctx context.Context, camp collaborative.Campaign, activeNav, title string) (collaborativePage, error) {
+	period, err := a.periodNav(ctx, "collaborative", camp.ID)
 	if err != nil {
 		return collaborativePage{}, err
 	}
-	if access.From(ctx) != nil {
-		filtered := campaigns[:0]
-		for _, c := range campaigns {
-			if access.Role(ctx, "collaborative", c.ID) != "" {
-				filtered = append(filtered, c)
-			}
-		}
-		campaigns = filtered
-	}
-	for i := range campaigns {
-		if period := &campaigns[i]; period.ID == camp.ID {
-			camp.SessionNo, camp.School, camp.HeldOn = period.SessionNo, period.School, period.HeldOn
-			break
-		}
-	}
+	camp.SessionNo, camp.School, camp.HeldOn = period.Number, period.School, period.HeldOn
 	groups, err := collaborative.ListGroups(ctx, a.db, camp.ID)
 	if err != nil {
 		return collaborativePage{}, err
 	}
 	return collaborativePage{
-		Title:            title,
-		ActiveNav:        activeNav,
-		Campaign:         camp,
-		Campaigns:        campaigns,
-		Groups:           groups,
-		SharePath:        "/c/" + url.PathEscape(camp.ShareToken),
-		CurrentAdminPath: adminPath,
-		PublicShareURL:   strings.TrimRight(a.cfg.PublicBaseURL, "/") + "/c/" + url.PathEscape(camp.ShareToken),
-		CanManage:        access.CanManage(ctx, "collaborative", camp.ID),
-		Staff:            access.From(ctx),
+		Title:          title,
+		ActiveNav:      activeNav,
+		Campaign:       camp,
+		Period:         period,
+		Groups:         groups,
+		SharePath:      "/c/" + url.PathEscape(camp.ShareToken),
+		PublicShareURL: strings.TrimRight(a.cfg.PublicBaseURL, "/") + "/c/" + url.PathEscape(camp.ShareToken),
+		CanManage:      access.CanManage(ctx, "collaborative", camp.ID),
+		Staff:          access.From(ctx),
 	}, nil
-}
-
-func (a *App) collaborativeAdminDash(w http.ResponseWriter, r *http.Request) {
-	camp, ok := a.collaborativeAdminCampaignFromQuery(w, r)
-	if !ok {
-		return
-	}
-	if err := collaborative.LoadProgress(r.Context(), a.db, &camp); err != nil {
-		a.internal(w, r, err)
-		return
-	}
-	page, err := a.collaborativeAdminBasePage(r.Context(), camp, "dash", "/admin/collaborative", "本期概览 · "+camp.Title)
-	if err != nil {
-		a.internal(w, r, err)
-		return
-	}
-	views, _, _, _, err := a.loadCollaborativeRouteBundle(r.Context(), camp, false)
-	if err != nil {
-		a.internal(w, r, err)
-		return
-	}
-	page.Stations = views
-	if camp.GroupsOnly {
-		err = a.db.QueryRowContext(r.Context(), `SELECT task FROM project_sessions WHERE kind='collaborative' AND activity_id=?`, camp.ID).Scan(&page.SessionTask)
-		if err != nil {
-			a.internal(w, r, err)
-			return
-		}
-	}
-	page.Progress, err = submission.ByGroup(r.Context(), a.db, camp.ID)
-	if err != nil {
-		a.internal(w, r, err)
-		return
-	}
-	if free, err := diskFree(a.cfg.DataDir); err == nil {
-		page.FreeSpace = humanBytes(free)
-	} else {
-		page.FreeSpace = "暂不可用"
-	}
-	a.collaborativeRender(w, r, "collaborative_admin_dash", page, 200)
 }

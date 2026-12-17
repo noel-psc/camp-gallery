@@ -524,22 +524,6 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
 ::view-transition-group(root) { animation-duration: 120ms; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 
-/* Admin workbench: sleek 2-tier navigation, flat KPIs, clean tables */
-.collaborative-admin-subnav {
-  display: flex; flex-wrap: wrap; gap: 18px; border-bottom: 1px solid var(--collaborative-border); margin-bottom: 14px;
-}
-.collaborative-admin-subnav a {
-  text-decoration: none; padding: 8px 2px 10px; font-size: 14px; font-weight: 600;
-  color: var(--collaborative-muted); border-bottom: 2px solid transparent;
-}
-.collaborative-admin-subnav a:hover { color: var(--collaborative-ink); }
-.collaborative-admin-subnav a[aria-current="page"] { color: var(--collaborative-crimson); border-bottom-color: var(--collaborative-crimson); }
-
-.collaborative-admin-bar {
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
-  padding: 8px 0 16px; margin-bottom: 16px; border-bottom: 1px solid var(--collaborative-border-soft); font-size: 13.5px;
-}
-
 @media (max-width: 900px) {
   .collaborative-header { position: static; }
   .collaborative-header-inner, .collaborative-main, .collaborative-footer { padding-left: 16px; padding-right: 16px; }

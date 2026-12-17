@@ -24,8 +24,8 @@
 <div class="editor editor-preview">
   <header class="editor-line">
     <div>
-      <strong>草稿内部预览 · 仅本期老师可见</strong>
-      <div>{{with .Campaign.School}}{{.}} · {{end}}第{{.Campaign.SessionNo}}期{{with .Campaign.HeldOn}} · {{.}}{{end}}　{{if .Showcase.IsFinale}}全营成果{{else}}{{.Showcase.GroupName}}{{end}}{{if not .Campaign.GroupsOnly}}（第{{.Showcase.HistoryOrder}}站 {{.Showcase.StationName}}）{{end}}</div>
+      <strong>{{if .Showcase.IsFinale}}全营{{else}}{{.Showcase.GroupName}}{{end}}草稿预览{{if not .Campaign.GroupsOnly}}（第{{.Showcase.HistoryOrder}}站 {{.Showcase.StationName}}）{{end}}</strong>
+      <div class="editor-detail">仅本期老师可见</div>
     </div>
     <a href="{{$url}}" class="collaborative-btn collaborative-btn-soft">{{if .Campaign.Archived}}返回查看草稿{{else}}返回继续编辑{{end}}</a>
   </header>
@@ -67,7 +67,7 @@
     <input type="hidden" name="item_caption_{{.Asset.ID}}" value="{{.Caption}}">
     {{end}}
     <div id="editor-operations" data-mode="preview">
-      <button type="submit" class="collaborative-btn" name="action" value="publish" data-confirm="确认公开发布{{with .Campaign.School}}{{.}}，{{end}}{{.Campaign.Title}}第{{.Campaign.SessionNo}}期{{with .Campaign.HeldOn}}（{{.}}）{{end}}，{{if .Showcase.IsFinale}}全营成果{{else}}{{.Showcase.GroupName}}{{end}}{{if not .Campaign.GroupsOnly}}（第{{.Showcase.HistoryOrder}}站 {{.Showcase.StationName}}）{{end}}的《{{.Showcase.DraftTitle}}》？拿到分享链接的家长将看到这份草稿。{{if .Showcase.PublishedVersionID}}原公开版将被替换。{{end}}">{{if .Showcase.PublishedVersionID}}更新发布{{else}}公开发布{{end}}</button>
+      <button type="submit" class="collaborative-btn" name="action" value="publish" data-confirm="确认公开发布{{with .Period.School}}{{.}}，{{end}}{{.Campaign.Title}}第{{.Period.Number}}期{{with .Period.HeldOn}}（{{.}}）{{end}}，{{if .Showcase.IsFinale}}全营成果{{else}}{{.Showcase.GroupName}}{{end}}{{if not .Campaign.GroupsOnly}}（第{{.Showcase.HistoryOrder}}站 {{.Showcase.StationName}}）{{end}}的《{{.Showcase.DraftTitle}}》？拿到分享链接的家长将看到这份草稿。{{if .Showcase.PublishedVersionID}}原公开版将被替换。{{end}}">{{if .Showcase.PublishedVersionID}}更新发布{{else}}公开发布{{end}}</button>
     </div>
   </form>
   {{end}}

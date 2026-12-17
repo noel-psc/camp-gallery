@@ -19,16 +19,15 @@ type teamTeacher struct {
 }
 
 type teamPeriod struct {
-	Kind, Title, Project, School, HeldOn string
-	ID, Number                           int64
-	Archived                             bool
-	Owner                                teamTeacher
-	Assistants                           []teamTeacher
+	Kind, School, HeldOn string
+	ID, Number           int64
+	Archived             bool
+	Owner                teamTeacher
+	Assistants           []teamTeacher
 }
 
 type teamPage struct {
 	Teachers []teamTeacher
-	Periods  []teamPeriod
 	Focus    *teamPeriod
 	Sources  []teamPeriod
 	Preview  *teamPreview
@@ -60,44 +59,28 @@ func teamScope(values url.Values) (access.Scope, error) {
 	return access.Scope{Kind: kind, ID: id}, nil
 }
 
-func (a *App) loadTeam(ctx context.Context, query url.Values) (*teamPage, error) {
-	var focus access.Scope
-	var err error
-	if query.Get("kind") != "" || query.Get("activity_id") != "" || query.Get("from_period") != "" {
-		focus, err = teamScope(query)
-		if err != nil {
-			return nil, err
-		}
-	}
+func (a *App) loadTeamPeriod(ctx context.Context, focus access.Scope) (*teamPeriod, error) {
 	manager := teamManager(ctx)
-	if manager != nil && query.Get("from_period") != "" {
-		return nil, &teamProblem{403, "只有总管理员可以复用往期分工"}
-	}
-	team := &teamPage{}
-	rows, err := a.db.QueryContext(ctx, `SELECT p.kind,p.id,p.title,p.archived,
-		pr.title,s.session_no,s.school,s.held_on,coalesce(r.role,''),coalesce(t.username,''),coalesce(t.display_name,''),coalesce(t.enabled,0)
+	rows, err := a.db.QueryContext(ctx, `SELECT p.archived,s.session_no,
+		coalesce(r.role,''),coalesce(t.username,''),coalesce(t.display_name,''),coalesce(t.enabled,0)
 		FROM (`+teamPeriods+`) p
 		JOIN project_sessions s ON s.kind=p.kind AND s.activity_id=p.id
-		JOIN projects pr ON pr.id=s.project_id
 		LEFT JOIN teacher_roles r ON r.kind=p.kind AND r.activity_id=p.id
 		LEFT JOIN teachers t ON t.id=r.teacher_id
-		WHERE ?2='' OR (p.kind=?2 AND p.id=?3)
-		ORDER BY p.archived,p.kind DESC,p.id DESC,t.username`, manager, focus.Kind, focus.ID)
+		WHERE p.kind=?2 AND p.id=?3 ORDER BY t.username`, manager, focus.Kind, focus.ID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var period *teamPeriod
 	for rows.Next() {
-		var p teamPeriod
+		if period == nil {
+			period = &teamPeriod{Kind: focus.Kind, ID: focus.ID}
+		}
 		var role string
 		var t teamTeacher
-		if err := rows.Scan(&p.Kind, &p.ID, &p.Title, &p.Archived, &p.Project, &p.Number, &p.School, &p.HeldOn, &role, &t.Username, &t.DisplayName, &t.Enabled); err != nil {
+		if err := rows.Scan(&period.Archived, &period.Number, &role, &t.Username, &t.DisplayName, &t.Enabled); err != nil {
 			return nil, err
-		}
-		if period == nil || p.ID != period.ID || p.Kind != period.Kind {
-			team.Periods = append(team.Periods, p)
-			period = &team.Periods[len(team.Periods)-1]
 		}
 		switch role {
 		case "owner":
@@ -109,22 +92,35 @@ func (a *App) loadTeam(ctx context.Context, query url.Values) (*teamPage, error)
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	if manager != nil && len(team.Periods) == 0 {
-		return nil, &teamProblem{403, "只有总管理员和本期负责人可以管理教师分工"}
+	if period == nil {
+		if manager != nil {
+			return nil, &teamProblem{403, "只有总管理员和本期负责人可以管理教师分工"}
+		}
+		return nil, &teamProblem{404, "活动不存在"}
 	}
+	return period, nil
+}
+
+func (a *App) loadTeam(ctx context.Context, focus access.Scope, from string) (*teamPage, error) {
+	manager := teamManager(ctx)
+	if manager != nil && from != "" {
+		return nil, &teamProblem{403, "只有总管理员可以复用往期分工"}
+	}
+	team := &teamPage{}
 	if focus.ID != 0 {
-		if period == nil {
-			return nil, &teamProblem{404, "活动不存在"}
+		period, err := a.loadTeamPeriod(ctx, focus)
+		if err != nil {
+			return nil, err
 		}
 		team.Focus = period
 		if manager == nil {
-			if err := a.loadTeamSources(ctx, team, query.Get("from_period")); err != nil {
+			if err := a.loadTeamSources(ctx, team, from); err != nil {
 				return nil, err
 			}
 		}
 	}
 	// An owner can search colleagues from periods they manage, never the site directory.
-	rows, err = a.db.QueryContext(ctx, `SELECT username,display_name,enabled FROM teachers
+	rows, err := a.db.QueryContext(ctx, `SELECT username,display_name,enabled FROM teachers
 		WHERE ?1 IS NULL OR (enabled=1 AND id<>?1 AND id IN (
 			SELECT r.teacher_id FROM teacher_roles r JOIN (`+teamPeriods+`) p ON p.kind=r.kind AND p.id=r.activity_id
 		)) ORDER BY username`, manager)
@@ -167,12 +163,22 @@ func (a *App) staffTeam(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	} else {
+		q := r.URL.Query()
+		var focus access.Scope
+		if q.Get("kind") != "" || q.Get("activity_id") != "" || q.Get("from_period") != "" {
+			focus, err = teamScope(q)
+		} else if access.From(r.Context()) != nil {
+			http.Redirect(w, r, "/admin/projects", http.StatusSeeOther)
+			return
+		}
 		var team *teamPage
-		team, err = a.loadTeam(r.Context(), r.URL.Query())
 		if err == nil {
-			title := "教师团队"
+			team, err = a.loadTeam(r.Context(), focus, q.Get("from_period"))
+		}
+		if err == nil {
+			title := "教师账号"
 			if team.Focus != nil {
-				title = "本期教师分工"
+				title = "教师分工"
 			}
 			a.render(w, r, "team", Page{Title: title, ActiveNav: "team", Team: team, CanManage: true}, 200)
 			return
@@ -279,7 +285,7 @@ func (a *App) changeTeamRole(ctx context.Context, kind string, id int64, name, a
 	err = tx.QueryRowContext(ctx, `SELECT title FROM (`+teamPeriods+`) WHERE kind=? AND id=?`, teamManager(ctx), kind, id).Scan(&title)
 	if err == sql.ErrNoRows {
 		if access.From(ctx) != nil {
-			return "", &teamProblem{403, "你已不再负责这期活动，请刷新工作台"}
+			return "", &teamProblem{403, "你已不再负责本期，请返回项目列表"}
 		}
 		return "", &teamProblem{404, "活动不存在"}
 	}

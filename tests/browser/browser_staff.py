@@ -13,7 +13,7 @@ def check_staff(browser, base, password):
         page.fill('#username', name)
         page.fill('#password', secret)
         page.click('form button')
-        page.wait_for_url(base + '/admin/workbench')
+        page.wait_for_url(base + '/admin/projects')
         return page
 
     def assign(page, action, username, search=None):
@@ -25,8 +25,17 @@ def check_staff(browser, base, password):
         form.locator('button[type=submit]').click()
         expect(page.locator('#collaborative-1 .team-member').filter(has_text=username)).to_be_visible()
 
+    roster = base + '/admin/collaborative/students?campaign=1'
+    settings = base + '/admin/collaborative/campaigns?campaign=1'
+    team = base + '/admin/team?kind=collaborative&activity_id=1'
     admin = login('admin', password)
-    admin.goto(base + '/admin/team')
+    admin.goto(roster)
+    admin.locator('nav.period-tabs').get_by_role('link', name='设置').click()
+    admin.wait_for_url(settings)
+    admin.get_by_role('link', name='教师分工').click()
+    admin.wait_for_url(team)
+    admin.get_by_role('link', name='管理教师账号').click()
+    expect(admin.locator('.team-period')).to_have_count(0)
     expect(admin.locator('form [name=username]').first).to_be_visible()
     assert admin.evaluate('document.documentElement.scrollWidth <= innerWidth')
     accounts = {name: secrets.token_hex(12) for name in ['lead', 'east', 'west', 'north', 'south', 'center']}
@@ -35,7 +44,7 @@ def check_staff(browser, base, password):
         admin.fill('.team-create [name=username]', name)
         admin.fill('.team-create [name=password]', secret)
         admin.click('.team-create button')
-        expect(admin.locator(f'#teacher-names option[value={name}]')).to_have_count(1)
+        expect(admin.locator(f'.team-account [data-username="{name}"]')).to_have_count(1)
     admin.click('.team-accounts summary')
     admin.fill('#account-search', '林老师')
     expect(admin.locator('.team-account:visible')).to_have_count(2)
@@ -43,20 +52,30 @@ def check_staff(browser, base, password):
     expect(admin.locator('.team-account:visible')).to_have_count(1)
     admin.fill('.team-account:visible [name=display_name]', '许老师')
     admin.click('.team-account:visible button:has-text("保存姓名")')
-    expect(admin.locator('#teacher-names option[value=east]')).to_contain_text('许老师')
+    expect(admin.locator('.team-account [data-username="east"]')).to_contain_text('许老师')
+    admin.goto(settings)
+    admin.get_by_role('link', name='教师分工').click()
+    expect(admin.locator('.team-period')).to_have_count(1)
     assign(admin, 'owner', 'lead', '林')
     expect(admin.locator('#collaborative-1 .team-member')).to_contain_text('林老师')
     owner = login('lead', accounts.pop('lead'))
-    owner.goto(base + '/admin/team')
+    owner.click('a[href="/admin/collaborative/students?campaign=1"]')
+    owner.locator('nav.period-tabs').get_by_role('link', name='设置').click()
+    owner.wait_for_url(team)
+    expect(owner.get_by_role('link', name='管理教师账号')).to_have_count(0)
     expect(owner.locator('#teacher-names option[value=east]')).to_have_count(0)
     teachers = []
     for name, secret in accounts.items():
         assign(owner, 'assistant', name)
         page = login(name, secret)
         page.goto(base + '/admin/collaborative/upload?campaign=1#teacher-camp')
-        page.fill('#teacher-camp textarea', '小组课堂记录 ' + name)
-        page.click('#teacher-camp button[type=submit]')
-        expect(page.locator('body')).to_contain_text('小组课堂记录 ' + name)
+        form = page.locator('#teacher-camp form[data-enhanced]')
+        form.locator('textarea').fill('小组课堂记录 ' + name)
+        with page.expect_response(lambda r: r.request.method == 'POST' and r.url.endswith('upload?campaign=1&mode=camp')) as upload:
+            form.locator('button[type=submit]').click()
+        assert upload.value.ok
+        page.wait_for_url('**/admin/collaborative/inbox?*')
+        expect(page.locator('.collaborative-media-item').filter(has_text='小组课堂记录 ' + name)).to_be_visible()
         teachers.append(page)
 
     if output := os.getenv('SMOKE_SCREENSHOTS'):
@@ -87,8 +106,11 @@ def check_staff(browser, base, password):
     owner.on('dialog', lambda dialog: dialog.accept())
     owner.click('[value=withdraw]')
     expect(owner.locator('[value=withdraw]')).to_have_count(0)
-    owner.goto(base + '/admin/team')
-    first.goto(base + '/admin/collaborative/students?campaign=1')
+    owner.locator('nav.period-tabs').get_by_role('link', name='设置').click()
+    first.goto(roster)
+    expect(first.locator('nav.period-tabs').get_by_role('link', name='设置')).to_have_count(0)
+    for url in [team, settings, base + '/admin/collaborative/groups?campaign=1', base + '/admin/collaborative/stations?campaign=1']:
+        assert first.request.get(url, max_redirects=0).status == 403
     expect(first.locator('#live-status')).to_have_text('实时更新')
     expect(first.locator('.empty-roster')).to_contain_text('请联系负责人导入名单')
     expect(first.locator('.roster-imports, .downloads')).to_have_count(0)
@@ -100,8 +122,7 @@ def check_staff(browser, base, password):
     assert first.request.get(draft, max_redirects=0).status == 403
     assert teachers[-1].request.get(draft).status == 200
     admin.set_viewport_size({'width': 390, 'height': 844})
-    admin.click('#teacher-menu-toggle')
-    admin.click('a[href="/admin/operations"]')
+    admin.goto(base + '/admin/operations')
     admin.click('a[href="/admin/operations?tab=audit"]')
     records = admin.locator('.ops ol')
     for event in ['修改教师姓名', '指定负责人', '添加助教', '教师代传素材', '保存草稿', '发布成果', '撤回展示', '移除教师分工']:

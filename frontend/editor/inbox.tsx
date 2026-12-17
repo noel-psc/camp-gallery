@@ -1,9 +1,11 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import type { Station } from '../workspace/stream';
 
 type Choice = {
   id: string;
   label: string;
+  base?: string;
   station?: string;
   group?: string;
   number?: string;
@@ -16,13 +18,21 @@ function readFilter(select: HTMLSelectElement): Filter {
     label: select.getAttribute('aria-label')!,
     value: select.value,
     options: Array.from(select.options, option => ({
-      id: option.value, label: option.text, station: option.dataset.station,
+      id: option.value, label: option.text, base: option.dataset.label, station: option.dataset.station,
       group: option.dataset.group, number: option.dataset.number,
     })),
   };
 }
 
-function Scope({ stations, groups, students }: { stations: Filter; groups?: Filter; students: Filter }) {
+function choiceLabel(item: Choice, counts?: Map<string, number>) {
+  if (!item.base || !counts) return item.label;
+  const assets = counts.get(item.station ?? item.id);
+  return assets === undefined ? item.label : `${item.base} · ${assets} 件`;
+}
+
+function Scope({ stations, groups, students, counts }: {
+  stations: Filter; groups?: Filter; students: Filter; counts?: Map<string, number>;
+}) {
   const [station, setStation] = useState(stations.value);
   const [group, setGroup] = useState(groups?.value || '');
   const [student, setStudent] = useState(students.value);
@@ -33,7 +43,7 @@ function Scope({ stations, groups, students }: { stations: Filter; groups?: Filt
   function select(filter: Filter, selected: string, change: (value: string) => void, matches?: (item: Choice) => boolean) {
     return <select name={filter.name} aria-label={filter.label} value={selected} onChange={event => change(event.target.value)}>
       {filter.options.map(item => !item.id || item.id === selected || !matches || matches(item)
-        ? <option key={item.id} value={item.id}>{item.label}</option> : null)}
+        ? <option key={item.id} value={item.id}>{choiceLabel(item, counts)}</option> : null)}
     </select>;
   }
 
@@ -110,7 +120,19 @@ export function mountInbox(inbox: HTMLElement) {
   const group = scope.querySelector<HTMLSelectElement>('select[name=group]');
   const stations = readFilter(scope.querySelector<HTMLSelectElement>('select[name=station]')!);
   const students = readFilter(scope.querySelector<HTMLSelectElement>('select[name=student]')!);
-  createRoot(scope).render(<Scope stations={stations} groups={group ? readFilter(group) : undefined} students={students} />);
+  const groups = group ? readFilter(group) : undefined;
+  const root = createRoot(scope);
+  const status = inbox.querySelector<HTMLElement>('#live-status')!;
+  const refresh = inbox.querySelector<HTMLAnchorElement>('#editor-refresh')!;
+  // Update the pickers, not the works or the teacher's selection. A new upload
+  // can otherwise move checked items onto another page in the middle of a batch.
+  function render(rows?: Station[]) {
+    const counts = rows && new Map(rows.map(row => [String(row.id), row.assets]));
+    refresh.hidden = !stations.options.some(item => choiceLabel(item, counts) !== item.label);
+    root.render(<Scope stations={stations} groups={groups} students={students} counts={counts} />);
+  }
+  render(status.dataset.stations ? JSON.parse(status.dataset.stations) : undefined);
+  status.addEventListener('stationchange', event => render((event as CustomEvent<Station[]>).detail));
 
   const selection = inbox.querySelector('#editor-selection');
   if (!selection) return;

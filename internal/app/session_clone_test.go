@@ -201,7 +201,8 @@ func TestCollaborativeCourseAdmin(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := func(route string) string { return fmt.Sprintf("/admin/collaborative%s?campaign=%d", route, id) }
-	for _, route := range []string{"", "/campaigns", "/groups", "/students", "/stations", "/upload", "/inbox", "/publish"} {
+	s.get(t, path(""), 303)
+	for _, route := range []string{"/campaigns", "/groups", "/students", "/stations", "/upload", "/inbox", "/publish"} {
 		body := s.get(t, path(route), 200)
 		if route == "/students" && strings.Contains(body, "/admin/collaborative/qr-zip") {
 			t.Fatal("empty roster offered a QR download")
@@ -238,8 +239,8 @@ func TestCollaborativeCourseAdmin(t *testing.T) {
 	if err != nil || updated.HistoryOrder != 11 || updated.MapX != lesson.MapX || updated.MapY != lesson.MapY || updated.TaskSummary != "记录叶脉方向" {
 		t.Fatalf("editing without map controls lost station data: %+v %v", updated, err)
 	}
-	if !strings.Contains(s.get(t, path(""), 200), "叶脉观察") || strings.Contains(s.get(t, path("/publish"), 200), "叶脉观察") {
-		t.Fatal("teaching stations belong on the dashboard but not in the draft chooser")
+	if !strings.Contains(s.get(t, path("/stations"), 200), "叶脉观察") || strings.Contains(s.get(t, path("/publish"), 200), "叶脉观察") {
+		t.Fatal("teaching stations belong in the course settings but not in the draft chooser")
 	}
 	s.post(t, path("/campaigns"), url.Values{"action": {"save"}, "title": {"春季观察"}, "deadline": {"2099-04-30T12:00"}, "map_enabled": {"1"}}, 303)
 	if !strings.Contains(s.get(t, path("/stations"), 200), `name="map_x"`) {

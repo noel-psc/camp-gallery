@@ -39,11 +39,9 @@ func (a *App) resolveAdminStationID(ctx context.Context, campID int64, raw strin
 			return id, nil
 		}
 	}
-	st, err := collaborative.GetStationByNo(ctx, a.db, campID, 1)
-	if err != nil {
-		return 0, err
-	}
-	return st.ID, nil
+	// The first lesson need not have a draft. Start with the first group.
+	group, err := collaborative.GetGroupByNo(ctx, a.db, campID, 1)
+	return group.StationID, err
 }
 
 func publicationSaved(w http.ResponseWriter, r *http.Request, target string) {
@@ -197,43 +195,36 @@ func (a *App) collaborativeAdminPublish(w http.ResponseWriter, r *http.Request) 
 		}
 		a.audit(r, "collaborative", camp.ID, "保存草稿", sh.ID)
 		if action == "save_draft" {
-			publicationSaved(w, r, fmt.Sprintf("/admin/collaborative/publish?campaign=%d&station=%d&notice=%s", camp.ID, stationID, url.QueryEscape("草稿已保存，线上公开版本不受影响")))
+			publicationSaved(w, r, fmt.Sprintf("/admin/collaborative/publish?campaign=%d&station=%d&notice=%s", camp.ID, stationID, url.QueryEscape("草稿已保存，公开页不变。")))
 			return
 		}
 		publicationSaved(w, r, fmt.Sprintf("/admin/collaborative/publish/preview?campaign=%d&station=%d", camp.ID, stationID))
 		return
 	}
 
-	page, err := a.collaborativeAdminBasePage(r.Context(), camp, "publish", "/admin/collaborative/publish", "草稿与发布 · "+camp.Title)
+	page, err := a.collaborativeAdminBasePage(r.Context(), camp, "publish", "展示 · "+camp.Title)
 	if err != nil {
 		a.internal(w, r, err)
 		return
-	}
-	views, _, _, _, err := a.loadCollaborativeRouteBundle(r.Context(), camp, false)
-	if err != nil {
-		a.internal(w, r, err)
-		return
-	}
-	page.Stations = views
-	for _, sv := range views {
-		if sv.Station.ID == stationID {
-			page.Current = sv
-			break
-		}
 	}
 	page.Showcase = sh
+	if err := a.loadCollaborativeEditorStations(r.Context(), &page); err != nil {
+		a.internal(w, r, err)
+		return
+	}
 	entries, err := a.buildCollaborativeDraftEntries(r.Context(), camp.ID, sh)
 	if err != nil {
 		a.internal(w, r, err)
 		return
 	}
 	page.DraftEntries = entries
-	candidates, err := collaborative.ListAssets(r.Context(), a.db, collaborative.AssetFilter{CampaignID: camp.ID, StationID: stationID})
-	if err != nil {
-		a.internal(w, r, err)
-		return
+	if !camp.Archived {
+		page.Assets, err = collaborative.ListAssets(r.Context(), a.db, collaborative.AssetFilter{CampaignID: camp.ID, StationID: stationID})
+		if err != nil {
+			a.internal(w, r, err)
+			return
+		}
 	}
-	page.Assets = candidates
 	a.collaborativeRender(w, r, "collaborative_admin_publish", page, 200)
 }
 
@@ -256,7 +247,7 @@ func (a *App) collaborativeAdminPublishPreview(w http.ResponseWriter, r *http.Re
 		a.internal(w, r, err)
 		return
 	}
-	page, err := a.collaborativeAdminBasePage(r.Context(), camp, "publish", "/admin/collaborative/publish", "草稿内部预览 · "+sh.StationName)
+	page, err := a.collaborativeAdminBasePage(r.Context(), camp, "publish", "草稿预览 · "+sh.StationName)
 	if err != nil {
 		a.internal(w, r, err)
 		return

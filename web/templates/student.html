@@ -2,10 +2,10 @@
 <section class="roster student-record">
   <div class="roster-heading">
     <h1>{{if .Activity.Archived}}学生信息{{else}}修改学生信息{{end}}</h1>
-    <a href="{{activityURL "/admin" .Activity.ID}}#students">返回名单</a>
+    <a href="/admin/qr-zip?activity={{.Activity.ID}}&amp;student={{.Student.ID}}">下载学生二维码</a>
   </div>
   {{if .Activity.Archived}}
-  <p>本期已归档。恢复活动后才能修改学生信息。</p>
+  <p>本期已归档，恢复后才能修改学生信息。</p>
   <dl><dt>班级</dt><dd>{{.Student.ClassName}}</dd><dt>学号</dt><dd>{{if .Student.StudentNumber}}{{.Student.StudentNumber}}{{else}}待补充{{end}}</dd><dt>姓名</dt><dd>{{.Student.Name}}</dd></dl>
   {{else}}
   <p>修改班级、学号或姓名后，原二维码和作品保持不变。</p>
@@ -29,7 +29,6 @@
     </div>
   </form>
   {{end}}
-  {{if .CanManage}}<a href="/admin/qr-zip?activity={{.Activity.ID}}&amp;student={{.Student.ID}}">下载学生二维码</a>{{end}}
 </section>
 <script type="module" src="{{asset "dist/roster.js"}}"></script>
 {{end}}

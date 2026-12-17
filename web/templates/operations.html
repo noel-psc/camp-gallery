@@ -15,7 +15,7 @@
   {{range .Rows}}
     <li data-scope="{{.Scope}}">
       <div><strong>{{.Label}}</strong> {{if .ResourceID}}<span>对象 #{{.ResourceID}}</span>{{end}}
-        <div>{{if or (eq .Scope "individual") (eq .Scope "collaborative")}}<a href="/admin/sessions/{{.Scope}}/{{.ActivityID}}">{{if eq .Scope "individual"}}个人创作{{else}}小组研学{{end}} #{{.ActivityID}}</a>{{else if eq .Scope "project"}}<a href="/admin/projects/{{.ActivityID}}">项目 #{{.ActivityID}}</a>{{else}}<a href="/admin/team">教师账号</a>{{end}}　{{.Actor}}</div>
+        <div>{{if or (eq .Scope "individual") (eq .Scope "collaborative")}}<a href="{{rosterURL .Scope .ActivityID}}">{{if eq .Scope "individual"}}个人创作{{else}}小组研学{{end}} #{{.ActivityID}}</a>{{else if eq .Scope "project"}}<a href="/admin/projects/{{.ActivityID}}">项目 #{{.ActivityID}}</a>{{else}}<a href="/admin/team">教师账号</a>{{end}}　{{.Actor}}</div>
       </div>
       <div>{{if .State}}任务 #{{.ID}} · 已尝试 {{.Attempts}} 次{{end}}<div>{{.When}}</div></div>
       {{if .State}}<div>{{if eq .State "queued"}}{{if .Attempts}}等待重试{{else}}排队中{{end}}{{else if eq .State "running"}}处理中{{else if eq .State "done"}}已完成{{else if eq .State "failed"}}<strong class="danger">失败</strong>{{end}}

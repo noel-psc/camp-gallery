@@ -1,43 +1,41 @@
 {{define "content"}}
 {{with .Exports}}
-<section class="exports">
-  <div class="page-heading">
-    <h1>下载中心</h1>
-    <a class="text-link" href="/admin/exports">刷新列表</a>
-  </div>
-  <p>资料包生成后保留 24 小时。这里只显示打包中的任务和近 48 小时的记录，时间为北京时间。</p>
-  {{if .Entries}}
-  <div id="download-list" data-csrf="{{$.CSRF}}">
-    {{if .Pending}}<p role="status">正在准备文件。可先关闭页面，稍后再来下载。</p>{{end}}
+<section class="exports" aria-live="polite">
+  <div id="download-list">
+    <div class="page-heading">
+      <h1>{{$.Title}}</h1>
+      {{if not .Pending}}
+      <form method="post" action="{{.URL}}">
+        <input type="hidden" name="csrf" value="{{$.CSRF}}">
+        <button class="button button-small">{{if .Entries}}重新导出{{else}}导出资料{{end}}</button>
+      </form>
+      {{end}}
+    </div>
+    {{if .Pending}}
+    <p><span id="download-status">可以先离开，稍后回到这里下载。</span> <a id="download-refresh" href="{{.URL}}">刷新进度</a></p>
+    {{end}}
+    {{if .Entries}}
     <ol aria-label="我的导出记录">
       {{range .Entries}}
       <li id="export-{{.ID}}">
-        <div>
-          <h2><a href="/admin/sessions/{{.Scope}}/{{.ActivityID}}">{{.Title}}</a></h2>
-          <span>{{if eq .Scope "collaborative"}}小组研学{{else}}个人创作{{end}} #{{.ActivityID}}</span>　<span>{{.Created}} 申请</span>
-        </div>
+        <span>{{.Created}} 申请</span>
         {{if eq .State "done"}}
-          <div><strong>已生成 · {{.Size}}</strong><br>{{.Expires}} 到期</div>
-          <a class="button button-small" href="/admin/exports/{{.ID}}" aria-label="下载 ZIP：{{.Title}}，{{if eq .Scope "collaborative"}}小组研学{{else}}个人创作{{end}} #{{.ActivityID}}，{{.Created}} 申请">下载 ZIP</a>
+          <div><strong>{{.Size}}</strong> {{.Expires}} 到期</div>
+          <a class="button button-small" href="/admin/exports/{{.ID}}" aria-label="下载 ZIP：{{.Created}} 申请">下载 ZIP</a>
         {{else if eq .State "queued"}}<strong>等待打包</strong>
         {{else if eq .State "running"}}<strong>正在打包</strong>
-        {{else}}
-          <strong class="export-unavailable">{{if eq .State "failed"}}打包失败{{else if eq .State "expired"}}文件已过期{{else}}文件已清理{{end}}</strong>
-          <form method="post" action="/admin/exports?{{if eq .Scope "collaborative"}}campaign{{else}}activity{{end}}={{.ActivityID}}">
-            <input type="hidden" name="csrf" value="{{$.CSRF}}">
-            <button class="button button-small button-soft">重新导出</button>
-          </form>
+        {{else}}<strong class="danger">{{if eq .State "failed"}}打包失败{{else if eq .State "expired"}}文件已过期{{else}}文件已清理{{end}}</strong>
         {{end}}
       </li>
       {{end}}
     </ol>
+    <p>这里只显示你近 48 小时的导出记录和仍在打包的文件。时间为北京时间。</p>
+    {{else}}
+    <p>近 48 小时没有导出记录。导出后可在这里下载本期作品和清单。</p>
+    {{end}}
   </div>
-  <script type="application/json" id="download-data">{{.}}</script>
-  <p>文件含学生资料，请妥善保管，勿发到公开群聊。</p>
-  {{else}}
-  <p>暂无导出记录。请到<a href="/admin/workbench">活动工作台</a>，在你负责的活动中选择「导出资料」。</p>
-  {{end}}
+  <p>资料包生成后保留 24 小时。文件含学生信息，请勿公开分享。</p>
 </section>
-<script type="module" src="{{asset "dist/live.js"}}"></script>
+{{if .Pending}}<script type="module" src="{{asset "dist/downloads.js"}}"></script>{{end}}
 {{end}}
 {{end}}

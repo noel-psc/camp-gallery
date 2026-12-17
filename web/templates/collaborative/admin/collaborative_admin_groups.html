@@ -1,20 +1,18 @@
 {{define "content"}}
 <link rel="stylesheet" href="{{asset "course_settings.css"}}">
 <script type="module" src="{{asset "dist/settings.js"}}"></script>
-{{$readonly := or .Campaign.Archived .Staff}}
 <section class="course-book">
-  <h1>{{.Campaign.GroupCount}} 个学习小组{{if $readonly}}（只读）{{end}}</h1>
-  <p class="course-scope">第{{.Campaign.SessionNo}}期　{{.Campaign.School}} {{.Campaign.HeldOn}}</p>
-  <p>{{if .Campaign.GroupsOnly}}各组共用本期任务，分别整理草稿、发布成果。{{else}}每组对应一个站点。{{if not .Campaign.NoFinale}}全营成果不单独分组。{{end}}{{end}}</p>
+  <a class="teacher-back" href="/admin/collaborative/campaigns?campaign={{.Campaign.ID}}">返回本期设置</a>
+  <h1>小组名称{{if .Campaign.Archived}}（只读）{{end}}</h1>
   <div id="group-filter" class="course-filter"></div>
   <table class="course-groups">
-    <thead><tr><th scope="col">组号</th><th scope="col">小组名称</th>{{if not .Campaign.GroupsOnly}}<th scope="col">对应站点</th>{{end}}<th scope="col">学生人数</th><th scope="col">成果状态</th></tr></thead>
+    <thead><tr><th scope="col">组号</th><th scope="col">小组名称</th>{{if not .Campaign.GroupsOnly}}<th scope="col">对应站点</th>{{end}}<th scope="col">学生人数</th></tr></thead>
     <tbody>
       {{range .Groups}}
       <tr id="group-{{.ID}}">
         <th scope="row">第{{.GroupNo}}组</th>
-        <td>{{if $readonly}}{{.Name}}{{else}}
-          <form class="group-form" data-editor="group" method="post" action="/admin/collaborative/groups?campaign={{$.Campaign.ID}}">
+        <td>{{if $.Campaign.Archived}}{{.Name}}{{else}}
+          <form class="group-form" method="post" action="/admin/collaborative/groups?campaign={{$.Campaign.ID}}">
             <input type="hidden" name="csrf" value="{{$.CSRF}}">
             <input type="hidden" name="group_id" value="{{.ID}}">
             <span class="course-sr">{{.Name}}</span>
@@ -24,7 +22,6 @@
         {{end}}</td>
         {{if not $.Campaign.GroupsOnly}}<td><a href="/admin/collaborative/stations?campaign={{$.Campaign.ID}}#station-{{.StationID}}">第{{.HistoryOrder}}站 {{.StationName}}</a></td>{{end}}
         <td>{{.StudentCount}} 人</td>
-        <td>{{if .Published}}已发布{{else}}整理中{{end}}</td>
       </tr>
       {{end}}
     </tbody>

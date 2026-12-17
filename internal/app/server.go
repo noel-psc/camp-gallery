@@ -171,16 +171,8 @@ func NewApp(c config.Config, logger *slog.Logger) (*App, error) {
 			return fmt.Sprintf("/s/%s/file/%d?v=%s", url.PathEscape(token), work.ID, url.QueryEscape(work.Filename))
 		},
 
+		"rosterURL":   rosterURL,
 		"activityURL": func(path string, id int64) string { return fmt.Sprintf("%s?activity=%d", path, id) },
-		"statusLabel": func(activity individual.Activity) string {
-			if activity.Archived {
-				return "已归档"
-			}
-			if activity.Editable(a.now()) {
-				return "开放上传"
-			}
-			return "已截止"
-		},
 		"dateLabel": func(value string) string {
 			t, err := time.Parse(time.RFC3339Nano, value)
 			if err != nil {
@@ -191,8 +183,8 @@ func NewApp(c config.Config, logger *slog.Logger) (*App, error) {
 	}
 	// Each page owns its content definition while sharing the same shell.
 	funcs["isOpen"] = func(activity individual.Activity) bool { return activity.Editable(a.now()) }
-	for _, name := range []string{"home", "space", "admin", "activities", "workbench", "session", "projects", "student", "login", "error", "team", "exports", "operations"} {
-		t, err := template.New("base.html").Funcs(funcs).ParseFS(web.Files, "templates/base.html", "templates/teacher_header.html", "templates/progress.html", "templates/"+name+".html")
+	for _, name := range []string{"home", "space", "admin", "activities", "projects", "project_materials", "student", "login", "error", "team", "exports", "operations"} {
+		t, err := template.New("base.html").Funcs(funcs).ParseFS(web.Files, "templates/base.html", "templates/teacher_header.html", "templates/"+name+".html")
 		if err != nil {
 			a.Close()
 			return nil, err
@@ -213,16 +205,13 @@ func NewApp(c config.Config, logger *slog.Logger) (*App, error) {
 	a.mux.HandleFunc("POST /s/{token}/work/{id}", a.editWork)
 	a.mux.HandleFunc("GET /admin/login", a.login)
 	a.mux.HandleFunc("POST /admin/login", a.login)
-	a.mux.HandleFunc("GET /admin/workbench", a.adminOnly(a.workbench))
-	a.mux.HandleFunc("GET /admin/sessions/{kind}/{id}", a.adminOnly(a.sessionDesk))
+	a.mux.HandleFunc("GET /admin/workbench", a.adminOnly(http.RedirectHandler("/admin/projects", http.StatusSeeOther).ServeHTTP))
+	a.mux.HandleFunc("GET /admin/sessions/{kind}/{id}", a.adminOnly(a.redirectPeriod))
 	for _, path := range []string{"/admin/projects", "/admin/projects/{project}"} {
 		a.mux.HandleFunc("GET "+path, a.adminOnly(a.projects))
 		a.mux.HandleFunc("POST "+path, a.adminOnly(a.projects))
 	}
-	if err := a.registerProjectMaterials(); err != nil {
-		a.Close()
-		return nil, err
-	}
+	a.registerProjectMaterials()
 	a.mux.HandleFunc("GET /admin/team", a.adminOnly(a.staffTeam))
 	a.mux.HandleFunc("POST /admin/team", a.adminOnly(a.staffTeam))
 	a.mux.HandleFunc("GET /admin", a.adminOnly(a.admin))
@@ -331,6 +320,22 @@ func (a *App) render(w http.ResponseWriter, r *http.Request, name string, page P
 	page.IsAdmin = page.Staff != nil || a.isAdmin(r)
 	if page.Staff == nil && page.IsAdmin {
 		page.CanManage = true
+	}
+	if page.IsAdmin {
+		var err error
+		switch {
+		case page.Team != nil && page.Team.Focus != nil:
+			focus := page.Team.Focus
+			page.Period, err = a.periodNav(r.Context(), focus.Kind, focus.ID)
+		case page.Exports != nil:
+			page.Period, err = a.periodNav(r.Context(), page.Exports.Scope, page.Exports.ActivityID)
+		case name == "admin" || name == "activities" || name == "student":
+			page.Period, err = a.periodNav(r.Context(), "individual", page.Activity.ID)
+		}
+		if err != nil {
+			a.internal(w, r, err)
+			return
+		}
 	}
 	if name == "login" {
 		page.Title = "教师登录"

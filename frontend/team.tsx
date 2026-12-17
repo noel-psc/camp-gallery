@@ -5,6 +5,7 @@ import { sectionFilter } from './section-filter';
 type Teacher = { account: string; label: string; search: string };
 type Action = { label: string; style: string; confirm?: string };
 type Assignment = {
+  teachers: Teacher[];
   action: Action;
   exact: boolean;
   owner: boolean;
@@ -13,17 +14,12 @@ type Assignment = {
   value: string;
 };
 
-// The server limits this list to the teachers visible to the signed-in user.
-const directory = document.querySelector<HTMLDataListElement>('#teacher-names')!;
-const teachers: Teacher[] = Array.from(directory.options, option => ({
-  account: option.value, label: option.text, search: option.text.toLowerCase(),
-}));
 const encoder = new TextEncoder();
 function validAccount(name: string) {
   return /^[\p{L}\p{N}_.@-]+$/u.test(name) && name.toLowerCase() !== 'admin' && encoder.encode(name).length <= 48;
 }
 
-function RoleChoice({ action, exact, owner, current, members, value }: Assignment) {
+function RoleChoice({ teachers, action, exact, owner, current, members, value }: Assignment) {
   const [ready, setReady] = useState(false);
   const [input, setInput] = useState(value);
   const [selected, select] = useState<Teacher>();
@@ -61,13 +57,19 @@ function readAction(slot: HTMLElement): Action {
   return { label: button.textContent!, style: button.className, confirm: button.dataset.confirm };
 }
 
-for (const period of document.querySelectorAll<HTMLElement>('.team-period')) {
+const period = document.querySelector<HTMLElement>('.team-period');
+if (period) {
+  // The server limits this list to the teachers visible to the signed-in user.
+  const directory = document.querySelector<HTMLDataListElement>('#teacher-names')!;
+  const teachers: Teacher[] = Array.from(directory.options, option => ({
+    account: option.value, label: option.text, search: option.text.toLowerCase(),
+  }));
   const members = new Set(Array.from(period.querySelectorAll<HTMLElement>('[data-username]'), el => el.dataset.username!));
   for (const slot of period.querySelectorAll<HTMLElement>('.role-choice')) {
     const form = slot.closest('form')!;
     const owner = !!form.querySelector('[name=action][value=owner]');
     const current = form.closest('section')!.querySelector<HTMLElement>('[data-username]')?.dataset.username ?? '';
-    hydrateRoot(slot, <RoleChoice action={readAction(slot)} exact={form.hasAttribute('data-exact-account')}
+    hydrateRoot(slot, <RoleChoice teachers={teachers} action={readAction(slot)} exact={form.hasAttribute('data-exact-account')}
       owner={owner} members={members} current={current} value={slot.querySelector('input')!.value} />);
   }
 }
@@ -122,5 +124,3 @@ if (reuse) {
 }
 const accounts = document.getElementById('account-filter');
 if (accounts) sectionFilter(accounts, '.team-account', '搜索姓名或登录账号', 'account-search');
-const scope = document.getElementById('team-filter');
-if (scope) sectionFilter(scope, '.team-period', '搜索项目、学校或举办日期');

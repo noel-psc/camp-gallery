@@ -1,47 +1,32 @@
 {{define "content"}}
 <link rel="stylesheet" href="{{asset "course_settings.css"}}">
 <script type="module" src="{{asset "dist/settings.js"}}"></script>
-<section class="course-book workbench">
-  <div class="wb-heading">
-    <h1>活动管理</h1>
-    <a class="button button-soft" id="new-title" href="/admin/projects">选择或新建项目</a>
+{{with .Activity}}
+<section class="course-book period-settings" aria-label="本期设置">
+  <div class="course-links">
+    <a href="/admin/team?kind=individual&amp;activity_id={{.ID}}">教师分工</a>
+    {{if not .Archived}}<a href="/admin/projects/{{$.Period.ProjectID}}#period-{{$.Period.Number}}">修改本期任务</a>{{end}}
   </div>
-  <p>个人创作活动归档后，学生仍可扫码查看作品，但不能上传或编辑。</p>
-  <a href="{{activityURL "/admin" .Activity.ID}}">返回学生与作品</a>
-  <section class="activity-list" aria-label="各期活动">
-    <div id="activity-filter" class="course-filter"></div>
-    {{range .Activities}}
-    <article class="activity-card" id="activity-{{.ID}}" {{if eq .ID $.Activity.ID}}aria-current="true"{{end}}>
-      <div data-search-text>
-        <div class="activity-context">个人创作 #{{.ID}}{{if .SessionNo}}　第{{.SessionNo}}期{{end}}　{{.School}} {{.HeldOn}}</div>
-        <h2>{{.Title}}</h2>
-        <p><strong>{{statusLabel .}}</strong>　上传截止：{{.DeadlineLabel}}（北京时间）</p>
-        <p>{{.Students}} 位学生，{{.Submitted}} 人提交，{{.Works}} 件作品</p>
-      </div>
-      <div class="button-row">
-        <a class="button button-small" href="{{activityURL "/admin" .ID}}">打开活动</a>
-        <form method="post" action="{{activityURL "/admin/exports" .ID}}">
-          <input type="hidden" name="csrf" value="{{$.CSRF}}">
-          <button class="button button-small button-soft">导出作品 ZIP</button>
-        </form>
-        <form method="post" action="/admin/activities/{{.ID}}">
-          <input type="hidden" name="csrf" value="{{$.CSRF}}">
-          {{if .Archived}}<button class="text-button" name="action" value="restore">恢复活动</button>
-          {{else}}<button class="text-button" name="action" value="archive" data-confirm="「{{.Title}}」{{if .SessionNo}}第{{.SessionNo}}期{{end}} {{.School}} {{.HeldOn}}：归档后将停止上传和编辑，原二维码仍可查看作品。确定归档吗？">归档活动</button>{{end}}
-        </form>
-      </div>
-      <details class="activity-settings">
-        <summary>修改名称和截止时间</summary>
-        <form method="post" action="/admin/activities/{{.ID}}" data-editor="individual">
-          <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="action" value="save">
-          <div><label for="activity-title-{{.ID}}">活动名称</label><input id="activity-title-{{.ID}}" name="title" required maxlength="80" value="{{.Title}}"></div>
-          <div><label for="activity-deadline-{{.ID}}">截止时间（北京时间）</label><input id="activity-deadline-{{.ID}}" type="datetime-local" step="1" name="deadline" required value="{{.DeadlineInput}}"></div>
-          {{if .Archived}}<p>修改截止时间不会恢复已归档的活动。</p>{{end}}
-          <div class="settings-save"><button type="submit" class="button button-small button-soft">保存设置</button></div>
-        </form>
-      </details>
-    </article>
+  {{with $.Period.Task}}<p class="course-task"><strong>本期任务：</strong>{{.}}</p>{{end}}
+  <form class="course-form" method="post" action="/admin/activities/{{.ID}}">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <input type="hidden" name="action" value="save">
+    <div class="course-pair">
+      <div><label for="activity-title-{{.ID}}">本期名称</label><input id="activity-title-{{.ID}}" name="title" required maxlength="80" value="{{.Title}}"></div>
+      <div><label for="activity-deadline-{{.ID}}">上传截止时间（北京时间）</label><input id="activity-deadline-{{.ID}}" type="datetime-local" step="1" name="deadline" required value="{{.DeadlineInput}}"></div>
+    </div>
+    <div class="settings-save"><button type="submit" class="button">保存设置</button></div>
+  </form>
+  <form class="course-archive" method="post" action="/admin/activities/{{.ID}}">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    {{if .Archived}}
+    <p>本期已归档。恢复后，学生可以在截止时间前上传和修改作品。</p>
+    <button class="button" name="action" value="restore">恢复本期</button>
+    {{else}}
+    <p>归档后，学生仍可扫码查看作品，但不能再上传或修改。</p>
+    <button class="button button-soft" name="action" value="archive" data-confirm="确认归档「{{or $.Period.Title $.Period.Project}}」第{{$.Period.Number}}期 {{$.Period.School}} {{$.Period.HeldOn}}？学生将不能再上传或修改作品。">归档本期</button>
     {{end}}
-  </section>
+  </form>
 </section>
+{{end}}
 {{end}}

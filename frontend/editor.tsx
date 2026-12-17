@@ -118,7 +118,7 @@ function DraftEditor({ draft }: { draft: Draft }) {
   useLayoutEffect(() => {
     fields.disabled = busy;
     candidates.disabled = busy || withdrawn || !!fields.querySelector('input[required][type=checkbox]');
-    if (withdraw) {
+    if (withdraw?.isConnected) {
       withdraw.querySelector('button')!.disabled = busy;
       document.getElementById('editor-public')!.hidden = withdrawn;
     }
@@ -164,7 +164,7 @@ function DraftEditor({ draft }: { draft: Draft }) {
     setRemoved({ item, index, cover: cover === item.id });
     if (cover === item.id) setCover('');
     setItems(items.filter(entry => entry.id !== item.id));
-    setAnnouncement(`已从草稿移除《${item.title}》，原素材仍在收集箱`);
+    setAnnouncement(`已从草稿移除《${item.title}》，原作仍保留在作品页`);
     focusNext.current = 'undo-removal';
   }
 

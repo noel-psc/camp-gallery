@@ -2,10 +2,10 @@ import { memo, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { mountImport } from './roster/import';
 import { mountIndividual } from './roster/individual';
-import { PrintCodes } from './roster/print';
+import { RosterDownloads } from './roster/print';
 
 type Filters = { q: string; class: string; group: string; submission: string };
-type Group = { no: number; name: string; station: string; order: number };
+type Group = { no: number; name: string; station: string; order: number; submitted: number; total: number };
 type Student = { id: number; name: string; code: string; className: string; group: number; works: number; href: string };
 type Roster = {
   campaign: number;
@@ -165,12 +165,14 @@ const StudentRow = memo(function StudentRow({ student, data, csrf }: RowProps) {
   const group = data.groups[student.group - 1];
   const id = `campaign=${data.campaign}&student=${student.id}`;
   return <tr>
-    <td className="pupil"><strong>{student.name}</strong><small>{student.code}</small></td>
+    <td className="pupil">
+      <a href={student.href} target="_blank" rel="noopener" aria-label={`查看${student.name}的个人空间`}><strong>{student.name}</strong></a>
+      <small>{student.code}</small>
+    </td>
     <td className="grade">{student.className}</td>
     <td className="assignment">{group.name}{!data.groupsOnly && ` · 第${group.order}站 ${group.station}`}</td>
     <td className={student.works ? 'received' : 'outstanding'}>{student.works ? `已交 ${student.works} 件` : '未交'}</td>
     <td className="student-actions">
-      <a href={student.href} target="_blank" rel="noopener">查看</a>
       <a href={`/admin/collaborative/upload?${id}#teacher-student`}>{data.archived ? '补录' : '代传'}</a>
       {data.canManage && <details onToggle={event => setEditing(event.currentTarget.open)}>
         <summary aria-label={`${student.name}的更多操作`}>更多</summary>
@@ -196,7 +198,7 @@ function Classroom({ initial, entered, csrf }: { initial: Roster; entered: strin
     select({ ...filters, q: search.trim(), ...values });
   }
   return <>
-    <form className="classroom-filters" method="get" action={path} onSubmit={event => {
+    {(filtered || data.classes.length > 0 || rows.length > 0) && <form className="classroom-filters" method="get" action={path} onSubmit={event => {
       if ((event.nativeEvent as SubmitEvent).submitter?.hasAttribute('data-download')) return;
       event.preventDefault();
       change({});
@@ -213,9 +215,9 @@ function Classroom({ initial, entered, csrf }: { initial: Roster; entered: strin
           {filters.class && !data.classes.includes(filters.class) && <option value={filters.class}>{filters.class}</option>}
           {data.classes.map(cls => <option key={cls} value={cls}>{cls}</option>)}
         </select>
-        <select name="group" aria-label="按小组筛选" value={filters.group} onChange={e => change({ group: e.target.value })}>
+        <select name="group" aria-label="按小组筛选" title="已交人数 / 全组人数" value={filters.group} onChange={e => change({ group: e.target.value })}>
           <option value="">全部小组</option>
-          {data.groups.map(g => <option key={g.no} value={g.no}>{g.name}{!data.groupsOnly && ` · ${g.station}`}</option>)}
+          {data.groups.map(g => <option key={g.no} value={g.no}>{g.name} 已交 {g.submitted}/{g.total}{!data.groupsOnly && ` · ${g.station}`}</option>)}
         </select>
         {filtered && <button className="clear" type="button" onClick={() => select(clear)}>清除筛选</button>}
       </div>
@@ -225,13 +227,9 @@ function Classroom({ initial, entered, csrf }: { initial: Roster; entered: strin
             {text} <b>{busy ? '…' : count}</b>
           </button>)}
         </div>
-        {data.qrURL && <div className="downloads">
-          <button data-download formAction={data.qrURL} disabled={unavailable} aria-label="下载学生二维码 ZIP">个人码 ZIP</button>
-          <button data-download className="roster-primary" name="format" value="csv" disabled={unavailable}>导出名单{!unavailable && `（${rows.length} 人）`}</button>
-          <PrintCodes disabled={unavailable} rows={rows} />
-        </div>}
+        {data.qrURL && <RosterDownloads disabled={unavailable} rows={rows} count={rows.length} qrURL={data.qrURL} />}
       </div>
-    </form>
+    </form>}
     <div role="status" className="roster-message">
       {pending ? '正在查找…' : failed ? <>名单未能更新。<button onClick={retryLoad}>重试</button></> :
         changed ? <>提交情况有变化，以下是更新前的名单。<button onClick={accept}>更新名单</button></> :
@@ -249,6 +247,6 @@ mountIndividual();
 const root = document.getElementById('classroom-list');
 if (root) {
   const initial: Roster = JSON.parse(document.getElementById('roster-data')!.textContent!);
-  const entered = root.querySelector<HTMLInputElement>('[name=q]')!.value;
+  const entered = root.querySelector<HTMLInputElement>('[name=q]')?.value ?? initial.filters.q;
   createRoot(root).render(<Classroom initial={initial} csrf={root.dataset.csrf!} entered={entered} />);
 }

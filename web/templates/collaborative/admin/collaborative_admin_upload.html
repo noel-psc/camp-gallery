@@ -7,11 +7,8 @@
          data-max-text-chars="{{.Campaign.MaxTextChars}}" data-max-submit-images="{{.Campaign.MaxSubmitImages}}"
          data-max-submit-videos="{{.Campaign.MaxSubmitVideos}}" data-max-submit-mb="{{.Campaign.MaxSubmitMB}}" data-timeout-ms="{{.UploadTimeoutMS}}">
   <header>
-    <div>
-      <h1>{{if .Campaign.Archived}}教师补录{{else}}教师代传{{end}}</h1>
-      <div class="collaborative-meta">{{with .Campaign.School}}{{.}} · {{end}}第{{.Campaign.SessionNo}}期{{with .Campaign.HeldOn}} · {{.}}{{end}}</div>
-    </div>
-    <a href="/admin/collaborative/inbox?campaign={{.Campaign.ID}}">素材收集箱</a>
+    <h1>{{if .Campaign.Archived}}补录素材{{else}}教师代传{{end}}</h1>
+    <a href="/admin/collaborative/inbox?campaign={{.Campaign.ID}}">返回作品</a>
   </header>
   {{if .Campaign.Archived}}<p>补录的作品不会自动加入草稿，也不会公开发布。</p>{{end}}
   <nav data-upload-modes aria-label="上传对象">
@@ -25,7 +22,7 @@
       <fieldset {{if not .Students}}disabled{{end}}>
         <div class="camp-destination">
           {{if .Students}}
-          <p>代传后，这名学生就算已交。作品会存到个人空间，标明“教师代传”。</p>
+          <p>代传后，这名学生算已交。个人空间会标明“教师代传”。</p>
           <div data-upload-picker>
             <label for="collaborative-student-select">替谁交？</label>
             <select id="collaborative-student-select" name="student_id" required>
@@ -65,7 +62,7 @@
         <div class="camp-envelope">
           {{template "teacher-upload-fields" .}}
           {{if not .Campaign.Archived}}<label class="camp-check"><input type="checkbox" name="auto_draft" value="1">同时加入小组草稿</label>{{end}}
-          <div data-upload-actions><button type="submit" class="collaborative-btn">上传到小组素材箱</button></div>
+          <div data-upload-actions><button type="submit" class="collaborative-btn">上传到小组</button></div>
         </div>
       </fieldset>
     </form>
@@ -82,7 +79,7 @@
         <div class="camp-envelope">
           {{template "teacher-upload-fields" .}}
           {{if not .Campaign.Archived}}<label class="camp-check"><input type="checkbox" name="auto_draft" value="1">同时加入全营草稿</label>{{end}}
-          <div data-upload-actions><button type="submit" class="collaborative-btn">上传到全营素材库</button></div>
+          <div data-upload-actions><button type="submit" class="collaborative-btn">上传到全营</button></div>
         </div>
       </fieldset>
     </form>

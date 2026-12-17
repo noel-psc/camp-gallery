@@ -1,6 +1,6 @@
 {
   "openapi": "3.1.0",
-  "info": {"title": "研学项目与教师工作台", "version": "1.8.0", "description": "普通表单成功后 303 跳转。Accept: application/json 时，未登录 GET /admin/login 返回 csrf，GET /admin/projects 及项目详情返回授权项目数组（含期次），两类名单 action=preview 返回 Rows、NewCount、Unchanged、ConflictCount、ErrorCount。命令行与网页共用登录、CSRF 和权限。"},
+  "info": {"title": "研学项目与期次", "version": "1.9.0", "description": "普通表单成功后 303 跳转。Accept: application/json 时，未登录 GET /admin/login 返回 csrf，GET /admin/projects 及项目详情返回授权项目数组（含期次），两类名单 action=preview 返回 Rows、NewCount、Unchanged、ConflictCount、ErrorCount。命令行与网页共用登录、CSRF 和权限。"},
   "paths": {
     "/admin/login": {
       "get":{"summary":"教师与总管理员登录表单","responses":{"200":{"description":"登录表单"},"303":{"description":"已登录"}}},
@@ -9,19 +9,16 @@
     "/admin/sessions/{kind}/{id}": {
       "parameters":[{"name":"kind","in":"path","required":true,"schema":{"type":"string","enum":["individual","collaborative"]}},{"name":"id","in":"path","required":true,"schema":{"type":"integer","minimum":1}}],
       "get":{
-        "summary":"本期工作台，按征集方式与活动编号定位，不使用项目内期号",
-        "parameters":[{"name":"view","in":"query","description":"export 仅返回当前申请人的本期打包进度，需有管理权限。","schema":{"const":"export"}}],
-        "responses":{"200":{"description":"工作台页面或打包进度。仅 view=export 且接受 JSON 时提供进度对象。","content":{
-          "text/html":{"schema":{"type":"string"}},"application/json":{"schema":{"$ref":"#/components/schemas/ExportEntry"}}
-        }},"403":{"description":"未获本期授权"},"404":{"description":"期次不存在"}}
+        "summary":"从原期次地址进入学生名单","deprecated":true,
+        "responses":{"303":{"description":"进入原征集方式和活动编号对应的名单"},"403":{"description":"未获本期授权"},"404":{"description":"期次不存在"}}
       }
     },
     "/admin/team": {
-      "get":{"summary":"教师团队及本期分工","description":"kind 与 activity_id 一起传入时聚焦该期。总管理员可用 from_period 预览同项目往期分工。","responses":{"200":{"description":"教师团队或分工预览"},"403":{"description":"无管理权限"}}},
+      "get":{"summary":"本期教师分工","description":"kind 与 activity_id 一起指定本期。总管理员可用 from_period 预览同项目往期分工，不指定期次时管理教师账号。","responses":{"200":{"description":"教师账号或本期分工"},"303":{"description":"教师未指定期次，返回项目列表"},"403":{"description":"无管理权限"}}},
       "post":{"summary":"维护教师与分工","description":"携带 csrf。总管理员创建或重命名教师可用 display_name（选填，最多 40 字）；action=copy 需提供目标 kind、activity_id、from_period 和预览生成的 confirmation。负责人只能在获授权期次添加或移除助教。","responses":{"303":{"description":"分工已保存"},"403":{"description":"无管理权限"},"409":{"description":"分工有变，请重新核对"}}}
     },
     "/admin": {
-      "get":{"summary":"个人创作名单","responses":{"200":{"description":"本期名单或筛选结果"}}},
+      "get":{"summary":"个人创作名单与作品","parameters":[{"name":"activity","in":"query","schema":{"type":"integer","minimum":1}},{"name":"view","in":"query","schema":{"const":"works"}},{"name":"class","in":"query","schema":{"type":"string"}},{"name":"q","in":"query","schema":{"type":"string"}}],"responses":{"200":{"description":"本期名单或已交学生的作品，仅本期教师可见"},"403":{"description":"无本期权限"}}},
       "post":{"summary":"按班级导入个人创作名单","description":"activity 查询参数指定活动。表单含 csrf、class_name、names，action=preview 只核对，edit 返回修改，commit 确认写入。未传 action 的旧表单仍直接导入。","responses":{"200":{"description":"预览或待修改的名单"},"303":{"description":"导入完成"},"403":{"description":"无名单管理权限"}}}
     },
     "/admin/qr-zip": {"get":{
@@ -57,13 +54,13 @@
       "post":{"summary":"按 campaign 导入小组名单","description":"表单含 csrf、roster_text（班级、学号、姓名、小组号）。action=preview 核对，commit 写入，同号差异需 apply_conflicts=1。","responses":{"200":{"description":"预览"},"303":{"description":"导入成功"},"400":{"description":"名单有误"},"403":{"description":"无权限或本期已归档"}}}
     },
     "/admin/projects": {
-      "get":{"summary":"列出获授权项目","responses":{"200":{"description":"研学项目"}}},
+      "get":{"summary":"研学项目首页，仅列出获授权的项目和期次","parameters":[{"name":"new","in":"query","schema":{"const":"project"}}],"responses":{"200":{"description":"项目列表或新建项目表单"},"403":{"description":"无新建权限"}}},
       "post":{"summary":"总管理员创建项目：action=project、kind=individual 或 collaborative、title、description、task、csrf，小组研学可设置 course、groups、stations、map","responses":{"303":{"description":"打开项目"}}}
     },
     "/admin/projects/{project}": {
       "parameters":[{"name":"project","in":"path","required":true,"schema":{"type":"integer","minimum":1}}],
-      "get":{"summary":"查看项目与授权期次","responses":{"200":{"description":"项目详情"}}},
-      "post":{"summary":"管理项目默认值、开期或修改本期任务","description":"表单含 csrf。总管理员 action=project 保存 title、description、task 和默认 kind。action=session 传 number、school、held_on、deadline；可选 capacity、title、kind、同一项目同类型的 config_period 和任意往期 roster_period（均为期号）、copy_groups=1。小组课 course 为 groups、custom 或 history，按需传 groups、stations、map=1、no_finale=1。个人课 story_prompts=1 启用古风提示。task 不传则继承，空串清空。action=task 按 number 设置本期 task 和 story_prompts，仅总管理员或本期负责人可修改未归档期次。","responses":{"303":{"description":"返回项目或待核对的名单"},"409":{"description":"期号冲突或已归档"}}}
+      "get":{"summary":"查看项目与授权期次","parameters":[{"name":"new","in":"query","schema":{"const":"session"}},{"name":"edit","in":"query","schema":{"const":"project"}}],"responses":{"200":{"description":"项目详情；new=session 打开开期表单，edit=project 编辑项目"},"403":{"description":"无开期权限"},"404":{"description":"项目不存在或未获授权"}}},
+      "post":{"summary":"管理项目默认值、开期或修改本期任务","description":"表单含 csrf。总管理员 action=project 保存 title、description、task 和默认 kind。action=session 传 number、school、held_on、deadline；可选 capacity、title、kind、同一项目同类型的 config_period 和任意往期 roster_period（均为期号）、copy_groups=1。小组课 course 为 groups、custom 或 history，按需传 groups、stations、map=1、no_finale=1。个人课 story_prompts=1 启用古风提示。task 不传则继承，空串清空。action=task 按 number 设置本期 task 和 story_prompts，仅总管理员或本期负责人可修改未归档期次。","responses":{"303":{"description":"保存项目或任务后返回项目；开期后进入本期名单，必要时核对分组"},"409":{"description":"期号冲突或已归档"}}}
     },
     "/admin/projects/{project}/materials": {
       "parameters":[{"name":"project","in":"path","required":true,"schema":{"type":"integer","minimum":1}}],
@@ -97,23 +94,23 @@
       "post": {"$ref":"#/components/pathItems/Chunks/post"}
     },
     "/admin/live": {"get": {
-      "summary":"订阅教师工作台统计；activity 指定个人创作，campaign 指定小组研学，二者互斥",
+      "summary":"订阅本期更新。activity（个人创作）与 campaign（小组研学）必须且只能指定一个",
       "parameters":[{"name":"campaign","in":"query","schema":{"type":"integer","minimum":1}},{"name":"activity","in":"query","schema":{"type":"integer","minimum":1}},{"name":"view","in":"query","description":"搭配 campaign 订阅本期名单变化","schema":{"const":"roster"}}],
-      "responses":{"200":{"description":"progress 默认为当前授权统计；名单模式只发送空对象，收到后按原筛选条件请求最新名单。ping 为心跳，access 表示权限变化。断线后重新建立连接。","content":{"text/event-stream":{"schema":{"type":"string"}}}},"403":{"description":"无本期权限"}}
+      "responses":{"200":{"description":"progress 默认发送本期统计；小组名单模式只发送空对象，收到后按原筛选条件请求最新名单。ping 为心跳，access 表示权限变化。断线后重新建立连接。","content":{"text/event-stream":{"schema":{"type":"string"}}}},"400":{"description":"期次参数缺失、重复或无效"},"403":{"description":"无本期权限"}}
     }},
     "/admin/exports": {
-      "get":{"summary":"查看本人下载中心","responses":{
-        "200":{"description":"本人仍有权限的近 48 小时记录及未完成任务","content":{
+      "parameters":[{"name":"activity","in":"query","schema":{"type":"integer","minimum":1}},{"name":"campaign","in":"query","schema":{"type":"integer","minimum":1}}],
+      "get":{"summary":"查看本期下载记录，activity 和 campaign 只选一个","responses":{
+        "200":{"description":"本人在本期近 48 小时的导出记录及未完成任务","content":{
           "text/html":{"schema":{"type":"string"}},
           "application/json":{"schema":{"type":"object","required":["Entries","Pending"],"properties":{
             "Entries":{"type":"array","items":{"$ref":"#/components/schemas/ExportEntry"}},"Pending":{"type":"boolean"}
           }}}
-        }},"403":{"description":"无管理权限"}
+        }},"303":{"description":"未指定期次，返回项目列表"},"400":{"description":"期次参数无效"},"403":{"description":"无管理权限"},"404":{"description":"期次不存在"}
       }},
       "post":{"summary":"申请打包，activity 与 campaign 必须且只能提供一个",
-        "parameters":[{"name":"activity","in":"query","schema":{"type":"integer"}},{"name":"campaign","in":"query","schema":{"type":"integer"}}],
         "requestBody":{"required":true,"content":{"application/x-www-form-urlencoded":{"schema":{"type":"object","required":["csrf"],"properties":{"csrf":{"type":"string"}}}}}},
-        "responses":{"303":{"description":"from=desk 回到本期页 #desk-export，可用本期页 ?view=export 刷新进度；其他情况转到下载中心对应任务"},"403":{"description":"无导出权限"},"429":{"description":"申请过于频繁"}}}
+        "responses":{"303":{"description":"回到本期下载记录并定位到本次任务"},"400":{"description":"期次参数无效"},"403":{"description":"无导出权限"},"404":{"description":"期次不存在"},"429":{"description":"申请过于频繁"}}}
     },
     "/admin/exports/{id}": {"get": {
       "summary":"按申请人和当前期次权限下载已生成的 ZIP",
@@ -185,8 +182,8 @@
         "type":"object","additionalProperties":false,
         "required":["ID","Scope","ActivityID","Title","State","Created","Expires","Size"],
         "properties":{
-          "ID":{"type":"integer","minimum":0,"description":"打包任务编号。本期尚未申请时为 0。"},
-          "Scope":{"enum":["individual","collaborative",""]},"ActivityID":{"type":"integer"},"Title":{"type":"string"},
+          "ID":{"type":"integer","minimum":1,"description":"打包任务编号"},
+          "Scope":{"enum":["individual","collaborative"]},"ActivityID":{"type":"integer","minimum":1},"Title":{"type":"string"},
           "State":{"type":"string"},"Created":{"type":"string"},"Expires":{"type":"string"},"Size":{"type":"string"}
         }
       },
@@ -202,8 +199,9 @@
           "archived":{"type":"boolean"}, "canManage":{"type":"boolean"}, "groupsOnly":{"type":"boolean"},
           "classes":{"type":"array","items":{"type":"string"}},
           "groups":{"type":"array","items":{
-            "type":"object","additionalProperties":false,"required":["no","name","station","order"],
-            "properties":{"no":{"type":"integer"},"name":{"type":"string"},"station":{"type":"string"},"order":{"type":"integer","description":"站点展示顺序"}}
+            "type":"object","additionalProperties":false,"required":["no","name","station","order","total","submitted"],
+            "properties":{"no":{"type":"integer"},"name":{"type":"string"},"station":{"type":"string"},"order":{"type":"integer","description":"站点展示顺序"},
+              "total":{"type":"integer","minimum":0,"description":"本期全组人数，不受筛选影响"},"submitted":{"type":"integer","minimum":0,"description":"全组至少提交一件个人作品的人数"}}
           }},
           "students":{"type":"array","description":"符合全部筛选条件的学生","items":{
             "type":"object","additionalProperties":false,"required":["id","name","code","className","group","works","href"],

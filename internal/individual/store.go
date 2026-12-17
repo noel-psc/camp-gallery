@@ -37,16 +37,20 @@ func ActivityProgress(ctx context.Context, db *sql.DB, id int64) (Activity, erro
 	return scanActivity(db.QueryRowContext(ctx, activitySummary+` WHERE a.id=?`, id))
 }
 
+// ListActivities supplies the roster source picker and legacy links. Neither
+// needs student or work counts across every project.
 func ListActivities(ctx context.Context, db *sql.DB) ([]Activity, error) {
-	rows, err := db.QueryContext(ctx, activitySummary+` ORDER BY a.id DESC`)
+	rows, err := db.QueryContext(ctx, `SELECT a.id,a.title,a.deadline,a.archived,p.session_no,p.school,p.held_on
+		FROM activities a JOIN project_sessions p ON p.kind='individual' AND p.activity_id=a.id
+		ORDER BY a.archived,a.id DESC`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var activities []Activity
 	for rows.Next() {
-		a, err := scanActivity(rows)
-		if err != nil {
+		var a Activity
+		if err := rows.Scan(&a.ID, &a.Title, &a.Deadline, &a.Archived, &a.SessionNo, &a.School, &a.HeldOn); err != nil {
 			return nil, err
 		}
 		activities = append(activities, a)

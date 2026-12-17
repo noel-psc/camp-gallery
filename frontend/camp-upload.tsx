@@ -233,7 +233,7 @@ function Submit({ form, queue, limits, label }: { form: HTMLFormElement; queue: 
       <span data-collaborative-percent="">{feedback.percent !== null && `${feedback.percent}%`}</span>
       {busy && <progress max={100} value={feedback.percent ?? undefined} aria-label="上传进度" />}
       <p data-collaborative-detail="">{feedback.detail}</p>
-      {batch.redirect && !queue.isDirty() && <a href={batch.redirect}>{fields.actions ? '查看作品' : '查看素材收集箱'}</a>}
+      {batch.redirect && !queue.isDirty() && <a href={batch.redirect}>查看作品</a>}
     </div>
     <button className="collaborative-btn" type="submit" disabled={busy || waiting}
       data-collaborative-retry-failed={feedback.retry ? '' : undefined}>

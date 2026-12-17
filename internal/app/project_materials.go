@@ -15,23 +15,13 @@ import (
 	"sweet-camp/internal/access"
 	"sweet-camp/internal/session"
 	"sweet-camp/internal/storage"
-	"sweet-camp/web"
 )
 
-func (a *App) registerProjectMaterials() error {
-	view, err := a.views["workbench"].Clone()
-	if err != nil {
-		return err
-	}
-	if _, err = view.ParseFS(web.Files, "templates/project_materials.html"); err != nil {
-		return err
-	}
-	a.views["project_materials"] = view
+func (a *App) registerProjectMaterials() {
 	const path = "/admin/projects/{project}/materials"
 	for _, pattern := range []string{"GET " + path, "POST " + path, "GET " + path + "/{material}", "POST " + path + "/{material}/remove"} {
 		a.mux.HandleFunc(pattern, a.adminOnly(a.projectMaterials))
 	}
-	return nil
 }
 
 type sharedMaterial struct {
@@ -41,6 +31,7 @@ type sharedMaterial struct {
 
 type materialPage struct {
 	Page
+	ProjectID          int64
 	Path, ProjectTitle string
 	Shelves            [2]struct {
 		Label string
@@ -98,7 +89,7 @@ func (a *App) projectMaterials(w http.ResponseWriter, r *http.Request) {
 	page := materialPage{
 		Page: Page{Title: title + " · 共享资料", ActiveNav: "materials", IsAdmin: true, Staff: staff,
 			CSRF: a.csrfToken(w, r), MaxUploadMB: limit >> 20},
-		Path: path, ProjectTitle: title,
+		ProjectID: project, Path: path, ProjectTitle: title,
 	}
 	page.Shelves[0].Label = "教学资料"
 	page.Shelves[1].Label = "地图资源"

@@ -40,7 +40,6 @@ function useSelection(form: HTMLFormElement) {
           const source = config.selectedOptions[0].dataset;
           task.value = edited?.task ?? source.task!;
           prompts.checked = edited?.prompts ?? source.prompts === 'true';
-          if (prompts.checked && !grouped) prompts.closest('details')!.open = true;
         }
       }
       setSelection({ grouped, inherited: !!config?.value, roster: roster?.value ?? '',
@@ -111,26 +110,16 @@ for (const slot of document.querySelectorAll<HTMLElement>('.course-slot')) {
   hydrateRoot(slot, <CourseSetup form={form} initial={initial} copySlot={form.querySelector<HTMLElement>('.roster-copy')} />);
 }
 
-function PeriodTask({ period, previous, initial, hints }: {
-  period: string; previous: string; initial: string; hints?: boolean;
-}) {
-  const [task, setTask] = useState(initial);
-  const [prompts, setPrompts] = useState(hints);
-  const clearing = previous.trim() && !task.trim();
-  return <>
-    <label>{`第${period}期任务`}<textarea name="task" rows={3} maxLength={2000} value={task}
-      onChange={event => setTask(event.currentTarget.value)} /></label>
-    {prompts !== undefined && <label className="story-choice"><input type="checkbox" name="story_prompts" value="1"
-      checked={prompts} onChange={event => setPrompts(event.currentTarget.checked)} /> 在学生空间提供古风故事创作提示词</label>}
-    <button className="button button-soft" data-confirm={clearing ? `保存后，第${period}期学生将看不到原任务。确定清空吗？` : undefined}>保存本期任务</button>
-  </>;
-}
-
-for (const slot of document.querySelectorAll<HTMLElement>('.period-task')) {
-  const period = slot.closest('form')!.querySelector<HTMLInputElement>('[name=number]')!.value;
-  const field = slot.querySelector('textarea')!;
-  hydrateRoot(slot, <PeriodTask period={period} previous={field.defaultValue} initial={field.value}
-    hints={slot.querySelector<HTMLInputElement>('[name=story_prompts]')?.checked} />);
+const target = document.getElementById(location.hash.slice(1))?.querySelector<HTMLDetailsElement>('.period-task');
+if (target) target.open = true;
+for (const field of document.querySelectorAll<HTMLTextAreaElement>('.period-task textarea')) {
+  if (!field.defaultValue.trim()) continue;
+  const button = field.form!.querySelector('button')!;
+  const period = field.form!.querySelector<HTMLInputElement>('[name=number]')!.value;
+  field.addEventListener('input', () => {
+    if (field.value.trim()) delete button.dataset.confirm;
+    else button.dataset.confirm = `保存后，第${period}期学生将看不到原任务。确定清空吗？`;
+  });
 }
 
 function fileProblem(file: File, limit: number, extensions: string[]) {

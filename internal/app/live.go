@@ -7,7 +7,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"net/http"
 	"strconv"
 	"sync"
@@ -112,7 +111,7 @@ type liveStation struct {
 	Version   int   `json:"version"`
 }
 
-func (a *App) liveDashboard(ctx context.Context, campaign int64) (livePeriod, error) {
+func (a *App) liveCampaign(ctx context.Context, campaign int64) (livePeriod, error) {
 	// Teaching-only stops have no showcase and do not count as groups.
 	rows, err := a.db.QueryContext(ctx, `SELECT sh.station_id,sh.scope='camp',
 		(SELECT count(*) FROM session_students WHERE campaign_id=sh.campaign_id AND group_id=sh.group_id),
@@ -154,79 +153,69 @@ func (a *App) liveDashboard(ctx context.Context, campaign int64) (livePeriod, er
 	return p, nil
 }
 
-func (a *App) liveSnapshot(ctx context.Context, campaign, activity int64) ([]byte, error) {
-	if activity != 0 {
-		p, err := individual.ActivityProgress(ctx, a.db, activity)
+func (a *App) liveSnapshot(ctx context.Context, scope access.Scope) ([]byte, error) {
+	var counts livePeriod
+	prefix := "activity-"
+	if scope.Kind == "collaborative" {
+		p, err := a.liveCampaign(ctx, scope.ID)
 		if err != nil {
 			return nil, err
 		}
-		return json.Marshal(map[string]livePeriod{"activity-" + strconv.FormatInt(activity, 10): {
-			Students: p.Students, Submitted: p.Submitted, Works: p.Works,
-		}})
-	}
-	if campaign != 0 {
-		period, err := a.liveDashboard(ctx, campaign)
+		counts, prefix = p, "campaign-"
+	} else {
+		p, err := individual.ActivityProgress(ctx, a.db, scope.ID)
 		if err != nil {
 			return nil, err
 		}
-		return json.Marshal(map[string]livePeriod{"campaign-" + strconv.FormatInt(campaign, 10): period})
+		counts = livePeriod{Students: p.Students, Submitted: p.Submitted, Works: p.Works}
 	}
-	board, err := a.listWorkbench(ctx, a.now())
-	if err != nil {
-		return nil, err
-	}
-	periods := make(map[string]livePeriod, board.Total)
-	for _, section := range board.Sections {
-		for _, e := range section.Entries {
-			prefix := "activity-"
-			if e.Collaborative {
-				prefix = "campaign-"
-			}
-			periods[prefix+strconv.FormatInt(e.ID, 10)] = livePeriod{
-				Students: e.Students, Submitted: e.Submitted, Works: e.Works,
-				GroupCount: e.GroupCount, GroupPublished: e.GroupPublished, CampPublished: e.CampPublished,
-			}
-		}
-	}
-	return json.Marshal(periods)
+	return json.Marshal(map[string]livePeriod{prefix + strconv.FormatInt(scope.ID, 10): counts})
 }
 
-func (a *App) liveAccess(r *http.Request) (bool, error) {
+func (a *App) liveAccess(r *http.Request, scope access.Scope) (bool, error) {
 	before := access.From(r.Context())
 	if before == nil {
 		return a.isAdmin(r), nil
 	}
 	current, err := a.currentTeacher(r)
-	return current != nil && current.ID == before.ID && maps.Equal(current.Roles, before.Roles), err
+	return current != nil && current.ID == before.ID && current.Roles[scope] == before.Roles[scope], err
 }
 
 func (a *App) liveProgress(w http.ResponseWriter, r *http.Request) {
-	var campaign, activity int64
-	if q := r.URL.Query(); q.Has("activity") {
-		var err error
-		activity, err = parseID(q.Get("activity"))
-		if err != nil || len(q["activity"]) != 1 || q.Has("campaign") {
-			a.fail(w, r, 400, "请选择一期活动")
-			return
-		}
-		if access.Role(r.Context(), "individual", activity) == "" {
-			a.fail(w, r, 403, "你没有本期活动的权限")
-			return
-		}
-	} else if q.Has("campaign") {
-		var err error
-		campaign, err = parseID(q.Get("campaign"))
-		if err != nil || len(q["campaign"]) != 1 {
-			a.fail(w, r, 400, "无效的活动编号")
-			return
-		}
-		if !a.collaborativeAdminRequireMember(w, r, campaign) {
-			return
-		}
+	q := r.URL.Query()
+	if len(q["activity"])+len(q["campaign"]) != 1 {
+		a.fail(w, r, 400, "请选择一期活动")
+		return
 	}
-	roster := campaign != 0 && r.URL.Query().Get("view") == "roster"
+	kind, raw := "individual", q.Get("activity")
+	if q.Has("campaign") {
+		kind, raw = "collaborative", q.Get("campaign")
+	}
+	id, err := parseID(raw)
+	if err != nil {
+		a.fail(w, r, 400, "活动编号无效")
+		return
+	}
+	roster := q.Get("view") == "roster"
+	if q.Has("view") && (len(q["view"]) != 1 || !roster || kind != "collaborative") {
+		a.fail(w, r, 400, "请选择小组研学的学生名单")
+		return
+	}
+	if access.Role(r.Context(), kind, id) == "" {
+		a.fail(w, r, 403, "你没有本期活动的权限")
+		return
+	}
+	scope := access.Scope{Kind: kind, ID: id}
 	if r.Method == http.MethodHead {
-		return // EventSource doesn't expose the HTTP status on a rejected reconnect.
+		// EventSource hides the HTTP status on a rejected reconnect.
+		var exists bool
+		err := a.db.QueryRowContext(r.Context(), `SELECT EXISTS(SELECT 1 FROM project_sessions WHERE kind=? AND activity_id=?)`, kind, id).Scan(&exists)
+		if err != nil {
+			a.internal(w, r, err)
+		} else if !exists {
+			w.WriteHeader(http.StatusNotFound)
+		}
+		return
 	}
 	// Subscribe before reading the initial snapshot so concurrent commits are not lost.
 	v := a.live.subscribe(r)
@@ -254,26 +243,26 @@ func (a *App) liveProgress(w http.ResponseWriter, r *http.Request) {
 		var err error
 		if !heartbeat {
 			if roster {
-				// Two students can swap submission states in one notification window.
-				// Compare individual counts locally; never send the comparison key.
+				// Totals can stay unchanged and two code resets can share a timestamp.
+				// Compare the rows locally; only an empty object goes on the wire.
 				var state string
 				err = a.db.QueryRowContext(r.Context(), `SELECT json_group_array(json_array(
-					c.archived,g.id,g.name,st.name,st.history_order,s.id,s.name,s.token_reset_at,
+					c.archived,g.id,g.name,st.name,st.history_order,s.id,s.name,s.token,
 					(SELECT count(*) FROM group_assets a WHERE a.student_id=s.id AND a.campaign_id=c.id AND a.deleted_by_student=0)
 				) ORDER BY g.id,s.id) FROM collaborative_sessions c
 				JOIN session_groups g ON g.campaign_id=c.id JOIN session_stations st ON st.id=g.station_id
-				LEFT JOIN session_students s ON s.group_id=g.id AND s.campaign_id=c.id WHERE c.id=?`, campaign).Scan(&state)
+				LEFT JOIN session_students s ON s.group_id=g.id AND s.campaign_id=c.id WHERE c.id=? GROUP BY c.id`, id).Scan(&state)
 				signature := sha256.Sum256([]byte(state))
 				data = signature[:]
 			} else {
-				data, err = a.liveSnapshot(r.Context(), campaign, activity)
+				data, err = a.liveSnapshot(r.Context(), scope)
 			}
 		}
 		// Check again *after* reading the counts. A role may have been removed
 		// while this reader waited for the single SQLite connection.
 		var allowed bool
 		if err == nil {
-			allowed, err = a.liveAccess(r)
+			allowed, err = a.liveAccess(r, scope)
 		}
 		if err != nil {
 			if r.Context().Err() == nil {

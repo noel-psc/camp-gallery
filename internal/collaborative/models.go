@@ -47,11 +47,6 @@ type Campaign struct {
 	MaxPublishImages int
 	MaxPublishVideos int
 	CreatedAt        string
-
-	StudentCount   int
-	SubmittedCount int
-	GroupPublished int
-	CampAssetCount int
 }
 
 func (c Campaign) Editable(now time.Time) bool { return session.Editable(c.Deadline, c.Archived, now) }

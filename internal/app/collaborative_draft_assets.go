@@ -19,7 +19,7 @@ func (a *App) finishCollaborativeUpload(w http.ResponseWriter, r *http.Request, 
 	if target.AllowAutoDraft && autoDraft {
 		if err := a.appendAssetsToDraft(r.Context(), target.Campaign.ID, target.StationID, saved, a.now()); err != nil {
 			a.logger.Warn("auto append draft failed", "station_id", target.StationID, "error", err)
-			warning = "请到素材收集箱核对并补选，作品无需重新上传。"
+			warning = "请到「作品」核对并补选，无需重新上传。"
 		}
 	}
 	if wantsJSON(r) {

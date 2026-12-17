@@ -35,12 +35,13 @@ func TestTeamAccountLifecycle(t *testing.T) {
 	account("create", "RIVER", identity.Token(), 409)
 	admin.post(t, "/admin/team", url.Values{"action": {"owner"}, "username": {"river"}, "kind": {"individual"}, "activity_id": {"1"}}, 303)
 	page := admin.get(t, "/admin/team", 200)
-	if !strings.Contains(page, "林老师（River）") || !strings.Contains(page, "重置密码") || strings.Contains(page, password) {
+	if !strings.Contains(page, `data-username="River">林老师`) || !strings.Contains(page, "重置密码") || strings.Contains(page, password) || strings.Contains(page, `name="action" value="assistant"`) {
 		t.Fatal("unexpected teacher directory or exposed password")
 	}
 
 	// Keep a second browser logged in throughout the administrator's changes.
 	teacher := teamBrowser(t, admin)
+	const team = "/admin/team?kind=individual&activity_id=1"
 	login := func(p string, status int) {
 		t.Helper()
 		teacher.post(t, "/admin/login", url.Values{"username": {"river"}, "password": {p}}, status)
@@ -54,7 +55,7 @@ func TestTeamAccountLifecycle(t *testing.T) {
 		rename(invalid, 400)
 	}
 	rename("许老师", 303)
-	if page := teacher.get(t, "/admin/team", 200); !strings.Contains(page, "许老师") || strings.Contains(page, "林老师") {
+	if page := teacher.get(t, team, 200); !strings.Contains(page, "许老师") || strings.Contains(page, "林老师") {
 		t.Fatal("name change did not reach the active teacher session")
 	}
 	var recorded bool
@@ -63,22 +64,22 @@ func TestTeamAccountLifecycle(t *testing.T) {
 		t.Fatalf("missing or duplicate name audit: %v", err)
 	}
 	rename("", 303)
-	if page := teacher.get(t, "/admin/team", 200); !strings.Contains(page, "River") || strings.Contains(page, "许老师") {
+	if page := teacher.get(t, team, 200); !strings.Contains(page, "River") || strings.Contains(page, "许老师") {
 		t.Fatal("empty display name must fall back to the account")
 	}
 	account("reset", "River", strings.Repeat("x", 129), 400)
-	teacher.get(t, "/admin/team", 200)
+	teacher.get(t, team, 200)
 	newPassword := identity.Token()
 	account("reset", "River", newPassword, 303)
-	teacher.get(t, "/admin/team", 303)
+	teacher.get(t, team, 303)
 	login(password, 401)
 	login(newPassword, 303)
 	account("disable", "River", "", 303)
-	teacher.get(t, "/admin/team", 303)
+	teacher.get(t, team, 303)
 	account("enable", "River", "", 303)
-	teacher.get(t, "/admin/team", 303)
+	teacher.get(t, team, 303)
 	login(newPassword, 303)
-	teacher.get(t, "/admin/team", 200)
+	teacher.get(t, team, 200)
 }
 
 func TestTeamOwnerScopeAndHandover(t *testing.T) {
@@ -103,11 +104,13 @@ func TestTeamOwnerScopeAndHandover(t *testing.T) {
 	change("owner", "停用教师", "collaborative", "1", 400)
 	change("owner", "不存在", "collaborative", "1", 400)
 	s.post(t, "/admin/login", url.Values{"username": {"林老师"}, "password": {password}}, 303)
-	page := s.get(t, "/admin/team", 200)
-	if !strings.Contains(page, `id="collaborative-1"`) || !strings.Contains(page, "添加助教") {
+	const team = "/admin/team?kind=collaborative&activity_id=1"
+	s.get(t, "/admin/team", 303)
+	page := s.get(t, team, 200)
+	if !strings.Contains(page, `id="collaborative-1"`) || !strings.Contains(page, `name="action" value="assistant"`) {
 		t.Fatal("owner lost the roster after a failed handover")
 	}
-	for _, hidden := range []string{"另一期红联", `id="individual-1"`, "其他期老师", "停用教师", "Next", "创建账号", "重置密码", "更换负责人", "移除负责人"} {
+	for _, hidden := range []string{"另一期红联", `id="individual-1"`, "其他期老师", "停用教师", "Next", "创建账号", "重置密码", "管理教师账号", "更换负责人", "移除负责人"} {
 		if strings.Contains(page, hidden) {
 			t.Errorf("owner sees %s", hidden)
 		}
@@ -125,11 +128,11 @@ func TestTeamOwnerScopeAndHandover(t *testing.T) {
 	change("assistant", "新账号", "collaborative", "1", 400)
 	change("assistant", "停用教师", "collaborative", "1", 400)
 	change("assistant", "next", "collaborative", "1", 303)
-	if page := s.get(t, "/admin/team", 200); !strings.Contains(page, "Next") || !strings.Contains(page, "移除助教") {
+	if page := s.get(t, team, 200); !strings.Contains(page, "Next") || !strings.Contains(page, "移除助教") {
 		t.Fatal("added assistant missing from roster")
 	}
 	change("remove", "Next", "collaborative", "1", 303)
-	if strings.Contains(s.get(t, "/admin/team", 200), "Next") {
+	if strings.Contains(s.get(t, team, 200), "Next") {
 		t.Fatal("removed assistant still on roster")
 	}
 	change("assistant", "Next", "collaborative", "1", 303)
@@ -139,10 +142,12 @@ func TestTeamOwnerScopeAndHandover(t *testing.T) {
 	s = teamBrowser(t, owner)
 	s.login(t)
 	change("owner", "Next", "collaborative", "1", 303)
-	owner.get(t, "/admin/team", 403)
+	owner.get(t, team, 403)
 	owner.post(t, "/admin/team", url.Values{"action": {"remove"}, "username": {"Next"}, "kind": {"collaborative"}, "activity_id": {"1"}}, 403)
-	page = owner.get(t, "/admin/workbench", 200)
-	if strings.Contains(page, `id="campaign-1"`) || !strings.Contains(page, `id="activity-1"`) {
+	owner.get(t, "/admin/collaborative/students?campaign=1", 403)
+	owner.get(t, "/admin?activity=1", 200)
+	page = owner.get(t, "/admin/projects", 200)
+	if strings.Contains(page, `/admin/collaborative/students?campaign=1`) || !strings.Contains(page, `href="/admin?activity=1"`) {
 		t.Fatal("handover must revoke only the old owner's selected period")
 	}
 	var role string
@@ -165,13 +170,23 @@ func TestTeamFocusedDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := "/admin/team?kind=collaborative&activity_id=1"
-	if page := s.get(t, path, 200); !strings.Contains(page, "外校老师（other）") || strings.Contains(page, `id="individual-1"`) {
+	page := s.get(t, path, 200)
+	if !strings.Contains(page, "外校老师（other）") || strings.Contains(page, `id="individual-1"`) {
 		t.Fatal("administrator needs a complete directory but only the focused roster")
 	}
+	if !strings.Contains(page, `href="/admin/collaborative/campaigns?campaign=1">返回本期设置`) || !strings.Contains(page, `href="/admin/team">管理教师账号`) {
+		t.Fatal("administrator cannot reach settings or manage accounts from the selected period")
+	}
 	s.post(t, "/admin/login", url.Values{"username": {"leader"}, "password": {secret}}, 303)
-	page := s.get(t, path, 200)
-	if !strings.Contains(page, "同组老师（visible）") || !strings.Contains(page, `/admin/sessions/collaborative/1`) {
+	page = s.get(t, path, 200)
+	if !strings.Contains(page, "同组老师（visible）") || !strings.Contains(page, `href="/admin/collaborative/students?campaign=1">返回学生名单`) {
 		t.Fatal("owner cannot select a known colleague or return to the focused period")
+	}
+	if page := s.get(t, "/admin/team?kind=individual&activity_id=1", 200); !strings.Contains(page, `href="/admin?activity=1">返回学生名单`) {
+		t.Fatal("individual owner must return to the correct roster, not a group with the same ID")
+	}
+	for _, route := range []string{"campaigns", "stations", "groups"} {
+		s.get(t, "/admin/collaborative/"+route+"?campaign=1", 403)
 	}
 	for _, hidden := range []string{`id="individual-1"`, "外校老师", `value="other"`, "离校老师", `value="disabled"`, "复用往期分工"} {
 		if strings.Contains(page, hidden) {

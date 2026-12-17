@@ -4,7 +4,6 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{.Title}}</title>
   <link rel="stylesheet" href="{{asset "collaborative.css"}}">
-  {{if eq .ActiveNav "campaigns"}}<link rel="stylesheet" href="{{asset "workbench.css"}}">{{end}}
   <script type="module" src="{{asset "dist/common.js"}}"></script>
   <link rel="stylesheet" href="{{asset "teacher.css"}}">
   {{if or (eq .ActiveNav "publish") (eq .ActiveNav "inbox")}}
@@ -20,31 +19,19 @@
 {{template "teacher-header" .}}
 <main class="collaborative-main{{if eq .ActiveNav "students"}} classroom{{end}}">
   <div class="collaborative-no-print">
-    <div class="teacher-context">
-      <a class="teacher-back" href="/admin/sessions/collaborative/{{.Campaign.ID}}" aria-label="返回本期工作台：{{.Campaign.Title}}">{{.Campaign.Title}}</a>
-      <details><summary>本期工具</summary>
-      <nav class="collaborative-admin-subnav" aria-label="本期工具">
-      <a href="{{.SharePath}}" target="_blank" rel="noopener">公开页</a>
-      {{if .CanManage}}<a href="/admin/team?kind=collaborative&amp;activity_id={{.Campaign.ID}}">教师分工</a>{{end}}
-      <a href="/admin/collaborative?campaign={{.Campaign.ID}}" {{if eq .ActiveNav "dash"}}aria-current="page"{{end}}>本期概览</a>
-      {{if not .Staff}}
-      <a href="/admin/collaborative/campaigns?campaign={{.Campaign.ID}}" {{if eq .ActiveNav "campaigns"}}aria-current="page"{{end}}>活动与限额</a>
-      {{if not .Campaign.GroupsOnly}}<a href="/admin/collaborative/stations?campaign={{.Campaign.ID}}" {{if eq .ActiveNav "stations"}}aria-current="page"{{end}}>站点与任务</a>{{end}}
-      <a href="/admin/collaborative/groups?campaign={{.Campaign.ID}}" {{if eq .ActiveNav "groups"}}aria-current="page"{{end}}>小组设置</a>
-      {{end}}
-      <a href="/admin/collaborative/students?campaign={{.Campaign.ID}}" {{if eq .ActiveNav "students"}}aria-current="page"{{end}}>名单与二维码</a>
-      <a href="/admin/collaborative/upload?campaign={{.Campaign.ID}}" {{if eq .ActiveNav "upload"}}aria-current="page"{{end}}>教师代传</a>
-      <a href="/admin/collaborative/inbox?campaign={{.Campaign.ID}}" {{if eq .ActiveNav "inbox"}}aria-current="page"{{end}}>素材收集箱</a>
-      <a href="/admin/collaborative/publish?campaign={{.Campaign.ID}}" {{if eq .ActiveNav "publish"}}aria-current="page"{{end}}>草稿与发布</a>
-      </nav>
-      {{template "period-controls" .}}
-      </details>
-    </div>
-    {{if eq .ActiveNav "upload"}}<div id="group-preference"></div>{{end}}
+    {{template "period-nav" .}}
+    {{if eq .ActiveNav "upload"}}
+    <details class="group-settings">
+      <summary>代传偏好</summary>
+      <div id="group-preference-picker" data-campaign="{{.Campaign.ID}}">
+        <template>{{range .Groups}}<option value="{{.GroupNo}}">{{.Name}}{{if not $.Campaign.GroupsOnly}}（第{{.HistoryOrder}}站 {{.StationName}}）{{end}}</option>{{end}}</template>
+      </div>
+    </details>
+    <div id="group-preference"></div>
+    {{end}}
     {{if .Campaign.Archived}}
     <div class="collaborative-flash collaborative-flash-warn" role="status">
-      <strong>本期活动已归档。</strong>学生不能再上传或修改作品。教师仍可查看、<a href="/admin/collaborative/upload?campaign={{.Campaign.ID}}">补录素材</a>。{{if .CanManage}}你还可以导出资料或撤回公开展示。{{end}}
-      {{if .Staff}}如需重新开放，请联系总管理员。{{else}}如需修改或发布，请先在<a href="/admin/collaborative/campaigns?campaign={{.Campaign.ID}}#campaign-actions">活动与限额</a>中重新开放活动。{{end}}
+      <strong>本期已归档。</strong>学生仍能扫码查看作品，不能上传或修改。{{if .Staff}}如需恢复，请联系总管理员。{{end}}
     </div>
     {{end}}
   </div>
@@ -55,23 +42,3 @@
 {{if or (eq .ActiveNav "publish") (eq .ActiveNav "inbox")}}<div id="gallery-lightbox"></div>{{end}}
 </body>
 </html>{{end}}
-
-{{define "period-controls"}}
-<div class="collaborative-admin-bar">
-  <form method="get" action="{{.CurrentAdminPath}}" class="collaborative-flex-row">
-    <label for="collaborative-campaign-switch">项目期次</label>
-    <select id="collaborative-campaign-switch" name="campaign">
-      {{range .Campaigns}}
-        <option value="{{.ID}}" {{if eq .ID $.Campaign.ID}}selected{{end}}>{{with .School}}{{.}} · {{end}}第{{.SessionNo}}期{{with .HeldOn}} · {{.}}{{end}}　{{.Title}}{{if .IsDefault}}（默认）{{end}}{{if .Archived}} · 已归档{{end}}</option>
-      {{end}}
-    </select>
-    <button type="submit" class="collaborative-btn collaborative-btn-soft collaborative-btn-sm">切换</button>
-  </form>
-  <div class="collaborative-flex-row">
-    <div id="group-preference-picker" data-campaign="{{.Campaign.ID}}">
-      <template>{{range .Groups}}<option value="{{.GroupNo}}">{{.Name}}{{if not $.Campaign.GroupsOnly}}（第{{.HistoryOrder}}站 {{.StationName}}）{{end}}</option>{{end}}</template>
-    </div>
-    <span class="collaborative-badge {{if .Campaign.Editable .Now}}collaborative-badge-green{{else}}collaborative-badge-muted{{end}}">{{.Campaign.StatusLabel .Now}}</span>
-  </div>
-</div>
-{{end}}

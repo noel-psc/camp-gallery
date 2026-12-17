@@ -10,15 +10,13 @@ import (
 	"time"
 
 	"sweet-camp/internal/access"
-	"sweet-camp/internal/collaborative"
 	"sweet-camp/internal/export"
-	"sweet-camp/internal/individual"
 	"sweet-camp/internal/jobs"
 	"sweet-camp/internal/session"
 )
 
 func (a *App) registerExports() {
-	a.mux.HandleFunc("GET /admin/exports", a.adminOnly(a.exportCenter))
+	a.mux.HandleFunc("GET /admin/exports", a.adminOnly(a.exportHistory))
 	a.mux.HandleFunc("POST /admin/exports", a.adminOnly(a.requestExport))
 	a.mux.HandleFunc("GET /admin/exports/{id}", a.adminOnly(a.downloadExport))
 	a.cleanExports(context.Background())
@@ -65,43 +63,64 @@ func (a *App) submitExport(ctx context.Context, j jobs.Job) (id int64, created b
 	return id, true, tx.Commit()
 }
 
+type exportsPage struct {
+	Scope      string `json:"-"`
+	ActivityID int64  `json:"-"`
+	URL        string `json:"-"`
+	Entries    []exportEntry
+	Pending    bool
+}
+
+func (a *App) exportPage(w http.ResponseWriter, r *http.Request) *exportsPage {
+	ctx := r.Context()
+	query := r.URL.Query()
+	if r.Method != http.MethodPost && !query.Has("activity") && !query.Has("campaign") {
+		if !access.From(ctx).ManagesActivities() {
+			a.fail(w, r, 403, "仅负责人可导出资料")
+		} else {
+			http.Redirect(w, r, "/admin/projects", http.StatusSeeOther)
+		}
+		return nil
+	}
+	if len(query["activity"])+len(query["campaign"]) != 1 {
+		a.fail(w, r, 400, "请选择一期活动")
+		return nil
+	}
+	scope, key := "individual", "activity"
+	if query.Has("campaign") {
+		scope, key = "collaborative", "campaign"
+	}
+	id, err := parseID(query.Get(key))
+	if err != nil {
+		a.fail(w, r, 400, "活动编号无效")
+		return nil
+	}
+	if !access.CanManage(ctx, scope, id) {
+		a.fail(w, r, 403, "仅负责人可导出本期资料")
+		return nil
+	}
+	var exists bool
+	if err := a.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM project_sessions WHERE kind=? AND activity_id=?)`, scope, id).Scan(&exists); err != nil {
+		a.internal(w, r, err)
+		return nil
+	}
+	if !exists {
+		a.fail(w, r, 404, "所选活动不存在")
+		return nil
+	}
+	return &exportsPage{Scope: scope, ActivityID: id, URL: fmt.Sprintf("/admin/exports?%s=%d", key, id), Entries: []exportEntry{}}
+}
+
 func (a *App) requestExport(w http.ResponseWriter, r *http.Request) {
 	if !a.parseForm(w, r) {
 		return
 	}
-	query := r.URL.Query()
-	if len(query["activity"])+len(query["campaign"]) != 1 {
-		a.fail(w, r, 400, "请选择一期活动")
-		return
-	}
-	scope, raw := "individual", query.Get("activity")
-	if query.Has("campaign") {
-		scope, raw = "collaborative", query.Get("campaign")
-	}
-	id, err := parseID(raw)
-	if err != nil {
-		a.fail(w, r, 400, "活动编号无效")
+	page := a.exportPage(w, r)
+	if page == nil {
 		return
 	}
 	ctx := r.Context()
-	if !access.CanManage(ctx, scope, id) {
-		a.fail(w, r, 403, "仅负责人可导出本期资料")
-		return
-	}
-	if scope == "collaborative" {
-		_, err = collaborative.GetCampaignByID(ctx, a.db, id)
-	} else {
-		_, err = individual.GetActivity(ctx, a.db, id)
-	}
-	if errors.Is(err, sql.ErrNoRows) {
-		a.fail(w, r, 404, "所选活动不存在")
-		return
-	}
-	if err != nil {
-		a.internal(w, r, err)
-		return
-	}
-	jobID, created, err := a.submitExport(ctx, jobs.Job{Kind: "export", Scope: scope, ActivityID: id, TeacherID: exportRequester(ctx)})
+	jobID, created, err := a.submitExport(ctx, jobs.Job{Kind: "export", Scope: page.Scope, ActivityID: page.ActivityID, TeacherID: exportRequester(ctx)})
 	if errors.Is(err, errExportRate) {
 		w.Header().Set("Retry-After", "60")
 		a.fail(w, r, 429, err.Error())
@@ -113,18 +132,9 @@ func (a *App) requestExport(w http.ResponseWriter, r *http.Request) {
 	}
 	if created {
 		a.worker.Wake()
-		a.audit(r, scope, id, "申请导出资料", jobID)
+		a.audit(r, page.Scope, page.ActivityID, "申请导出资料", jobID)
 	}
-	if r.PostForm.Get("from") == "desk" {
-		http.Redirect(w, r, fmt.Sprintf("/admin/sessions/%s/%d#desk-export", scope, id), http.StatusSeeOther)
-		return
-	}
-	http.Redirect(w, r, fmt.Sprintf("/admin/exports#export-%d", jobID), http.StatusSeeOther)
-}
-
-type exportsPage struct {
-	Entries []exportEntry
-	Pending bool
+	http.Redirect(w, r, fmt.Sprintf("%s#export-%d", page.URL, jobID), http.StatusSeeOther)
 }
 
 type exportEntry struct {
@@ -186,45 +196,41 @@ func (a *App) prepareExport(e *exportEntry, now time.Time) error {
 	return nil
 }
 
-func (a *App) listExports(ctx context.Context) (*exportsPage, error) {
+func (a *App) loadExports(ctx context.Context, page *exportsPage) error {
 	now := a.now()
-	rows, err := a.db.QueryContext(ctx, exportQuery+` AND (j.state IN ('queued','running') OR j.updated_at>?) ORDER BY j.id DESC`,
-		exportRequester(ctx), now.Add(-2*exportLifetime).Unix())
+	rows, err := a.db.QueryContext(ctx, exportQuery+` AND j.scope=? AND j.activity_id=?
+ AND (j.state IN ('queued','running') OR j.updated_at>?) ORDER BY j.id DESC`,
+		exportRequester(ctx), page.Scope, page.ActivityID, now.Add(-2*exportLifetime).Unix())
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer rows.Close()
-	page := &exportsPage{Entries: []exportEntry{}}
 	for rows.Next() {
 		var e exportEntry
 		if err := e.scan(rows); err != nil {
-			return nil, err
-		}
-		if !access.CanManage(ctx, e.Scope, e.ActivityID) {
-			continue
+			return err
 		}
 		page.Pending = page.Pending || e.Pending()
 		page.Entries = append(page.Entries, e)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, err
+		return err
 	}
 	// File metadata is not needed while holding the database connection.
 	for i := range page.Entries {
 		if err := a.prepareExport(&page.Entries[i], now); err != nil {
-			return nil, err
+			return err
 		}
 	}
-	return page, nil
+	return nil
 }
 
-func (a *App) exportCenter(w http.ResponseWriter, r *http.Request) {
-	if !access.From(r.Context()).ManagesActivities() {
-		a.fail(w, r, 403, "仅负责人可导出资料")
+func (a *App) exportHistory(w http.ResponseWriter, r *http.Request) {
+	page := a.exportPage(w, r)
+	if page == nil {
 		return
 	}
-	page, err := a.listExports(r.Context())
-	if err != nil {
+	if err := a.loadExports(r.Context(), page); err != nil {
 		a.internal(w, r, err)
 		return
 	}
@@ -232,7 +238,7 @@ func (a *App) exportCenter(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, page)
 		return
 	}
-	a.render(w, r, "exports", Page{Title: "下载中心", ActiveNav: "exports", Exports: page}, 200)
+	a.render(w, r, "exports", Page{Title: "本期下载记录", ActiveNav: "exports", Exports: page, CanManage: true}, 200)
 }
 
 func (a *App) downloadExport(w http.ResponseWriter, r *http.Request) {
@@ -253,7 +259,7 @@ func (a *App) downloadExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if e.State != "done" {
-		a.fail(w, r, 409, "文件尚未生成，请在下载中心查看进度")
+		a.fail(w, r, 409, "文件尚未生成，请在本期下载记录中查看进度")
 		return
 	}
 	completed := time.Unix(e.updated, 0)

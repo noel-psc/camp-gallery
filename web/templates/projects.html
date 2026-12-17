@@ -1,99 +1,112 @@
 {{define "content"}}
-<script type="module" src="{{asset "dist/projects.js"}}"></script>
+{{if or .Projects.Current .Projects.Form (gt (len .Projects.List) 3)}}<script type="module" src="{{asset "dist/projects.js"}}"></script>{{end}}
 <section class="project-book workbench">
-{{with .Projects.Current}}
-  <a class="teacher-back" href="/admin/projects">全部研学项目</a>
-  <div class="wb-heading"><h1>{{.Title}}</h1><a class="button button-soft" href="/admin/projects/{{.ID}}/materials">项目资料</a></div>
-  {{with $.Projects.Opened}}
-  <section class="session-opened" role="status">
-    <h2>第{{.Number}}期已开设：{{.Title}}</h2>
-    <p>{{.School}}　{{.HeldOn}}。{{if .Students}}名单中有 {{.Students}} 人，请核对后发放本期二维码。{{else}}请{{if eq .Kind "collaborative"}}按组{{end}}导入学生名单，再发放本期二维码。{{end}}</p>
-    <div class="button-row">
-      <a class="button" href="/admin/sessions/{{.Kind}}/{{.ID}}">进入本期工作台</a>
-      <a href="#session-form">继续开设第{{$.Projects.Current.Next}}期</a>
+  {{if .Projects.Form}}
+    <div class="project-sheet">
+      {{with .Projects.Current}}<a class="teacher-back" href="/admin/projects/{{.ID}}">{{.Title}}</a>{{end}}
+      <h1>{{.Title}}</h1>
+      {{if eq .Projects.Form "project"}}{{template "project-form" .}}{{else}}{{template "session-form" .}}{{end}}
     </div>
-  </section>
-  {{end}}
-  {{if .Description}}<p class="project-text">{{.Description}}</p>{{end}}
-  {{if not $.Staff}}
-  <details class="project-edit"><summary>编辑项目与默认任务</summary>{{template "project-form" $}}</details>
-  {{end}}
-  <div class="project-layout">
-    {{if not $.Staff}}{{template "session-form" $}}{{end}}
-    {{if .Sessions}}
-    <section><h2>历次举办</h2>
-      <p>{{if $.Staff}}授权范围内：{{end}}{{.Summary}}</p>
-      <div class="project-search" id="period-filter"></div>
-      {{range .Sessions}}
-      <article class="period-line" id="period-{{.Number}}">
-        <header data-search-text>
-          <strong>第{{.Number}}期{{if .Archived}}（已归档）{{end}}</strong>
-          <h3>{{.Title}}</h3>
-          <p>{{if eq .Kind "collaborative"}}小组研学{{else}}个人创作{{end}}　{{.School}} {{.HeldOn}}</p>
-        </header>
-        <p>{{if .Capacity}}预计 {{.Capacity}} 人，{{end}}名单 {{.Students}} 人，作品 {{.Works}} 件</p>
-        {{if .Task}}<p class="project-text">{{.Task}}</p>{{end}}
-        <div class="period-links">
-          <a href="/admin/sessions/{{.Kind}}/{{.ID}}">本期工作台</a>
-          {{if .CanManage}}<a href="/admin/team?kind={{.Kind}}&amp;activity_id={{.ID}}">教师分工</a>{{end}}
-          {{if not $.Staff}}<a href="{{if eq .Kind "collaborative"}}/admin/collaborative/campaigns?campaign={{.ID}}{{else}}/admin/activities?activity={{.ID}}#activity-{{.ID}}{{end}}">设置与归档</a>{{end}}
-        </div>
-        {{if and .CanManage (not .Archived)}}
-        <details><summary>修改本期任务</summary>
-          <form method="post">
-            <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="action" value="task">
-            <input type="hidden" name="number" value="{{.Number}}">
-            <div class="period-task"><label>第{{.Number}}期任务<textarea name="task" rows="3" maxlength="2000">{{.Task}}</textarea></label>{{if eq .Kind "individual"}}{{template "story-choice" .StoryPrompts}}{{end}}<button class="button button-soft">保存本期任务</button></div>
-          </form>
-        </details>
-        {{end}}
-      </article>
-      {{end}}
-    </section>
-    {{end}}
-  </div>
-{{else}}
-  {{if .Staff}}<h1>研学项目</h1>{{else}}
-  <div class="wb-heading"><h1>举办活动</h1><a href="#project-form">新建项目</a></div>
-  <p>再次举办同一项目时，选已有项目开设下一期。课程设置和学生名单可以分别沿用。</p>
-  {{end}}
-  <div class="project-layout project-picker">
-    <section><h2>已有项目</h2>
-      <div class="project-search" id="project-filter"></div>
+  {{else if .Projects.Current}}
+    {{template "project-periods" .}}
+  {{else}}
+    <div class="wb-heading">
+      <h1>研学项目</h1>
+      {{if not .Staff}}<a class="project-add" href="/admin/projects?new=project"><span aria-hidden="true">＋</span>新建项目</a>{{end}}
+    </div>
+    {{if gt (len .Projects.List) 3}}<div class="project-search" id="project-filter"></div>{{end}}
+    <div class="project-shelf">
       {{range .Projects.List}}
-      <a class="project-link" href="/admin/projects/{{.ID}}">
-        <span><strong>{{.Title}}</strong>{{if .Sessions}}{{with index .Sessions 0}}<small>第{{.Number}}期　{{.School}} {{.HeldOn}}{{if .Archived}}（已归档）{{end}}</small>{{end}}{{else}}<small>尚未开期</small>{{end}}</span>
-        <span>{{if $.Staff}}{{len .Sessions}} 期{{else}}开设第{{.Next}}期{{end}}</span>
-      </a>
-      {{else}}<p>还没有可查看的研学项目。</p>{{end}}
-    </section>
-    {{if not .Staff}}<section class="project-sheet"><h2>新建项目</h2>{{template "project-form" .}}</section>{{end}}
-  </div>
-{{end}}
+        {{$single := eq (len .Sessions) 1}}
+        <a class="project-link" href="{{if $single}}{{with index .Sessions 0}}{{rosterURL .Kind .ID}}{{end}}{{else}}/admin/projects/{{.ID}}{{end}}" aria-labelledby="project-{{.ID}}" aria-describedby="project-info-{{.ID}}">
+          {{if .Course.Historical}}{{template "route-cover"}}{{else if eq .Title "一纸千年"}}{{template "paper-cover"}}{{end}}
+          <h2 id="project-{{.ID}}">{{.Title}}</h2>
+          <div class="project-meta" id="project-info-{{.ID}}">
+            {{if .Sessions}}
+              {{if not $single}}<span>共{{len .Sessions}}期</span>{{end}}
+              {{with index .Sessions 0}}
+                <span>{{if $single}}第{{.Number}}期{{else}}最近一期{{end}}{{if .Archived}}（已归档）{{end}}</span>
+                {{if $single}}<span>{{if eq .Kind "collaborative"}}小组研学{{else}}个人创作{{end}}</span>{{end}}
+                {{with .School}}<span>{{.}}</span>{{end}}{{with .HeldOn}}<time datetime="{{.}}">{{.}}</time>{{end}}
+              {{end}}
+            {{else}}还没有开期{{end}}
+          </div>
+        </a>
+      {{else}}
+        <p>{{if .Staff}}还没有分配给你的项目，请联系本期负责人。{{else}}还没有研学项目。请先新建项目。{{end}}</p>
+      {{end}}
+    </div>
+  {{end}}
 </section>
 {{end}}
 
+{{define "project-periods"}}
+{{with .Projects.Current}}
+  {{$project := .}}
+  <div class="wb-heading">
+    <h1>{{.Title}}</h1>
+    {{if not $.Staff}}<a class="text-link" href="/admin/projects/{{.ID}}?edit=project">编辑项目</a>{{end}}
+  </div>
+  <div class="project-menu">
+    <h2>活动期次</h2>
+    <a href="/admin/projects/{{.ID}}/materials">项目资料</a>
+    {{if not $.Staff}}<a class="project-add" href="/admin/projects/{{.ID}}?new=session"><span aria-hidden="true">＋</span>开设新一期</a>{{end}}
+  </div>
+  {{if gt (len .Sessions) 3}}<div class="project-search" id="period-filter"></div>{{end}}
+  {{range .Sessions}}
+    <article class="period-line" id="period-{{.Number}}">
+      <a class="period-link" data-search-text href="{{rosterURL .Kind .ID}}">
+        <h3>第{{.Number}}期</h3>
+        <div>
+          {{with .School}}<strong>{{.}}</strong>{{end}}
+          {{if and (ne .Title $project.Title) (ne .Title ($project.SessionTitle .Number))}}<span class="period-name">{{.Title}}</span>{{end}}
+        </div>
+        {{with .HeldOn}}<time datetime="{{.}}">{{.}}</time>{{end}}
+        <span>{{if eq .Kind "collaborative"}}小组研学{{else}}个人创作{{end}}{{if .Archived}}（已归档）{{end}}</span>
+      </a>
+      {{if and .CanManage (not .Archived)}}
+      <details class="period-task">
+        <summary>修改本期任务</summary>
+        <form method="post">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="action" value="task">
+          <input type="hidden" name="number" value="{{.Number}}">
+          <label>第{{.Number}}期任务<textarea name="task" rows="3" maxlength="2000">{{.Task}}</textarea></label>
+          {{if eq .Kind "individual"}}{{template "story-choice" .StoryPrompts}}{{end}}
+          <button class="button button-soft">保存本期任务</button>
+        </form>
+      </details>
+      {{else if .Task}}
+      <details class="period-task"><summary>查看本期任务</summary><p>{{.Task}}</p></details>
+      {{end}}
+    </article>
+  {{else}}
+    <p class="project-empty">还没有开期。开设后就可以导入学生名单。</p>
+  {{end}}
+  {{if .Description}}<details class="project-intro"><summary>项目介绍</summary><p>{{.Description}}</p></details>{{end}}
+{{end}}
+{{end}}
+
 {{define "project-form"}}
-<form method="post" id="project-form">
+<form method="post" id="project-form" action="/admin/projects{{with .Projects.Current}}/{{.ID}}{{end}}">
   <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="project">
   <label>项目名称<input name="title" required maxlength="80" value="{{with .Projects.Current}}{{.Title}}{{end}}"></label>
-  <label>默认征集方式{{template "kind-field" (or (and .Projects.Current (eq .Projects.Current.Kind "collaborative")) (and (not .Projects.Current) .Projects.Collaborative))}}</label>
-  {{if not .Projects.Current}}<details><summary>项目介绍、默认任务与课程设置（选填）</summary>{{end}}
+  <label>默认征集方式{{template "kind-field" (or (and .Projects.Current (eq .Projects.Current.Kind "collaborative")) .Projects.Collaborative)}}</label>
+  <details>
+    <summary>项目介绍、默认任务与课程设置</summary>
     <label>项目介绍<textarea name="description" maxlength="4000">{{with .Projects.Current}}{{.Description}}{{end}}</textarea></label>
     <label>默认任务<textarea name="task" maxlength="2000">{{with .Projects.Current}}{{.Task}}{{end}}</textarea></label>
-    <p>学生在个人空间查看任务。修改默认任务不影响已开设的期次。</p>
+    <p>开设新一期时可以修改任务。已开设的各期不受影响。</p>
     {{template "course-fields" .Projects.Current}}
-  {{if not .Projects.Current}}</details>{{end}}
-  <button class="button">{{if .Projects.Current}}保存项目{{else}}创建项目，填写第1期信息{{end}}</button>
+  </details>
+  <button class="button">{{if .Projects.Current}}保存项目{{else}}创建项目{{end}}</button>
 </form>
 {{end}}
 
 {{define "session-form"}}
-<form method="post" class="project-sheet" id="session-form">
-  <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="session">
-  {{with .Projects.Current}}
+{{with .Projects.Current}}
+<form method="post" id="session-form" action="/admin/projects/{{.ID}}">
+  <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="action" value="session">
   <input type="hidden" name="number" value="{{.Next}}">
-  <h2>开设第{{.Next}}期</h2>
   <label>参加学校<input name="school" maxlength="80" required></label>
   <div class="session-fields">
     <label>举办日期<input type="date" name="held_on" required></label>
@@ -101,25 +114,51 @@
   </div>
   <label>上传截止时间（北京时间）<input type="datetime-local" name="deadline" required></label>
   <label>本期征集方式{{template "kind-field" (eq .Kind "collaborative")}}</label>
-  {{if .Sessions}}
-  <label>课程设置<select name="config_period"><option value="" data-task="{{.Task}}">使用项目默认设置</option>{{range .Sessions}}<option value="{{.Number}}" data-kind="{{.Kind}}" data-task="{{.Task}}" data-prompts="{{.StoryPrompts}}">沿用第{{.Number}}期 {{.School}} {{.HeldOn}} {{if eq .Kind "collaborative"}}小组研学{{else}}个人创作{{end}}{{if .Archived}}（已归档）{{end}}</option>{{end}}</select></label>
-  {{end}}
-  {{template "course-fields" .}}
-  <label>本期任务（选填）<textarea name="task" rows="3" maxlength="2000" placeholder="留空则不显示任务">{{.Task}}</textarea></label>
   <details>
-    <summary>自定义本期名称<span class="story-choice">与创作提示</span>（选填）</summary>
+    <summary>{{if .Sessions}}往期名单、课程与本期任务{{else}}本期名称、任务与课程设置{{end}}</summary>
+    {{if .Sessions}}
+    <label>学生名单<select name="roster_period"><option value="">稍后导入</option>{{range .Sessions}}{{if .Students}}<option value="{{.Number}}" data-kind="{{.Kind}}">复制第{{.Number}}期 {{.School}} {{.HeldOn}}（{{.Students}}人）{{if .Archived}}已归档{{end}}</option>{{end}}{{end}}</select></label>
+    <div class="roster-copy"></div>
+    <noscript><label><input type="checkbox" name="copy_groups" value="1"> 两期都是小组研学时，沿用原组号</label></noscript>
+    <p>每期重新生成二维码，需另行分配教师。不复制往期作品和发布记录。</p>
+    <label>课程设置<select name="config_period"><option value="" data-task="{{.Task}}">使用项目默认设置</option>{{range .Sessions}}<option value="{{.Number}}" data-kind="{{.Kind}}" data-task="{{.Task}}" data-prompts="{{.StoryPrompts}}">沿用第{{.Number}}期 {{.School}} {{.HeldOn}} {{if eq .Kind "collaborative"}}小组研学{{else}}个人创作{{end}}{{if .Archived}}（已归档）{{end}}</option>{{end}}</select></label>
+    {{end}}
+    {{template "course-fields" .}}
     <label>本期名称<input name="title" maxlength="80" placeholder="{{.SessionTitle .Next}}"></label>
+    <label>本期任务<textarea name="task" rows="3" maxlength="2000" placeholder="留空则不显示任务">{{.Task}}</textarea></label>
     {{template "story-choice" false}}
   </details>
-  {{if .Sessions}}
-  <label>学生名单<select name="roster_period"><option value="">不复制，稍后导入</option>{{range .Sessions}}{{if .Students}}<option value="{{.Number}}" data-kind="{{.Kind}}">复制第{{.Number}}期 {{.School}} {{.HeldOn}}（{{.Students}}人）{{if .Archived}}已归档{{end}}</option>{{end}}{{end}}</select></label>
-  <div class="roster-copy"></div>
-  <noscript><label><input type="checkbox" name="copy_groups" value="1"> 从小组研学复制到小组研学时，同时沿用原组号</label></noscript>
-  <p>每期重新生成二维码，教师需另行分配。不会复制往期作品或发布记录。</p>
-  {{end}}
   <button class="button">开设第{{.Next}}期</button>
-  {{end}}
 </form>
+{{end}}
+{{end}}
+
+{{define "route-cover"}}
+<svg class="project-cover" viewBox="0 0 480 126" role="img" aria-label="穿过群山的长征路线插画">
+  <path fill="#e7f0eb" d="M0 0H480V126H0Z"/>
+  <path fill="#c9dfd3" d="M0 62 58 30 93 49 117 43 154 64 206 40 226 43 282 13 305 30 320 29 380 65 438 35 480 55V126H0Z"/>
+  <path fill="#96bdab" d="M0 88 72 58 105 71 166 36 200 61 211 60 260 83 319 51 337 58 370 39 391 48 401 46 480 84V126H0Z"/>
+  <path fill="#649985" d="M0 60 29 71 39 68 94 99 153 78 184 85 225 69 282 92 310 84 365 102 447 60 480 70V126H0Z"/>
+  <path fill="#316b59" d="M0 91 35 95 98 113 161 101 199 113 241 103 290 116 327 106 385 111 434 91 480 87V126H0Z"/>
+  <path d="M50 91Q80 74 110 86T174 71C202 44 218 82 263 56S311 36 328 60 399 78 435 53" fill="none" stroke="#9a4736" stroke-width="2.5" stroke-dasharray="5 4"/>
+  <g fill="#9a4736" stroke="#fff" stroke-width="2"><circle cx="50" cy="91" r="4"/><circle cx="174" cy="71" r="4"/><circle cx="328" cy="60" r="4"/><circle cx="435" cy="53" r="4"/></g>
+</svg>
+{{end}}
+
+{{define "paper-cover"}}
+<svg class="project-cover" viewBox="0 0 480 126" role="img" aria-label="手工纸上压着一枝绿叶的插画">
+  <path fill="#e4ebe1" d="M0 0H480V126H0Z"/>
+  <g transform="rotate(-12 240 64)">
+    <path fill="#b9cdbd" d="M124 16H349V155H124Z"/>
+    <path fill="#faf6e7" d="M129 8 181 9 209 6 263 9 308 7 342 10V144H129Z"/>
+  </g>
+  <path fill="#d3dfca" d="M111 23 334 11 339 126H114Z"/>
+  <path fill="#fffef6" d="M132 9 169 14 190 12 217 17 246 16 287 20 347 23 340 126H123Z"/>
+  <g fill="none" stroke="#d6dac3"><path d="M153 27 330 39 325 126M154 31 326 43 321 126M152 51 185 53M148 97 174 99M293 93 312 95M289 103 310 105"/></g>
+  <path d="M187 126Q209 97 249 75T304 35M227 88 210 53M251 74 287 76" fill="none" stroke="#527057" stroke-width="2"/>
+  <path fill="#467c60" d="M209 105Q173 102 168 67 201 76 209 105M251 74Q230 47 258 20 268 53 251 74M263 69Q291 36 317 48 292 68 263 69"/>
+  <path fill="#92b097" d="M224 83Q193 70 204 39 225 57 224 83M265 76Q296 67 312 85 280 92 265 76M217 101Q258 87 271 116 238 125 217 101"/>
+</svg>
 {{end}}
 
 {{define "kind-field"}}<select name="kind"><option value="individual">个人创作</option><option value="collaborative" {{if .}}selected{{end}}>小组研学</option></select>{{end}}

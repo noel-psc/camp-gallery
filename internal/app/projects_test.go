@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http/httptest"
 	"net/url"
@@ -8,14 +9,18 @@ import (
 	"testing"
 
 	"sweet-camp/internal/identity"
+	"sweet-camp/internal/project"
 )
 
 func TestProjectOpeningWithoutCapacity(t *testing.T) {
 	s := newTestSite(t)
 	s.login(t)
-	legacy := s.get(t, "/admin/activities", 200)
-	if !strings.Contains(legacy, `href="/admin/projects"`) || strings.Contains(legacy, `action="/admin/activities"`) {
-		t.Fatal("activity management must direct new sessions to projects")
+	home := s.get(t, "/admin/projects", 200)
+	if !strings.Contains(home, `href="/admin/projects?new=project"`) || strings.Contains(home, `id="project-form"`) {
+		t.Fatal("browsing projects should not open a creation form")
+	}
+	if !strings.Contains(s.get(t, "/admin/projects?new=project", 200), `id="project-form"`) {
+		t.Fatal("missing new project form")
 	}
 	post := func(path string, data url.Values) string {
 		t.Helper()
@@ -34,6 +39,9 @@ func TestProjectOpeningWithoutCapacity(t *testing.T) {
 	if !strings.Contains(s.get(t, "/admin/projects", 200), `href="`+path+`"`) {
 		t.Fatal("new project unavailable in project picker")
 	}
+	if detail := s.get(t, path, 200); !strings.Contains(detail, `href="`+path+`?new=session"`) || strings.Contains(detail, `id="session-form"`) {
+		t.Fatal("a new project must open its own page before the first period")
+	}
 	form := url.Values{"action": {"session"}, "number": {"1"}, "school": {"示例小学"}, "held_on": {"2027-01-15"}, "deadline": {"2099-01-01T12:00"}}
 	for _, value := range []string{"0", "-1", "1.5", "100001"} {
 		form.Set("capacity", value)
@@ -47,14 +55,30 @@ func TestProjectOpeningWithoutCapacity(t *testing.T) {
 		} else {
 			form.Del("capacity")
 		}
-		page := s.get(t, post(path, form), 200)
+		if setup := s.get(t, path+"?new=session", 200); !strings.Contains(setup, `id="session-form"`) || !strings.Contains(setup, fmt.Sprintf("开设第%d期", i+1)) {
+			t.Fatalf("missing setup for period %d", i+1)
+		}
+		next := post(path, form)
 		var id int64
 		if err := s.app.db.QueryRow(`SELECT activity_id FROM project_sessions WHERE kind=? AND school=? AND session_no=? AND capacity=0 AND story_prompts=0`, kind, "示例小学", i+1).Scan(&id); err != nil {
 			t.Fatal(err)
 		}
-		link := fmt.Sprintf(`href="/admin/sessions/%s/%d"`, kind, id)
-		if !strings.Contains(page, link+">进入本期工作台") || !strings.Contains(page, link+">本期工作台") || !strings.Contains(page, "导入学生名单") || !strings.Contains(page, fmt.Sprintf("继续开设第%d期", i+2)) {
-			t.Fatalf("missing next steps for %s", kind)
+		roster := fmt.Sprintf("/admin?activity=%d", id)
+		if kind == "collaborative" {
+			roster = fmt.Sprintf("/admin/collaborative/students?campaign=%d", id)
+		}
+		if next != roster {
+			t.Fatalf("opening %s sent teacher to %s, want %s", kind, next, roster)
+		}
+		if detail := s.get(t, path, 200); !strings.Contains(detail, `href="`+roster+`"`) || strings.Contains(detail, `id="session-form"`) || strings.Contains(detail, `id="project-form"`) {
+			t.Fatalf("expected a roster link, not a setup form for %s", kind)
+		}
+		entry := roster
+		if i > 0 {
+			entry = path
+		}
+		if !strings.Contains(s.get(t, "/admin/projects", 200), `href="`+entry+`"`) {
+			t.Fatalf("missing project destination after period %d: %s", i+1, entry)
 		}
 	}
 }
@@ -64,11 +88,11 @@ func TestProjectRepeatSameSchool(t *testing.T) {
 	s.login(t)
 	s.seed(t, 1)
 	s.upload(t, "token-0", identity.Token(), "我的旧作", "photo.png", tinyPNG, 200)
-	var project int64
-	if err := s.app.db.QueryRow(`SELECT project_id FROM project_sessions WHERE kind='individual' AND activity_id=1`).Scan(&project); err != nil {
+	var projectID int64
+	if err := s.app.db.QueryRow(`SELECT project_id FROM project_sessions WHERE kind='individual' AND activity_id=1`).Scan(&projectID); err != nil {
 		t.Fatal(err)
 	}
-	path := fmt.Sprintf("/admin/projects/%d", project)
+	path := fmt.Sprintf("/admin/projects/%d", projectID)
 	s.post(t, "/admin/activities/1", url.Values{"action": {"archive"}}, 303)
 	s.post(t, path, url.Values{"action": {"project"}, "title": {"一纸千年"}, "task": {"收集纸张纹理"}}, 303)
 	form := url.Values{"action": {"session"}, "number": {"2"}, "school": {"同一小学"}, "held_on": {"2027-03-01"}, "capacity": {"81"}, "deadline": {"2099-12-31T12:00"}}
@@ -90,7 +114,7 @@ func TestProjectRepeatSameSchool(t *testing.T) {
 	if p := s.get(t, "/s/token-0", 200); !strings.Contains(p, "我的旧作") || !strings.Contains(p, "活动已归档") {
 		t.Fatal("archived student link changed")
 	}
-	if p := s.get(t, path, 200); !strings.Contains(p, "第3期") || !strings.Contains(p, "名单 0 人") || !strings.Contains(p, "2028-03-01") {
+	if p := s.get(t, path, 200); !strings.Contains(p, "第3期") || !strings.Contains(p, "2027-03-01") || !strings.Contains(p, "2028-03-01") || !strings.Contains(p, "已归档") {
 		t.Fatal("incomplete project history")
 	}
 	s.post(t, "/admin/activities", url.Values{"title": {"一纸千年"}, "deadline": {"2099-12-31T12:00"}}, 303)
@@ -103,9 +127,32 @@ func TestProjectRepeatSameSchool(t *testing.T) {
 	form.Del("config_period")
 	form.Set("held_on", "2027-02-29")
 	s.post(t, path, form, 400)
+	// Unlike the project shelf, CLI inventory still includes the authorized period's counts.
+	req := staffRequest(httptest.NewRequest("GET", "/admin/projects", nil), "individual", 1, "owner")
+	req.Header.Set("Accept", "application/json")
+	res := httptest.NewRecorder()
+	s.app.projects(res, req)
+	var list []project.Project
+	if err := json.Unmarshal(res.Body.Bytes(), &list); err != nil || len(list) != 1 || len(list[0].Sessions) != 1 {
+		t.Fatalf("wrong scoped project inventory: %v", err)
+	}
+	if period := list[0].Sessions[0]; period.Number != 1 || period.Students != 1 || period.Works != 1 || !period.Archived {
+		t.Fatalf("wrong archived inventory: %+v", period)
+	}
+	for _, link := range []string{"/admin/projects?new=project", path + "?new=session", path + "?edit=project"} {
+		r := staffRequest(httptest.NewRequest("GET", link, nil), "individual", 1, "owner")
+		if strings.HasPrefix(link, path+"?") {
+			r.SetPathValue("project", fmt.Sprint(projectID))
+		}
+		w := httptest.NewRecorder()
+		s.app.projects(w, r)
+		if w.Code != 403 {
+			t.Fatalf("teacher can open project management via %s: %d", link, w.Code)
+		}
+	}
 	for _, method := range []string{"GET", "POST"} {
 		r := staffRequest(httptest.NewRequest(method, path, nil), "individual", 1, "owner")
-		r.SetPathValue("project", fmt.Sprint(project))
+		r.SetPathValue("project", fmt.Sprint(projectID))
 		w := httptest.NewRecorder()
 		s.app.projects(w, r)
 		if method == "POST" && w.Code != 403 {

@@ -1,4 +1,4 @@
-{{define "scope"}}{{with .Campaign.School}}{{.}}，{{end}}{{.Campaign.Title}}第{{.Campaign.SessionNo}}期{{with .Campaign.HeldOn}}（{{.}}）{{end}}，{{if .Showcase.IsFinale}}全营成果{{else}}{{.Showcase.GroupName}}{{end}}{{if not .Campaign.GroupsOnly}}（第{{.Showcase.HistoryOrder}}站 {{.Showcase.StationName}}）{{end}}{{end}}
+{{define "scope"}}{{with .Period.School}}{{.}}，{{end}}{{.Campaign.Title}}第{{.Period.Number}}期{{with .Period.HeldOn}}（{{.}}）{{end}}，{{if .Showcase.IsFinale}}全营成果{{else}}{{.Showcase.GroupName}}{{end}}{{if not .Campaign.GroupsOnly}}（第{{.Showcase.HistoryOrder}}站 {{.Showcase.StationName}}）{{end}}{{end}}
 
 {{define "editorAsset"}}
   {{with .Asset}}
@@ -19,18 +19,48 @@
 {{define "content"}}
 <link rel="stylesheet" href="{{asset "editor.css"}}">
 <script type="module" src="{{asset "dist/editor.js"}}"></script>
+<script type="module" src="{{asset "dist/live.js"}}"></script>
 <div class="editor">
+  <section class="editor-share" aria-label="查看和分享">
+    <a href="{{.SharePath}}" target="_blank" rel="noopener">公开页</a>
+    <a href="{{.SharePath}}/present" target="_blank" rel="noopener">课堂投屏</a>
+    <a href="{{.SharePath}}/book" target="_blank" rel="noopener">班级纪念册</a>
+    <details>
+      <summary>分享给家长</summary>
+      <div class="share-tools">
+        <div>
+          <p class="editor-detail">家长能看到已发布的作品，看不到草稿和学生名单。</p>
+          <p class="editor-share-url">{{.PublicShareURL}}</p>
+          <button type="button" class="collaborative-btn collaborative-btn-soft" data-copy-text="{{.PublicShareURL}}" data-copy-status="collaborative-share-copy-status">复制链接</button>
+          <span id="collaborative-share-copy-status" role="status" hidden></span>
+        </div>
+        {{if .CanManage}}
+        <a class="editor-share-qr" href="/admin/collaborative/qr/share?campaign={{.Campaign.ID}}" download="全班公开分享码.png">
+          <img class="collaborative-qr-img-sm" loading="lazy" src="/admin/collaborative/qr/share?campaign={{.Campaign.ID}}" alt="全班公开分享二维码">
+          下载分享码
+        </a>
+        {{end}}
+      </div>
+    </details>
+  </section>
   <header class="collaborative-toolbar">
-    <div>
-      <h1>{{if not .Campaign.GroupsOnly}}第{{.Showcase.HistoryOrder}}站 · {{end}}{{.Showcase.StationName}}</h1>
-      <div class="editor-detail">{{with .Campaign.School}}{{.}} · {{end}}第{{.Campaign.SessionNo}}期{{with .Campaign.HeldOn}} · {{.}}{{end}}{{if not .Campaign.GroupsOnly}}　归属：{{if .Showcase.IsFinale}}全营{{else}}{{.Showcase.GroupName}}{{end}}{{end}}</div>
+    <div class="collaborative-flex-row">
+      <h1>发布状态</h1>
+      <span data-live-groups>{{.GroupPublished}} / {{.Campaign.GroupCount}} 组已发布</span>
+      <span id="live-status" class="editor-detail" role="status" data-live-campaign="{{.Campaign.ID}}"></span>
     </div>
     <form method="get" action="/admin/collaborative/publish" class="editor-switch">
       <input type="hidden" name="campaign" value="{{.Campaign.ID}}">
       <select name="station" aria-label="切换编辑对象">
-        {{range .Stations}}{{if or .Group .Station.IsFinale}}
-        <option value="{{.Station.ID}}" {{if eq .Station.ID $.Showcase.StationID}}selected{{end}}>{{if not $.Campaign.GroupsOnly}}第{{.Station.HistoryOrder}}站 {{end}}{{.Station.Name}}{{if not $.Campaign.GroupsOnly}} · {{if .Group}}{{.Group.Name}}{{else}}全营{{end}}{{end}}{{if .Published}} · 已发布{{end}}</option>
-        {{end}}{{end}}
+        {{range .Stations}}
+        {{$label := .Station.Name}}
+        {{if not $.Campaign.GroupsOnly}}
+          {{$name := "全营"}}{{with .Group}}{{$name = .Name}}{{end}}
+          {{$label = printf "%s · 第%d站 %s" $name .Station.HistoryOrder .Station.Name}}
+        {{end}}
+        {{$progress := index $.Progress .Station.ID}}
+        <option value="{{.Station.ID}}" data-live-label="{{$label}}" {{if eq .Station.ID $.Showcase.StationID}}selected{{end}}>{{$label}} · {{$progress.Assets}} 件 · {{if $progress.Version}}第{{$progress.Version}}版{{else}}未发布{{end}}</option>
+        {{end}}
       </select>
       <button type="submit" class="collaborative-btn collaborative-btn-soft">切换</button>
     </form>
@@ -38,9 +68,10 @@
 
   {{$url := printf "/admin/collaborative/publish?campaign=%d&station=%d" .Campaign.ID .Showcase.StationID}}
   {{$preview := printf "/admin/collaborative/publish/preview?campaign=%d&station=%d" .Campaign.ID .Showcase.StationID}}
+  {{$owner := .Showcase.GroupName}}{{if .Showcase.IsFinale}}{{$owner = "全营"}}{{end}}
   <div class="editor-public" id="editor-public">
     {{if .Current.Published}}
-    <div><strong>家长看到的是第{{.Current.Version.VersionNo}}版</strong>　<a href="{{.DetailURL .Showcase.StationNo}}#works" target="_blank" rel="noopener">《{{.Current.Version.Title}}》</a> <span class="editor-detail">{{dateLabel .Current.Version.PublishedAt}} 发布</span></div>
+    <div><strong>{{$owner}}已发布第{{.Current.Version.VersionNo}}版</strong> <a href="{{.DetailURL .Showcase.StationNo}}#works" target="_blank" rel="noopener">《{{.Current.Version.Title}}》</a> <span class="editor-detail">{{dateLabel .Current.Version.PublishedAt}}</span></div>
     {{if .CanManage}}
     <form id="withdraw-form" method="post" action="{{$url}}">
       <input type="hidden" name="csrf" value="{{.CSRF}}">
@@ -51,14 +82,17 @@
       </div>
     </form>
     {{end}}
-    {{else}}<strong>还没有公开，家长看不到这份草稿。</strong>{{end}}
+    {{else}}<strong>{{$owner}}尚未发布</strong>{{end}}
   </div>
 
   {{$missing := 0}}{{range .DraftEntries}}{{if .Missing}}{{$missing = addInt $missing 1}}{{end}}{{end}}
   {{if .Campaign.Archived}}
   <section class="editor-sheet">
-    <h2>已归档的草稿（只读）</h2>
-    <a href="{{$preview}}">查看草稿预览</a>
+    <div class="editor-line">
+      <h2>{{$owner}}草稿（只读）</h2>
+      <a href="{{$preview}}">预览草稿</a>
+      <a href="/admin/collaborative/inbox?campaign={{.Campaign.ID}}&amp;station={{.Showcase.StationID}}">查看{{$owner}}作品</a>
+    </div>
     <h3>{{if .Showcase.DraftTitle}}{{.Showcase.DraftTitle}}{{else}}未填标题{{end}}</h3>
     {{with .Showcase.DraftSummary}}<p class="collaborative-prose">{{.}}</p>{{end}}
     {{with .Showcase.DraftProcess}}<h3>{{if $.Showcase.IsFinale}}全营活动总结{{else}}活动过程记录{{end}}</h3><p class="collaborative-prose">{{.}}</p>{{end}}
@@ -76,8 +110,8 @@
   {{else}}
   <div class="editor-columns">
     <section class="editor-sheet">
-      <div class="editor-line"><h2>成果草稿</h2><a href="{{$preview}}" target="_blank" rel="noopener">预览上次保存的草稿</a></div>
-      <p class="editor-detail">保存和预览仅供本期老师查看。{{if .CanManage}}发布后，家长才能看到改动。{{else}}请联系负责人发布或撤回。{{end}}</p>
+      <div class="editor-line"><h2>{{$owner}}草稿</h2><a href="{{$preview}}" target="_blank" rel="noopener">预览已保存的草稿</a></div>
+      <p class="editor-detail">{{if .CanManage}}保存草稿不会改变公开页。{{else}}草稿仅本期老师可见。请联系负责人发布或撤回。{{end}}</p>
       <form id="collaborative-draft-form" method="post" action="{{$url}}" autocomplete="off">
         <input type="hidden" name="csrf" value="{{.CSRF}}">
         <input type="hidden" name="showcase_id" value="{{.Showcase.ID}}">
@@ -126,15 +160,17 @@
       </form>
     </section>
     <aside class="editor-options" aria-labelledby="editor-candidates-title">
-      <h2 id="editor-candidates-title">{{if .Showcase.IsFinale}}全营{{else}}本组{{end}}候选素材</h2>
-      <a href="/admin/collaborative/inbox?campaign={{.Campaign.ID}}{{if not .Showcase.IsFinale}}&amp;station={{.Showcase.StationID}}{{end}}" target="_blank" rel="noopener">打开素材收集箱</a>
+      <div class="editor-line">
+        <h2 id="editor-candidates-title">{{if .Showcase.IsFinale}}全营{{else}}本组{{end}}作品</h2>
+        <a href="/admin/collaborative/inbox?campaign={{.Campaign.ID}}{{if not .Showcase.IsFinale}}&amp;station={{.Showcase.StationID}}{{end}}" target="_blank" rel="noopener">{{if .Showcase.IsFinale}}从各组选作品{{else}}查看本组作品{{end}}</a>
+      </div>
       <fieldset id="editor-candidates" {{if $missing}}disabled{{end}}>
         {{range .Assets}}
         <div class="editor-item">
           {{template "editorAsset" (dict "Asset" . "Campaign" $.Campaign.ID)}}
           <button type="submit" form="collaborative-draft-form" formnovalidate class="collaborative-btn collaborative-btn-soft" name="add_asset_id" value="{{.ID}}" {{if $missing}}disabled{{end}}>加入草稿并保存</button>
         </div>
-        {{else}}<p>还没有候选素材。</p>{{end}}
+        {{else}}<p class="editor-detail">还没有收到作品。</p>{{end}}
       </fieldset>
     </aside>
   </div>

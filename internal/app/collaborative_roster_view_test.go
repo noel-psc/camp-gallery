@@ -58,8 +58,8 @@ func TestCollaborativeRosterViewFiltersAndExports(t *testing.T) {
 	if missing.Campaign != camp.ID || missing.School != "示例小学" || missing.Period != 7 || !missing.CanManage || missing.QRURL != "/admin/collaborative/qr-zip" {
 		t.Fatal("roster context must identify the selected project period and manager actions")
 	}
-	if !slices.Equal(missing.Classes, []string{"一班", "二班"}) || len(missing.Groups) != camp.GroupCount || missing.Groups[4] != (rosterGroup{No: 5, Name: second.GroupName, Station: second.StationName, Order: second.HistoryOrder}) {
-		t.Fatal("filters must keep all class and group options, including the assigned station order")
+	if !slices.Equal(missing.Classes, []string{"一班", "二班"}) || len(missing.Groups) != camp.GroupCount || missing.Groups[4] != (rosterGroup{No: 5, Name: second.GroupName, Station: second.StationName, Order: second.HistoryOrder, Total: 4, Submitted: 1}) || missing.Groups[5].Total != 1 {
+		t.Fatal("filters must retain all classes, group assignments and whole-group progress, counting each student once")
 	}
 	if missing.Filters != (rosterFilters{Q: "林 00", Class: "一班", Group: "5", Submission: "missing"}) || missing.Total != 2 || missing.Submitted != 1 {
 		t.Fatal("counts must include both students matching the search, class and group, counting two works by one student once")

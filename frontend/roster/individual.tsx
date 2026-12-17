@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { PrintCodes } from './print';
+import { RosterDownloads } from './print';
 
 type Filters = { q: string; className: string; submission: string };
 type SearchProps = {
@@ -17,6 +17,15 @@ function IndividualFilters({ initial, entered, classes, activity, count, canDown
   const [className, setClassName] = useState(entered.className);
   const [state, setState] = useState(entered.submission);
   const dirty = search !== initial.q || className !== initial.className || state !== initial.submission;
+  const [stale, setStale] = useState(false);
+  useEffect(() => {
+    const status = document.getElementById('live-status')!;
+    const invalidate = () => setStale(true);
+    status.addEventListener('rosterchange', invalidate);
+    if (status.dataset.stale) invalidate();
+    return () => status.removeEventListener('rosterchange', invalidate);
+  }, []);
+  const disabled = dirty || stale || !count;
   return <>
     <div className="roster-filters">
       <input id="search" type="search" name="q" value={search} onChange={e => setSearch(e.target.value)} maxLength={80}
@@ -34,12 +43,10 @@ function IndividualFilters({ initial, entered, classes, activity, count, canDown
       {(dirty || search || className || state) && <a href={`/admin?activity=${activity}#students`}>清除筛选</a>}
     </div>
     <div className="roster-row roster-results">
-      <strong role="status">{dirty ? '条件已改，请点「筛选」更新名单。' : `共 ${count} 人`}</strong>
-      {canDownload && <>
-        <button type="submit" formAction="/admin/qr-zip" disabled={dirty || !count} aria-label="下载学生二维码 ZIP">个人码 ZIP</button>
-        <button type="submit" name="format" value="csv" disabled={dirty || !count}>导出筛选名单</button>
-        <PrintCodes disabled={dirty || !count} />
-      </>}
+      {(dirty || stale || search || className || state) && <strong role="status">
+        {dirty ? '条件已改，请点「筛选」更新名单。' : stale ? '提交情况有变，请更新名单。' : `筛选出 ${count} 人`}
+      </strong>}
+      {canDownload && <RosterDownloads disabled={disabled} qrURL="/admin/qr-zip" count={count} />}
     </div>
   </>;
 }
@@ -97,7 +104,7 @@ export function mountIndividual() {
     };
     const entered = { q: search.value, className: classes.value, submission: status.value };
     createRoot(filters).render(<IndividualFilters initial={initial} entered={entered} activity={search.form!.querySelector<HTMLInputElement>('[name=activity]')!.value}
-      classes={Array.from(classes.options, o => o.value).filter(Boolean)} count={Number(filters.dataset.count)} canDownload={Boolean(filters.querySelector('[name=format]'))} />);
+      classes={Array.from(classes.options, o => o.value).filter(Boolean)} count={Number(filters.dataset.count)} canDownload={filters.hasAttribute('data-manage')} />);
   }
   const fields = document.getElementById('student-fields');
   if (fields) {

@@ -66,6 +66,9 @@ func TestProjectMaterialsSharedBetweenSessionsOnly(t *testing.T) {
 	if !strings.Contains(page, "教学路线.png") || !strings.Contains(page, path+"/1") {
 		t.Fatal("teacher assigned only to the second session cannot see shared files")
 	}
+	if !strings.Contains(page, fmt.Sprintf(`href="/admin/projects/%d"`, project)) {
+		t.Fatal("shared files should lead back to the same project's authorized periods")
+	}
 	for _, forbidden := range []string{"上传资料", "确认撤下", "其他课程.png", "第二期学校", "第一期负责人", "学生0", "token-0"} {
 		if strings.Contains(page, forbidden) {
 			t.Errorf("unexpected material page content: %s", forbidden)

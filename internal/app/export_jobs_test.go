@@ -44,7 +44,7 @@ func submitTestExport(t *testing.T, s *testSite, query string) int64 {
 	}
 	defer resp.Body.Close()
 	var id int64
-	if _, err := fmt.Sscanf(resp.Header.Get("Location"), "/admin/exports#export-%d", &id); err != nil || resp.StatusCode != 303 {
+	if _, err := fmt.Sscanf(resp.Header.Get("Location"), "/admin/exports?"+query+"#export-%d", &id); err != nil || resp.StatusCode != 303 {
 		t.Fatalf("submit %s: %d %q", query, resp.StatusCode, resp.Header.Get("Location"))
 	}
 	return id
@@ -55,6 +55,10 @@ func TestQueuedExportsDownloadAndExpiry(t *testing.T) {
 	s.login(t)
 	s.seed(t, 1)
 	s.upload(t, "token-0", identity.Token(), "个人作品", "原件.png", tinyPNG, 200)
+	const history = "/admin/exports?activity=1"
+	if _, err := s.app.db.Exec(`INSERT INTO activities(title,deadline,created_at) SELECT title,deadline,created_at FROM activities WHERE id=1`); err != nil {
+		t.Fatal(err)
+	}
 	var individual, group int64
 	func() {
 		s.app.exportSlots <- struct{}{}
@@ -65,27 +69,25 @@ func TestQueuedExportsDownloadAndExpiry(t *testing.T) {
 			t.Fatal("pending requests must be coalesced only within one period and scope")
 		}
 		s.get(t, fmt.Sprintf("/admin/exports/%d", individual), 409)
-		if page := s.get(t, "/admin/sessions/individual/1?view=export", 200); !strings.Contains(page, "刷新进度") || strings.Contains(page, "下载 ZIP") {
-			t.Fatal("desk did not expose progress for the pending archive")
+		pending := s.get(t, history, 200)
+		if !strings.Contains(pending, fmt.Sprintf(`id="export-%d"`, individual)) || strings.Contains(pending, fmt.Sprintf(`id="export-%d"`, group)) ||
+			!strings.Contains(pending, "刷新进度") || strings.Contains(pending, "下载 ZIP") || strings.Contains(pending, `action="`+history+`"`) {
+			t.Fatal("pending history must show just this period's progress without a second export action")
 		}
-		pending := s.get(t, "/admin/exports", 200)
-		if !strings.Contains(pending, "等待打包") || strings.Contains(pending, "下载 ZIP") {
-			t.Fatal("unfinished archive is downloadable or absent from the queue")
+		if page := s.get(t, "/admin/exports?activity=2", 200); strings.Contains(page, `id="export-`) || !strings.Contains(page, `action="/admin/exports?activity=2"`) {
+			t.Fatal("a period with the same title inherited another period's queue")
 		}
 	}()
 	for _, id := range []int64{individual, group} {
 		waitExportDone(t, s.app, id)
 	}
-	page := s.get(t, "/admin/exports", 200)
-	for _, link := range []string{fmt.Sprintf("/admin/exports/%d", individual), fmt.Sprintf("/admin/exports/%d", group)} {
-		if !strings.Contains(page, `href="`+link+`"`) {
-			t.Fatalf("missing completed file: %s", link)
-		}
-	}
 	path := fmt.Sprintf("/admin/exports/%d", individual)
-	const desk = "/admin/sessions/individual/1"
-	if page := s.get(t, desk, 200); !strings.Contains(page, `href="`+path+`"`) || strings.Contains(page, fmt.Sprintf(`href="/admin/exports/%d"`, group)) {
-		t.Fatal("desk must link only to this period's completed file")
+	groupPath := fmt.Sprintf("/admin/exports/%d", group)
+	if page := s.get(t, history, 200); !strings.Contains(page, `href="`+path+`"`) || strings.Contains(page, `href="`+groupPath+`"`) {
+		t.Fatal("individual history must link only to this period's completed file")
+	}
+	if page := s.get(t, "/admin/exports?campaign=1", 200); !strings.Contains(page, `href="`+groupPath+`"`) || strings.Contains(page, `href="`+path+`"`) {
+		t.Fatal("group history must link only to this period's completed file")
 	}
 	data := s.get(t, path, 200)
 	archive, err := zip.NewReader(strings.NewReader(data), int64(len(data)))
@@ -127,17 +129,18 @@ func TestQueuedExportsDownloadAndExpiry(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.get(t, path, 410)
-	if page := s.get(t, desk+"?view=export", 200); !strings.Contains(page, "已过期") || strings.Contains(page, "下载 ZIP") || !strings.Contains(page, "重新导出") {
-		t.Fatal("desk offered an expired file or no way to regenerate it")
+	if page := s.get(t, history, 200); !strings.Contains(page, "已过期") || strings.Contains(page, "下载 ZIP") || !strings.Contains(page, "重新导出") {
+		t.Fatal("history offered an expired file or no way to regenerate it")
 	}
 	s.app.cleanExports(t.Context())
 	if _, err := os.Stat(s.app.exportPath(individual)); !os.IsNotExist(err) {
 		t.Fatalf("expired ZIP not removed: %v", err)
 	}
-	if !strings.Contains(s.get(t, "/admin/exports", 200), "重新导出") {
-		t.Fatal("expired export cannot be regenerated")
-	}
-	s.get(t, fmt.Sprintf("/admin/exports/%d", group), 200)
+	retry := submitTestExport(t, s, "activity=1")
+	waitExportDone(t, s.app, retry)
+	s.get(t, fmt.Sprintf("/admin/exports/%d", retry), 200)
+	s.get(t, path, 410)
+	s.get(t, groupPath, 200)
 }
 
 func TestQueuedExportOwnerAndRequester(t *testing.T) {
@@ -145,9 +148,26 @@ func TestQueuedExportOwnerAndRequester(t *testing.T) {
 	s.login(t)
 	password := identity.Token()
 	s.post(t, "/admin/team", url.Values{"action": {"create"}, "username": {"River"}, "password": {password}}, 303)
-	s.post(t, "/admin/team", url.Values{"action": {"owner"}, "kind": {"collaborative"}, "activity_id": {"1"}, "username": {"River"}}, 303)
+	s.post(t, "/admin/team", url.Values{"action": {"assistant"}, "kind": {"collaborative"}, "activity_id": {"1"}, "username": {"River"}}, 303)
 	teacher := teamBrowser(t, s)
 	teacher.post(t, "/admin/login", url.Values{"username": {"River"}, "password": {password}}, 303)
+	const history = "/admin/exports?campaign=1"
+	teacher.get(t, "/admin/exports", 403)
+	teacher.get(t, history, 403)
+	teacher.post(t, history, nil, 403)
+	s.post(t, "/admin/team", url.Values{"action": {"owner"}, "kind": {"collaborative"}, "activity_id": {"1"}, "username": {"River"}}, 303)
+	resp, err := teacher.client.Get(teacher.server.URL + "/admin/exports")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 303 || resp.Header.Get("Location") != "/admin/projects" {
+		t.Fatalf("unscoped download history: %d %q", resp.StatusCode, resp.Header.Get("Location"))
+	}
+	teacher.get(t, "/admin/exports?activity=1", 403)
+	teacher.get(t, history+"&activity=1", 400)
+	teacher.get(t, history+"&campaign=1", 400)
+	s.get(t, "/admin/exports?activity=999", 404)
 	teacher.post(t, "/admin/exports?activity=1", nil, 403)
 	teacher.post(t, "/admin/exports?campaign=2", nil, 403)
 	teacher.post(t, "/admin/exports?campaign=1&activity=1", nil, 400)
@@ -161,14 +181,10 @@ func TestQueuedExportOwnerAndRequester(t *testing.T) {
 	teacher.get(t, adminURL, 404)
 	s.get(t, teacherURL, 404)
 	teacher.get(t, teacherURL, 200)
-	const status = "/admin/sessions/collaborative/1?view=export"
-	if page := teacher.get(t, status, 200); strings.Contains(page, `href="`+adminURL+`"`) || !strings.Contains(page, `href="`+teacherURL+`"`) {
-		t.Fatal("desk mixed two requesters' archives")
+	if page := teacher.get(t, history, 200); strings.Contains(page, `href="`+adminURL+`"`) || !strings.Contains(page, `href="`+teacherURL+`"`) {
+		t.Fatal("history mixed two requesters' archives")
 	}
-	if page := teacher.get(t, "/admin/exports", 200); strings.Contains(page, `href="`+adminURL+`"`) || !strings.Contains(page, `href="`+teacherURL+`"`) {
-		t.Fatal("center mixed two requesters' archives")
-	}
-	readProgress := func(path string, dst any) {
+	readProgress := func(path string, status int) exportsPage {
 		t.Helper()
 		req, err := http.NewRequest("GET", teacher.server.URL+path, nil)
 		if err != nil {
@@ -180,20 +196,21 @@ func TestQueuedExportOwnerAndRequester(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer resp.Body.Close()
-		if resp.StatusCode != 200 || resp.Header.Get("Cache-Control") != "no-store" {
-			t.Fatalf("expected private progress response: %d", resp.StatusCode)
+		if resp.StatusCode != status || resp.Header.Get("Cache-Control") != "no-store" {
+			t.Fatalf("expected private progress response %d, got %d", status, resp.StatusCode)
 		}
-		decoder := json.NewDecoder(resp.Body)
-		decoder.DisallowUnknownFields()
-		if err := decoder.Decode(dst); err != nil {
-			t.Fatal(err)
+		var page exportsPage
+		if status == 200 {
+			decoder := json.NewDecoder(resp.Body)
+			decoder.DisallowUnknownFields()
+			if err := decoder.Decode(&page); err != nil {
+				t.Fatal(err)
+			}
 		}
+		return page
 	}
-	var desk exportEntry
-	var center exportsPage
-	readProgress(status, &desk)
-	readProgress("/admin/exports", &center)
-	if desk.ID != teacherJob || desk.State != "done" || len(center.Entries) != 1 || center.Entries[0] != desk || center.Pending {
+	page := readProgress(history, 200)
+	if len(page.Entries) != 1 || page.Entries[0].ID != teacherJob || page.Entries[0].State != "done" || page.Pending {
 		t.Fatal("progress must identify only the requesting teacher's completed archive")
 	}
 	// Retain ownership of the other activity with the same numeric ID.
@@ -201,12 +218,10 @@ func TestQueuedExportOwnerAndRequester(t *testing.T) {
 		t.Fatal(err)
 	}
 	teacher.get(t, teacherURL, 404)
-	teacher.get(t, status, 403)
-	if strings.Contains(teacher.get(t, "/admin/exports", 200), "小组研学 #") {
-		t.Fatal("handover did not remove previous owner's download")
-	}
-	readProgress("/admin/exports", &center)
-	if center.Entries == nil || len(center.Entries) != 0 {
+	teacher.get(t, history, 403)
+	readProgress(history, 403)
+	page = readProgress("/admin/exports?activity=1", 200)
+	if page.Entries == nil || len(page.Entries) != 0 {
 		t.Fatal("revoked export must disappear from live progress")
 	}
 	var requester int64
@@ -230,8 +245,8 @@ func TestQueuedExportRateAndCSRF(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if page := s.get(t, "/admin/sessions/individual/1", 200); !strings.Contains(page, "打包失败") || !strings.Contains(page, "重新导出") {
-		t.Fatal("failed export missing retry on desk")
+	if page := s.get(t, "/admin/exports?activity=1", 200); !strings.Contains(page, "打包失败") || strings.Count(page, "重新导出") != 1 {
+		t.Fatal("failed exports must share one retry action for this period")
 	}
 	s.post(t, "/admin/exports?campaign=1", nil, 429)
 }

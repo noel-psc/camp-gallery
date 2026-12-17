@@ -7,7 +7,7 @@
   <script type="module" src="{{asset "dist/common.js"}}"></script>
   {{if .IsAdmin}}<link rel="stylesheet" href="{{asset "workbench.css"}}">{{end}}
   {{if or .IsAdmin (eq .ActiveNav "login")}}<link rel="stylesheet" href="{{asset "teacher.css"}}">{{end}}
-  {{if eq .ActiveNav "students"}}<link rel="stylesheet" href="{{asset "roster.css"}}">{{end}}
+  {{if eq .ActiveNav "students" "works"}}<link rel="stylesheet" href="{{asset "roster.css"}}">{{end}}
   {{if .Projects}}<link rel="stylesheet" href="{{asset "projects.css"}}">{{end}}
   {{if .Team}}<link rel="stylesheet" href="{{asset "team.css"}}">{{end}}
   {{if .Exports}}<link rel="stylesheet" href="{{asset "exports.css"}}">{{end}}
@@ -22,7 +22,7 @@
 </div></header>
 {{end}}
 <main class="page {{if .ActiveNav}}admin-page{{end}}">
-  {{if and .IsAdmin .Activity.ID (or (eq .ActiveNav "students") (eq .ActiveNav "activities"))}}<a class="teacher-back" href="/admin/sessions/individual/{{.Activity.ID}}">{{.Activity.Title}} · 本期工作台</a>{{end}}
+  {{template "period-nav" .}}
   {{if .Notice}}<div class="flash flash-success" role="status">{{.Notice}}</div>{{end}}
   {{if .Error}}<div class="flash flash-error" role="alert">{{.Error}}</div>{{end}}
   {{template "content" .}}

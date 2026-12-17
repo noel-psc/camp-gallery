@@ -20,9 +20,11 @@ def check_upload(browser, base, password):
     settings = base + '/admin/collaborative/campaigns?campaign=1'
     teacher.goto(settings)
     teacher.fill('#c-deadline', '2099-01-01T12:00')
+    teacher.click('#course-limits > summary')
     teacher.fill('#l-si', '1')
     teacher.get_by_role('button', name='保存设置').click()
     teacher.goto(base + '/admin/collaborative/students?campaign=1')
+    teacher.get_by_text('单独添加学生', exact=True).click()
     teacher.fill('#s-cls', '测试班')
     teacher.fill('#s-code', '001')
     teacher.fill('#s-name', '测试同学')
@@ -183,7 +185,7 @@ def check_proxy(page, base, photo):
     def lock(number):
         picker = page.locator('#collaborative-group-lock')
         if not picker.is_visible():
-            page.get_by_text('本期工具', exact=True).click()
+            page.get_by_text('代传偏好', exact=True).click()
         picker.select_option(number)
 
     lock('2')

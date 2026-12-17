@@ -132,7 +132,7 @@ func TestCollaborativeScenario06LimitsThumbnailsAnd81Concurrency(t *testing.T) {
 		}(students[i])
 	}
 	// Concurrent public/admin/healthz/legacy access during upload storm
-	for _, p := range []string{"/", "/healthz", "/c/" + camp.ShareToken, "/admin/collaborative"} {
+	for _, p := range []string{"/", "/healthz", "/c/" + camp.ShareToken, "/admin/collaborative/students"} {
 		s.get(t, p, 200)
 	}
 	wg.Wait()

@@ -2,11 +2,11 @@
 <link rel="stylesheet" href="{{asset "project_materials.css"}}">
 <script type="module" src="{{asset "dist/projects.js"}}"></script>
 <section class="workbench materials">
-  <div class="wb-heading">
-    <h1>{{.ProjectTitle}} · 共享资料</h1>
-    <a href="/admin/projects">返回研学项目</a>
-  </div>
+  <a class="teacher-back" href="/admin/projects/{{.ProjectID}}">{{.ProjectTitle}}</a>
+  <div class="wb-heading"><h1>项目资料</h1></div>
   {{if not .Staff}}
+  <details>
+  <summary class="text-link">上传资料</summary>
   <form class="materials-upload" method="post" action="{{.Path}}" enctype="multipart/form-data" data-limit="{{.MaxUploadMB}}">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     <p id="share-scope">本项目各期的负责人和助教都能下载。请勿上传学生名单、作品、二维码或教师个人信息。</p>
@@ -24,8 +24,9 @@
     <div class="material-transfer"><button class="button" type="submit">上传资料</button></div>
     <p id="material-limits">每次上传一份 PDF、DOCX、PPTX、PNG、JPG 或 WebP 文件，最大 {{.MaxUploadMB}} MB。GeoJSON 地图文件最大 {{if lt .MaxUploadMB 8}}{{.MaxUploadMB}}{{else}}8{{end}} MB。</p>
   </form>
+  </details>
   {{else}}
-  <p>本项目各期的负责人和助教都能下载。需要补充或更新资料时，请联系总管理员。</p>
+  <p>本项目各期的老师都能下载。如需补充或更新资料，请联系总管理员。</p>
   {{end}}
   <div id="materials-filter"></div>
   {{range .Shelves}}
