@@ -1,8 +1,8 @@
 import * as THREE from './vendor/three.module.min.mjs';
-import { WORLD_W, WORLD_D, HEIGHT_SCALE, parseDemBinary, sampleHypsometricRGB } from './collaborative-terrain.mjs?v=4';
-import { across, down, atCell, region } from './collaborative-grid.mjs?v=3';
+import { WORLD_W, WORLD_D, HEIGHT_SCALE, parseDemBinary, terrainColors } from './collaborative-terrain.mjs?v=5';
+import { across, down, atCell, region } from './collaborative-grid.mjs?v=4';
 import { readElevation, storeElevation } from './collaborative-elevation-cache.mjs?v=1';
-import { assemble, tileAt, orbitMesh, terrainGrid } from './collaborative-lod.mjs?v=8';
+import { assemble, tileAt, orbitMesh, terrainGrid } from './collaborative-lod.mjs?v=9';
 
 const routeVersion = 'route-v1';
 const stepX = WORLD_W / across, stepZ = WORLD_D / down;
@@ -167,12 +167,7 @@ export function meshTile(b, data, base) {
       // Satellite imagery doesn't use elevation colours. Build them on the
       // first model view, from the already stitched heights.
       if (!cloud && !geo.attributes.color) {
-        const colors = new THREE.BufferAttribute(new Float32Array(heights.length*3),3);
-        const color = new THREE.Color();
-        for (let i=0;i<heights.length;i++) {
-          sampleHypsometricRGB((heights[i]-.14)/HEIGHT_SCALE,true,color);
-          color.toArray(colors.array,i*3);
-        }
+        const colors = new THREE.BufferAttribute(terrainColors(dem.grid,null,heights),3);
         geo.setAttribute('color',colors);
         this.orbit?.setAttribute('color',colors);
       }
@@ -219,7 +214,7 @@ export class TileCache {
   }
 }
 
-export function streamPyramid(ids, base, surface, stage, status, mobile) {
+export function streamPyramid(ids, base, surface, stage, status, mobile, wake) {
   const index = hierarchy(ids);
   const elevation = new TileCache((mobile ? 12 : 24) * 1024 * 1024);
   const photos = new TileCache((mobile ? 6 : 16) * 1024 * 1024);
@@ -279,7 +274,6 @@ export function streamPyramid(ids, base, surface, stage, status, mobile) {
     return tileAt(owners,c,r);
   }
 
-  let retryAt = Infinity;
   stage.dataset.level = '0';
   stage.dataset.resident = '0';
   describe();
@@ -355,8 +349,12 @@ export function streamPyramid(ids, base, surface, stage, status, mobile) {
       dirty = true;
     } catch {
       if (inflight.get(b) === request) {
-        failed.set(`${b.id}.${ext}`,elapsed+30);
-        retryAt = Math.min(retryAt,elapsed+30);
+        const key = `${b.id}.${ext}`;
+        failed.set(key,setTimeout(() => {
+          failed.delete(key);
+          rescan = true;
+          wake?.();
+        },30000));
         if (ext === 'webp') photos.remove(`${b.id}.${ext}`);
         lastPlan = -1;
         rescan = true;
@@ -368,7 +366,7 @@ export function streamPyramid(ids, base, surface, stage, status, mobile) {
   }
 
   function plan(camera,focus,distance) {
-    const available = b => !(failed.get(`${b.id}.bin`)>elapsed || (cloud && failed.get(`${b.id}.webp`)>elapsed));
+    const available = b => !failed.has(`${b.id}.bin`) && !(cloud && failed.has(`${b.id}.webp`));
     const {batch,background} = selection(index,camera,distance,mobile,level,surface.scale.y,focus,available,active,limit);
     const same = pending && pending.background===background && pending.batch.length===batch.length &&
       pending.batch.every((b,i)=>b===batch[i]);
@@ -440,7 +438,7 @@ export function streamPyramid(ids, base, surface, stage, status, mobile) {
     },
     // Keep the last frame across a jump until the new focus is available.
     get waitingForCoverage() { return !covered; },
-    get needsFrame() { return stage.dataset.settled !== 'true' || failed.size > 0; },
+    get needsFrame() { return stage.dataset.settled !== 'true'; },
     setMotion(value) {
       movingMesh = value;
       drawMode(rotating);
@@ -450,14 +448,6 @@ export function streamPyramid(ids, base, surface, stage, status, mobile) {
     },
     update(camera, focus, distance, dt, satellite, lines, interacting = false) {
       elapsed += dt;
-      if (elapsed >= retryAt) {
-        retryAt = Infinity;
-        for (const [key,until] of failed) {
-          if (until <= elapsed) failed.delete(key);
-          else retryAt = Math.min(retryAt,until);
-        }
-        rescan = true;
-      }
       if (cloud !== satellite || contours !== lines) {
         contours = lines;
         if (cloud !== satellite) {
@@ -533,6 +523,7 @@ export function streamPyramid(ids, base, surface, stage, status, mobile) {
       return tileAt(owners,c,r)?.sample(c,r) ?? fallback;
     },
     dispose() {
+      for (const timer of failed.values()) clearTimeout(timer);
       retain(new Set());
       pending = null;
       for (const tile of active.values()) {

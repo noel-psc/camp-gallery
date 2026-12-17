@@ -267,45 +267,62 @@ function buildContours(dem, heightGrid, depth = WORLD_D, width = WORLD_W) {
   };
 }
 
-export function stationTerrain(dem, width, depth) {
-  const heightGrid = reliefHeights(dem);
-  const colorArray = new Float32Array(dem.grid.length * 3);
-  const color = new THREE.Color();
-  for (let i = 0; i < dem.grid.length; i++) {
-    sampleHypsometricRGB(dem.grid[i], true, color);
-    color.toArray(colorArray, i * 3);
-  }
-  return { heightGrid, colorArray, ...buildContours(dem, heightGrid, depth, width) };
-}
-
-export function computeTerrain(dem, features) {
-  const corePolys = prepareCorePolygons(features);
-  const { cols, rows, grid } = dem;
-
-  const heightGrid = reliefHeights(dem);
-  const colorArray = new Float32Array(cols * rows * 3);
-  const tmpCol = new THREE.Color();
-
+// Core membership is independent of elevation. One bit per post replaces
+// three stored colour components. The DEM already contains every height.
+function coreMask({ cols, rows }, features) {
+  const polygons = prepareCorePolygons(features);
+  const mask = new Uint32Array(Math.ceil(cols * rows / 32));
   for (let r = 0; r < rows; r++) {
     const lat = BBOX.latMax - (BBOX.latMax - BBOX.latMin) * (r / (rows - 1));
     for (let c = 0; c < cols; c++) {
       const lon = BBOX.lonMin + (BBOX.lonMax - BBOX.lonMin) * (c / (cols - 1));
-      const idx = r * cols + c;
-      const elevM = grid[idx];
-      const core = isInsideCore(lon, lat, corePolys);
-      sampleHypsometricRGB(elevM, core, tmpCol);
-      colorArray[idx * 3] = tmpCol.r;
-      colorArray[idx * 3 + 1] = tmpCol.g;
-      colorArray[idx * 3 + 2] = tmpCol.b;
+      const i = r * cols + c;
+      if (isInsideCore(lon, lat, polygons)) mask[i >>> 5] |= 1 << (i & 31);
     }
   }
-  return { heightGrid, colorArray, ...buildContours(dem, heightGrid) };
+  return mask;
+}
+
+// DEM heights are whole metres. Share linear RGB between equal elevations,
+// but retain the fractional elevations at a stitched edge.
+const maxTint = HYPSOMETRIC_STOPS[HYPSOMETRIC_STOPS.length - 1].elev;
+const palette = new Float32Array(6 * (maxTint + 1));
+export function terrainColors(grid, mask, stitched) {
+  const colors = new Float32Array(grid.length * 3);
+  const color = new THREE.Color();
+  for (let i = 0; i < grid.length; i++) {
+    const core = !mask || !!(mask[i >>> 5] & (1 << (i & 31)));
+    if (stitched && stitched[i] !== Math.fround(.14 + grid[i] * HEIGHT_SCALE)) {
+      sampleHypsometricRGB((stitched[i] - .14) / HEIGHT_SCALE, core, color);
+      color.toArray(colors, 3*i);
+      continue;
+    }
+    const k = 6 * Math.min(grid[i], maxTint) + (core ? 0 : 3);
+    if (!palette[k]) {
+      sampleHypsometricRGB(grid[i], core, color);
+      color.toArray(palette, k);
+    }
+    colors[3*i] = palette[k];
+    colors[3*i+1] = palette[k+1];
+    colors[3*i+2] = palette[k+2];
+  }
+  return colors;
+}
+
+export function stationTerrain(dem, width, depth) {
+  const heightGrid = reliefHeights(dem);
+  return { heightGrid, colorArray: terrainColors(dem.grid), ...buildContours(dem, heightGrid, depth, width) };
+}
+
+export function computeTerrain(dem, features) {
+  const heightGrid = reliefHeights(dem);
+  return { heightGrid, colorArray: terrainColors(dem.grid, coreMask(dem, features)), ...buildContours(dem, heightGrid) };
 }
 
 export { BBOX, WORLD_W, WORLD_D, HEIGHT_SCALE, clamp, parseDemBinary, sampleFloatGrid, reliefHeights, sampleHypsometricRGB };
 
-// CollaborativeT2: linear, smoothed relief. Reject caches from the old height model.
-const MAGIC = 0x32544c48;
+// T3 stores the province mask and the expensive marching-squares contours.
+const MAGIC = 0x33544c48;
 const HEADER = 8;
 function checksum(words, start = 0) {
   let h = 2166136261;
@@ -318,13 +335,15 @@ function sourceHash(dem, features) {
 }
 
 export function encodeTerrain(dem, features) {
-  const { heightGrid, colorArray, minorCoords, midCoords, majorCoords } = computeTerrain(dem, features);
-  const arrays = [heightGrid, colorArray, minorCoords, midCoords, majorCoords];
-  const data = new Float32Array(arrays.reduce((n, a) => n + a.length, HEADER));
+  const mask = coreMask(dem, features);
+  const { minorCoords, midCoords, majorCoords } = buildContours(dem, reliefHeights(dem));
+  const arrays = [minorCoords, midCoords, majorCoords];
+  const data = new Float32Array(arrays.reduce((n, a) => n + a.length, HEADER + mask.length));
   const words = new Uint32Array(data.buffer);
   words.set([MAGIC, 0, dem.cols, dem.rows, sourceHash(dem, features),
     minorCoords.length, midCoords.length, majorCoords.length]);
-  let offset = HEADER;
+  words.set(mask, HEADER);
+  let offset = HEADER + mask.length;
   for (const a of arrays) {
     data.set(a, offset);
     offset += a.length;
@@ -336,21 +355,21 @@ export function encodeTerrain(dem, features) {
 export function decodeTerrain(buffer, dem, features) {
   const words = new Uint32Array(buffer);
   const [magic, hash, cols, rows, source, minor, mid, major] = words;
-  const n = cols * rows;
+  const start = HEADER + Math.ceil(cols * rows / 32);
   if (magic !== MAGIC || cols !== dem.cols || rows !== dem.rows ||
-      minor % 6 || mid % 6 || major % 6 || words.length !== HEADER + n * 4 + minor + mid + major ||
+      minor % 6 || mid % 6 || major % 6 || words.length !== start + minor + mid + major ||
       source !== sourceHash(dem, features) || hash !== checksum(words, 2)) {
     throw new Error('预计算地形与地图数据不匹配');
   }
   const data = new Float32Array(buffer);
-  let offset = HEADER;
+  let offset = start;
   function take(length) {
     const start = offset;
     offset += length;
     return data.subarray(start, offset);
   }
   return {
-    heightGrid: take(n), colorArray: take(n * 3),
+    heightGrid: reliefHeights(dem), colorArray: terrainColors(dem.grid, words.subarray(HEADER, start)),
     minorCoords: take(minor), midCoords: take(mid), majorCoords: take(major),
   };
 }

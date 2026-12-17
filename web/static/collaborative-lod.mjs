@@ -1,6 +1,6 @@
-import { across, down } from './collaborative-grid.mjs?v=3';
-import { WORLD_W, WORLD_D, HEIGHT_SCALE, sampleHypsometricRGB, sampleFloatGrid } from './collaborative-terrain.mjs?v=4';
-import { coverPatch } from './collaborative-detail.mjs?v=9';
+import { across, down } from './collaborative-grid.mjs?v=4';
+import { WORLD_W, WORLD_D, HEIGHT_SCALE, sampleHypsometricRGB, sampleFloatGrid } from './collaborative-terrain.mjs?v=5';
+import { coverPatch } from './collaborative-detail.mjs?v=10';
 import { BufferAttribute, BufferGeometry, Color } from './vendor/three.module.min.mjs';
 
 const world = { level:0, c0:0, r0:0, c1:across, r1:down };

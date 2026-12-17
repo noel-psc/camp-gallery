@@ -96,6 +96,22 @@ test('committed terrain matches offline generation and fallback at GPU precision
   assert.throws(() => decodeTerrain(buf, dem, features));
 });
 
+test('compact terrain restores core and non-core colours across partial mask words', async () => {
+  const { encodeTerrain, decodeTerrain, sampleHypsometricRGB } = await terrain;
+  const { Color } = await import('../../web/static/vendor/three.module.min.mjs');
+  const grid = Uint16Array.from({length: 35}, (_,i) => [0, 649, 1850, 4500, 5113][i%5]);
+  const dem = { cols: 7, rows: 5, grid };
+  const features = [{properties:{core:true},geometry:{type:'Polygon',coordinates:[
+    [[108,30],[117,30],[117,40],[108,40],[108,30]],
+  ]}}];
+  const {colorArray} = decodeTerrain(encodeTerrain(dem,features),dem,features);
+  const color = new Color();
+  for (let i=0;i<grid.length;i++) {
+    sampleHypsometricRGB(grid[i],i%7>=3,color);
+    assert.deepEqual(colorArray.subarray(i*3,i*3+3),Float32Array.from(color.toArray()));
+  }
+});
+
 test('relief softens isolated peaks without flattening plateaus or changing measured elevations', async () => {
   const { computeTerrain, WORLD_W } = await terrain;
   const grid = new Uint16Array(25).fill(1000);

@@ -1,10 +1,10 @@
 import * as THREE from './vendor/three.module.min.mjs';
 import terrainLegs from './collaborative-path.mjs?v=1';
 import { OrbitControls } from './vendor/OrbitControls.mjs';
-import { streamTerrain, reliefScale } from './collaborative-detail.mjs?v=9';
-import { orbitMesh, terrainGrid } from './collaborative-lod.mjs?v=8';
-import { streamPyramid } from './collaborative-pyramid.mjs?v=13';
-import { BBOX, WORLD_W, WORLD_D, clamp, parseDemBinary, resolveTerrain, sampleFloatGrid } from './collaborative-terrain.mjs?v=4';
+import { streamTerrain, reliefScale } from './collaborative-detail.mjs?v=10';
+import { orbitMesh, terrainGrid } from './collaborative-lod.mjs?v=9';
+import { streamPyramid } from './collaborative-pyramid.mjs?v=14';
+import { BBOX, WORLD_W, WORLD_D, clamp, parseDemBinary, resolveTerrain, sampleFloatGrid } from './collaborative-terrain.mjs?v=5';
 
 // WGS84 locality references, not historic building or crossing coordinates.
 // See docs/COLLABORATIVE_ROUTE.md. Keys are activity IDs, not chronology.
@@ -528,7 +528,8 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
   routeMesh.frustumCulled = false;
   scene.add(routeMesh);
 
-  // Cull whole sections before projecting chevrons in a close-up.
+  // Cull the ribbon and its arrows together. Keep a section of overlap so
+  // the screen-space stroke also survives at the edges of the viewport.
   const sectionSize = 128;
   const sections = Array.from({length:Math.ceil(routeSegments/sectionSize)}, () => new THREE.Box3());
   const routeFrustum = new THREE.Frustum();
@@ -536,15 +537,29 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
   const routeProjection = new THREE.Matrix4();
   const projected = new THREE.Vector3();
   let arrowsDirty = true;
-  function updateArrows(w, h, distance) {
-    routeProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(surface.matrixWorld);
-    const positions = ribbon.attributes.position;
+  function updateRouteRange() {
+    camera.updateMatrixWorld();
+    surface.updateMatrix();
+    routeMesh.updateMatrix();
+    routeProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+      .multiply(surface.matrix).multiply(routeMesh.matrix);
     routeFrustum.setFromProjectionMatrix(routeProjection);
+    let first = 0, last = sections.length-1;
+    while (first<=last && !routeFrustum.intersectsBox(sections[first])) first++;
+    while (last>=first && !routeFrustum.intersectsBox(sections[last])) last--;
+    const start = Math.max(0,first-1)*sectionSize;
+    const end = Math.min(routeSegments,(last+2)*sectionSize);
+    ribbon.setDrawRange(6*start,first>last ? 0 : 6*(end-start));
+  }
+  function updateArrows(w, h, distance) {
+    const positions = ribbon.attributes.position;
     // Nested anchor sets: zoom adds intermediate arrows, pan and rotation
     // never move an anchor along the line or restart spacing at a screen edge.
     const stride = 2 ** Math.max(2, Math.round(Math.log2(distance * 33000 / h)));
     let d = '';
-    for (let i = stride; i < routeSegments; i += stride) {
+    const start = ribbon.drawRange.start/6;
+    const end = start + ribbon.drawRange.count/6;
+    for (let i = Math.max(1, Math.ceil(start/stride))*stride; i < end; i += stride) {
       if (!routeFrustum.intersectsBox(sections[Math.floor(i / sectionSize)])) continue;
       projected.fromBufferAttribute(positions, 2*i).applyMatrix4(routeProjection);
       const x = (1 + projected.x)*w/2, y = (1 - projected.y)*h/2;
@@ -724,7 +739,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
   const detailBtn = document.getElementById('collaborative-detail');
   const detailStatus = document.getElementById('collaborative-detail-status');
   const base = { cols, rows, geometry:terrainGeo, mesh:terrainMesh, heights:heightGrid, reliefMat, satMat };
-  const tiles = routeIndex ? streamPyramid(routeIndex,base,surface,container,detailStatus,isTouchDevice())
+  const tiles = routeIndex ? streamPyramid(routeIndex,base,surface,container,detailStatus,isTouchDevice(),scheduleRAF)
     : streamTerrain(stations,base,surface,container,detailStatus);
   let cloudMode = false;
   const quality = document.getElementById('collaborative-quality');
@@ -746,7 +761,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     return surface.position.y + surface.scale.y * tiles.heightAt(x, z, coarse);
   };
 
-  function updateLayers(scale) {
+  function updateLayers(scale, terrainChanged) {
     arrowsDirty = true;
     lastScale = scale;
     for (const entry of stationEntries) {
@@ -759,14 +774,24 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
       entry.hit.position.y = y + 0.30 * scale;
       entry.worldPos.y = y + size * 0.60 * (0.28 + 0.65 * entry.heightScale);
     }
+    for (const decal of adaptiveDecals) decal.mat.opacity = THREE.MathUtils.smoothstep(scale, 0.25, 0.7);
+    riverGroup.visible = !cloudMode && scale >= 0.25;
+    // The shadow camera covers the tabletop, not individual close-up tiles.
+    if (!routeIndex || scale >= 0.25) renderer.shadowMap.needsUpdate = true;
+
+    // Zoom changes the offset of the entire line, not each post or tangent.
+    routeMesh.position.y = .052 * scale;
     const vertices = ribbon.attributes.position;
+    if (!terrainChanged && vertices.version) return;
     for (let i = 0; i <= routeSegments; i++) {
       const { x, y, z } = path[i];
-      const height = tiles.heightAt(x, z, y) + 0.052 * scale;
-      if (i < routeSegments) {
+      const height = tiles.heightAt(x, z, y);
+      projected.set(x, height, z);
+      if (i && i % sectionSize === 0) sections[i/sectionSize-1].expandByPoint(projected);
+      if (i < routeSegments || i % sectionSize) {
         const section = sections[Math.floor(i / sectionSize)];
         if (i % sectionSize === 0) section.makeEmpty();
-        section.expandByPoint(projected.set(x, height, z));
+        section.expandByPoint(projected);
       }
       vertices.setXYZ(i * 2, x, height, z);
       vertices.setXYZ(i * 2 + 1, x, height, z);
@@ -780,11 +805,6 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     }
     tangents.needsUpdate = true;
     vertices.needsUpdate = true;
-    for (const decal of adaptiveDecals) decal.mat.opacity = THREE.MathUtils.smoothstep(scale, 0.25, 0.7);
-    riverGroup.visible = !cloudMode && scale >= 0.25;
-    // The shadow camera covers the entire tabletop. At close range its
-    // resolution is coarser than the tiles; do not rebuild it for each fade.
-    if (!routeIndex || scale >= 0.25) renderer.shadowMap.needsUpdate = true;
   }
 
   function updateRelief() {
@@ -1259,7 +1279,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     if (!routeIndex) orbitMesh(base,fast && !tiles.hasDetails);
     const scale = Math.min(1, distance / 19);
     if (changed || Math.abs(scale - lastScale) > 0.0001) {
-      updateLayers(scale);
+      updateLayers(scale, changed);
       redraw = true;
     }
     if (!redraw && !renderer.shadowMap.needsUpdate) return;
@@ -1269,6 +1289,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     // DOM labels, touch coordinates and the satellite textures stay unchanged.
     const ratio = fast ? Math.min(1, pixelRatio) : pixelRatio;
     if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
+    if (arrowsDirty) updateRouteRange();
     renderer.render(scene, camera);
     if (routeIndex && (changed || container.dataset.orbit !== String(rotating) || container.dataset.motion !== String(fast))) {
       container.dataset.motion = String(fast);

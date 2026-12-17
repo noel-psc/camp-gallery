@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.module.min.mjs';
-import { BBOX, WORLD_W, WORLD_D, parseDemBinary, stationTerrain, sampleFloatGrid } from './collaborative-terrain.mjs?v=4';
+import { BBOX, WORLD_W, WORLD_D, parseDemBinary, stationTerrain, sampleFloatGrid } from './collaborative-terrain.mjs?v=5';
 
 export function reliefScale(value) {
   return Math.max(1, Math.min(11, Number(value))) / 11;

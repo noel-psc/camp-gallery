@@ -1,4 +1,4 @@
-import { BBOX, WORLD_W, WORLD_D } from './collaborative-terrain.mjs?v=4';
+import { BBOX, WORLD_W, WORLD_D } from './collaborative-terrain.mjs?v=5';
 
 // Grid boundaries coincide with 640 x 448 overview vertices. Final row/column
 // are clipped to the map, never stretched or extended beyond its footprint.

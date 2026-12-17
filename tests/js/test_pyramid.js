@@ -245,6 +245,7 @@ test('a slow or failed edge does not hold the focal DEM hostage', async t => {
   assert.equal(near(),300);
   assert.ok(requested.has('2/66/49'));
   assert.equal(stage.dataset.levels,'2,3');
+  assert.equal(stream.needsFrame,false,'a failed neighbour must not keep the animation loop alive');
 });
 
 test('turning through uncovered terrain keeps drawing the resident survey without fetching until release', async t => {
