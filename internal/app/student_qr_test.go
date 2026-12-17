@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"net/http"
 	"net/url"
 	"strings"
 	"testing"
@@ -86,6 +87,52 @@ func TestStudentQRZipSelection(t *testing.T) {
 		s.get(t, path+"&student=999", 404)
 		s.get(t, path+"&student=1&submission=missing", 404)
 	}
+}
+
+func TestPrintChecksUseCurrentFilteredIdentities(t *testing.T) {
+	admin := newTestSite(t)
+	admin.login(t)
+	admin.seed(t, 2)
+	other := teamBrowser(t, admin)
+	other.login(t)
+	check := func(path, version string, status int) {
+		t.Helper()
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodHead, admin.server.URL+path+"&view=roster", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("X-Roster-Version", version)
+		resp, err := other.client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != status || resp.Header.Get("Cache-Control") != "no-store" {
+			t.Fatalf("print check for %s: %s, want %d and no-store", path, resp.Status, status)
+		}
+	}
+	const path = "/admin?activity=1&q=000&submission=missing"
+	_, rest, ok := strings.Cut(other.get(t, path, 200), `data-print-version="`)
+	version, _, _ := strings.Cut(rest, `"`)
+	if !ok || version == "" {
+		t.Fatal("the filtered roster has no print version")
+	}
+	check(path, version, 204)
+	check("/admin?activity=1", version, 409)
+	admin.post(t, "/admin/students/token-0", url.Values{
+		"action": {"save"}, "class_name": {"一班"}, "name": {"改名后仍符合筛选"}, "student_number": {"000"},
+	}, 303)
+	check(path, version, 409)
+
+	student := collaborativeSeedRoster(t, admin, 1, 2)[0]
+	const roster = "/admin/collaborative/students?campaign=1&group=1"
+	view := getCollaborativeRoster(t, other, roster)
+	check(roster, view.PrintVersion, 204)
+	collaborativeInboxAsset(t, admin, collaborativeDefaultCampaign(t, admin.app), student, "进度变化")
+	check(roster, view.PrintVersion, 204)
+	check(roster+"&submission=missing", view.PrintVersion, 409)
+	admin.post(t, roster, url.Values{"action": {"reset_token"}, "student_id": {fmt.Sprint(student.ID)}}, 303)
+	check(roster, view.PrintVersion, 409)
 }
 
 func TestStudentQRZipRejectsInvalidNamesAndCollisions(t *testing.T) {

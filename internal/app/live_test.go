@@ -100,6 +100,35 @@ func TestLiveIndividualSubmissions(t *testing.T) {
 	}
 }
 
+func TestLiveIndividualIdentityChanges(t *testing.T) {
+	admin := newTestSite(t)
+	admin.login(t)
+	admin.seed(t, 1)
+	other := teamBrowser(t, admin)
+	other.login(t)
+	stream := openLive(t, other, "/admin/live?activity=1")
+	before := stream.progress(t)["activity-1"]
+	for _, change := range []struct{ class, number, name string }{
+		{"一班", "000", "新姓名"},
+		{"二班", "000", "新姓名"},
+		{"二班", "A-02", "新姓名"},
+	} {
+		admin.post(t, "/admin/students/token-0", url.Values{
+			"action": {"save"}, "class_name": {change.class}, "student_number": {change.number}, "name": {change.name},
+		}, 303)
+		after := stream.progress(t)["activity-1"]
+		if after.Students != 1 || after.Submitted != 0 || after.Works != 0 || after.RosterRevision == before.RosterRevision {
+			t.Fatal("an identity edit must invalidate the other browser's unchanged counters")
+		}
+		for _, private := range []string{change.class, change.name, "token-0", "/s/"} {
+			if strings.Contains(after.RosterRevision, private) {
+				t.Fatal("the roster signal contains a student's private data")
+			}
+		}
+		before = after
+	}
+}
+
 func TestLiveTeacherScopeAndRevocation(t *testing.T) {
 	admin := newTestSite(t)
 	admin.get(t, "/admin/live", 303)
@@ -225,6 +254,7 @@ func TestLiveScopedStationCounts(t *testing.T) {
 	}
 	s.post(t, "/admin/collaborative/students?campaign=1", url.Values{
 		"action": {"update_student"}, "student_id": {fmt.Sprint(first.ID)}, "name": {first.Name}, "group_no": {"2"},
+		"original_name": {first.Name}, "original_group_no": {fmt.Sprint(first.GroupNo)},
 	}, 303)
 	p = check(3, 1)
 	if st := station(p, firstStation); st.Assets != 1 || st.Submitted != 0 || st.Students != 0 {
@@ -261,6 +291,7 @@ func TestLiveRosterChangeWithoutCountChange(t *testing.T) {
 	}
 	s.post(t, "/admin/collaborative/students?campaign=1", url.Values{
 		"action": {"update_student"}, "student_id": {fmt.Sprint(student.ID)}, "name": {"新名字"}, "group_no": {"1"},
+		"original_name": {student.Name}, "original_group_no": {fmt.Sprint(student.GroupNo)},
 	}, 303)
 	if stream.event(t, "progress") != "{}" {
 		t.Fatal("roster signal should invalidate matching rows without sending the name")

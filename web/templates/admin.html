@@ -32,8 +32,8 @@
       <span>本期 <strong data-live-students>{{.Activity.Students}}</strong> 人，<strong data-live-submitted>{{.Activity.Submitted}}</strong> 人已交</span>
       <small>{{if .Activity.Archived}}已归档{{else if isOpen .Activity}}{{.Activity.DeadlineLabel}} 截止（北京时间）{{else}}已截止{{end}}</small>
       {{end}}
-      <span id="live-status" role="status" data-live-activity="{{.Activity.ID}}" data-students="{{.Activity.Students}}" data-submitted="{{.Activity.Submitted}}" data-works="{{.Activity.Works}}">刷新查看进度</span>
-      <button class="roster-refresh" form="students">{{if $works}}更新作品{{else}}更新名单{{end}}</button>
+      <span id="live-status" role="status" data-live-activity="{{.Activity.ID}}" data-students="{{.Activity.Students}}" data-submitted="{{.Activity.Submitted}}" data-works="{{.Activity.Works}}"{{if not $works}} data-roster-revision="{{.RosterRevision}}"{{end}}>刷新查看进度</span>
+      <button class="roster-refresh" form="students" formaction="/admin">{{if $works}}更新作品{{else}}更新名单{{end}}</button>
     </div>
     {{if and $works .CanManage}}<a href="{{activityURL "/admin/exports" .Activity.ID}}">下载记录</a>{{end}}
   </header>
@@ -59,7 +59,7 @@
     <input type="hidden" name="activity" value="{{.Activity.ID}}">
     {{if $works}}<input type="hidden" name="view" value="works">{{end}}
     {{if and .Activity.Students (or (not $works) .Activity.Works)}}
-    <div {{if not $works}}id="individual-filters" data-count="{{len .Students}}"{{if .CanManage}} data-manage{{end}}{{end}}>
+    <div {{if not $works}}id="individual-filters" data-count="{{len .Students}}"{{if .CanManage}} data-print-version="{{.PrintVersion}}"{{end}}{{end}}>
       <div class="roster-filters">
         <input id="search" type="search" name="q" value="{{.Search}}" maxlength="80" placeholder="姓名、学号或班级" aria-label="搜索姓名、学号或班级" enterkeyhint="search">
         <select name="class" aria-label="班级">

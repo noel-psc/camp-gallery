@@ -152,6 +152,7 @@ func TestCollaborativeReassignmentDraftAndPublication(t *testing.T) {
 	s.post(t, add, url.Values{"asset_id": {photo}, "station_id": {fmt.Sprint(camp.FinaleID)}, "role": {"greeting_card"}}, 303)
 	s.post(t, fmt.Sprintf("/admin/collaborative/students?campaign=%d", camp.ID), url.Values{
 		"action": {"update_student"}, "student_id": {fmt.Sprint(first.ID)}, "name": {first.Name}, "group_no": {fmt.Sprint(second.GroupNo)},
+		"original_name": {first.Name}, "original_group_no": {fmt.Sprint(first.GroupNo)},
 	}, 303)
 
 	ctx := t.Context()

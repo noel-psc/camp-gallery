@@ -119,7 +119,7 @@ func TestCollaborativeRosterViewTeacherScope(t *testing.T) {
 	teacher := teamBrowser(t, admin)
 	teacher.post(t, "/admin/login", url.Values{"username": {"teacher"}, "password": {secret}}, 303)
 	view := getCollaborativeRoster(t, teacher, path)
-	if view.CanManage || view.QRURL != "" || view.Total != 1 || len(view.Students) != 1 || view.Students[0].Href != "/m/"+child.Token {
+	if view.CanManage || view.QRURL != "" || view.PrintVersion != "" || view.Total != 1 || len(view.Students) != 1 || view.Students[0].Href != "/m/"+child.Token {
 		t.Fatal("assistant must see the assigned roster without management or export actions")
 	}
 	teacher.get(t, path+"&view=roster&format=csv", 403)

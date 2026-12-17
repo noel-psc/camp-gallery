@@ -9,10 +9,10 @@ type SearchProps = {
   classes: string[];
   activity: string;
   count: number;
-  canDownload: boolean;
+  printVersion?: string;
 };
 
-function IndividualFilters({ initial, entered, classes, activity, count, canDownload }: SearchProps) {
+function IndividualFilters({ initial, entered, classes, activity, count, printVersion }: SearchProps) {
   const [search, setSearch] = useState(entered.q);
   const [className, setClassName] = useState(entered.className);
   const [state, setState] = useState(entered.submission);
@@ -44,9 +44,10 @@ function IndividualFilters({ initial, entered, classes, activity, count, canDown
     </div>
     <div className="roster-row roster-results">
       {(dirty || stale || search || className || state) && <strong role="status">
-        {dirty ? '条件已改，请点「筛选」更新名单。' : stale ? '提交情况有变，请更新名单。' : `筛选出 ${count} 人`}
+        {dirty ? '条件已改，请点「筛选」更新名单。' : stale ? '学生信息或提交情况有变，请更新名单。' : `筛选出 ${count} 人`}
       </strong>}
-      {canDownload && <RosterDownloads disabled={disabled} qrURL="/admin/qr-zip" count={count} />}
+      {printVersion !== undefined && <RosterDownloads disabled={disabled} qrURL="/admin/qr-zip" count={count} version={printVersion}
+        checkURL={`/admin?${new URLSearchParams({ activity, q: initial.q, class: initial.className, submission: initial.submission, view: 'roster' })}`} />}
     </div>
   </>;
 }
@@ -104,7 +105,7 @@ export function mountIndividual() {
     };
     const entered = { q: search.value, className: classes.value, submission: status.value };
     createRoot(filters).render(<IndividualFilters initial={initial} entered={entered} activity={search.form!.querySelector<HTMLInputElement>('[name=activity]')!.value}
-      classes={Array.from(classes.options, o => o.value).filter(Boolean)} count={Number(filters.dataset.count)} canDownload={filters.hasAttribute('data-manage')} />);
+      classes={Array.from(classes.options, o => o.value).filter(Boolean)} count={Number(filters.dataset.count)} printVersion={filters.dataset.printVersion} />);
   }
   const fields = document.getElementById('student-fields');
   if (fields) {

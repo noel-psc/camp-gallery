@@ -118,6 +118,11 @@ def check_operations(browser, base, password):
             expect(sheet.locator('figcaption')).to_contain_text('002')
             expect(sheet.locator('figcaption')).to_contain_text('小星')
             assert sheet.locator('img').evaluate('img => img.naturalWidth > 0')
+            if width == 1280:
+                with page.expect_response(lambda r: r.request.method == 'HEAD' and 'view=roster' in r.url) as check:
+                    sheet.get_by_role('button', name='打印这 1 人的二维码').click()
+                assert check.value.status == 204
+                expect(sheet.locator('button')).to_be_enabled()
             page.emulate_media(media='print')
             expect(sheet.locator('figure')).to_be_visible()
             expect(page.locator('.students-table')).to_be_hidden()

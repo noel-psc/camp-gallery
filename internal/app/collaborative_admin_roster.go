@@ -1,6 +1,7 @@
 package app
 
 import (
+	"crypto/sha256"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -23,19 +24,20 @@ import (
 
 // Only the fields needed by the roster, shared by the initial page and refreshes.
 type collaborativeRoster struct {
-	Campaign   int64           `json:"campaign"`
-	School     string          `json:"school"`
-	Period     int             `json:"period"`
-	Archived   bool            `json:"archived"`
-	CanManage  bool            `json:"canManage"`
-	GroupsOnly bool            `json:"groupsOnly"`
-	Classes    []string        `json:"classes"`
-	Groups     []rosterGroup   `json:"groups"`
-	Students   []rosterStudent `json:"students"`
-	Total      int             `json:"total"`
-	Submitted  int             `json:"submitted"`
-	Filters    rosterFilters   `json:"filters"`
-	QRURL      string          `json:"qrURL"`
+	Campaign     int64           `json:"campaign"`
+	School       string          `json:"school"`
+	Period       int             `json:"period"`
+	Archived     bool            `json:"archived"`
+	CanManage    bool            `json:"canManage"`
+	GroupsOnly   bool            `json:"groupsOnly"`
+	Classes      []string        `json:"classes"`
+	Groups       []rosterGroup   `json:"groups"`
+	Students     []rosterStudent `json:"students"`
+	Total        int             `json:"total"`
+	Submitted    int             `json:"submitted"`
+	Filters      rosterFilters   `json:"filters"`
+	QRURL        string          `json:"qrURL"`
+	PrintVersion string          `json:"printVersion,omitempty"`
 }
 
 type rosterGroup struct {
@@ -81,7 +83,8 @@ func (a *App) collaborativeAdminStudents(w http.ResponseWriter, r *http.Request)
 	}
 	q := r.URL.Query()
 	exportCSV := r.Method == http.MethodGet && q.Get("format") == "csv"
-	refresh := r.Method == http.MethodGet && q.Get("view") == "roster"
+	printCheck := r.Method == http.MethodHead && q.Get("view") == "roster"
+	refresh := printCheck || r.Method == http.MethodGet && q.Get("view") == "roster"
 	var page collaborativePage
 	var err error
 	switch {
@@ -90,6 +93,9 @@ func (a *App) collaborativeAdminStudents(w http.ResponseWriter, r *http.Request)
 			return
 		}
 	case refresh:
+		if printCheck && !a.collaborativeAdminRequireManage(w, r, camp.ID) {
+			return
+		}
 		page.CanManage = access.CanManage(r.Context(), "collaborative", camp.ID)
 		page.Groups, err = collaborative.ListGroups(r.Context(), a.db, camp.ID)
 	default:
@@ -237,8 +243,21 @@ func (a *App) collaborativeAdminStudents(w http.ResponseWriter, r *http.Request)
 					a.internal(w, r, err)
 					return
 				}
-				if _, err := a.db.ExecContext(r.Context(), "UPDATE session_students SET name=?, group_id=? WHERE id=? AND campaign_id=?", name, grp.ID, sid, camp.ID); err != nil {
+				// The row may have left the teacher's filter, or changed after the
+				// last live event. Compare the original fields in the write itself.
+				result, err := a.db.ExecContext(r.Context(), `UPDATE session_students SET name=?,group_id=?
+					WHERE id=? AND campaign_id=? AND name=? AND group_id=(
+						SELECT id FROM session_groups WHERE campaign_id=? AND group_no=?)`,
+					name, grp.ID, sid, camp.ID, r.PostFormValue("original_name"), camp.ID, r.PostFormValue("original_group_no"))
+				if err != nil {
 					a.internal(w, r, err)
+					return
+				}
+				if n, err := result.RowsAffected(); err != nil {
+					a.internal(w, r, err)
+					return
+				} else if n == 0 {
+					a.fail(w, r, http.StatusConflict, "这名学生的信息已变，本次修改未保存。请更新名单后再修改。")
 					return
 				}
 				a.audit(r, "collaborative", camp.ID, "修改学生", sid)
@@ -291,7 +310,7 @@ func (a *App) collaborativeAdminStudents(w http.ResponseWriter, r *http.Request)
 			Groups: make([]rosterGroup, len(page.Groups)), Classes: []string{}, Students: make([]rosterStudent, 0, len(students)),
 		}
 		view.School, view.Period = page.Campaign.School, page.Campaign.SessionNo
-		if refresh {
+		if refresh && !printCheck {
 			if err := a.db.QueryRowContext(r.Context(), `SELECT school,session_no FROM project_sessions WHERE kind='collaborative' AND activity_id=?`, camp.ID).Scan(&view.School, &view.Period); err != nil {
 				a.internal(w, r, err)
 				return
@@ -305,6 +324,18 @@ func (a *App) collaborativeAdminStudents(w http.ResponseWriter, r *http.Request)
 		}
 		page.Roster = view
 		page.filterRoster(q, students)
+		if page.CanManage && len(view.Students) != 0 {
+			h := sha256.New()
+			for i := range view.Students {
+				s := &view.Students[i]
+				fmt.Fprintf(h, "%d:%q:%q:%q:%q\n", s.ID, s.ClassName, s.Code, s.Name, s.Href)
+			}
+			view.PrintVersion = fmt.Sprintf("%x", h.Sum(nil))
+		}
+		if printCheck {
+			checkPrintVersion(w, r, view.PrintVersion)
+			return
+		}
 		if refresh {
 			writeJSON(w, http.StatusOK, view)
 			return

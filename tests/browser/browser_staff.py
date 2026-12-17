@@ -7,7 +7,7 @@ from playwright.sync_api import expect
 
 def check_staff(browser, base, password):
     def login(name, secret):
-        page = browser.new_page(viewport={'width': 390, 'height': 844})
+        page = browser.new_context(viewport={'width': 390, 'height': 844}).new_page()
         page.set_default_timeout(6000)
         page.goto(base + '/admin/login')
         page.fill('#username', name)
@@ -16,14 +16,14 @@ def check_staff(browser, base, password):
         page.wait_for_url(base + '/admin/projects')
         return page
 
-    def assign(page, action, username, search=None):
-        form = page.locator(f'#collaborative-1 form:has([name=action][value={action}])')
+    def assign(page, action, username, search=None, kind='collaborative'):
+        form = page.locator(f'#{kind}-1 form:has([name=action][value={action}])')
         form.locator('[name=username]').fill(search or username)
         if search:
             form.locator('.team-matches button').filter(has_text=username).click()
             expect(form.locator('[name=username]')).to_have_value(username)
         form.locator('button[type=submit]').click()
-        expect(page.locator('#collaborative-1 .team-member').filter(has_text=username)).to_be_visible()
+        expect(page.locator(f'#{kind}-1 .team-member').filter(has_text=username)).to_be_visible()
 
     roster = base + '/admin/collaborative/students?campaign=1'
     settings = base + '/admin/collaborative/campaigns?campaign=1'
@@ -134,4 +134,90 @@ def check_staff(browser, base, password):
         assert admin.evaluate('document.documentElement.scrollWidth <= innerWidth')
         if output := os.getenv('SMOKE_SCREENSHOTS'):
             admin.screenshot(path=Path(output) / f'audit-{width}.png')
-    print('Teacher classroom: owner, five assistants, stale draft, publish, withdraw, revocation passed')
+    admin.goto(base + '/admin/team?kind=individual&activity_id=1')
+    assign(admin, 'owner', 'lead', '林', kind='individual')
+    check_roster_conflicts(admin, owner, base, roster)
+    print('Teacher classroom: owner, five assistants, stale draft, publish, withdraw, revocation and roster conflicts passed')
+
+
+def check_roster_conflicts(admin, owner, base, roster):
+    individual = base + '/admin?activity=1'
+    admin.goto(individual)
+    admin.fill('#class-name', '一班')
+    admin.fill('#roster', '000 小川\n' + '\n'.join(f'{i:03} 小叶{i}' for i in range(1, 10)))
+    admin.get_by_role('button', name='预览名单').click()
+    admin.get_by_role('button', name='确认导入名单').click()
+    child = admin.locator('.students-table tr').filter(has_text='小叶1')
+    space = child.locator('a[href^="/s/"]').first.get_attribute('href')
+    owner.goto(individual)
+    owner.fill('#search', '小叶')
+    owner.select_option('#students [name=class]', '一班')
+    owner.select_option('#students [name=submission]', 'missing')
+    owner.get_by_role('button', name='筛选', exact=True).click()
+    expect(owner.locator('#live-status')).to_contain_text('实时更新')
+    expect(owner.locator('.students-table tbody tr')).to_have_count(9)
+
+    # The second preview has a working HTTP connection but no live events.
+    # Both must be safe even if the change comes after every image loaded.
+    delayed = owner.context.new_page()
+    held = []
+    delayed.route(base + '/admin/live?activity=1', lambda route: held.append(route), times=1)
+    delayed.goto(owner.url, wait_until='domcontentloaded')
+    for page in (owner, delayed):
+        expect(page.locator('.downloads [aria-expanded]')).to_have_count(1)
+        page.get_by_text('导出与打印', exact=True).click()
+        page.get_by_role('button', name='打印个人码').click()
+        sheet = page.locator('.roster-print[data-ready=true]')
+        expect(sheet.locator('figure')).to_have_count(9)
+        expect(sheet.locator('figcaption').first).to_contain_text('001')
+        expect(sheet).not_to_contain_text('小川')
+    assert len(held) == 1
+    child.get_by_text('修改信息', exact=True).click()
+    admin.fill('#student-name', '小叶新名')
+    admin.fill('#student-number', 'A-101')
+    admin.fill('#student-class', '二班')
+    admin.get_by_role('button', name='保存信息').click()
+    expect(admin.locator('.students-table tr').filter(has_text='小叶新名').locator('a[href^="/s/"]').first).to_have_attribute('href', space)
+    expect(owner.locator('[data-live-students]')).to_have_text('10')
+    expect(owner.locator('#individual-filters strong[role=status]')).to_contain_text('请更新名单')
+    expect(owner.locator('.roster-print')).to_have_count(0)
+    expect(owner.locator('[name=format]')).to_be_disabled()
+    expect(owner.locator('#search')).to_have_value('小叶')
+    expect(owner.locator('#students [name=class]')).to_have_value('一班')
+    expect(owner.locator('#students [name=submission]')).to_have_value('missing')
+    with delayed.expect_response(lambda r: r.request.method == 'HEAD' and 'view=roster' in r.url) as check:
+        delayed.get_by_role('button', name='打印这 9 人的二维码').click()
+    assert check.value.status == 409
+    expect(delayed.locator('.downloads [role=alert]')).to_contain_text('请更新名单')
+    expect(delayed.locator('.roster-print')).to_have_count(0)
+    held[0].abort()
+    delayed.close()
+    owner.get_by_role('button', name='更新名单', exact=True).click()
+    expect(owner.locator('.students-table tbody tr')).to_have_count(8)
+    expect(owner.locator('.students-table')).not_to_contain_text('001')
+
+    admin.goto(roster)
+    admin.get_by_text('单独添加学生', exact=True).click()
+    admin.fill('#s-cls', '一班')
+    admin.fill('#s-code', '001')
+    admin.fill('#s-name', '小川')
+    admin.select_option('#s-grp', '1')
+    admin.get_by_role('button', name='新增学生').click()
+    expect(admin.locator('.students-table tbody')).to_contain_text('小川')
+    owner.goto(roster + '&group=1')
+    expect(owner.locator('#live-status')).to_have_text('实时更新')
+    owner.locator('.student-actions summary').click()
+    owner.fill('.student-edit [name=name]', '未保存的改名')
+    admin.locator('.student-actions summary').click()
+    admin.select_option('.student-edit [name=group_no]', '2')
+    admin.click('.student-edit [value=update_student]')
+    expect(owner.locator('.student-edit [role=alert]')).to_contain_text('请先更新名单')
+    expect(owner.locator('.student-edit [name=name]')).to_have_value('未保存的改名')
+    expect(owner.locator('.student-edit [value=update_student]')).to_be_disabled()
+    owner.get_by_role('button', name='更新名单').click()
+    expect(owner.locator('.students-table')).to_have_count(0)
+    expect(owner.locator('.classroom-filters [name=group]')).to_have_value('1')
+    owner.select_option('.classroom-filters [name=group]', '2')
+    expect(owner.locator('.students-table tbody')).to_contain_text('小川')
+    owner.locator('.student-actions summary').click()
+    expect(owner.locator('.student-edit [name=group_no]')).to_have_value('2')

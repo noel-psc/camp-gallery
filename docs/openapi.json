@@ -1,6 +1,6 @@
 {
   "openapi": "3.1.0",
-  "info": {"title": "研学项目与期次", "version": "1.10.0", "description": "普通表单成功后 303 跳转。Accept: application/json 时，未登录 GET /admin/login 返回 csrf，GET /admin/projects 及项目详情返回授权项目数组（含期次），两类名单 action=preview 返回 Rows、NewCount、Unchanged、ConflictCount、ErrorCount。命令行与网页共用登录、CSRF 和权限。"},
+  "info": {"title": "研学项目与期次", "version": "1.11.0", "description": "普通表单成功后 303 跳转。Accept: application/json 时，未登录 GET /admin/login 返回 csrf，GET /admin/projects 及项目详情返回授权项目数组（含期次），两类名单 action=preview 返回 Rows、NewCount、Unchanged、ConflictCount、ErrorCount。命令行与网页共用登录、CSRF 和权限。"},
   "paths": {
     "/admin/login": {
       "get":{"summary":"教师与总管理员登录表单","responses":{"200":{"description":"登录表单"},"303":{"description":"已登录"}}},
@@ -19,6 +19,7 @@
       "post":{"summary":"维护教师与分工","description":"携带 csrf。总管理员创建或重命名教师可用 display_name（选填，最多 40 字）；action=copy 需提供目标 kind、activity_id、from_period 和预览生成的 confirmation。负责人只能在获授权期次添加或移除助教。","responses":{"303":{"description":"分工已保存"},"403":{"description":"无管理权限"},"409":{"description":"分工有变，请重新核对"}}}
     },
     "/admin": {
+      "head":{"summary":"打印前按相同筛选条件核对个人名单","parameters":[{"name":"activity","in":"query","required":true,"schema":{"type":"integer"}},{"name":"view","in":"query","required":true,"schema":{"const":"roster"}},{"$ref":"#/components/parameters/PrintVersion"}],"responses":{"204":{"description":"名单一致"},"403":{"description":"无管理权限"},"409":{"description":"名单已变化或校验值无效"}}},
       "get":{"summary":"个人创作名单与作品","parameters":[{"name":"activity","in":"query","schema":{"type":"integer","minimum":1}},{"name":"view","in":"query","schema":{"const":"works"}},{"name":"class","in":"query","schema":{"type":"string"}},{"name":"q","in":"query","schema":{"type":"string"}}],"responses":{"200":{"description":"本期名单或已交学生的作品，仅本期教师可见"},"403":{"description":"无本期权限"}}},
       "post":{"summary":"按班级导入个人创作名单","description":"activity 查询参数指定活动。表单含 csrf、class_name、names，action=preview 只核对，edit 返回修改，commit 确认写入。未传 action 的旧表单仍直接导入。","responses":{"200":{"description":"预览或待修改的名单"},"303":{"description":"导入完成"},"403":{"description":"无名单管理权限"}}}
     },
@@ -31,6 +32,7 @@
       "responses":{"200":{"description":"根目录每人一张学号姓名.png，不含全班分享码"},"400":{"description":"名单为空、文件名冲突或筛选无效"},"403":{"description":"无导出权限"},"404":{"description":"未找到指定学生"},"429":{"description":"打包繁忙"}}
     }},
     "/admin/collaborative/students": {
+      "head":{"summary":"打印前按相同筛选条件核对小组名单","parameters":[{"name":"campaign","in":"query","required":true,"schema":{"type":"integer"}},{"name":"view","in":"query","required":true,"schema":{"const":"roster"}},{"$ref":"#/components/parameters/PrintVersion"}],"responses":{"204":{"description":"名单一致"},"403":{"description":"无管理权限"},"409":{"description":"名单已变化或校验值无效"}}},
       "get": {
         "summary":"小组研学名单与提交进度",
         "description":"本期教师可查看名单。默认返回页面，view=roster 返回相同筛选条件下的 JSON。format=csv 优先于 view，仅负责人和总管理员可导出。",
@@ -52,7 +54,7 @@
           "400":{"description":"活动编号或名单来源无效"},"403":{"description":"无本期查看或导出权限"},"404":{"description":"期次不存在"}
         }
       },
-      "post":{"summary":"按 campaign 导入小组名单","description":"表单含 csrf、roster_text（班级、学号、姓名、小组号）。action=preview 核对，commit 写入，同号差异需 apply_conflicts=1。","responses":{"200":{"description":"预览"},"303":{"description":"导入成功"},"400":{"description":"名单有误"},"403":{"description":"无权限或本期已归档"}}}
+      "post":{"summary":"按 campaign 维护小组名单","description":"表单含 csrf。导入时使用 roster_text（班级、学号、姓名、小组号），action=preview 核对，commit 写入，同号差异需 apply_conflicts=1。action=update_student 时传 student_id、name、group_no，以及编辑前的 original_name 和 original_group_no。","responses":{"200":{"description":"预览"},"303":{"description":"保存成功"},"400":{"description":"名单有误"},"403":{"description":"无权限或本期已归档"},"409":{"description":"学生信息已变化，请更新名单"}}}
     },
     "/admin/projects": {
       "get":{"summary":"研学项目首页，仅列出获授权的项目和期次","parameters":[{"name":"new","in":"query","schema":{"const":"project"}}],"responses":{"200":{"description":"项目列表或新建项目表单"},"403":{"description":"无新建权限"}}},
@@ -97,7 +99,7 @@
     "/admin/live": {"get": {
       "summary":"订阅本期更新。activity（个人创作）与 campaign（小组研学）必须且只能指定一个",
       "parameters":[{"name":"campaign","in":"query","schema":{"type":"integer","minimum":1}},{"name":"activity","in":"query","schema":{"type":"integer","minimum":1}},{"name":"view","in":"query","description":"搭配 campaign 订阅本期名单变化","schema":{"const":"roster"}}],
-      "responses":{"200":{"description":"progress 默认发送本期统计；小组名单模式只发送空对象，收到后按原筛选条件请求最新名单。ping 为心跳，access 表示权限变化。断线后重新建立连接。","content":{"text/event-stream":{"schema":{"type":"string"}}}},"400":{"description":"期次参数缺失、重复或无效"},"403":{"description":"无本期权限"}}
+      "responses":{"200":{"description":"progress 默认发送本期统计。个人名单的 rosterRevision 变化时请更新名单。小组名单模式只发送空对象，收到后按原筛选条件请求最新名单。ping 为心跳，access 表示权限变化。断线后重新建立连接。","content":{"text/event-stream":{"schema":{"type":"string"}}}},"400":{"description":"期次参数缺失、重复或无效"},"403":{"description":"无本期权限"}}
     }},
     "/admin/exports": {
       "parameters":[{"name":"activity","in":"query","schema":{"type":"integer","minimum":1}},{"name":"campaign","in":"query","schema":{"type":"integer","minimum":1}}],
@@ -156,7 +158,10 @@
     }
   },
   "components": {
-    "parameters":{"Student":{"name":"student","in":"path","required":true,"schema":{"type":"string"}}},
+    "parameters":{
+      "Student":{"name":"student","in":"path","required":true,"schema":{"type":"string"}},
+      "PrintVersion":{"name":"X-Roster-Version","in":"header","required":true,"description":"当前筛选名单的打印校验值","schema":{"type":"string"}}
+    },
     "pathItems":{"Chunks":{"post":{
       "summary":"分片续传：status 核对清单，part 写入或 sign 直传后 confirm 确认，finish 保存作品",
       "parameters":[
@@ -217,6 +222,7 @@
             "type":"object","additionalProperties":false,"required":["q","class","group","submission"],
             "properties":{"q":{"type":"string"},"class":{"type":"string"},"group":{"type":"string"},"submission":{"type":"string"}}
           },
+          "printVersion":{"type":"string","description":"当前名单的打印校验值，仅有管理权限且筛选结果非空时提供"},
           "qrURL":{"enum":["","/admin/collaborative/qr-zip"],"description":"本期没有学生或无管理权限时为空字符串"}
         }
       },

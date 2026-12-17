@@ -11,6 +11,7 @@ export type Period = {
   students: number;
   submitted: number;
   works: number;
+  rosterRevision?: string;
   groupCount: number;
   groupPublished: number;
   campPublished: boolean;

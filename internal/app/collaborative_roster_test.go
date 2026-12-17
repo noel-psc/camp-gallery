@@ -47,6 +47,39 @@ func TestCollaborativeRosterSource(t *testing.T) {
 	prefill("1", 403)
 }
 
+func TestCollaborativeRosterRejectsStaleStudentEdits(t *testing.T) {
+	admin := newTestSite(t)
+	admin.login(t)
+	child := collaborativeSeedRoster(t, admin, 1, 1)[0]
+	other := teamBrowser(t, admin)
+	other.login(t)
+	const path = "/admin/collaborative/students?campaign=1"
+	row := getCollaborativeRoster(t, other, path+"&group=1").Students[0]
+	form := url.Values{
+		"action": {"update_student"}, "student_id": {fmt.Sprint(row.ID)}, "name": {row.Name}, "group_no": {"2"},
+		"original_name": {row.Name}, "original_group_no": {fmt.Sprint(row.Group)},
+	}
+	admin.post(t, path, form, 303)
+	form.Set("name", "旧名单上的新姓名")
+	form.Set("group_no", "1")
+	if body := other.post(t, path, form, 409); !strings.Contains(body, "未保存") {
+		t.Fatal("the stale group edit must explain that nothing was saved")
+	}
+	form.Set("original_group_no", "2")
+	form.Set("group_no", "2")
+	form.Set("name", "新姓名")
+	admin.post(t, path, form, 303)
+	form.Set("name", "覆盖新姓名")
+	other.post(t, path, form, 409)
+	form.Del("original_name")
+	form.Del("original_group_no")
+	other.post(t, path, form, 409)
+	current, err := collaborative.GetStudentByID(t.Context(), admin.app.db, 1, child.ID)
+	if err != nil || current.Name != "新姓名" || current.GroupNo != 2 || current.Token != child.Token {
+		t.Fatal("an obsolete form changed the new name, group or personal code", err)
+	}
+}
+
 func TestCollaborativeScenario02RosterImportTokensAndQR(t *testing.T) {
 	s := newTestSite(t)
 	s.login(t)

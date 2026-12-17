@@ -14,6 +14,7 @@ import (
 
 	"sweet-camp/internal/access"
 	"sweet-camp/internal/collaborative"
+	"sweet-camp/internal/identity"
 	"sweet-camp/internal/individual"
 	"sweet-camp/internal/submission"
 )
@@ -21,8 +22,9 @@ import (
 // A notification invalidates a snapshot; it never carries another teacher's data.
 // One buffered signal per viewer suffices even when a whole class submits at once.
 type liveHub struct {
-	mu      sync.Mutex
-	viewers map[*liveViewer][32]byte
+	mu        sync.Mutex
+	viewers   map[*liveViewer][32]byte
+	revisions map[int64]string
 }
 
 type liveViewer struct {
@@ -32,7 +34,25 @@ type liveViewer struct {
 
 func (a *App) registerLive() {
 	a.live.viewers = make(map[*liveViewer][32]byte)
+	a.live.revisions = make(map[int64]string)
 	a.mux.HandleFunc("GET /admin/live", a.adminOnly(a.liveProgress))
+}
+
+// A period-local nonce lets the HTML and the first event agree even after a
+// reconnect. No student details or roster scans are needed on unrelated posts.
+func (h *liveHub) rosterRevision(activity int64) string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.revisions[activity] == "" {
+		h.revisions[activity] = identity.Token()
+	}
+	return h.revisions[activity]
+}
+
+func (h *liveHub) rosterChanged(activity int64) {
+	h.mu.Lock()
+	delete(h.revisions, activity)
+	h.mu.Unlock()
 }
 
 func (h *liveHub) subscribe(r *http.Request) *liveViewer {
@@ -96,6 +116,7 @@ type livePeriod struct {
 	Students       int           `json:"students"`
 	Submitted      int           `json:"submitted"`
 	Works          int           `json:"works"`
+	RosterRevision string        `json:"rosterRevision,omitempty"`
 	GroupCount     int           `json:"groupCount"`
 	GroupPublished int           `json:"groupPublished"`
 	CampPublished  bool          `json:"campPublished"`
@@ -167,7 +188,7 @@ func (a *App) liveSnapshot(ctx context.Context, scope access.Scope) ([]byte, err
 		if err != nil {
 			return nil, err
 		}
-		counts = livePeriod{Students: p.Students, Submitted: p.Submitted, Works: p.Works}
+		counts = livePeriod{Students: p.Students, Submitted: p.Submitted, Works: p.Works, RosterRevision: a.live.rosterRevision(scope.ID)}
 	}
 	return json.Marshal(map[string]livePeriod{prefix + strconv.FormatInt(scope.ID, 10): counts})
 }

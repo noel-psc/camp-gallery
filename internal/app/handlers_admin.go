@@ -1,6 +1,7 @@
 package app
 
 import (
+	"crypto/sha256"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -125,6 +126,25 @@ func (page *Page) filterWorks(q url.Values, submissions []studentWorks) {
 	}
 }
 
+// Bind a printout to the selected students and labels, including the private
+// links, without sending another copy of the roster for a print check.
+func individualPrintVersion(students []individual.Student) string {
+	h := sha256.New()
+	for i := range students {
+		s := &students[i]
+		fmt.Fprintf(h, "%d:%q:%q:%q:%q\n", s.ID, s.ClassName, s.StudentNumber, s.Name, s.Token)
+	}
+	return fmt.Sprintf("%x", h.Sum(nil))
+}
+
+func checkPrintVersion(w http.ResponseWriter, r *http.Request, version string) {
+	if version == "" || r.Header.Get("X-Roster-Version") != version {
+		w.WriteHeader(http.StatusConflict)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (a *App) admin(w http.ResponseWriter, r *http.Request) {
 	page, ok := a.selectedPage(w, r)
 	if !ok {
@@ -132,7 +152,8 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	csv := r.Method == http.MethodGet && q.Get("format") == "csv"
-	if (r.Method == http.MethodPost || csv) && !page.CanManage {
+	printCheck := r.Method == http.MethodHead && q.Get("view") == "roster"
+	if (r.Method == http.MethodPost || csv || printCheck) && !page.CanManage {
 		a.fail(w, r, 403, "仅负责人可管理或导出名单")
 		return
 	}
@@ -181,6 +202,7 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request) {
 				page.Error = err.Error()
 				break
 			}
+			a.live.rosterChanged(page.Activity.ID)
 			a.audit(r, "individual", page.Activity.ID, "导入名单", 0)
 			http.Redirect(w, r, fmt.Sprintf("/admin?activity=%d&notice=%s", page.Activity.ID, url.QueryEscape("名单已导入，已有学生的二维码保持不变")), 303)
 			return
@@ -192,6 +214,10 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if !csv && !printCheck {
+		// Capture before reading rows so an edit during rendering will invalidate them.
+		page.RosterRevision = a.live.rosterRevision(page.Activity.ID)
+	}
 	students, err := individual.ListStudents(r.Context(), a.db, page.Activity.ID)
 	if err != nil {
 		a.internal(w, r, err)
@@ -202,6 +228,13 @@ func (a *App) admin(w http.ResponseWriter, r *http.Request) {
 		if err := writeSubmissions(w, page.Activity.Title, page.Students, nil); err != nil {
 			a.logger.Error("export submissions", "error", err)
 		}
+		return
+	}
+	if page.CanManage && len(page.Students) != 0 {
+		page.PrintVersion = individualPrintVersion(page.Students)
+	}
+	if printCheck {
+		checkPrintVersion(w, r, page.PrintVersion)
 		return
 	}
 	code := 200

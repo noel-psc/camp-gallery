@@ -3,13 +3,14 @@ import { listFilter } from './workspace/filter';
 import { listen, type Period } from './workspace/stream';
 
 function individualCounts(status: HTMLElement, period: Period) {
-  const { students, submitted, works } = status.dataset;
+  const { students, submitted, works, rosterRevision } = status.dataset;
   for (const key of ['students', 'submitted', 'works'] as const) {
     const count = document.querySelector(`[data-live-${key}]`);
     if (count) count.textContent = String(period[key]);
   }
   // Rows and download selections describe the HTML snapshot, not the counters.
-  if (!status.dataset.stale && (period.students !== Number(students) || period.submitted !== Number(submitted) || period.works !== Number(works))) {
+  if (!status.dataset.stale && (period.students !== Number(students) || period.submitted !== Number(submitted) ||
+    period.works !== Number(works) || (rosterRevision && period.rosterRevision !== rosterRevision))) {
     status.dataset.stale = 'true';
     status.dispatchEvent(new Event('rosterchange'));
   }

@@ -140,6 +140,7 @@ func (a *App) manageStudent(w http.ResponseWriter, r *http.Request) {
 		showError("无效操作")
 		return
 	}
+	a.live.rosterChanged(child.ActivityID)
 	a.audit(r, "individual", child.ActivityID, map[string]string{"delete": "删除学生与作品", "save": "修改学生"}[action], child.ID)
 	http.Redirect(w, r, fmt.Sprintf("/admin?activity=%d&notice=%s", child.ActivityID, url.QueryEscape(notice)), 303)
 }

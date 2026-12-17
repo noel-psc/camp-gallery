@@ -28,6 +28,7 @@ type Page struct {
 	Classes                                   []string
 	ClassFilter, Search, FormClass, FormNames string
 	Submission                                string
+	RosterRevision, PrintVersion              string
 	Editing, Editable, IsAdmin                bool
 	RequestID, Next                           string
 	MaxUploadMB                               int64

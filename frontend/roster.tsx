@@ -19,6 +19,7 @@ type Roster = {
   submitted: number;
   filters: Filters;
   qrURL: string;
+  printVersion?: string;
 };
 
 const path = '/admin/collaborative/students';
@@ -126,41 +127,47 @@ function useRoster(initial: Roster, entered: string) {
     };
   }, [initial, filters, key, retry]);
 
-  return { ...view, filters, search, setSearch, select, pending, failed, retryLoad: () => setRetry(n => n + 1),
+  return { ...view, filters, key, search, setSearch, select, pending, failed, retryLoad: () => setRetry(n => n + 1),
     accept: () => setView(current => ({ data: current.data, rows: current.data.students })) };
 }
 
-type RowProps = { student: Student; data: Roster; csrf: string };
+type RowProps = { student: Student; data: Roster; csrf: string; stale: boolean };
 
-function StudentEdit({ student, data, csrf }: RowProps) {
+function StudentEdit({ student, data, csrf, stale }: RowProps) {
   const [saved, setSaved] = useState(student);
   const [name, setName] = useState(saved.name);
   const [group, setGroup] = useState(saved.group);
-  const changed = saved.name !== student.name || saved.group !== student.group;
+  const changed = saved.name !== student.name || saved.group !== student.group || saved.href !== student.href ||
+    saved.code !== student.code || saved.className !== student.className;
   const dirty = name !== saved.name || group !== saved.group;
-  return <form method="post" action={`${path}?campaign=${data.campaign}`}>
+  return <form method="post" action={`${path}?campaign=${data.campaign}`} onSubmit={event => {
+    if (stale || changed) event.preventDefault();
+  }}>
     <input type="hidden" name="csrf" value={csrf} />
     <input type="hidden" name="student_id" value={student.id} />
+    <input type="hidden" name="original_name" value={saved.name} />
+    <input type="hidden" name="original_group_no" value={saved.group} />
     <label>姓名<input name="name" value={name} onChange={e => setName(e.target.value)} maxLength={80} required /></label>
     <label>小组<select name="group_no" value={group} onChange={e => setGroup(Number(e.target.value))}>
       {data.groups.map(g => <option key={g.no} value={g.no}>{g.name}{!data.groupsOnly && ` · ${g.station}`}</option>)}
     </select></label>
-    {changed ? <p className="roster-error" role="alert">这名学生的信息已变。请核对新信息再修改。</p> :
+    {stale ? <p className="roster-error" role="alert">请先更新名单，再核对这名学生的姓名和小组。</p> :
+      changed ? <p className="roster-error" role="alert">这名学生的信息已变。请核对新信息再修改。</p> :
       group !== saved.group && <p role="status">个人作品会转入新组，已发布的成果和二维码不变。</p>}
     <div className="row-buttons">
-      <button className="roster-primary" name="action" value="update_student" disabled={changed}>保存</button>
-      {changed || dirty ? <button type="button" onClick={() => {
+      <button className="roster-primary" name="action" value="update_student" disabled={stale || changed}>保存</button>
+      {!stale && (changed || dirty ? <button type="button" onClick={() => {
         setSaved(student);
         setName(student.name);
         setGroup(student.group);
       }}>{changed ? '载入新信息' : '撤销修改'}</button> :
         <button className="roster-error" name="action" value="reset_token" formNoValidate
-          data-confirm={`重置${student.className}的${student.name}（${student.code}）的访问码？原二维码立即失效，作品保留。请重新下载并发送新二维码。`}>重置访问码</button>}
+          data-confirm={`重置${student.className}的${student.name}（${student.code}）的访问码？原二维码立即失效，作品保留。请重新下载并发送新二维码。`}>重置访问码</button>)}
     </div>
   </form>;
 }
 
-const StudentRow = memo(function StudentRow({ student, data, csrf }: RowProps) {
+const StudentRow = memo(function StudentRow({ student, data, csrf, stale }: RowProps) {
   const [editing, setEditing] = useState(false);
   const group = data.groups[student.group - 1];
   const id = `campaign=${data.campaign}&student=${student.id}`;
@@ -178,7 +185,7 @@ const StudentRow = memo(function StudentRow({ student, data, csrf }: RowProps) {
         <summary aria-label={`${student.name}的更多操作`}>更多</summary>
         {editing && <div className="student-edit">
           <a href={`${data.qrURL}?${id}`}>下载二维码</a>
-          {!data.archived && <StudentEdit student={student} data={data} csrf={csrf} />}
+          {!data.archived && <StudentEdit student={student} data={data} csrf={csrf} stale={stale} />}
         </div>}
       </details>}
     </td>
@@ -186,7 +193,7 @@ const StudentRow = memo(function StudentRow({ student, data, csrf }: RowProps) {
 });
 
 function Classroom({ initial, entered, csrf }: { initial: Roster; entered: string; csrf: string }) {
-  const { data, rows, filters, select, pending, failed, retryLoad, accept, search, setSearch } = useRoster(initial, entered);
+  const { data, rows, filters, key, select, pending, failed, retryLoad, accept, search, setSearch } = useRoster(initial, entered);
   const changed = rows !== data.students;
   const busy = pending || data.filters.q !== filters.q || data.filters.class !== filters.class ||
     data.filters.group !== filters.group || data.filters.submission !== filters.submission;
@@ -227,17 +234,18 @@ function Classroom({ initial, entered, csrf }: { initial: Roster; entered: strin
             {text} <b>{busy ? '…' : count}</b>
           </button>)}
         </div>
-        {data.qrURL && <RosterDownloads disabled={unavailable} rows={rows} count={rows.length} qrURL={data.qrURL} />}
+        {data.qrURL && <RosterDownloads disabled={unavailable} rows={rows} count={rows.length} qrURL={data.qrURL}
+          version={data.printVersion ?? ''} checkURL={`${path}?${key}&view=roster`} />}
       </div>
     </form>}
     <div role="status" className="roster-message">
       {pending ? '正在查找…' : failed ? <>名单未能更新。<button onClick={retryLoad}>重试</button></> :
-        changed ? <>提交情况有变化，以下是更新前的名单。<button onClick={accept}>更新名单</button></> :
+        changed ? <>学生信息或提交情况有变，以下是更新前的名单。<button onClick={accept}>更新名单</button></> :
         dirty ? '按回车或点「搜索」查看结果。' : null}
     </div>
     {!busy && (rows.length ? <table className="students-table" aria-label="学生名单">
       <thead><tr><th>学生 / 编号</th><th>班级</th><th>{data.groupsOnly ? '小组' : '小组与站点'}</th><th>提交情况</th><th>操作</th></tr></thead>
-      <tbody>{rows.map(student => <StudentRow key={student.id} student={student} data={data} csrf={csrf} />)}</tbody>
+      <tbody>{rows.map(student => <StudentRow key={student.id} student={student} data={data} csrf={csrf} stale={changed || failed} />)}</tbody>
     </table> : <p className="empty-roster">{filters.submission === 'missing' && data.total ? '这些学生都交齐了。' : filtered ? '没有符合条件的学生。' : data.canManage ? '本期还没有学生。' : '本期还没有学生，请联系负责人导入名单。'}</p>)}
   </>;
 }
