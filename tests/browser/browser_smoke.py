@@ -241,7 +241,8 @@ def check_course(page, share):
         page.click('[aria-controls="collaborative-sandbox"]')
         expect(page.locator('#collaborative-map-stage canvas')).to_be_visible()
         expect(page.locator('.collaborative-order-btn.is-active')).to_contain_text('六盘山')
-        expect(page.locator('.collaborative-3d-label.is-active span')).to_have_text(['06', '六盘山(6组)'])
+        expect(page.locator('.collaborative-3d-label.is-active span')).to_have_text(['06', '六盘山'])
+        expect(page.locator('.collaborative-3d-label.is-active')).to_have_accessible_name('第6站 六盘山，第6组')
 
 
 def check_adjacent_tiles(page, share):

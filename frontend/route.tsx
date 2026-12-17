@@ -104,7 +104,7 @@ function StationStrip({ active, choose }: Selection) {
       data-station-no={no} data-station-select={no} data-history-order={order} data-name={name}
       data-map-x={mapX} data-map-y={mapY} data-group-no={mapGroup} data-published={published} data-finale={finale}
       data-detail-dem={detailDem} data-detail-photo={detailPhoto}>
-      <small>{String(order).padStart(2, '0')}{mapGroup && ` · ${mapGroup}组`}</small>
+      <small>{String(order).padStart(2, '0')}</small>
       <strong>{name}</strong>
     </button>;
   });
@@ -179,7 +179,7 @@ function RouteWorkspace() {
     </>, tools)}
     {createPortal(<>
       <a className="route-current-link" href={stationURL}>
-        <span>第{selected.order}站</span> {selected.name}
+        <span>第{selected.order}站</span> {selected.name}{selected.group && <span>第{selected.group}组</span>}
       </a>
       {selected.hasTask && <a href={`${stationURL}#task`} aria-label={`查看${selected.name}的课堂任务`}>查看任务</a>}
     </>, current)}

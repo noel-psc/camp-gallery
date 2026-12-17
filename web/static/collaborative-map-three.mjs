@@ -700,7 +700,8 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     numSpan.textContent = String(entry.st.historyOrder).padStart(2, '0');
     const nameSpan = document.createElement('span');
     const { groupNo, name } = entry.st;
-    nameSpan.textContent = groupNo ? `${name}(${groupNo}组)` : name;
+    nameSpan.textContent = name;
+    btn.setAttribute('aria-label', `第${entry.st.historyOrder}站 ${name}${groupNo ? `，第${groupNo}组` : ''}`);
     btn.append(numSpan, nameSpan);
     btn.addEventListener('click', () => {
       applyActive(entry.st.stationNo, true);
@@ -1500,7 +1501,7 @@ async function initRoute3DMap() {
     Object.assign(stage.dataset, { cloud, normal, mode });
     syncToggleBtn(cloudBtn, mode === 'cloud');
     syncToggleBtn(modelBtn, mode === 'model');
-    const notes = [mode === 'cloud' ? '当前：云图' : '当前：模型图'];
+    const notes = [];
     if (cloud === 'loading') notes.push('正在加载云图');
     if (cloud === 'failed') notes.push('云图加载失败');
     if (normal === 'loading') notes.push('正在加载地形纹理');

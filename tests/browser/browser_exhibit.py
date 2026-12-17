@@ -137,7 +137,8 @@ def check_theme_and_stations(page, share):
         for station in (6, 5):
             number, name = STOPS[station]
             label = stage.locator(f'.collaborative-3d-label[data-station-no="{station}"]')
-            expect(label.locator('span')).to_have_text([f'{number:02d}', f'{name}({number}组)'])
+            expect(label.locator('span')).to_have_text([f'{number:02d}', name])
+            expect(label).to_have_accessible_name(f'第{number}站 {name}，第{number}组')
             label.click(timeout=30000)
             expect(stage).to_have_attribute('data-moving', 'false', timeout=30000)
             panel = page.locator(f'[data-station-panel="{station}"]')
@@ -377,6 +378,7 @@ def check_teaching_route(page, base, share):
     page.wait_for_url(base + '/admin/collaborative/students?campaign=1')
     page.locator('.period-course').click()
     page.wait_for_url(course)
+    page.locator('.route-intro summary').click()
     expect(page.locator('.course-intro')).to_be_visible()
 
 

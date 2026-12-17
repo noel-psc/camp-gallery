@@ -10,11 +10,21 @@
   <h1>{{.Campaign.Title}}</h1>
   <div class="collaborative-hero-meta">
     {{if .Period}}{{template "course-info" .Period}}{{else}}{{with .Campaign.ActivityDate}}<span>{{.}}</span>{{end}}{{end}}
-    <span>{{.StatsStations}} {{if .Campaign.Historical}}处历史节点{{else}}个站点{{end}}</span>
-    <span>{{.StatsGroups}} 个学习小组</span>
-    {{if gt .StatsStudents 0}}<span>{{.StatsStudents}} 位同学参加</span>{{end}}
+    {{if not .Campaign.Historical}}
+      <span>{{.StatsStations}} 个站点</span>
+      <span>{{.StatsGroups}} 个学习小组</span>
+      {{if gt .StatsStudents 0}}<span>{{.StatsStudents}} 位同学参加</span>{{end}}
+    {{end}}
   </div>
-  {{if .Period}}
+  {{if .Campaign.Historical}}
+    <details class="route-intro">
+      <summary>课程介绍</summary>
+      <p class="collaborative-meta">{{.StatsStations}} 处历史节点，{{.StatsGroups}} 个学习小组{{if gt .StatsStudents 0}}，{{.StatsStudents}} 位同学参加{{end}}</p>
+      {{$intro := .Campaign.Intro}}{{if .Period}}{{$intro = or $intro .Period.Description}}{{end}}
+      {{with $intro}}<p class="course-intro">{{.}}</p>{{end}}
+    </details>
+    {{if .Period}}{{with .Period.Task}}<p class="class-task"><strong>本期任务</strong>{{.}}</p>{{end}}{{end}}
+  {{else if .Period}}
     {{template "class-intro" .}}
   {{else}}
     {{with .Campaign.Intro}}<details><summary>活动介绍</summary><p class="collaborative-hero-intro">{{.}}</p></details>{{end}}
@@ -104,7 +114,7 @@
       <div class="route-actions">
         <div class="collaborative-tour" role="group" aria-label="十站路线导览">
           <button type="button" id="collaborative-play" disabled>播放导览</button>
-          <span id="collaborative-leg" role="status">地形推演 · 非行军实录</span>
+          <span id="collaborative-leg" role="status"></span>
           <button type="button" id="collaborative-stop" hidden>结束</button>
         </div>
         <div class="collaborative-zoom-controls" role="group" aria-label="三维沙盘视角">
@@ -136,16 +146,14 @@
               <option value="auto">自动 · 按远近分区</option>
             </select>
           </div>
+          <div id="collaborative-detail-status" role="status" class="collaborative-meta"></div>
         </details>
         <div id="collaborative-map-hint" class="collaborative-map-hint" aria-hidden="true">左键平移 · 右键旋转 · 滚轮缩放</div>
       </div>
-      <div class="collaborative-map-caption">
-        <span id="collaborative-contour-note" class="collaborative-legend-item" hidden>等高距 250m</span>
-        <div class="collaborative-map-textures">
-          <span id="collaborative-texture-status" role="status"></span>
-          <button type="button" id="collaborative-texture-retry" hidden>重试加载</button>
-        </div>
-        <div id="collaborative-detail-status" role="status" class="collaborative-meta"></div>
+      <span id="collaborative-contour-note" class="collaborative-legend-item" hidden>等高距 250m</span>
+      <div class="collaborative-map-textures">
+        <span id="collaborative-texture-status" role="status"></span>
+        <button type="button" id="collaborative-texture-retry" hidden>重试加载</button>
       </div>
     </div>
     {{end}}
@@ -180,11 +188,15 @@
       {{with .Station.TaskSummary}}<div class="collaborative-task-box"><h3>课堂任务</h3>{{.}}</div>{{end}}
       <div class="route-outcome">
         {{if .Published}}
-        <p><strong>已发布成果</strong> {{.Version.Title}}</p>
-        {{else if or .Station.IsFinale .Group}}
-        <p class="collaborative-meta">{{if .Station.IsFinale}}全营{{else}}本组{{end}}成果正在整理</p>
+        <a class="route-work" href="{{$.CoursePath}}/station/{{.Station.StationNo}}">
+          {{with .Version.CoverPublicID}}<img src="{{$.SharePath}}/media/{{.}}?size=preview" loading="lazy" decoding="async" alt="">{{end}}
+          <span>{{if .Station.IsFinale}}全营成果{{else}}小组作品{{end}}</span>
+          <strong>{{.Version.Title}}</strong>
+        </a>
+        {{else}}
+        {{if or .Station.IsFinale .Group}}<p class="collaborative-meta">{{if .Station.IsFinale}}全营{{else}}本组{{end}}成果正在整理</p>{{end}}
+        <a class="collaborative-btn" href="{{$.CoursePath}}/station/{{.Station.StationNo}}">{{if .Station.IsFinale}}查看全营成果{{else}}查看本站详情{{end}}</a>
         {{end}}
-        <a class="collaborative-btn" href="{{$.CoursePath}}/station/{{.Station.StationNo}}">{{if .Station.IsFinale}}查看全营成果{{else if .Published}}查看本站作品{{else}}查看本站详情{{end}}</a>
       </div>
     </div>
     {{end}}
