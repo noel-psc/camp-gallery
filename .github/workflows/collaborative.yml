@@ -74,6 +74,7 @@ jobs:
           runtime: node@24
           install: false
       - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
       - run: pnpm build
       - run: go test -count=1 -v -run '^(TestEightyOneConcurrentUploads|TestCollaborativeScenario06LimitsThumbnailsAnd81Concurrency|TestCollaborativeRouteTileConcurrency|TestMixedTeacherClassroom)$' ./internal/app
   browser:
@@ -90,6 +91,7 @@ jobs:
           runtime: node@24
           install: false
       - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
       - run: pnpm build
       - uses: actions/setup-python@v6
         with:
