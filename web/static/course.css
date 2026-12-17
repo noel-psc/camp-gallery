@@ -16,7 +16,16 @@
   text-underline-offset: 4px;
 }
 .course-nav a:first-child::before { content: '‹'; padding-right: 7px; }
-.course-nav .course-manage { margin-inline-start: auto; font-weight: 650; }
+.course-nav .course-manage {
+  margin-inline-start: auto;
+  padding: 6px 12px;
+  border: 1px solid currentColor;
+  border-radius: 7px;
+  background: white;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.course-nav .course-manage:hover, .course-nav .course-manage:active { background: var(--collaborative-paper-map, var(--sage)); text-decoration: none; }
 .course-nav a:hover, .class-title:hover { text-decoration: underline; }
 .course-info { font-size: 14px; margin: 0; color: var(--collaborative-muted, var(--muted)); }
 .course-intro, .class-task, .creation-task { white-space: pre-line; line-height: 1.8; }
@@ -38,8 +47,8 @@
 .creation-brief .course-intro + h2 { margin-top: 20px; }
 .creation-task + .course-intro { margin-top: 16px; font-size: 1rem; color: var(--muted); }
 .creation #prompt-tools { margin-top: 14px; }
-.creation #prompt-tools summary { width: fit-content; }
-.creation-handoff { margin-top: clamp(24px, 4vw, 48px); padding-top: 24px; border-top: 1px solid var(--line); }
+.creation #prompt-tools summary { width: fit-content; min-height: 44px; padding: 8px 12px; background: white; border: 1px solid var(--green); border-radius: 7px; color: var(--green); cursor: pointer; }
+.creation-handoff { margin-top: clamp(24px, 4vw, 48px); padding: clamp(16px, 2vw, 26px); border: 1px solid var(--line); border-radius: 14px; background: white; }
 .creation-handoff p { margin-bottom: 6px; color: var(--ink); line-height: 1.75; }
 .creation-handoff p:last-child { color: var(--muted); }
 .creation-deadline { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 12px; }
@@ -57,7 +66,7 @@
   .class-header .collaborative-public-links a { padding: 0; }
 }
 @media (max-width: 760px) {
-  .course-nav, .creation-course .course-nav { padding-inline: 16px; font-size: 14px; }
+  .course-nav, .creation-course .course-nav { padding-inline: 16px; font-size: 14px; gap: 10px; flex-wrap: wrap; }
   .creation-course .page { padding-inline: 20px; }
   .paper-course .creation { display: block; }
   .paper-course .creation-title h1 { font-size: clamp(36px, 10vw, 48px); margin-bottom: 0; }

@@ -8,7 +8,12 @@
 .project-book summary { width: fit-content; font-size: 14px; font-weight: 600; }
 .project-book :is(summary, a:not(.project-link, .period-link)):hover { text-decoration: underline; }
 .project-book p, .project-meta, .project-search { color: var(--wb-text); font-size: var(--wb-small); }
-.project-add { font-weight: 600; white-space: nowrap; }
+.project-book .project-add, .project-book .wb-heading .text-link {
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 9px 14px; border: 1px solid var(--green); border-radius: 6px;
+  font-weight: 600; white-space: nowrap; background: white;
+}
+.project-book .project-add:hover, .project-book .wb-heading .text-link:hover { background: var(--sage); text-decoration: none; }
 .project-shelf { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .project-link {
   display: flex;
@@ -22,7 +27,7 @@
   overflow: hidden;
 }
 .project-link:has(.project-cover) { justify-content: flex-start; }
-.project-cover { display: block; width: 100%; height: auto; }
+.project-cover { display: block; width: 100%; height: auto; aspect-ratio: 480 / 126; object-fit: cover; object-position: 50% 55%; }
 .project-link h2 { margin: 16px 18px 6px; font-size: 20px; text-wrap: balance; }
 .project-meta { margin: 0 18px 16px; }
 .project-meta > div, .period-facts { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; }

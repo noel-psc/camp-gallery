@@ -52,7 +52,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
 .collaborative-qr-img-sm { width: 112px; height: 112px; border: 1px solid var(--collaborative-border-soft); border-radius: var(--collaborative-radius-sm); }
 .collaborative-divider { border: 0; border-top: 1px solid var(--collaborative-border-soft); margin: 20px 0; }
 
-/* Header & clean plain-text navigation */
+/* Course header and navigation */
 .collaborative-header {
   background: rgba(251, 246, 238, 0.96);
   border-bottom: 1px solid var(--collaborative-border);
@@ -83,15 +83,19 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
   color: var(--collaborative-crimson); border-bottom-color: var(--collaborative-crimson);
 }
 .collaborative-nav-sep { width: 1px; height: 14px; background: var(--collaborative-border); display: inline-block; }
-.collaborative-nav a.collaborative-nav-aux { font-size: 14px; font-weight: 500; color: var(--collaborative-muted); }
-.collaborative-nav a.collaborative-nav-aux:hover { color: var(--collaborative-crimson-deep); }
+.collaborative-nav a.collaborative-nav-aux { font-size: 14px; font-weight: 600; color: var(--collaborative-green-deep); }
+.collaborative-public-tools .collaborative-nav-aux {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 44px;
+  padding: 7px 11px; border: 1px solid currentColor; border-radius: 7px; background: white;
+}
+.collaborative-nav a.collaborative-nav-aux:hover { color: var(--collaborative-crimson-deep); background: var(--collaborative-paper-map); }
 
 .collaborative-public { overflow-wrap: anywhere; }
 .collaborative-public .collaborative-header-inner, .collaborative-public .collaborative-nav { flex-wrap: nowrap; }
 .collaborative-public .collaborative-brand, .collaborative-public .collaborative-brand-text { min-width: 0; }
 .collaborative-brand-text, .collaborative-hero h1 { word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; }
 .collaborative-public-links, .collaborative-public-tools { display: flex; gap: 16px; white-space: nowrap; }
-.collaborative-public-tools { border-left: 1px solid var(--collaborative-border); padding-left: 16px; }
+.collaborative-public-tools { gap: 8px; }
 .collaborative-public-menu { display: none; }
 .collaborative-public #works { scroll-margin-top: 90px; }
 
@@ -128,11 +132,11 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   background: var(--collaborative-crimson); color: #FFFFFF; border: 1px solid var(--collaborative-crimson);
   border-radius: var(--collaborative-radius-sm); padding: 9px 16px; font-size: 14px; font-weight: 600;
-  text-decoration: none; line-height: 1.3;
+  text-decoration: none; line-height: 1.3; min-height: 44px;
 }
 .collaborative-btn:hover { background: var(--collaborative-crimson-deep); border-color: var(--collaborative-crimson-deep); }
 .collaborative-btn-soft {
-  background: #FFFFFF; color: var(--collaborative-ink); border-color: var(--collaborative-border);
+  background: #FFFFFF; color: var(--collaborative-ink); border-color: #878e82;
 }
 .collaborative-btn-soft:hover { background: var(--collaborative-paper-map); border-color: #D2C5B4; }
 .collaborative-btn-green { background: var(--collaborative-green); color: var(--collaborative-green-deep); border-color: #B9CEB2; }
@@ -146,10 +150,13 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
 }
 .collaborative-link:hover { text-decoration: underline; }
 .collaborative-text-btn {
-  background: none; border: 0; padding: 2px 4px; font-size: 13px; font-weight: 600;
-  color: var(--collaborative-crimson-deep); text-decoration: underline; text-underline-offset: 3px;
+  background: var(--collaborative-card); border: 1px solid currentColor; border-radius: 6px;
+  padding: 7px 12px; font-size: 14px; font-weight: 600; min-height: 44px;
+  color: var(--collaborative-crimson-deep);
 }
 
+.collaborative-text-btn:hover { background: var(--collaborative-cream); }
+:is(.collaborative-text-btn, .collaborative-btn):active { box-shadow: inset 0 0 0 2px currentColor; }
 /* Status tags: restrained 4px labels, no pill spam */
 .collaborative-badge {
   display: inline-flex; align-items: center; gap: 5px;
@@ -486,7 +493,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
   .collaborative-public-links a[aria-current="page"] { border-top-color: var(--collaborative-crimson); }
   .collaborative-public-tools { display: none; }
   .collaborative-public-menu { display: block; position: relative; white-space: nowrap; }
-  .collaborative-public-menu summary { padding: 10px 0 10px 10px; cursor: pointer; }
+  .collaborative-public-menu summary { padding: 8px 10px; min-height: 44px; cursor: pointer; color: var(--collaborative-green-deep); background: white; border: 1px solid currentColor; border-radius: 7px; }
   .collaborative-public-menu div {
     position: absolute; top: 100%; right: 0; display: grid; padding: 6px 18px;
     border: 1px solid var(--collaborative-border); background: var(--collaborative-card); border-radius: var(--collaborative-radius-sm);
