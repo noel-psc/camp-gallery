@@ -342,6 +342,39 @@ test('fine terrain cuts its parent and meets the parent edge without flattening 
   base.reliefMat.dispose();
 });
 
+test('zooming out restores lit terrain even if the parent was stitched under a finer survey', async () => {
+  const {assemble,orbitMesh} = await import('../../web/static/collaborative-lod.mjs');
+  const {meshTile} = await pyramid;
+  const {region} = await grid;
+  const {MeshStandardMaterial,PlaneGeometry} = await three;
+  const base = {geometry:new PlaneGeometry(24,17,639,447),cols:640,rows:448,
+    heights:new Float32Array(640*448).fill(.14),mesh:{visible:true},reliefMat:new MeshStandardMaterial()};
+  function tile(id) {
+    const b = region(id), n = b.samples;
+    const data = new Uint16Array(n*n+4);
+    data[0]=data[1]=n;
+    for (let i=4;i<data.length;i++) data[i]=500+(i%17)*7;
+    return meshTile(b,data.buffer,base);
+  }
+  const parent = tile('2/66/49'), child = tile('3/132/98');
+  const shown = new Map([[parent.bounds.id,parent],[child.bounds.id,child]]);
+  assemble(shown,base,true);
+  orbitMesh(parent,true);
+  parent.update(false,false);
+  assert.equal(parent.mesh.geometry.attributes.color.count,parent.heights.length);
+  shown.delete(child.bounds.id);
+  assemble(shown,base,true);
+  orbitMesh(parent,false);
+  const geometry = parent.mesh.geometry;
+  const restored = geometry.attributes.normal.array.slice();
+  geometry.computeVertexNormals();
+  const fresh = geometry.attributes.normal.array;
+  for (let i=0;i<fresh.length;i++) {
+    assert.ok(Math.abs(restored[i]-fresh[i])<.00001,`wrong restored normal at component ${i}`);
+  }
+  parent.dispose(); child.dispose(); base.geometry.dispose(); base.reliefMat.dispose();
+});
+
 test('orbit strips preserve every rim post, exclude child footprints and restore the full survey', async () => {
   const {orbitMesh} = await import('../../web/static/collaborative-lod.mjs');
   const {coverPatch} = await import('../../web/static/collaborative-detail.mjs');

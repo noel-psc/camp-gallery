@@ -2,7 +2,7 @@ import * as THREE from './vendor/three.module.min.mjs';
 import { WORLD_W, WORLD_D, HEIGHT_SCALE, parseDemBinary, sampleHypsometricRGB } from './collaborative-terrain.mjs?v=4';
 import { across, down, atCell, region } from './collaborative-grid.mjs?v=3';
 import { readElevation, storeElevation } from './collaborative-elevation-cache.mjs?v=1';
-import { assemble, tileAt, orbitMesh } from './collaborative-lod.mjs?v=7';
+import { assemble, tileAt, orbitMesh, terrainGrid } from './collaborative-lod.mjs?v=8';
 
 const routeVersion = 'route-v1';
 const stepX = WORLD_W / across, stepZ = WORLD_D / down;
@@ -144,23 +144,10 @@ export function meshTile(b, data, base) {
   const dem = parseDemBinary(data);
   if (dem.rows !== b.samples || dem.cols !== b.samples || data.byteLength !== b.samples**2*2+8) throw Error('图块尺寸不符');
   const n = b.samples-1;
-  const geo = new THREE.PlaneGeometry(1,1,n,n);
-  const { position, uv } = geo.attributes;
   const heights = new Float32Array(dem.grid.length);
-  const colors = new Float32Array(heights.length*3);
-  const color = new THREE.Color();
-  for (let i=0; i<heights.length; i++) {
-    const col = i % b.samples, row = Math.floor(i/b.samples);
-    const x = (b.c0+col/n*(b.c1-b.c0))/across, z = (b.r0+row/n*(b.r1-b.r0))/down;
-    heights[i] = 0.14 + dem.grid[i]*HEIGHT_SCALE;
-    position.setXYZ(i,(x-0.5)*WORLD_W,(0.5-z)*WORLD_D,heights[i]);
-    uv.setXY(i,x,1-z);
-    sampleHypsometricRGB((heights[i]-0.14)/HEIGHT_SCALE,true,color);
-    color.toArray(colors,i*3);
-  }
-  geo.setAttribute('color',new THREE.BufferAttribute(colors,3));
+  for (let i=0; i<heights.length; i++) heights[i] = .14 + dem.grid[i]*HEIGHT_SCALE;
+  const geo = terrainGrid(b.samples,b.samples,heights,b);
   geo.setAttribute('edge',new THREE.BufferAttribute(new Float32Array(heights.length),1));
-  geo.computeVertexNormals();
   const lines = {value:0};
   const relief = material(base.reliefMat,lines);
   const mesh = new THREE.Mesh(geo,relief);
@@ -177,6 +164,18 @@ export function meshTile(b, data, base) {
       photo.map = texture;
     },
     update(cloud, contours) {
+      // Satellite imagery doesn't use elevation colours. Build them on the
+      // first model view, from the already stitched heights.
+      if (!cloud && !geo.attributes.color) {
+        const colors = new THREE.BufferAttribute(new Float32Array(heights.length*3),3);
+        const color = new THREE.Color();
+        for (let i=0;i<heights.length;i++) {
+          sampleHypsometricRGB((heights[i]-.14)/HEIGHT_SCALE,true,color);
+          color.toArray(colors.array,i*3);
+        }
+        geo.setAttribute('color',colors);
+        this.orbit?.setAttribute('color',colors);
+      }
       mesh.material = cloud ? photo : relief;
       lines.value = contours ? 1 : 0;
     },
@@ -232,7 +231,7 @@ export function streamPyramid(ids, base, surface, stage, status, mobile) {
   let lastY, covered = true, lastPlan = -1;
   const inflight = new Map();
   let owners = [], dirty = false, lastCommit = 0, shownCloud = false;
-  let rotating = false;
+  let rotating = false, movingMesh = false;
   let limit = null;
   function describe() {
     const {name,image,elevation} = levels[level];
@@ -243,8 +242,9 @@ export function streamPyramid(ids, base, surface, stage, status, mobile) {
     // The cut-out backdrop is already stitched. Reveal it before turning so
     // newly exposed ground can draw without waiting for a single network byte.
     if (orbit && base.geometry) base.mesh.visible = true;
-    orbitMesh(base,orbit || active.size>0);
-    for (const tile of active.values()) orbitMesh(tile,orbit || tile.bounds.level<level);
+    const fast = orbit || movingMesh;
+    orbitMesh(base,fast || active.size>0);
+    for (const tile of active.values()) orbitMesh(tile,fast || tile.bounds.level<level);
   }
   const matrix = new THREE.Matrix4(), frustum = new THREE.Frustum();
   let perimeter = [];
@@ -440,6 +440,11 @@ export function streamPyramid(ids, base, surface, stage, status, mobile) {
     },
     // Keep the last frame across a jump until the new focus is available.
     get waitingForCoverage() { return !covered; },
+    get needsFrame() { return stage.dataset.settled !== 'true' || failed.size > 0; },
+    setMotion(value) {
+      movingMesh = value;
+      drawMode(rotating);
+    },
     setOrbit(orbit) {
       if (rotating!==orbit) drawMode(orbit);
     },

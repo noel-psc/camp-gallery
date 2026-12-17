@@ -1,8 +1,9 @@
 import * as THREE from './vendor/three.module.min.mjs';
 import terrainLegs from './collaborative-path.mjs?v=1';
 import { OrbitControls } from './vendor/OrbitControls.mjs';
-import { streamTerrain, reliefScale } from './collaborative-detail.mjs?v=8';
-import { streamPyramid } from './collaborative-pyramid.mjs?v=12';
+import { streamTerrain, reliefScale } from './collaborative-detail.mjs?v=9';
+import { orbitMesh, terrainGrid } from './collaborative-lod.mjs?v=8';
+import { streamPyramid } from './collaborative-pyramid.mjs?v=13';
 import { BBOX, WORLD_W, WORLD_D, clamp, parseDemBinary, resolveTerrain, sampleFloatGrid } from './collaborative-terrain.mjs?v=4';
 
 // WGS84 locality references, not historic building or crossing coordinates.
@@ -311,13 +312,8 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
   };
 
   // High-resolution continuous 3D topographic relief surface with dual materials.
-  const terrainGeo = trackGeo(new THREE.PlaneGeometry(WORLD_W, WORLD_D, cols - 1, rows - 1));
-  const posAttr = terrainGeo.attributes.position;
-  for (let i = 0; i < heightGrid.length; i++) {
-    posAttr.setZ(i, heightGrid[i]);
-  }
+  const terrainGeo = trackGeo(terrainGrid(cols, rows, heightGrid));
   terrainGeo.setAttribute('color', new THREE.BufferAttribute(colorArray, 3));
-  terrainGeo.computeVertexNormals();
 
   const satMat = trackMat(new THREE.MeshStandardMaterial({
     toneMapped: false,
@@ -700,13 +696,26 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
   }
 
   function measureLabelBoxes() {
+    // Labels outside a close-up still need the correct size after rotation.
+    for (const item of labelNodes) item.btn.hidden = false;
     for (const item of labelNodes) {
       item.wBox = item.btn.offsetWidth || 72;
       item.hBox = item.btn.offsetHeight || 24;
     }
+    for (const item of labelNodes) item.btn.hidden = !item.visible;
   }
   measureLabelBoxes();
-  document.fonts?.ready?.then(() => measureLabelBoxes());
+  document.fonts?.ready?.then(() => {
+    measureLabelBoxes();
+    invalidate();
+  });
+
+  let rafId = 0, disposed = false, inViewport = true, contextLost = false;
+  let redraw = true, cameraChanged = false, simplified = false;
+  function invalidate() {
+    redraw = true;
+    scheduleRAF();
+  }
 
   let currentStationNo = Number(activeStationNo) || stations[0].stationNo;
   let tween = null;
@@ -724,6 +733,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
   }
   function updateQuality() {
     tiles.setLimit(quality.value === 'auto' ? null : Number(quality.value));
+    scheduleRAF();
   }
   quality.value = 'auto';
   quality.disabled = false;
@@ -786,6 +796,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     surface.position.y = 0.14 * (1 - factor);
     frame.position.y = surface.position.y - 0.35 * factor - 0.23;
     lastScale = 0;
+    invalidate();
   }
   slider.addEventListener('input', updateRelief);
   updateRelief();
@@ -813,6 +824,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
   function applySatelliteTheme(on) {
     cloudMode = on;
     lastScale = 0;
+    invalidate();
     terrainMesh.material = on ? satMat : reliefMat;
     riverGroup.visible = !on;
 
@@ -876,6 +888,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
       reliefMat.needsUpdate = true;
     }
     renderer.shadowMap.needsUpdate = true;
+    invalidate();
   }
 
   const play = document.getElementById('collaborative-play');
@@ -895,7 +908,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     stop.hidden = true;
     play.textContent = '播放导览';
     legStatus.textContent = idleText;
-    redraw = true;
+    invalidate();
   }
   function arrive(index) {
     const station = stations[index];
@@ -926,7 +939,8 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
       tour.paused = !tour.paused;
     }
     play.textContent = tour.paused ? '继续导览' : '暂停导览';
-    arrowsDirty = redraw = true;
+    arrowsDirty = true;
+    invalidate();
   }
   function followTour(dt) {
     const {leg, duration} = tour;
@@ -956,6 +970,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     end.theta = start.theta + Math.atan2(Math.sin(angle), Math.cos(angle));
     tween = { start, end, startTarget: controls.target.clone(), destTarget: destTarget.clone(), t: 0 };
     container.dataset.moving = 'true';
+    scheduleRAF();
   }
   let interacting = false, rotating = false;
   const gestureDirection = new THREE.Quaternion();
@@ -964,14 +979,15 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     tween = null;
     interacting = true;
     gestureDirection.copy(camera.quaternion);
+    scheduleRAF();
   });
   controls.addEventListener('end', () => {
     interacting = false;
     if (rotating) {
       rotating = false;
       tiles.setOrbit(false);
-      redraw = true;
     }
+    scheduleRAF();
   });
 
   function applyActive(stationNo, shouldFocus = false) {
@@ -1078,8 +1094,10 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
 
   controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN };
 
-  let redraw = true;
-  controls.addEventListener('change', () => { redraw = arrowsDirty = true; });
+  controls.addEventListener('change', () => {
+    cameraChanged = arrowsDirty = true;
+    invalidate();
+  });
   const ro = new ResizeObserver(() => {
     const w = container.clientWidth || 760;
     const h = container.clientHeight || 540;
@@ -1088,17 +1106,14 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     controls.maxDistance = Math.max(40, defaultPosition().distanceTo(DEFAULT_TARGET));
     camera.updateProjectionMatrix();
     renderer.setSize(w, h);
-    redraw = arrowsDirty = true;
+    arrowsDirty = true;
+    invalidate();
     measureLabelBoxes();
   });
   ro.observe(container);
 
   const tmpVec = new THREE.Vector3();
   const clock = new THREE.Clock();
-  let rafId = 0;
-  let disposed = false;
-  let inViewport = true;
-  let contextLost = false;
 
   function scheduleRAF() {
     if (disposed || rafId || contextLost || document.hidden || !inViewport) return;
@@ -1152,45 +1167,39 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     const visible = labelNodes.filter((n) => n.visible);
     visible.sort((a, b) => Number(b.entry.st.stationNo === currentStationNo) - Number(a.entry.st.stationNo === currentStationNo));
 
-    const padX = 6;
-    const padY = 4;
-    const topClear = viewW > 900 ? 52 : 12;
-    for (let pass = 0; pass < 3; pass++) {
-      for (let i = 0; i < visible.length; i++) {
-        const a = visible[i];
-        for (let j = i + 1; j < visible.length; j++) {
-          const b = visible[j];
-          const minDx = (a.wBox + b.wBox) * 0.5 + padX;
-          const minDy = (a.hBox + b.hBox) * 0.5 + padY;
-          const dx = b.px - a.px;
-          const dy = (b.py - b.hBox * 0.5) - (a.py - a.hBox * 0.5);
-          if (Math.abs(dx) < minDx && Math.abs(dy) < minDy) {
-            const overlapX = minDx - Math.abs(dx);
-            const overlapY = minDy - Math.abs(dy);
-            const aFixed = a.entry.st.stationNo === currentStationNo;
-            if (overlapY <= overlapX) {
-              const dirY = dy >= 0 ? 1 : -1;
-              if (aFixed) {
-                b.py += dirY * overlapY;
-              } else {
-                a.py -= dirY * overlapY * 0.45;
-                b.py += dirY * overlapY * 0.55;
-              }
-            } else {
-              const dirX = dx >= 0 ? 1 : -1;
-              if (aFixed) {
-                b.px += dirX * overlapX;
-              } else {
-                a.px -= dirX * overlapX * 0.45;
-                b.px += dirX * overlapX * 0.55;
-              }
+    // Place the current stop first. The nearest open position is either the
+    // projected point or on the edge of a label already placed. Clamp before
+    // testing intersections so the viewport edge can't undo a separation.
+    for (let i=0; i<visible.length; i++) {
+      const item = visible[i];
+      const margin = item.wBox/2 + 6;
+      const x = clamp(item.px,margin,viewW-margin);
+      const y = clamp(item.py,item.hBox+6,viewH-6);
+      let best = Infinity;
+      for (let u=-1; u<2*i && best>0; u++) {
+        const a = visible[u>>1];
+        const px = u<0 ? x : a.px + (u%2 ? 1 : -1)*((item.wBox+a.wBox)/2+5);
+        if (px<margin || px>viewW-margin || (px-x)**2>=best) continue;
+        for (let v=-1; v<2*i; v++) {
+          const b = visible[v>>1];
+          const py = v<0 ? y : b.py + (v%2 ? item.hBox+4 : -b.hBox-4);
+          const distance = (px-x)**2+(py-y)**2;
+          if (py<item.hBox+6 || py>viewH-6 || distance>=best) continue;
+          let fits = true;
+          for (let j=0; j<i; j++) {
+            const other = visible[j];
+            if (Math.abs(px-other.px)<(item.wBox+other.wBox)/2+4 &&
+                py>other.py-other.hBox-3 && py-item.hBox<other.py+3) {
+              fits = false;
+              break;
             }
           }
+          if (fits) {
+            item.px = px;
+            item.py = py;
+            best = distance;
+          }
         }
-      }
-      for (const n of visible) {
-        n.px = clamp(n.px, n.wBox * 0.5 + 10, viewW - n.wBox * 0.5 - 10);
-        n.py = clamp(n.py, n.hBox + topClear, viewH - 12);
       }
     }
   }
@@ -1199,9 +1208,9 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
   function renderFrame() {
     rafId = 0;
     if (disposed || contextLost || document.hidden || !inViewport) return;
-    scheduleRAF();
     const dt = Math.min(clock.getDelta(), 0.08);
-    const elapsed = clock.elapsedTime;
+    const input = cameraChanged;
+    cameraChanged = false;
 
     if (tour && !tour.paused && !tween) followTour(dt);
     if (tween && !tour?.paused) {
@@ -1223,9 +1232,12 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     tmpVec.copy(target);
     target.x = clamp(target.x, -WORLD_W / 2, WORLD_W / 2);
     target.z = clamp(target.z, -WORLD_D / 2, WORLD_D / 2);
+    let following = false;
     if (!tour && !tween && distance < 6) {
       const follow = 1 - THREE.MathUtils.smoothstep(distance, 3, 6);
-      target.y += (ground(target.x, target.z) - target.y) * follow * Math.min(1, dt * 10);
+      const delta = (ground(target.x, target.z) - target.y) * follow;
+      following = Math.abs(delta) > 1e-6;
+      if (following) target.y += delta * Math.min(1, dt * 10);
     }
     camera.position.add(target).sub(tmpVec);
     controls.update();
@@ -1234,28 +1246,32 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
       tiles.setOrbit(true);
     }
     const changed = tiles.update(camera, target, distance, dt, cloudMode, contourGroup.visible, interacting);
+    // A gesture, a flight or consecutive keyboard rotations may reuse the
+    // lighter index. Always schedule the final full-resolution frame.
+    const fast = input || interacting || moving === 'true';
+    if (fast || following || changed || tiles.needsFrame) scheduleRAF();
     if (tiles.waitingForCoverage) return;
+    if (fast !== simplified) {
+      simplified = fast;
+      if (routeIndex) tiles.setMotion(fast);
+      redraw = true;
+    }
+    if (!routeIndex) orbitMesh(base,fast && !tiles.hasDetails);
     const scale = Math.min(1, distance / 19);
     if (changed || Math.abs(scale - lastScale) > 0.0001) {
       updateLayers(scale);
       redraw = true;
     }
-    // Keep the overview animation, but don't submit millions of triangles
-    // just to pulse a marker in a stationary close-up. Streaming continues.
-    const close = routeIndex && distance < 6.2;
-    if (close && !redraw && !renderer.shadowMap.needsUpdate) return;
+    if (!redraw && !renderer.shadowMap.needsUpdate) return;
     redraw = false;
-    const activeEntry = stationEntries.find((e) => e.st.stationNo === currentStationNo);
-    if (activeEntry) {
-      activeEntry.activeRing.scale.setScalar(close || reducedMotion.matches ? 1 : 1 + 0.16 * Math.sin(elapsed * 4.2));
-    }
 
     // Change the drawing buffer only when a replacement frame can be drawn.
     // DOM labels, touch coordinates and the satellite textures stay unchanged.
-    const ratio = rotating ? Math.min(1, pixelRatio) : pixelRatio;
+    const ratio = fast ? Math.min(1, pixelRatio) : pixelRatio;
     if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
     renderer.render(scene, camera);
-    if (routeIndex && (changed || container.dataset.orbit !== String(rotating))) {
+    if (routeIndex && (changed || container.dataset.orbit !== String(rotating) || container.dataset.motion !== String(fast))) {
+      container.dataset.motion = String(fast);
       container.dataset.orbit = String(rotating);
       container.dataset.triangles = String(renderer.info.render.triangles);
     }
@@ -1331,12 +1347,12 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
       controls.touches.ONE = on ? THREE.TOUCH.ROTATE : THREE.TOUCH.PAN;
     },
     setContours(visible) {
-      redraw = true;
+      invalidate();
       contourGroup.visible = Boolean(visible);
       return contourGroup.visible;
     },
     toggleContours() {
-      redraw = true;
+      invalidate();
       contourGroup.visible = !contourGroup.visible;
       return contourGroup.visible;
     },
@@ -1344,6 +1360,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     destroy() {
       disposed = true;
       tiles.dispose();
+      if (!routeIndex) base.orbit?.dispose();
       slider.removeEventListener('input', updateRelief);
       quality.removeEventListener('change', updateQuality);
       detailBtn.removeEventListener('click', toggleDetail);

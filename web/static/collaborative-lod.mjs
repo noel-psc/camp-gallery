@@ -1,10 +1,76 @@
 import { across, down } from './collaborative-grid.mjs?v=3';
 import { WORLD_W, WORLD_D, HEIGHT_SCALE, sampleHypsometricRGB, sampleFloatGrid } from './collaborative-terrain.mjs?v=4';
-import { coverPatch } from './collaborative-detail.mjs?v=8';
+import { coverPatch } from './collaborative-detail.mjs?v=9';
 import { BufferAttribute, BufferGeometry, Color } from './vendor/three.module.min.mjs';
 
 const world = { level:0, c0:0, r0:0, c1:across, r1:down };
 const tint = new Color();
+
+// Lighting belongs to the complete survey. The index used for drawing can
+// temporarily have whole quadrants cut out, including during a seam update.
+function gridNormals(geometry, cols, rows, rim = cols) {
+  const { position, normal } = geometry.attributes;
+  const p = position.array;
+  let nx, ny, nz;
+  function face(i, a, b) {
+    const ax = p[a]-p[i], ay = p[a+1]-p[i+1], az = p[a+2]-p[i+2];
+    const bx = p[b]-p[i], by = p[b+1]-p[i+1], bz = p[b+2]-p[i+2];
+    nx += ay*bz-az*by;
+    ny += az*bx-ax*bz;
+    nz += ax*by-ay*bx;
+  }
+  // Sum the incident faces in PlaneGeometry winding, including the two
+  // diagonal neighbours. Stitching affects only the rim and one extra ring.
+  const stride = cols*3;
+  for (let y=0;y<rows;y++) {
+    const skipInterior = y>=rim && y<rows-rim && 2*rim<cols;
+    for (let x=0;x<cols;x++) {
+      if (skipInterior && x===rim) x=cols-rim;
+      const v = y*cols+x, i = 3*v;
+      nx = ny = nz = 0;
+      if (x && y) face(i,i-stride,i-3);
+      if (x && y<rows-1) {
+        face(i,i-3,i+stride-3);
+        face(i,i+stride-3,i+stride);
+      }
+      if (x<cols-1 && y<rows-1) face(i,i+stride,i+3);
+      if (x<cols-1 && y) {
+        face(i,i+3,i-stride+3);
+        face(i,i-stride+3,i-stride);
+      }
+      const inv = 1/Math.sqrt(nx*nx+ny*ny+nz*nz);
+      normal.setXYZ(v,nx*inv,ny*inv,nz*inv);
+    }
+  }
+  normal.needsUpdate = true;
+}
+
+// Fill the GPU buffers directly, without a temporary flat plane and JS arrays.
+export function terrainGrid(cols, rows, heights, b = world) {
+  const geometry = new BufferGeometry();
+  const position = new BufferAttribute(new Float32Array(3*cols*rows),3);
+  const uv = new BufferAttribute(new Float32Array(2*cols*rows),2);
+  const Index = cols*rows < 65536 ? Uint16Array : Uint32Array;
+  const index = new Index(6*(cols-1)*(rows-1));
+  let k = 0;
+  for (let y=0;y<rows;y++) {
+    const v = (b.r0+y/(rows-1)*(b.r1-b.r0))/down;
+    for (let x=0;x<cols;x++) {
+      const i = y*cols+x, u = (b.c0+x/(cols-1)*(b.c1-b.c0))/across;
+      position.setXYZ(i,(u-.5)*WORLD_W,(.5-v)*WORLD_D,heights[i]);
+      uv.setXY(i,u,1-v);
+      if (x===cols-1 || y===rows-1) continue;
+      index[k++]=i; index[k++]=i+cols; index[k++]=i+1;
+      index[k++]=i+cols; index[k++]=i+cols+1; index[k++]=i+1;
+    }
+  }
+  geometry.setIndex(new BufferAttribute(index,1));
+  geometry.setAttribute('position',position);
+  geometry.setAttribute('uv',uv);
+  geometry.setAttribute('normal',new BufferAttribute(new Float32Array(3*cols*rows),3));
+  gridNormals(geometry,cols,rows);
+  return geometry;
+}
 
 // Only the triangle list changes during orbit. Share positions, normals and
 // UVs; never build a second elevation field or change the imagery survey.
@@ -150,8 +216,10 @@ function stitch(tile, adjacent) {
     position.setXYZ(i,(c/across-.5)*WORLD_W,(.5-r/down)*WORLD_D,h);
     uv.setXY(i,c/across,1-r/down);
     edge.setX(i,weight);
-    sampleHypsometricRGB((h-.14)/HEIGHT_SCALE,true,tint);
-    tint.toArray(color.array,3*i);
+    if (color) {
+      sampleHypsometricRGB((h-.14)/HEIGHT_SCALE,true,tint);
+      tint.toArray(color.array,3*i);
+    }
   }
   for (let y=0;y<=n;y++) {
     if (y<band || y>n-band) {
@@ -160,8 +228,9 @@ function stitch(tile, adjacent) {
       for (let x=0;x<band;x++) { post(x,y); post(n-x,y); }
     }
   }
-  for (const attr of [position,uv,color,edge]) attr.needsUpdate = true;
-  geometry.computeVertexNormals();
+  for (const attr of [position,uv,edge]) attr.needsUpdate = true;
+  if (color) color.needsUpdate = true;
+  gridNormals(geometry,b.samples,b.samples,band+1);
   geometry.boundingSphere = null;
 }
 

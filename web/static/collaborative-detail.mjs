@@ -224,7 +224,7 @@ export function streamTerrain(stations, base, surface, stage, status) {
   const projection = new THREE.Matrix4();
   const loader = new THREE.TextureLoader();
   const remote = (st, ext) => stage.dataset.ossTiles === '1' ? `/collaborative-tiles/${st.stationNo}.${ext}` : null;
-  let dirty = false;
+  let dirty = false, animating = false;
 
   function release(bounds, slot) {
     active.delete(bounds);
@@ -273,6 +273,8 @@ export function streamTerrain(stations, base, surface, stage, status) {
       allowDetail = value !== 0;
       if (!allowDetail) for (const [b, slot] of active) release(b,slot);
     },
+    get hasDetails() { return active.size !== 0; },
+    get needsFrame() { return animating; },
     update(camera, focus, distance, dt, cloud, contours) {
       if (allowDetail && distance < 5) {
         camera.updateMatrixWorld();
@@ -282,6 +284,7 @@ export function streamTerrain(stations, base, surface, stage, status) {
           if (!active.has(b) && frustum.intersectsBox(b.box)) load(b);
         }
       }
+      animating = false;
       let best, nearest = Infinity;
       const target = 1 - smooth(distance, 1.6, 4.8);
       for (const [b, slot] of active) {
@@ -289,13 +292,18 @@ export function streamTerrain(stations, base, surface, stage, status) {
         slot.absent = visible ? 0 : (slot.absent || 0) + dt;
         const next = THREE.MathUtils.clamp(visible ? target : 0, slot.amount - dt * 3, slot.amount + dt * 3);
         if (slot.absent > 0.65) { release(b, slot); continue; }
+        if (!visible || (!slot.tile && !slot.failed)) animating = true;
         if (visible) {
           const dist = b.box.distanceToPoint(focus);
           if (dist < nearest) { best = slot; nearest = dist; }
         }
         if (!slot.tile) continue;
         if (cloud && visible && !slot.photo) loadPhoto(b, slot);
-        if (slot.photo === 'ready') slot.fade = Math.min(1, slot.fade + dt * 3);
+        if (slot.photo === 'ready' && slot.fade < 1) {
+          slot.fade = Math.min(1, slot.fade + dt * 3);
+          if (cloud) dirty = true;
+        }
+        if (slot.photo === 'loading' || (cloud && slot.photo === 'ready' && slot.fade < 1) || next !== target) animating = true;
         if (slot.amount !== next) dirty = true;
         slot.amount = next;
         slot.tile.update(next, slot.fade, cloud, contours);
