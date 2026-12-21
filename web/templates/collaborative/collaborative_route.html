@@ -36,7 +36,8 @@
       <div class="route-layers" data-route-terrain hidden inert>
         <div role="group" aria-label="地图底图">
           <button type="button" id="collaborative-mode-cloud" class="is-active" aria-pressed="true" title="云图：Sentinel-2 卫星影像">云图</button>
-          <button type="button" id="collaborative-mode-model" aria-pressed="false" title="模型图：按海拔分层设色">模型图</button>
+          <button type="button" id="collaborative-mode-model" aria-pressed="false" title="查看山脊和河谷的立体起伏">模型图</button>
+          <button type="button" id="collaborative-mode-bands" aria-pressed="false" aria-controls="route-elevation-key" title="分层设色地形图">分层设色</button>
         </div>
         <button type="button" id="collaborative-zoom-reset" title="重置视角、地形起伏和精度">重置</button>
       </div>
@@ -103,6 +104,10 @@
           <svg class="collaborative-route-arrows" aria-hidden="true"><path/><path class="collaborative-tour-head" d="M12 0L-10 -9L-6 0L-10 9Z" visibility="hidden"/></svg>
         </div>
       </div>
+      <figure id="route-elevation-key" hidden>
+        <figcaption>海拔（米）</figcaption>
+        <div class="route-elevation-scale"></div>
+      </figure>
     </div>
     {{end}}
     <div id="route-current"></div>

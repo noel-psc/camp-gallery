@@ -105,6 +105,29 @@ def check_lighting(page, share):
         expect(legend).to_be_hidden()
         expect(stage).to_have_attribute('data-relief', '3')
         expect(stage.locator('.collaborative-3d-label:visible')).to_have_count(10)
+        bands = page.get_by_role('button', name='分层设色', exact=True)
+        key = page.locator('#route-elevation-key')
+        expect(key).to_be_hidden()
+        overview = view(page)
+        bands.click()
+        expect(bands).to_have_attribute('aria-pressed', 'true')
+        expect(key).to_be_visible()
+        assert view(page) == overview
+        ticks = key.locator('small')
+        assert ticks.evaluate_all('''els => els.every((el, i) => !i ||
+            els[i-1].getBoundingClientRect().right < el.getBoundingClientRect().left)''')
+        # A working legend can hide a blank shader or a layer still showing the photograph.
+        from PIL import ImageColor
+        colors = key.locator('.route-elevation-scale > span').evaluate_all(
+            'els => els.map(el => getComputedStyle(el).backgroundColor)')
+        image = Image.open(BytesIO(stage.locator('canvas').screenshot())).convert('RGB')
+        samples = image.resize((160, 110), Image.Resampling.NEAREST).getdata()
+        def visible_band(color):
+            r, g, b = ImageColor.getrgb(color)
+            return sum(abs(x-r)+abs(y-g)+abs(z-b) < 18 for x, y, z in samples) > 25
+        assert sum(map(visible_band, colors)) >= 4, 'terrain does not match the elevation key'
+        page.click('#collaborative-mode-cloud')
+        expect(key).to_be_hidden()
         quality = page.locator('#collaborative-quality')
         expect(quality).to_have_value('auto')
         play = page.locator('#collaborative-play')
@@ -185,7 +208,13 @@ def check_lighting(page, share):
         page.click('#route-settings > summary')
         button.click()
         expect(legend).to_be_visible()
+        before = view(page)
+        bands.click()
+        expect(key).to_be_visible()
+        expect(button).to_have_attribute('aria-pressed', 'true')
+        assert abs(view(page)['distance'] - before['distance']) < .001
         page.click('#collaborative-mode-model')
+        expect(key).to_be_hidden()
         expect(stage).to_have_attribute('data-mode', 'model')
         expect(button).to_have_attribute('aria-pressed', 'true')
         button.click()
@@ -214,9 +243,14 @@ def check_lighting(page, share):
         expect(quality).to_have_value('auto')
         view(page)
         expect(stage.locator('.collaborative-3d-label:visible')).to_have_count(10)
+        bands.click()
         page.click('[aria-controls="collaborative-course"]')
+        expect(key).to_be_hidden()
         expect(page.locator('.collaborative-course-arrows path')).to_have_count(9)
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        page.click('[aria-controls="collaborative-sandbox"]')
+        expect(key).to_be_visible()
+        expect(bands).to_have_attribute('aria-pressed', 'true')
     if stage.get_attribute('data-route-index'):
         page.set_viewport_size({'width': 1360, 'height': 900})
         open_sandbox(page, share)

@@ -59,7 +59,7 @@ test('station patches match the overview at every edge and restore all triangles
     assert.equal(end.getX(0), position.getX(first));
     assert.equal(end.getY(0), position.getY(first));
     assert.equal(end.getZ(0), position.getZ(first));
-    tile.update(1, 1, false, true);
+    tile.update(1, 1, 'model', true);
     assert.ok(Math.abs(tile.heightAt(b.x, b.z) - (0.14 + tile.elevation * 11 * WORLD_W / 1331000)) < 0.05);
     assert.equal(tile.heightAt(b.x + 1, b.z), null);
     assert.ok(asset(`detail/${id}.webp`).subarray(8, 12).equals(Buffer.from('WEBP')));
@@ -206,6 +206,24 @@ test('normal failure preserves cloud and retries only the missing texture', asyn
   h.pending.normal.resolve();
   await Promise.resolve();
   assert.equal(h.state.normal, 'ready');
+});
+
+test('elevation bands remain selected across late textures and retries', async () => {
+  const h = textureHarness((await map).createTextureModes);
+  h.modes.select('bands');
+  assert.equal(h.state.mode, 'bands');
+  h.pending.normal.resolve();
+  h.pending.cloud.reject();
+  await Promise.resolve();
+  assert.equal(h.state.mode, 'bands');
+  h.modes.retry();
+  h.pending.cloud.resolve();
+  await Promise.resolve();
+  assert.deepEqual(h.state, { mode: 'bands', normal: 'ready', cloud: 'ready' });
+  h.modes.select('model');
+  assert.equal(h.state.mode, 'model');
+  h.modes.select('cloud');
+  assert.equal(h.state.mode, 'cloud');
 });
 
 test('cloud failure shows model; late retry never overrides manual model selection', async () => {

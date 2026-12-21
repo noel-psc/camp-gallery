@@ -1,10 +1,45 @@
 import * as THREE from './vendor/three.module.min.mjs';
 import terrainLegs from './collaborative-path.mjs?v=1';
 import { OrbitControls } from './vendor/OrbitControls.mjs';
-import { streamTerrain, reliefScale } from './collaborative-detail.mjs?v=11';
-import { clipTerrainRows, terrainGrid } from './collaborative-lod.mjs?v=10';
-import { streamPyramid } from './collaborative-pyramid.mjs?v=16';
-import { BBOX, WORLD_W, WORLD_D, clamp, parseDemBinary, resolveTerrain, sampleFloatGrid } from './collaborative-terrain.mjs?v=5';
+import { streamTerrain, reliefScale } from './collaborative-detail.mjs?v=12';
+import { clipTerrainRows, terrainGrid } from './collaborative-lod.mjs?v=11';
+import { streamPyramid } from './collaborative-pyramid.mjs?v=17';
+import { BBOX, WORLD_W, WORLD_D, HEIGHT_SCALE, clamp, parseDemBinary, resolveTerrain, sampleFloatGrid } from './collaborative-terrain.mjs?v=5';
+
+// Lower limits in metres. Keep the same key from the whole route to a single hillside.
+const ELEVATION_BANDS = [
+  [0, '#549c79'], [200, '#8dc375'], [500, '#c6d990'], [1000, '#f5e5a1'],
+  [1500, '#edc278'], [2000, '#dc985b'], [2500, '#bb7645'], [3000, '#875538'],
+];
+
+function elevationMaterial(contours) {
+  const mat = new THREE.MeshBasicMaterial({
+    toneMapped: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
+  });
+  mat.onBeforeCompile = shader => {
+    shader.uniforms.bandContours = contours;
+    shader.uniforms.bandColors = { value: ELEVATION_BANDS.map(([, color]) => new THREE.Color(color)) };
+    // Read the stitched, morphed height before the visual exaggeration of the scene.
+    shader.vertexShader = 'varying float metres; varying float shade;\n' + shader.vertexShader.replace(
+      '#include <morphtarget_vertex>', `#include <morphtarget_vertex>
+      metres = (transformed.z - 0.14) / ${HEIGHT_SCALE};
+      shade = 1.0 + 0.22 * dot(normal.xy, vec2(-0.707, 0.707));`);
+    shader.fragmentShader = `varying float metres; varying float shade;
+      uniform bool bandContours; uniform vec3 bandColors[${ELEVATION_BANDS.length}];\n` +
+      shader.fragmentShader.replace('#include <color_fragment>', `
+        float edge = clamp(0.5 * fwidth(metres), 0.01, 35.0);
+        vec3 band = bandColors[0];
+        ${ELEVATION_BANDS.slice(1).map(([min], i) =>
+          `band = mix(band, bandColors[${i+1}], smoothstep(-edge, edge, metres - ${min}.0));`).join('\n')}
+        diffuseColor.rgb = band * shade;
+        if (bandContours) {
+          float distanceToLine = abs(mod(metres + 125.0, 250.0) - 125.0);
+          diffuseColor.rgb *= mix(0.48, 1.0, smoothstep(0.0, edge * 2.5, distanceToLine));
+        }
+      `);
+  };
+  return mat;
+}
 
 // WGS84 locality references, not historic building or crossing coordinates.
 // See docs/COLLABORATIVE_ROUTE.md. Keys are activity IDs, not chronology.
@@ -312,7 +347,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     return sampleFloatGrid(heightGrid, cols, rows, cf, rf);
   };
 
-  // High-resolution continuous 3D topographic relief surface with dual materials.
+  // All three layers share the same terrain geometry.
   const terrainGeo = trackGeo(terrainGrid(cols, rows, heightGrid));
   terrainGeo.setAttribute('color', new THREE.BufferAttribute(colorArray, 3));
 
@@ -357,6 +392,8 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     polygonOffsetUnits: 1,
   }));
 
+  const contours = { value: false };
+  const bandsMat = trackMat(elevationMaterial(contours));
   const terrainMesh = new THREE.Mesh(terrainGeo, reliefMat);
   terrainMesh.rotation.x = -Math.PI / 2;
   terrainMesh.castShadow = true;
@@ -748,10 +785,10 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
   const output = document.getElementById('collaborative-relief-value');
   const detailBtn = document.getElementById('collaborative-detail');
   const detailStatus = document.getElementById('collaborative-detail-status');
-  const base = { cols, rows, geometry:terrainGeo, mesh:terrainMesh, heights:heightGrid, reliefMat, satMat };
+  const base = { cols, rows, geometry:terrainGeo, mesh:terrainMesh, heights:heightGrid, reliefMat, satMat, bandsMat };
   const tiles = routeIndex ? streamPyramid(routeIndex,base,surface,container,detailStatus,isTouchDevice(),scheduleRAF)
     : streamTerrain(stations,base,surface,container,detailStatus);
-  let cloudMode = false;
+  let layer = 'model';
   const quality = document.getElementById('collaborative-quality');
   for (const [id, tier] of tiles.levels.entries()) {
     quality.add(new Option(`${tier.name} · 影像 ${tier.image} 米 / 高程 ${tier.elevation} 米`, String(id)));
@@ -785,7 +822,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
       entry.worldPos.y = y + size * 0.60 * (0.28 + 0.65 * entry.heightScale);
     }
     for (const decal of adaptiveDecals) decal.mat.opacity = THREE.MathUtils.smoothstep(scale, 0.25, 0.7);
-    riverGroup.visible = !cloudMode && scale >= 0.25;
+    riverGroup.visible = layer !== 'cloud' && scale >= 0.25;
     // The shadow camera covers the tabletop, not individual close-up tiles.
     if (!routeIndex || scale >= 0.25) renderer.shadowMap.needsUpdate = true;
 
@@ -851,11 +888,20 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
   detailBtn.disabled = false;
   detailBtn.addEventListener('click', toggleDetail);
 
-  function applySatelliteTheme(on) {
-    cloudMode = on;
-    lastScale = 0;
+  function setContours(visible) {
+    contours.value = Boolean(visible);
+    // The band shader draws its own isolines at every resolution.
+    contourGroup.visible = contours.value && layer !== 'bands';
     invalidate();
-    terrainMesh.material = on ? satMat : reliefMat;
+    return contours.value;
+  }
+
+  function setLayer(mode) {
+    const on = mode === 'cloud';
+    layer = mode;
+    lastScale = 0;
+    setContours(contours.value);
+    terrainMesh.material = on ? satMat : mode === 'bands' ? bandsMat : reliefMat;
     riverGroup.visible = !on;
 
     if (on) {
@@ -1290,7 +1336,7 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
       rotating = true;
       tiles.setOrbit(true);
     }
-    const changed = tiles.update(camera, target, distance, dt, cloudMode, contourGroup.visible, interacting);
+    const changed = tiles.update(camera, target, distance, dt, layer, contourGroup.visible, interacting);
     if (moving === 'true' || following || changed || tiles.needsFrame) scheduleRAF();
     if (tiles.waitingForCoverage) return;
     const scale = Math.min(1, distance / 19);
@@ -1378,17 +1424,9 @@ function mountThreeScene({ container, geojson, dem, terrain, stations, activeSta
     setTouchOrbit(on) {
       controls.touches.ONE = on ? THREE.TOUCH.ROTATE : THREE.TOUCH.PAN;
     },
-    setContours(visible) {
-      invalidate();
-      contourGroup.visible = Boolean(visible);
-      return contourGroup.visible;
-    },
-    toggleContours() {
-      invalidate();
-      contourGroup.visible = !contourGroup.visible;
-      return contourGroup.visible;
-    },
-    setSatellite: applySatelliteTheme,
+    setContours,
+    toggleContours() { return setContours(!contours.value); },
+    setLayer,
     destroy() {
       disposed = true;
       tiles.dispose();
@@ -1433,7 +1471,7 @@ export function createTextureModes(load, render) {
   const state = { cloud: 'idle', normal: 'idle' };
   let requested = 'cloud';
   function sync() {
-    const mode = requested === 'cloud' && state.cloud === 'ready' ? 'cloud' : 'model';
+    const mode = requested === 'cloud' && state.cloud !== 'ready' ? 'model' : requested;
     render({ ...state, mode });
   }
   async function request(kind) {
@@ -1473,8 +1511,17 @@ async function initRoute3DMap() {
 
   const statusEl = document.getElementById('collaborative-map-status');
   const hintEl = document.getElementById('collaborative-map-hint');
-  const cloudBtn = document.getElementById('collaborative-mode-cloud');
-  const modelBtn = document.getElementById('collaborative-mode-model');
+  const layerButtons = ['cloud', 'model', 'bands'].map(mode => [mode, document.getElementById(`collaborative-mode-${mode}`)]);
+  const key = document.getElementById('route-elevation-key');
+  const scale = key.querySelector('.route-elevation-scale');
+  for (const [min, color] of ELEVATION_BANDS) {
+    const swatch = document.createElement('span');
+    swatch.style.backgroundColor = color;
+    const tick = document.createElement('small');
+    tick.textContent = String(min);
+    swatch.append(tick);
+    scale.append(swatch);
+  }
   const retryBtn = document.getElementById('collaborative-texture-retry');
   const textureStatus = document.getElementById('collaborative-texture-status');
   const contourBtn = document.getElementById('collaborative-toggle-contours');
@@ -1506,10 +1553,10 @@ async function initRoute3DMap() {
     else if (early) early.state = state;
   });
   function showTextures({ cloud, normal, mode }) {
-    if (stage.dataset.mode !== mode) controller.setSatellite(mode === 'cloud');
+    if (stage.dataset.mode !== mode) controller.setLayer(mode);
     Object.assign(stage.dataset, { cloud, normal, mode });
-    syncToggleBtn(cloudBtn, mode === 'cloud');
-    syncToggleBtn(modelBtn, mode === 'model');
+    for (const [name, button] of layerButtons) syncToggleBtn(button, mode === name);
+    key.hidden = mode !== 'bands';
     const notes = [];
     if (cloud === 'loading') notes.push('正在加载云图');
     if (cloud === 'failed') notes.push('云图加载失败');
@@ -1551,8 +1598,7 @@ async function initRoute3DMap() {
   document.getElementById('collaborative-zoom-out')?.addEventListener('click', () => controller?.zoomBy?.(1.18));
   document.getElementById('collaborative-zoom-reset')?.addEventListener('click', () => controller?.reset?.());
 
-  cloudBtn.addEventListener('click', () => textures.select('cloud'));
-  modelBtn.addEventListener('click', () => textures.select('model'));
+  for (const [name, button] of layerButtons) button.addEventListener('click', () => textures.select(name));
   retryBtn.addEventListener('click', textures.retry);
   contourBtn?.addEventListener('click', () => window.CollaborativeMap3D.toggleContours());
 

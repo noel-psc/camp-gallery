@@ -156,9 +156,9 @@ test('switching the overview texture keeps the settled terrain without rebuildin
   const stage = {dataset:{}};
   const stream = streamPyramid(ids,{mesh:{visible:true}},new Group(),stage,{},true);
   view(24,true);
-  for (const cloud of [true,false,true]) {
+  for (const mode of ['cloud','bands','model','bands','cloud']) {
     for (let frame=0;frame<6;frame++) {
-      assert.equal(stream.update(camera,focus,24,.06,cloud,false),false);
+      assert.equal(stream.update(camera,focus,24,.06,mode,false),false);
     }
     assert.equal(stage.dataset.levels,'0');
     assert.equal(stream.needsFrame,false);
@@ -194,7 +194,7 @@ test('dragging beyond the resident survey keeps the last complete terrain until 
     base.reliefMat.dispose();
   });
   const tick = async dragging => {
-    stream.update(camera,focus,1,.06,false,false,dragging);
+    stream.update(camera,focus,1,.06,'model',false,dragging);
     await new Promise(resolve => setImmediate(resolve));
   };
   view(1,true);
@@ -246,7 +246,7 @@ test('a slow or failed edge does not hold the focal DEM hostage', async t => {
   view(.16,false);
   async function advance() {
     for(let j=0;j<18;j++) {
-      stream.update(camera,focus,.16,.06,false,false);
+      stream.update(camera,focus,.16,.06,'model',false);
       await new Promise(resolve=>setImmediate(resolve));
     }
   }
@@ -289,7 +289,7 @@ test('turning through uncovered terrain keeps drawing the resident survey withou
   };
   t.after(()=>{globalThis.fetch=old;stream.dispose();geometry.dispose();base.mesh.material.dispose();base.reliefMat.dispose()});
   async function tick(held) {
-    stream.update(camera,focus,.16,.06,false,false,held);
+    stream.update(camera,focus,.16,.06,'model',false,held);
     await new Promise(resolve=>setImmediate(resolve));
   }
   view(.16,true,0,0,.12);
@@ -375,7 +375,7 @@ test('zooming out restores lit terrain even if the parent was stitched under a f
   const parent = tile('2/66/49'), child = tile('3/132/98');
   const shown = new Map([[parent.bounds.id,parent],[child.bounds.id,child]]);
   assemble(shown,base,true);
-  parent.update(false,false);
+  parent.update('model',false);
   assert.equal(parent.mesh.geometry.attributes.color.count,parent.heights.length);
   shown.delete(child.bounds.id);
   assemble(shown,base,true);

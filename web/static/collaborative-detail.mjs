@@ -174,9 +174,10 @@ export function makeDetail(buffer, bounds, base) {
       const peak = sampleFloatGrid(high, nx + 1, ny + 1, c * subdivisions, r * subdivisions);
       return y + mesh.morphTargetInfluences[0] * (peak - y);
     },
-    update(amount, photoAmount, cloud, contours) {
+    update(amount, photoAmount, mode, contours) {
+      const cloud = mode === 'cloud';
       mesh.morphTargetInfluences[0] = amount;
-      mesh.material = cloud ? photo || satMat : reliefMat;
+      mesh.material = cloud ? photo || satMat : mode === 'bands' ? base.bandsMat : reliefMat;
       blend.value = amount * photoAmount;
       for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
@@ -274,7 +275,8 @@ export function streamTerrain(stations, base, surface, stage, status) {
       if (!allowDetail) for (const [b, slot] of active) release(b,slot);
     },
     get needsFrame() { return animating; },
-    update(camera, focus, distance, dt, cloud, contours) {
+    update(camera, focus, distance, dt, mode, contours) {
+      const cloud = mode === 'cloud';
       if (allowDetail && distance < 5) {
         camera.updateMatrixWorld();
         projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
@@ -305,7 +307,7 @@ export function streamTerrain(stations, base, surface, stage, status) {
         if (slot.photo === 'loading' || (cloud && slot.photo === 'ready' && slot.fade < 1) || next !== target) animating = true;
         if (slot.amount !== next) dirty = true;
         slot.amount = next;
-        slot.tile.update(next, slot.fade, cloud, contours);
+        slot.tile.update(next, slot.fade, mode, contours);
       }
       const state = !best ? 'overview' : best.failed ? 'failed' : !best.tile ? 'loading' : String(best.tile.bounds.st.stationNo);
       if (stage.dataset.detail !== state) stage.dataset.detail = state;

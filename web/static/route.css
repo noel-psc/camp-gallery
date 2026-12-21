@@ -76,7 +76,25 @@
 :is(.route-toolbar, .route-instruments) :is(button:enabled, summary):active { box-shadow: inset 0 0 0 2px currentColor; }
 .collaborative-map-choice, .route-layers [role="group"] { gap: 0; white-space: nowrap; }
 :is(.collaborative-map-choice, .route-layers [role="group"]) > :first-child { border-radius: 8px 0 0 8px; }
-:is(.collaborative-map-choice, .route-layers [role="group"]) > :last-child { border-radius: 0 8px 8px 0; margin-left: -1px; }
+.route-layers [role="group"] > button:not(:first-child) { border-radius: 0; margin-left: -1px; }
+:is(.collaborative-map-choice, .route-layers [role="group"]) > button:last-child { border-radius: 0 8px 8px 0; margin-left: -1px; }
+.route-layers [aria-pressed="true"] { position: relative; z-index: 1; }
+#route-elevation-key {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 12px 0 4px;
+  font-size: 14px;
+  line-height: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.route-elevation-scale { display: flex; flex: 1; padding-bottom: 21px; }
+.route-elevation-scale > span { flex: 1; height: 16px; position: relative; }
+.route-elevation-scale > span:first-child { border-radius: 4px 0 0 4px; }
+.route-elevation-scale > span:last-child { border-radius: 0 4px 4px 0; }
+.route-elevation-scale small { position: absolute; top: 20px; left: 0; font-size: inherit; }
+.route-elevation-scale > span + span small { transform: translateX(-50%); }
 :is(.collaborative-map-choice, .route-layers) :focus-visible { position: relative; z-index: 1; }
 #collaborative-course-zoom { margin-left: auto; }
 /* Include the space between the station name, group and pin in the hit area. */
@@ -273,6 +291,9 @@
   .route-work img { width: 88px; height: 72px; }
   .route-heading .course-intro { font-size: 15px; line-height: 1.55; }
   .route-toolbar, .route-layers, .collaborative-zoom-controls, .route-actions { gap: 4px; }
+  .route-layers { width: 100%; justify-content: space-between; }
+  #route-elevation-key { display: block; font-size: 13px; }
+  #route-elevation-key figcaption { margin-bottom: 5px; }
   .route-toolbar button, .route-actions button, .collaborative-map-choice a { font-size: 14px; padding-inline: 7px; }
   .route-actions { align-items: flex-start; }
   #collaborative-leg { order: 1; flex-basis: 100%; }
