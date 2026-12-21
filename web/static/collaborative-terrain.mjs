@@ -1,9 +1,6 @@
 import * as THREE from './vendor/three.module.min.mjs';
 
-const BBOX = { lonMin: 102.2, lonMax: 116.8, latMin: 30.8, latMax: 39.2 };
-const COS_MID_LAT = Math.cos((35.0 * Math.PI) / 180);
-const WORLD_W = 24.0;
-const WORLD_D = WORLD_W * ((BBOX.latMax - BBOX.latMin) / ((BBOX.lonMax - BBOX.lonMin) * COS_MID_LAT));
+import { BBOX, WORLD_W, WORLD_D, METRES_ACROSS, clamp, sampleFloatGrid } from './collaborative-grid.mjs?v=5';
 
 const HYPSOMETRIC_STOPS = [
   { elev: 0, rgb: [0xe3, 0xe8, 0xd8] },
@@ -21,13 +18,8 @@ const CONTOUR_LEVELS = [
   2250, 2500, 2750, 3000, 3250, 3500, 3750, 4000,
 ];
 
-function clamp(v, lo, hi) {
-  return Math.max(lo, Math.min(hi, v));
-}
-
 // Match the map's east-west scale at the central latitude. A linear exaggeration
 // keeps the same slope response in valleys and on high plateaus.
-const METRES_ACROSS = (BBOX.lonMax - BBOX.lonMin) * 111320 * COS_MID_LAT;
 const HEIGHT_SCALE = 11 * WORLD_W / METRES_ACROSS;
 
 function reliefHeights({ cols, rows, grid }, scale = HEIGHT_SCALE) {
@@ -126,37 +118,6 @@ function isInsideCore(lon, lat, corePolys) {
     if (!inHole) return true;
   }
   return false;
-}
-
-function parseDemBinary(buf) {
-  if (!buf || buf.byteLength < 8) throw new Error('DEM 数据不完整');
-  const view = new DataView(buf);
-  const cols = view.getUint16(0, true);
-  const rows = view.getUint16(2, true);
-  const minElev = view.getUint16(4, true);
-  const maxElev = view.getUint16(6, true);
-  if (cols < 2 || rows < 2 || buf.byteLength < 8 + cols * rows * 2) {
-    throw new Error('DEM 网格尺寸异常');
-  }
-  const grid = new Uint16Array(buf, 8, cols * rows);
-  return { cols, rows, minElev, maxElev, grid };
-}
-
-function sampleFloatGrid(arr, cols, rows, colF, rowF) {
-  const cf = clamp(colF, 0, cols - 1.0001);
-  const rf = clamp(rowF, 0, rows - 1.0001);
-  const c0 = Math.floor(cf);
-  const r0 = Math.floor(rf);
-  const c1 = Math.min(cols - 1, c0 + 1);
-  const r1 = Math.min(rows - 1, r0 + 1);
-  const fc = cf - c0;
-  const fr = rf - r0;
-  return (
-    arr[r0 * cols + c0] * (1 - fc) * (1 - fr)
-    + arr[r0 * cols + c1] * fc * (1 - fr)
-    + arr[r1 * cols + c0] * (1 - fc) * fr
-    + arr[r1 * cols + c1] * fc * fr
-  );
 }
 
 function buildContours(dem, heightGrid, depth = WORLD_D, width = WORLD_W) {
@@ -319,7 +280,7 @@ export function computeTerrain(dem, features) {
   return { heightGrid, colorArray: terrainColors(dem.grid, coreMask(dem, features)), ...buildContours(dem, heightGrid) };
 }
 
-export { BBOX, WORLD_W, WORLD_D, HEIGHT_SCALE, clamp, parseDemBinary, sampleFloatGrid, reliefHeights, sampleHypsometricRGB };
+export { HEIGHT_SCALE, reliefHeights, sampleHypsometricRGB };
 
 // T3 stores the province mask and the expensive marching-squares contours.
 const MAGIC = 0x33544c48;

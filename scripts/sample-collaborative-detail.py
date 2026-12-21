@@ -24,7 +24,7 @@ tile = lru_cache(maxsize=24)(dem.tile)
 
 
 def stations():
-    source = (STATIC / 'collaborative-map-three.mjs').read_text(encoding='utf-8')
+    source = (STATIC / 'collaborative-grid.mjs').read_text(encoding='utf-8')
     block = source.split('const STATION_GEO = {', 1)[1].split('};', 1)[0]
     matches = re.findall(r'(\d+):\s*\{\s*lon:\s*([\d.]+),\s*lat:\s*([\d.]+)', block)
     if sorted(int(no) for no, _, _ in matches) != list(range(1, 11)):

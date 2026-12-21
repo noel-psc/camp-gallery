@@ -5,6 +5,7 @@ const { test } = require('node:test');
 
 const asset = name => readFileSync(join(__dirname, '../../web/static/vendor', name));
 const binary = name => Uint8Array.from(asset(name)).buffer;
+const survey = import('../../web/static/collaborative-grid.mjs');
 const terrain = import('../../web/static/collaborative-terrain.mjs');
 const map = import('../../web/static/collaborative-map-three.mjs');
 
@@ -23,7 +24,7 @@ test('tile fetch falls back on unavailable or corrupt remote data but not cancel
 test('station patches match the overview at every edge and restore all triangles when zooming out', async () => {
   const { makeDetail, patchBounds, coverPatch, reliefScale } = await import('../../web/static/collaborative-detail.mjs');
   const THREE = await import('../../web/static/vendor/three.module.min.mjs');
-  const { parseDemBinary, WORLD_W, WORLD_D } = await terrain;
+  const { parseDemBinary, WORLD_W, WORLD_D } = await survey;
   const { cols, rows } = parseDemBinary(binary('map-dem.bin'));
   const geometry = new THREE.PlaneGeometry(WORLD_W, WORLD_D, cols - 1, rows - 1);
   const { position } = geometry.attributes;
@@ -59,7 +60,7 @@ test('station patches match the overview at every edge and restore all triangles
     assert.equal(end.getX(0), position.getX(first));
     assert.equal(end.getY(0), position.getY(first));
     assert.equal(end.getZ(0), position.getZ(first));
-    tile.update(1, 1, 'model', true);
+    tile.update(1, 1, false, true);
     assert.ok(Math.abs(tile.heightAt(b.x, b.z) - (0.14 + tile.elevation * 11 * WORLD_W / 1331000)) < 0.05);
     assert.equal(tile.heightAt(b.x + 1, b.z), null);
     assert.ok(asset(`detail/${id}.webp`).subarray(8, 12).equals(Buffer.from('WEBP')));
@@ -75,7 +76,8 @@ test('station patches match the overview at every edge and restore all triangles
 });
 
 test('committed terrain matches offline generation and fallback at GPU precision', async () => {
-  const { parseDemBinary, encodeTerrain, decodeTerrain, resolveTerrain } = await terrain;
+  const { parseDemBinary } = await survey;
+  const { encodeTerrain, decodeTerrain, resolveTerrain } = await terrain;
   const dem = parseDemBinary(binary('map-dem.bin'));
   const { features } = JSON.parse(asset('map-region.geo.json'));
   const buf = binary('map-terrain.bin');
@@ -113,7 +115,8 @@ test('compact terrain restores core and non-core colours across partial mask wor
 });
 
 test('relief softens isolated peaks without flattening plateaus or changing measured elevations', async () => {
-  const { computeTerrain, WORLD_W } = await terrain;
+  const { WORLD_W } = await survey;
+  const { computeTerrain } = await terrain;
   const grid = new Uint16Array(25).fill(1000);
   const heights = () => computeTerrain({ cols: 5, rows: 5, grid }, []).heightGrid;
   const low = heights();
@@ -206,24 +209,6 @@ test('normal failure preserves cloud and retries only the missing texture', asyn
   h.pending.normal.resolve();
   await Promise.resolve();
   assert.equal(h.state.normal, 'ready');
-});
-
-test('elevation bands remain selected across late textures and retries', async () => {
-  const h = textureHarness((await map).createTextureModes);
-  h.modes.select('bands');
-  assert.equal(h.state.mode, 'bands');
-  h.pending.normal.resolve();
-  h.pending.cloud.reject();
-  await Promise.resolve();
-  assert.equal(h.state.mode, 'bands');
-  h.modes.retry();
-  h.pending.cloud.resolve();
-  await Promise.resolve();
-  assert.deepEqual(h.state, { mode: 'bands', normal: 'ready', cloud: 'ready' });
-  h.modes.select('model');
-  assert.equal(h.state.mode, 'model');
-  h.modes.select('cloud');
-  assert.equal(h.state.mode, 'cloud');
 });
 
 test('cloud failure shows model; late retry never overrides manual model selection', async () => {

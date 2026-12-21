@@ -1,5 +1,6 @@
 import * as THREE from './vendor/three.module.min.mjs';
-import { BBOX, WORLD_W, WORLD_D, parseDemBinary, stationTerrain, sampleFloatGrid } from './collaborative-terrain.mjs?v=5';
+import { BBOX, WORLD_W, WORLD_D, parseDemBinary, sampleFloatGrid } from './collaborative-grid.mjs?v=5';
+import { stationTerrain } from './collaborative-terrain.mjs?v=6';
 
 export function reliefScale(value) {
   return Math.max(1, Math.min(11, Number(value))) / 11;
@@ -174,10 +175,9 @@ export function makeDetail(buffer, bounds, base) {
       const peak = sampleFloatGrid(high, nx + 1, ny + 1, c * subdivisions, r * subdivisions);
       return y + mesh.morphTargetInfluences[0] * (peak - y);
     },
-    update(amount, photoAmount, mode, contours) {
-      const cloud = mode === 'cloud';
+    update(amount, photoAmount, cloud, contours) {
       mesh.morphTargetInfluences[0] = amount;
-      mesh.material = cloud ? photo || satMat : mode === 'bands' ? base.bandsMat : reliefMat;
+      mesh.material = cloud ? photo || satMat : reliefMat;
       blend.value = amount * photoAmount;
       for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
@@ -275,8 +275,7 @@ export function streamTerrain(stations, base, surface, stage, status) {
       if (!allowDetail) for (const [b, slot] of active) release(b,slot);
     },
     get needsFrame() { return animating; },
-    update(camera, focus, distance, dt, mode, contours) {
-      const cloud = mode === 'cloud';
+    update(camera, focus, distance, dt, cloud, contours) {
       if (allowDetail && distance < 5) {
         camera.updateMatrixWorld();
         projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
@@ -307,7 +306,7 @@ export function streamTerrain(stations, base, surface, stage, status) {
         if (slot.photo === 'loading' || (cloud && slot.photo === 'ready' && slot.fade < 1) || next !== target) animating = true;
         if (slot.amount !== next) dirty = true;
         slot.amount = next;
-        slot.tile.update(next, slot.fade, mode, contours);
+        slot.tile.update(next, slot.fade, cloud, contours);
       }
       const state = !best ? 'overview' : best.failed ? 'failed' : !best.tile ? 'loading' : String(best.tile.bounds.st.stationNo);
       if (stage.dataset.detail !== state) stage.dataset.detail = state;

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 
@@ -9,7 +9,8 @@ type Station = {
   mapX?: number; mapY?: number; detailDem?: string; detailPhoto?: string;
 };
 type Route = { active: number; share: string; stations: Station[] };
-type View = 'sandbox' | 'course' | 'fallback';
+type View = 'sandbox' | 'bands' | 'course';
+type FlatMap = { select(no: number): void };
 type Selection = { active: number; choose: (no: number) => void };
 
 declare global {
@@ -28,11 +29,14 @@ const scroll = course.querySelector<HTMLElement>('.collaborative-course-scroll')
 const pins = course.querySelector<SVGGElement>('#route-pins')!;
 const sandbox = document.getElementById('collaborative-sandbox');
 const terrain = document.querySelectorAll<HTMLElement>('[data-route-terrain]');
+const elevation = document.getElementById('collaborative-elevation');
+const caption = document.querySelector<HTMLElement>('.collaborative-map-caption');
 const feedback = document.getElementById('route-feedback');
 
 // The renderer owns the canvas, floating labels, tour and terrain controls. It reads
 // the strip once at startup. Renderer selections must not restart the camera or tour.
-function useTerrain(onSelect: (no: number) => void, setView: (view: View) => void) {
+function useTerrain(onSelect: (no: number) => void, setView: React.Dispatch<React.SetStateAction<View>>) {
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     if (!sandbox) return;
     const stage = document.getElementById('collaborative-map-stage')!;
@@ -42,10 +46,11 @@ function useTerrain(onSelect: (no: number) => void, setView: (view: View) => voi
       if (window.__collaborativeOnStationSelect !== onSelect) return;
       viewport.classList.add('is-failed');
       const status = document.getElementById('collaborative-map-status')!;
-      status.textContent = '三维沙盘加载失败，可在十站路线中继续选站。';
+      status.textContent = '三维沙盘加载失败，可查看分层设色或十站路线。';
       status.classList.add('is-error');
       status.hidden = false;
-      setView('fallback');
+      setFailed(true);
+      setView(view => view === 'sandbox' ? 'course' : view);
     }
     import(stage.dataset.moduleUrl!).then(() => {
       // WebGL and terrain download failures are handled inside the module.
@@ -54,6 +59,44 @@ function useTerrain(onSelect: (no: number) => void, setView: (view: View) => voi
     }, fallback);
     return () => { delete window.__collaborativeOnStationSelect; };
   }, [onSelect, setView]);
+  return failed;
+}
+
+function useElevation(visible: boolean, active: number, choose: (no: number) => void) {
+  const map = useRef<FlatMap | null>(null);
+  const selected = useRef(active);
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    if (!visible || !elevation || map.current) return;
+    const el = elevation;
+    const controller = new AbortController();
+    const status = el.querySelector<HTMLElement>('[role=status]')!;
+    const button = el.querySelector<HTMLButtonElement>('[data-retry]')!;
+    status.hidden = false;
+    status.textContent = '正在加载分层设色地图…';
+    button.hidden = true;
+    button.onclick = () => setRetry(n => n + 1);
+    async function start() {
+      // Go resolves this module's fingerprinted URL at runtime for historical courses.
+      const { createElevationMap } = await import(el.dataset.moduleUrl!);
+      const loaded = await createElevationMap(el, route.stations, choose, controller.signal);
+      if (controller.signal.aborted) return;
+      map.current = loaded;
+      status.hidden = true;
+      loaded.select(selected.current);
+    }
+    start().catch(() => {
+      if (controller.signal.aborted) return;
+      status.textContent = '地形图加载失败。';
+      button.hidden = false;
+    });
+    return () => controller.abort();
+  }, [visible, retry]);
+  useLayoutEffect(() => {
+    selected.current = active;
+    map.current?.select(active);
+  }, [active]);
+  return map;
 }
 
 function label(station: Station) {
@@ -126,7 +169,12 @@ function RouteWorkspace() {
   const selected = route.stations.find(station => station.no === active)!;
   const stationURL = `${route.share}/station/${active}`;
   const three = view === 'sandbox';
-  useTerrain(setActive, setView);
+  const flat = view === 'bands';
+  const failed = useTerrain(setActive, setView);
+  const flatMap = useElevation(flat, active, no => {
+    setActive(no);
+    window.CollaborativeMap3D?.selectStation(no);
+  });
 
   // Keep the original Go stories and links in the document, including before JS loads.
   useLayoutEffect(() => {
@@ -144,17 +192,20 @@ function RouteWorkspace() {
 
   useLayoutEffect(() => {
     terrain.forEach(el => { el.hidden = !three; });
-    if (feedback) feedback.hidden = view === 'course';
-    course.hidden = three;
-  }, [three, view]);
+    if (feedback) feedback.hidden = flat || (!three && !failed);
+    if (elevation) elevation.hidden = !flat;
+    if (caption) caption.hidden = flat;
+    course.hidden = view !== 'course';
+  }, [three, flat, failed, view]);
 
   useLayoutEffect(() => {
     course.classList.toggle('is-enlarged', enlarged);
-    if (!three && enlarged) centerPin();
-  }, [active, enlarged, three]);
+    if (view === 'course' && enlarged) centerPin();
+  }, [active, enlarged, view]);
 
   function choose(no: number) {
-    if (no === active && enlarged && !three) centerPin();
+    if (no === active && enlarged && view === 'course') centerPin();
+    if (no === active && flat) flatMap.current?.select(no);
     setActive(no);
     window.CollaborativeMap3D?.selectStation(no);
   }
@@ -164,16 +215,14 @@ function RouteWorkspace() {
     {createPortal(<StationStrip active={active} choose={choose} />, strip)}
     {createPortal(<>
       {sandbox && <div className="collaborative-map-choice" role="group" aria-label="地图类型">
-        {view === 'fallback' ? <a href={`${route.share}?station=${active}`}>重试沙盘</a> :
+        {failed ? <a href={`${route.share}?station=${active}`}>重试沙盘</a> :
           <button type="button" aria-controls="collaborative-sandbox" aria-pressed={three} onClick={() => setView('sandbox')}>三维沙盘</button>}
-        <button type="button" aria-controls="collaborative-course" aria-pressed={!three} onClick={() => {
-          if (three) {
-            window.CollaborativeMap3D?.stopTour();
-            setView('course');
-          }
-        }}>十站路线</button>
+        <button type="button" id="collaborative-mode-bands" aria-controls="collaborative-elevation" aria-pressed={flat}
+          onClick={() => { window.CollaborativeMap3D?.stopTour(); setView('bands'); }}>分层设色</button>
+        <button type="button" aria-controls="collaborative-course" aria-pressed={view === 'course'}
+          onClick={() => { window.CollaborativeMap3D?.stopTour(); setView('course'); }}>十站路线</button>
       </div>}
-      {!three && <button type="button" id="collaborative-course-zoom" aria-controls="route-pins"
+      {view === 'course' && <button type="button" id="collaborative-course-zoom" aria-controls="route-pins"
         aria-pressed={enlarged} aria-label="放大路线或查看全图" onClick={() => setEnlarged(value => !value)}>
         {enlarged ? '查看全图' : '放大路线'}
       </button>}

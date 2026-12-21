@@ -37,7 +37,6 @@
         <div role="group" aria-label="地图底图">
           <button type="button" id="collaborative-mode-cloud" class="is-active" aria-pressed="true" title="云图：Sentinel-2 卫星影像">云图</button>
           <button type="button" id="collaborative-mode-model" aria-pressed="false" title="查看山脊和河谷的立体起伏">模型图</button>
-          <button type="button" id="collaborative-mode-bands" aria-pressed="false" aria-controls="route-elevation-key" title="分层设色地形图">分层设色</button>
         </div>
         <button type="button" id="collaborative-zoom-reset" title="重置视角、地形起伏和精度">重置</button>
       </div>
@@ -104,7 +103,21 @@
           <svg class="collaborative-route-arrows" aria-hidden="true"><path/><path class="collaborative-tour-head" d="M12 0L-10 -9L-6 0L-10 9Z" visibility="hidden"/></svg>
         </div>
       </div>
-      <figure id="route-elevation-key" hidden>
+    </div>
+    <div id="collaborative-elevation" hidden data-module-url="{{asset "collaborative-map-flat.mjs"}}">
+      <div class="route-flat-frame">
+        <canvas tabindex="0" aria-label="分层设色地形图，方向键移动，加减键缩放"></canvas>
+        <div class="route-flat-status"><span role="status"></span><button type="button" data-retry hidden>重新加载</button></div>
+      </div>
+      <div class="route-flat-tools">
+        <div class="route-map-scale" aria-label="比例尺"></div>
+        <span class="route-contour-step"></span>
+        <div role="group" aria-label="地图缩放">
+          <button type="button" data-zoom="0.5" aria-label="缩小地图" disabled>−</button>
+          <button type="button" data-zoom="2" aria-label="放大地图" disabled>+</button>
+        </div>
+      </div>
+      <figure id="route-elevation-key">
         <figcaption>海拔（米）</figcaption>
         <div class="route-elevation-scale"></div>
       </figure>

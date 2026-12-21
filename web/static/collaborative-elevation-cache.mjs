@@ -52,7 +52,7 @@ function trim(tiles, access, limit, maxRemoval = Infinity) {
   };
 }
 
-export async function readElevation(key) {
+async function readElevation(key) {
   try {
     return await transaction((tiles, access) => {
       const read = tiles.get(key);
@@ -67,7 +67,7 @@ export async function readElevation(key) {
   }
 }
 
-export async function storeElevation(key, data) {
+async function storeElevation(key, data) {
   try {
     await transaction((tiles, access) => {
       tiles.put(data, key);
@@ -80,4 +80,20 @@ export async function storeElevation(key, data) {
       await transaction((tiles, access) => trim(tiles, access, 0, 16)).catch(() => {});
     }
   }
+}
+
+export async function elevationTile(path, samples, signal) {
+  function valid(data) {
+    if (!(data instanceof ArrayBuffer) || data.byteLength !== samples**2*2 + 8) return false;
+    const header = new DataView(data);
+    return header.getUint16(0, true) === samples && header.getUint16(2, true) === samples;
+  }
+  const saved = await readElevation(path);
+  if (valid(saved)) return saved;
+  const response = await fetch(`/collaborative-tiles/${path}`, { signal, credentials: 'omit' });
+  if (!response.ok) throw Error('地图资源未就绪');
+  const data = await response.arrayBuffer();
+  if (!valid(data)) throw Error('图块大小异常');
+  void storeElevation(path, data);
+  return data;
 }

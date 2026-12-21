@@ -340,6 +340,18 @@ def check_route_fallback(browser, share):
     retry = page.get_by_role('link', name='重试沙盘')
     assert retry.evaluate('link => link.href') == share + '?station=5'
     fits(page)
+    # The two-dimensional map remains available even if the 3D module never loaded.
+    dem = '**/map-dem.bin*'
+    page.route(dem, lambda route: route.abort())
+    page.get_by_role('button', name='分层设色').click()
+    flat = page.locator('#collaborative-elevation')
+    expect(flat.get_by_role('button', name='重新加载')).to_be_visible()
+    page.unroute(dem)
+    flat.get_by_role('button', name='重新加载').click()
+    expect(flat.locator('canvas')).to_have_attribute('data-settled', 'true')
+    expect(page.locator('[data-station-panel="5"] h2')).to_have_text('六盘山')
+    expect(page.locator('#route-feedback')).to_be_hidden()
+    fits(page)
     page.close()
 
 

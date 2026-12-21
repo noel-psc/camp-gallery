@@ -1,8 +1,8 @@
 import * as THREE from './vendor/three.module.min.mjs';
-import { WORLD_W, WORLD_D, HEIGHT_SCALE, parseDemBinary, terrainColors } from './collaborative-terrain.mjs?v=5';
-import { across, down, atCell, region } from './collaborative-grid.mjs?v=4';
-import { readElevation, storeElevation } from './collaborative-elevation-cache.mjs?v=1';
-import { assemble, tileAt, clipTerrainRows, terrainGrid } from './collaborative-lod.mjs?v=11';
+import { across, down, atCell, region, WORLD_W, WORLD_D, parseDemBinary } from './collaborative-grid.mjs?v=5';
+import { HEIGHT_SCALE, terrainColors } from './collaborative-terrain.mjs?v=6';
+import { elevationTile } from './collaborative-elevation-cache.mjs?v=2';
+import { assemble, tileAt, clipTerrainRows, terrainGrid } from './collaborative-lod.mjs?v=12';
 
 const routeVersion = 'route-v1';
 const stepX = WORLD_W / across, stepZ = WORLD_D / down;
@@ -163,13 +163,14 @@ export function meshTile(b, data, base) {
       photo = material(base.satMat,lines,b);
       photo.map = texture;
     },
-    update(mode, contours) {
-      // Only the model uses precomputed vertex colours.
-      if (mode === 'model' && !geo.attributes.color) {
+    update(cloud, contours) {
+      // Satellite imagery doesn't use elevation colours. Build them on the
+      // first model view, from the already stitched heights.
+      if (!cloud && !geo.attributes.color) {
         const colors = new THREE.BufferAttribute(terrainColors(dem.grid,null,heights),3);
         geo.setAttribute('color',colors);
       }
-      mesh.material = mode === 'cloud' ? photo : mode === 'bands' ? base.bandsMat : relief;
+      mesh.material = cloud ? photo : relief;
       lines.value = contours ? 1 : 0;
     },
     sample(c,r) {
@@ -219,7 +220,7 @@ export function streamPyramid(ids, base, surface, stage, status, mobile, wake) {
   const loader = new THREE.TextureLoader();
   const failed = new Map();
   const direction = new THREE.Quaternion();
-  let active = new Map(), pending, level = 0, mode = 'model', contours = false;
+  let active = new Map(), pending, level = 0, cloud = false, contours = false;
   let elapsed = 0, lastMove = 0, rescan = true, lastX, lastZ, lastDistance, lastAspect, lastScale;
   let lastY, covered = true, lastPlan = -1;
   const inflight = new Map();
@@ -228,7 +229,7 @@ export function streamPyramid(ids, base, surface, stage, status, mobile, wake) {
   let limit = null;
   function describe() {
     const {name,image,elevation} = levels[level];
-    status.textContent = `中心：${name} · ${mode === 'cloud' ? '影像约 '+image+' 米/像素 · ' : ''}高程约 ${elevation} 米/格`;
+    status.textContent = `中心：${name} · ${cloud ? '影像约 '+image+' 米/像素 · ' : ''}高程约 ${elevation} 米/格`;
   }
   const matrix = new THREE.Matrix4(), frustum = new THREE.Frustum();
   let perimeter = [];
@@ -273,24 +274,15 @@ export function streamPyramid(ids, base, surface, stage, status, mobile, wake) {
     const dem = ext === 'bin', cache = dem ? elevation : photos;
     const hit = cache.get(key);
     if (hit) return hit;
-    function valid(data) {
-      if (!(data instanceof ArrayBuffer) || data.byteLength !== b.samples**2*2+8) return false;
-      const header = new DataView(data);
-      return header.getUint16(0,true) === b.samples && header.getUint16(2,true) === b.samples;
+    let data;
+    if (dem) data = await elevationTile(path, b.samples, signal);
+    else {
+      const response = await fetch(`/collaborative-tiles/${path}`, {signal, credentials:'omit'});
+      if (!response.ok) throw Error('地图资源未就绪');
+      data = await response.arrayBuffer();
+      if (!data.byteLength || data.byteLength > 2048*1024) throw Error('图块大小异常');
     }
-    if (dem) {
-      const saved = await readElevation(path);
-      if (valid(saved)) {
-        cache.put(key,saved);
-        return saved;
-      }
-    }
-    const response = await fetch(`/collaborative-tiles/${path}`, {signal, credentials:'omit'});
-    if (!response.ok) throw Error('地图资源未就绪');
-    const data = await response.arrayBuffer();
-    if (!data.byteLength || data.byteLength > 2048*1024 || (dem && !valid(data))) throw Error('图块大小异常');
     cache.put(key,data);
-    if (dem) void storeElevation(path,data);
     return data;
   }
 
@@ -325,7 +317,7 @@ export function streamPyramid(ids, base, surface, stage, status, mobile, wake) {
         tile = meshTile(b,data,base);
         pending.tiles.set(b.id,tile);
       }
-      if (mode === 'cloud' && !tile.hasPhoto) {
+      if (cloud && !tile.hasPhoto) {
         ext = 'webp';
         const data = await bytes(b,ext,request.signal);
         if (inflight.get(b) !== request) return;
@@ -356,14 +348,14 @@ export function streamPyramid(ids, base, surface, stage, status, mobile, wake) {
   }
 
   function plan(camera,focus,distance) {
-    const available = b => !failed.has(`${b.id}.bin`) && !(mode === 'cloud' && failed.has(`${b.id}.webp`));
+    const available = b => !failed.has(`${b.id}.bin`) && !(cloud && failed.has(`${b.id}.webp`));
     const {batch,background} = selection(index,camera,distance,mobile,level,surface.scale.y,focus,available,active,limit);
     const same = pending && pending.background===background && pending.batch.length===batch.length &&
       pending.batch.every((b,i)=>b===batch[i]);
     if (same) return;
     // The scene owns the base material. Switching it has no tile work when
     // the entire view is covered by the overview alone.
-    if (!pending && (!active.size || (mode === 'cloud') === shownCloud) && background===base.mesh.visible && active.size===batch.length &&
+    if (!pending && (!active.size || cloud===shownCloud) && background===base.mesh.visible && active.size===batch.length &&
         batch.every(b=>ready(active.get(b.id))) && (focusTile(focus)?.bounds.level ?? 0)===level) {
       covered = true;
       return;
@@ -376,7 +368,7 @@ export function streamPyramid(ids, base, surface, stage, status, mobile, wake) {
   }
 
   function ready(tile) {
-    return tile && (mode !== 'cloud' || tile.hasPhoto);
+    return tile && (!cloud || tile.hasPhoto);
   }
 
   function commit(focus,complete) {
@@ -399,7 +391,7 @@ export function streamPyramid(ids, base, surface, stage, status, mobile, wake) {
     }
     for (const [id,tile] of next) {
       if (!active.has(id)) surface.add(tile.mesh);
-      tile.update(mode,contours);
+      tile.update(cloud,contours);
     }
     active = next;
     // Prepare the outer seam at commit time, never in the pointer-move loop.
@@ -411,7 +403,7 @@ export function streamPyramid(ids, base, surface, stage, status, mobile, wake) {
     if (complete) pending = null;
     lastCommit = elapsed;
     dirty = false;
-    shownCloud = mode === 'cloud';
+    shownCloud = cloud;
     const used = new Set([...active.values()].map(t=>t.bounds.level));
     if (base.mesh.visible) used.add(0);
     stage.dataset.level = String(level);
@@ -441,20 +433,18 @@ export function streamPyramid(ids, base, surface, stage, status, mobile, wake) {
       // while turning without changing any of the resident meshes.
       if (orbit) base.mesh.visible = true;
     },
-    update(camera, focus, distance, dt, layer, lines, interacting = false) {
+    update(camera, focus, distance, dt, satellite, lines, interacting = false) {
       elapsed += dt;
-      if (mode !== layer || contours !== lines) {
-        const needsImagery = layer === 'cloud';
-        const imageryChanged = (mode === 'cloud') !== needsImagery;
-        mode = layer;
+      if (cloud !== satellite || contours !== lines) {
         contours = lines;
-        if (imageryChanged) {
+        if (cloud !== satellite) {
+          cloud = satellite;
           describe();
           rescan = true;
           stage.dataset.settled = 'false';
         }
-        const pendingPhotos = needsImagery && [...active.values()].some(t => !t.hasPhoto);
-        for (const t of active.values()) t.update(pendingPhotos ? 'model' : mode, contours);
+        const showPhotos = cloud && [...active.values()].every(t => t.hasPhoto);
+        for (const t of active.values()) t.update(showPhotos,contours);
       }
       const flying = stage.dataset.moving === 'true';
       const shifted = lastAspect !== camera.aspect || lastScale !== surface.scale.y ||
@@ -498,7 +488,7 @@ export function streamPyramid(ids, base, surface, stage, status, mobile, wake) {
       for (const b of pending.batch) {
         if (inflight.size >= 4) break;
         const tile = pending.tiles.get(b.id);
-        if (!inflight.has(b) && (!tile || (mode === 'cloud' && !tile.hasPhoto))) void prepare(b);
+        if (!inflight.has(b) && (!tile || (cloud && !tile.hasPhoto))) void prepare(b);
       }
       if (!dirty || (rescan && covered)) return false;
       const complete = !inflight.size && pending.batch.every(b=>ready(pending.tiles.get(b.id)));

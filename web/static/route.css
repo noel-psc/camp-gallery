@@ -76,9 +76,32 @@
 :is(.route-toolbar, .route-instruments) :is(button:enabled, summary):active { box-shadow: inset 0 0 0 2px currentColor; }
 .collaborative-map-choice, .route-layers [role="group"] { gap: 0; white-space: nowrap; }
 :is(.collaborative-map-choice, .route-layers [role="group"]) > :first-child { border-radius: 8px 0 0 8px; }
-.route-layers [role="group"] > button:not(:first-child) { border-radius: 0; margin-left: -1px; }
+.collaborative-map-choice > button:not(:first-child) { border-radius: 0; margin-left: -1px; }
 :is(.collaborative-map-choice, .route-layers [role="group"]) > button:last-child { border-radius: 0 8px 8px 0; margin-left: -1px; }
-.route-layers [aria-pressed="true"] { position: relative; z-index: 1; }
+.route-toolbar [aria-pressed="true"] { position: relative; z-index: 1; }
+.route-flat-frame { position: relative; border-radius: 8px; background: var(--collaborative-paper-map); }
+.route-flat-frame canvas {
+  display: block; width: 100%; aspect-ratio: 639 / 447; border-radius: inherit;
+  user-select: none; touch-action: none; cursor: grab;
+}
+.route-flat-frame canvas:active { cursor: grabbing; }
+.route-flat-status { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); text-align: center; }
+.route-flat-tools, .route-flat-tools [role="group"] {
+  display: flex; align-items: center; gap: 6px;
+}
+.route-flat-tools { justify-content: space-between; margin: 8px 0; font-size: 14px; font-variant-numeric: tabular-nums; }
+#collaborative-elevation button {
+  min-width: 44px; min-height: 44px; background: var(--collaborative-card); color: var(--collaborative-ink);
+  border: 1px solid #90877a; border-radius: var(--collaborative-radius-sm);
+}
+.route-flat-tools button { font-size: 25px; line-height: 1; }
+#collaborative-elevation button:disabled { opacity: .42; }
+#collaborative-elevation button:enabled:hover { color: var(--collaborative-crimson-deep); border-color: currentColor; }
+.route-map-scale { text-align: center; white-space: nowrap; line-height: 18px; }
+.route-map-scale:not(:empty)::after {
+  content: ''; display: block; height: 6px; border: solid currentColor; border-width: 0 2px 2px;
+}
+.route-contour-step { white-space: nowrap; }
 #route-elevation-key {
   display: flex;
   align-items: flex-start;
@@ -292,6 +315,7 @@
   .route-heading .course-intro { font-size: 15px; line-height: 1.55; }
   .route-toolbar, .route-layers, .collaborative-zoom-controls, .route-actions { gap: 4px; }
   .route-layers { width: 100%; justify-content: space-between; }
+  .route-flat-tools { font-size: 13px; gap: 3px; }
   #route-elevation-key { display: block; font-size: 13px; }
   #route-elevation-key figcaption { margin-bottom: 5px; }
   .route-toolbar button, .route-actions button, .collaborative-map-choice a { font-size: 14px; padding-inline: 7px; }

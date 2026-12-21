@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
-import { encodeTerrain, parseDemBinary } from '../web/static/collaborative-terrain.mjs';
+import { parseDemBinary } from '../web/static/collaborative-grid.mjs';
+import { encodeTerrain } from '../web/static/collaborative-terrain.mjs';
 
 const asset = name => new URL(`../web/static/vendor/${name}`, import.meta.url);
 const bytes = readFileSync(asset('map-dem.bin'));

@@ -112,22 +112,45 @@ def check_lighting(page, share):
         bands.click()
         expect(bands).to_have_attribute('aria-pressed', 'true')
         expect(key).to_be_visible()
-        assert view(page) == overview
+        flat = page.locator('#collaborative-elevation')
+        sheet = flat.locator('canvas')
+        expect(sheet).to_have_attribute('data-settled', 'true')
+        expect(stage).to_be_hidden()
+        expect(page.locator('#route-settings')).to_be_hidden()
+        expect(page.locator('.route-layers')).to_be_hidden()
+        assert sheet.evaluate('el => Boolean(el.getContext("2d"))')
+        scale = flat.locator('.route-map-scale')
+        step = flat.locator('.route-contour-step')
+        initial_scale = scale.inner_text()
+        initial_step = int(step.inner_text().split()[1])
+        expect(flat.get_by_role('button', name='缩小地图')).to_be_disabled()
         ticks = key.locator('small')
         assert ticks.evaluate_all('''els => els.every((el, i) => !i ||
             els[i-1].getBoundingClientRect().right < el.getBoundingClientRect().left)''')
-        # A working legend can hide a blank shader or a layer still showing the photograph.
+        # Check rendered pixels, not just the presence of a legend.
         from PIL import ImageColor
         colors = key.locator('.route-elevation-scale > span').evaluate_all(
             'els => els.map(el => getComputedStyle(el).backgroundColor)')
-        image = Image.open(BytesIO(stage.locator('canvas').screenshot())).convert('RGB')
-        samples = image.resize((160, 110), Image.Resampling.NEAREST).getdata()
+        image = Image.open(BytesIO(sheet.screenshot())).convert('RGB')
+        samples = image.resize((160, 110), Image.Resampling.NEAREST).getcolors(160 * 110)
         def visible_band(color):
             r, g, b = ImageColor.getrgb(color)
-            return sum(abs(x-r)+abs(y-g)+abs(z-b) < 18 for x, y, z in samples) > 25
+            return sum(n for n, (x, y, z) in samples if abs(x-r)+abs(y-g)+abs(z-b) < 18) > 25
         assert sum(map(visible_band, colors)) >= 4, 'terrain does not match the elevation key'
-        page.click('#collaborative-mode-cloud')
+        for _ in range(3):
+            flat.get_by_role('button', name='放大地图').click()
+        expect(step).not_to_have_text(f'等高距 {initial_step} 米')
+        expect(sheet).to_have_attribute('data-settled', 'true', timeout=30000)
+        assert int(step.inner_text().split()[1]) < initial_step
+        expect(scale).not_to_have_text(initial_scale)
+        zoomed_scale = scale.inner_text()
+        page.click('[aria-controls="collaborative-course"]')
+        bands.click()
+        expect(sheet).to_have_attribute('data-settled', 'true', timeout=30000)
+        expect(scale).to_have_text(zoomed_scale)
+        page.click('[aria-controls="collaborative-sandbox"]')
         expect(key).to_be_hidden()
+        assert view(page) == overview
         quality = page.locator('#collaborative-quality')
         expect(quality).to_have_value('auto')
         play = page.locator('#collaborative-play')
@@ -211,7 +234,11 @@ def check_lighting(page, share):
         before = view(page)
         bands.click()
         expect(key).to_be_visible()
-        expect(button).to_have_attribute('aria-pressed', 'true')
+        # A new station can move the centre latitude, changing the metric scale.
+        expect(sheet).to_have_attribute('data-settled', 'true', timeout=30000)
+        expect(page.locator('.collaborative-order-btn.is-active')).to_contain_text('庾家河')
+        expect(button).to_be_hidden()
+        page.click('[aria-controls="collaborative-sandbox"]')
         assert abs(view(page)['distance'] - before['distance']) < .001
         page.click('#collaborative-mode-model')
         expect(key).to_be_hidden()
@@ -248,9 +275,13 @@ def check_lighting(page, share):
         expect(key).to_be_hidden()
         expect(page.locator('.collaborative-course-arrows path')).to_have_count(9)
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
-        page.click('[aria-controls="collaborative-sandbox"]')
+        bands.click()
         expect(key).to_be_visible()
         expect(bands).to_have_attribute('aria-pressed', 'true')
+        for _ in range(3):
+            flat.get_by_role('button', name='缩小地图').click()
+        expect(scale).to_have_text(initial_scale)
+        expect(flat.get_by_role('button', name='缩小地图')).to_be_disabled()
     if stage.get_attribute('data-route-index'):
         page.set_viewport_size({'width': 1360, 'height': 900})
         open_sandbox(page, share)
