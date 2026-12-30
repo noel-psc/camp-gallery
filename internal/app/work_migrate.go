@@ -158,7 +158,7 @@ func migrateLegacyStaging(root *os.Root, base string) error {
 	return nil
 }
 
-const WorksOSSUsage = "works-oss upgrade、works-oss inventory|copy|verify [works|materials|all] 或 works-oss restore all"
+const WorksOSSUsage = "works-oss upgrade、works-oss inventory|copy|verify|prune [works|materials|all] 或 works-oss restore all"
 
 // Run with camp stopped. Inventory also works before any bucket is configured.
 func migrateWorks(ctx context.Context, dir, mode string, o, materials *storage.Bucket, scope ...string) error {
@@ -169,7 +169,7 @@ func migrateWorks(ctx context.Context, dir, mode string, o, materials *storage.B
 		if _, err := os.Lstat(filepath.Join(dir, "uploads", localWorksMarker)); !os.IsNotExist(err) {
 			return errors.New("仅允许在尚未启动过的恢复卷中回填文件")
 		}
-	} else if (mode != "inventory" && mode != "copy" && mode != "verify") || len(scope) > 1 {
+	} else if (mode != "inventory" && mode != "copy" && mode != "verify" && mode != "prune") || len(scope) > 1 {
 		return errors.New(WorksOSSUsage)
 	}
 	works, shared := o != nil, materials != nil
@@ -251,21 +251,61 @@ func migrateSessionWorks(ctx context.Context, db *sql.DB, dir, mode string, o *s
 			if added {
 				copied++
 			}
+			if mode == "prune" {
+				removeEmptyAncestors(root, key)
+			}
 		}
 	}
-	fmt.Printf("%s: objects=%d bytes=%d copied=%d\n", mode, count, total, copied)
+	if mode == "prune" {
+		fmt.Printf("prune: objects=%d bytes=%d removed=%d\n", count, total, copied)
+	} else {
+		fmt.Printf("%s: objects=%d bytes=%d copied=%d\n", mode, count, total, copied)
+	}
 	return nil
 }
 
+func removeEmptyAncestors(root *os.Root, key string) {
+	for dir := filepath.Dir(key); dir != "." && dir != string(filepath.Separator); dir = filepath.Dir(dir) {
+		if err := root.Remove(dir); err != nil {
+			return
+		}
+	}
+}
+
 // A restore only reads OSS. Verify existing files on resume, never overwrite them.
+// Prune removes a local copy only after OSS length and SHA-256 match exactly.
 func syncReference(ctx context.Context, root *os.Root, bucket *storage.Bucket, mode, key string, expected int64) (int64, bool, error) {
 	f, err := root.Open(key)
 	if err == nil {
+		if mode == "prune" {
+			size, _, verifyErr := bucket.SyncFile(ctx, "verify", key, f, expected)
+			closeErr := f.Close()
+			if verifyErr != nil {
+				return size, false, verifyErr
+			}
+			if closeErr != nil {
+				return size, false, closeErr
+			}
+			if err := root.Remove(key); err != nil {
+				return size, false, fmt.Errorf("清理本地副本失败：%w", err)
+			}
+			return size, true, nil
+		}
 		defer f.Close()
 		if mode == "restore" {
 			mode = "verify"
 		}
 		return bucket.SyncFile(ctx, mode, key, f, expected)
+	}
+	if os.IsNotExist(err) && (mode == "copy" || mode == "verify" || mode == "prune") {
+		size, statErr := bucket.Stat(ctx, key)
+		if statErr != nil {
+			return 0, false, statErr
+		}
+		if size <= 0 || (expected != 0 && size != expected) {
+			return 0, false, errors.New("OSS 对象长度与记录不符")
+		}
+		return size, false, nil
 	}
 	if mode != "restore" || !os.IsNotExist(err) {
 		return 0, false, errors.New("引用文件无法打开")

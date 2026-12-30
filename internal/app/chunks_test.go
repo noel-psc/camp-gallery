@@ -121,7 +121,7 @@ func TestChunksIndividualResumeMultipleFiles(t *testing.T) {
 			t.Fatalf("lost title %q", work.Title)
 		}
 		if work.IsArticle() {
-			if s.app.articleText(prefix, work) != "第一天" {
+			if s.app.articleText(t.Context(), prefix, work) != "第一天" {
 				t.Fatal("lost article")
 			}
 			continue
@@ -214,7 +214,16 @@ func TestChunksDirectResume(t *testing.T) {
 		t.Fatalf("published works = %d, err = %v", len(works), err)
 	}
 	prefix := testWorkPrefix(t, s.app, "individual", 1)
-	got, err := s.app.files.ReadFile(prefix.key(workFile{name: works[0].Filename}))
+	key := prefix.key(workFile{name: works[0].Filename})
+	if _, err := s.app.files.Stat(key); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected no local original copy in OSS mode, got %v", err)
+	}
+	body, err := s.app.objects.Get(t.Context(), key)
+	if err != nil {
+		t.Fatalf("missing remote original: %v", err)
+	}
+	got, err := io.ReadAll(body)
+	body.Close()
 	if err != nil || !bytes.Equal(got, data) {
 		t.Fatalf("stored bytes differ after resume: %v", err)
 	}

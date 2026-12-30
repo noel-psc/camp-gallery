@@ -46,13 +46,15 @@
 
 先备份全卷，参考 [异地备份与恢复](OSS-BACKUP.md)。按需在上海启用作品、教学资料其中一个或两个私有桶，开启阻止公共访问与服务端加密。对应角色需有已启用桶的 GetBucketAcl 和以下目录的 GetObject、PutObject、DeleteObject、AbortMultipartUpload、ListParts 权限：作品桶 `projects/*/sessions/*`、`staging/*`、`exports/*`，教学资源桶 `projects/*/shared/*`。地图瓦片单独授权只读。项目共用课件和地图文件位于教学资源桶  `projects/项目编号/shared/`。各期原件和预览分别位于 `projects/项目编号/sessions/期号/originals/` 和 `projects/项目编号/sessions/期号/previews/`。两个编号均至少六位，项目改名不改变路径。配置 CORS 仅允许正式站 HTTPS 来源的 PUT、GET、HEAD 和 Content-Type、Range 请求头。`staging/` 一天过期，`exports/` 两天过期兜底，清理未完成分片；不要给原件和预览设置过期时间。
 
-以下命令使用含迁移工具的新版镜像和新版 Compose。先在停写的第 8 版或更新的数据卷执行；不要并行启动应用。作品使用 `WORK_OSS_BUCKET` 和 `WORK_OSS_ROLE`，教学资料使用 `ASSET_OSS_BUCKET` 和 `ASSET_OSS_ROLE`（未填沿用 `WORK_OSS_ROLE`）。未启用的桶及其域名留空。`inventory`、`copy` 和 `verify` 后可指定 `works`、`materials` 或 `all`，省略范围时处理已配置的类别，无桶时仅支持本地盘点。先执行 `upgrade` 再复制，任何报错都不要切换。`inventory` 仅读本地文件，`copy` 跳过内容相同的对象，遇到冲突停止；`verify` 按数据库引用逐件比对原件、两档预览及发布快照的长度与 SHA-256。命令只输出汇总，不上传学生名单或数据库。
+以下命令使用含迁移工具的新版镜像和新版 Compose。先在停写的第 8 版或更新的数据卷执行；不要并行启动应用。作品使用 `WORK_OSS_BUCKET` 和 `WORK_OSS_ROLE`，教学资料使用 `ASSET_OSS_BUCKET` 和 `ASSET_OSS_ROLE`（未填沿用 `WORK_OSS_ROLE`）。未启用的桶及其域名留空。`inventory`、`copy`、`verify` 和 `prune` 后可指定 `works`、`materials` 或 `all`，省略范围时处理已配置的类别，无桶时仅支持本地盘点。先执行 `upgrade` 再复制，任何报错都不要切换。`inventory` 仅读本地文件；`copy` 跳过内容相同的对象，遇到冲突停止；`verify` 对仍在本地的文件逐件比对长度与 SHA-256，对仅存 OSS 的对象核验远端存在且长度有效；`prune` 逐件回读 OSS 校验长度与 SHA-256 一致后才删除对应本地冗余副本并清理已空目录（未引用文件保留）。命令只输出汇总，不上传学生名单或数据库。
 
 ```bash
 docker compose run --rm --no-deps camp works-oss upgrade
 docker compose run --rm --no-deps camp works-oss inventory
 docker compose run --rm --no-deps camp works-oss copy
 docker compose run --rm --no-deps camp works-oss verify
+# 可选：确认 OSS 校验通过后清理历史本地副本
+docker compose run --rm --no-deps camp works-oss prune
 ```
 
 核验一致后才用相同配置启动单实例。用隔离活动验证浏览器跨域上传、签名视频拖动、图片显示和导出，再开放入口。若默认域名限制浏览器预览，须先绑定独立域名并启用 HTTPS，将域名（不含协议和路径）分别填入 `WORK_OSS_DOMAIN` 和 `ASSET_OSS_DOMAIN`。不能通过开放公共读绕过。切回本地模式时清空对应桶名、域名及不再使用的角色变量，保留当前数据卷和兼容的应用版本；远端 ZIP 需要重新生成。恢复更早的数据库前须单独保护切换后新收到的作品。

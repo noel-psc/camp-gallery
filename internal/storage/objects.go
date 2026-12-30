@@ -36,6 +36,19 @@ func MediaExtensions(yield func(string) bool) {
 	}
 }
 
+// Stat returns the remote object's size without downloading its body.
+func (o *Bucket) Stat(ctx context.Context, key string) (int64, error) {
+	r, err := o.internal.HeadObject(ctx, &oss.HeadObjectRequest{Bucket: &o.bucket, Key: &key})
+	if err != nil {
+		var service *oss.ServiceError
+		if errors.As(err, &service) && (service.StatusCode == 404 || service.Code == "NoSuchKey") {
+			return 0, os.ErrNotExist
+		}
+		return 0, errObject
+	}
+	return r.ContentLength, nil
+}
+
 // Never return SDK errors: they can contain request credentials or signed URLs.
 func (o *Bucket) Get(ctx context.Context, key string) (io.ReadCloser, error) {
 	r, err := o.internal.GetObject(ctx, &oss.GetObjectRequest{Bucket: &o.bucket, Key: &key})

@@ -24,8 +24,10 @@ func (a *App) commitUpload(ctx context.Context, child individual.Student, reques
 	if err != nil {
 		return err
 	}
-	if err := a.files.MkdirAll(prefix.key(workFile{}), 0700); err != nil {
-		return err
+	if a.objects == nil {
+		if err := a.files.MkdirAll(prefix.key(workFile{}), 0700); err != nil {
+			return err
+		}
 	}
 	journal := uploadJournal{ActivityID: child.ActivityID, Files: make([]string, len(works))}
 	for i := range works {

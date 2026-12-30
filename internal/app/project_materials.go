@@ -238,7 +238,14 @@ func migrateSharedMaterials(ctx context.Context, db *sql.DB, dir, mode string, o
 		if added {
 			copied++
 		}
+		if mode == "prune" {
+			removeEmptyAncestors(root, ref.key)
+		}
 	}
-	fmt.Printf("%s: shared=%d bytes=%d copied=%d\n", mode, len(files), total, copied)
+	if mode == "prune" {
+		fmt.Printf("prune: shared=%d bytes=%d removed=%d\n", len(files), total, copied)
+	} else {
+		fmt.Printf("%s: shared=%d bytes=%d copied=%d\n", mode, len(files), total, copied)
+	}
 	return nil
 }

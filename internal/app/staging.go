@@ -52,15 +52,27 @@ func (a *App) cleanWorkStaging(scope, dir string) {
 		a.logger.Warn("staging cleanup unavailable", "error", err)
 		return
 	}
+	cutoff := a.now().Add(-24 * time.Hour)
 	for _, entry := range entries {
-		if !strings.HasPrefix(entry.Name(), "upload-") || !entry.IsDir() {
+		name := entry.Name()
+		if dir == ".staging" && ((strings.HasPrefix(name, ".preview-") && !entry.IsDir()) || (strings.HasPrefix(name, "material-") && entry.IsDir())) {
+			info, err := entry.Info()
+			if err != nil || !info.ModTime().Before(cutoff) {
+				continue
+			}
+			if err := os.RemoveAll(filepath.Join(root, name)); err != nil {
+				a.logger.Warn("staging cleanup failed", "error", err)
+			}
+			continue
+		}
+		if !strings.HasPrefix(name, "upload-") || !entry.IsDir() {
 			continue
 		}
 		info, err := entry.Info()
-		if err != nil || !info.ModTime().Before(a.now().Add(-24*time.Hour)) {
+		if err != nil || !info.ModTime().Before(cutoff) {
 			continue
 		}
-		folder := filepath.Join(root, entry.Name())
+		folder := filepath.Join(root, name)
 		data, err := os.ReadFile(filepath.Join(folder, "manifest.json"))
 		if err != nil && !os.IsNotExist(err) {
 			a.logger.Warn("staging journal unreadable", "error", err)

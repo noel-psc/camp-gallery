@@ -52,7 +52,7 @@ func (a *App) space(w http.ResponseWriter, r *http.Request) {
 					return
 				}
 			}
-			works[i].ArticleText = a.articleText(prefix, works[i])
+			works[i].ArticleText = a.articleText(r.Context(), prefix, works[i])
 		}
 	}
 	editing := canEdit && (len(works) == 0 || r.URL.Query().Get("edit") == "1")

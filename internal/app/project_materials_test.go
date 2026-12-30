@@ -289,7 +289,7 @@ func TestProjectMaterialsOSSAndMigration(t *testing.T) {
 	if !errors.Is(migrate("verify"), os.ErrNotExist) {
 		t.Fatal("missing shared object was not detected")
 	}
-	for _, mode := range []string{"copy", "copy", "verify"} {
+	for _, mode := range []string{"copy", "copy", "verify", "prune", "verify"} {
 		if err := migrate(mode); err != nil {
 			t.Fatal(err)
 		}
@@ -305,8 +305,8 @@ func TestProjectMaterialsOSSAndMigration(t *testing.T) {
 			t.Fatal("display name leaked into storage key")
 		}
 		key := fmt.Sprintf("projects/%06d/shared/%s", project, name)
-		if data, err := s.app.files.ReadFile(key); err != nil || !bytes.Equal(data, tinyPNG) {
-			t.Fatal("local copy missing or changed")
+		if _, err := s.app.files.Stat(key); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("expected no local copy for material %d in OSS mode: %v", id, err)
 		}
 		if _, err := workBucket.Get(ctx, key); !errors.Is(err, os.ErrNotExist) {
 			t.Fatal("material leaked into media bucket")

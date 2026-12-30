@@ -96,7 +96,7 @@ func (a *App) saveCollaborativeSubmission(w http.ResponseWriter, r *http.Request
 
 		if prefix == "" {
 			prefix, err = a.workPrefix(ctx, "collaborative", target.Campaign.ID)
-			if err == nil {
+			if err == nil && a.objects == nil {
 				err = a.files.MkdirAll(prefix.key(workFile{}), 0700)
 			}
 			if err != nil {

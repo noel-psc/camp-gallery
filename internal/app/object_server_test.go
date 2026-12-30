@@ -4,6 +4,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"sync"
 	"testing"
 
@@ -39,7 +40,15 @@ func testBucket(t *testing.T, name, grant string) *storage.Bucket {
 				return
 			}
 			data[key] = b
-		case "GET", "HEAD":
+		case "HEAD":
+			b, ok := data[key]
+			if !ok {
+				w.WriteHeader(404)
+				return
+			}
+			w.Header().Set("Content-Length", strconv.Itoa(len(b)))
+			w.WriteHeader(200)
+		case "GET":
 			b, ok := data[key]
 			if !ok {
 				w.Header().Set("Content-Type", "application/xml")

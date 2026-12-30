@@ -1,11 +1,14 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
 	"fmt"
+	"io"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"sweet-camp/internal/identity"
@@ -31,6 +34,23 @@ func collaborativePreviewNames(stored string) []string {
 	return []string{stored, large}
 }
 
+func (a *App) previewExists(ctx context.Context, prefix workPrefix, name string) (bool, error) {
+	if name == "" {
+		return false, nil
+	}
+	if a.objects != nil {
+		size, err := a.objects.Stat(ctx, prefix.key(workFile{name, true}))
+		if errors.Is(err, os.ErrNotExist) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		return size > 0, nil
+	}
+	return a.previewFileExists(prefix, name), nil
+}
+
 func (a *App) generatePreviewVariants(ctx context.Context, prefix workPrefix, filename string) (string, string, error) {
 	ext := media.Extension(filename)
 	if ext != ".jpg" && ext != ".jpeg" && ext != ".png" {
@@ -39,7 +59,66 @@ func (a *App) generatePreviewVariants(ctx context.Context, prefix workPrefix, fi
 	if err := ctx.Err(); err != nil {
 		return "", "", err
 	}
-	file, err := a.files.Open(prefix.key(workFile{name: filename}))
+	key := prefix.key(workFile{name: filename})
+	if a.objects != nil {
+		body, err := a.objects.Get(ctx, key)
+		if errors.Is(err, os.ErrNotExist) {
+			return "", "", nil
+		}
+		if err != nil {
+			return "", "", err
+		}
+		stageRoot := filepath.Join(a.cfg.DataDir, "uploads", ".staging")
+		if err := os.MkdirAll(stageRoot, 0700); err != nil {
+			body.Close()
+			return "", "", err
+		}
+		tmp, err := os.CreateTemp(stageRoot, ".preview-*")
+		if err != nil {
+			body.Close()
+			return "", "", err
+		}
+		defer func() {
+			tmp.Close()
+			os.Remove(tmp.Name())
+		}()
+		_, copyErr := io.Copy(tmp, body)
+		closeErr := body.Close()
+		if copyErr != nil {
+			return "", "", copyErr
+		}
+		if closeErr != nil {
+			return "", "", closeErr
+		}
+		if _, err := tmp.Seek(0, io.SeekStart); err != nil {
+			return "", "", err
+		}
+		src, err := media.Decode(tmp)
+		if err != nil {
+			return "", "", err
+		}
+		base := identity.Token()
+		small := base + "-small.jpg"
+		large := base + "-large.jpg"
+		var smallBuf, largeBuf bytes.Buffer
+		if err := src.WriteJPEG(&smallBuf, 480); err != nil {
+			return "", "", err
+		}
+		if err := src.WriteJPEG(&largeBuf, 1280); err != nil {
+			return "", "", err
+		}
+		if err := a.objects.Put(ctx, prefix.key(workFile{small, true}), bytes.NewReader(smallBuf.Bytes()), int64(smallBuf.Len())); err != nil {
+			a.discardObject(a.objects, prefix.key(workFile{small, true}))
+			return "", "", err
+		}
+		if err := a.objects.Put(ctx, prefix.key(workFile{large, true}), bytes.NewReader(largeBuf.Bytes()), int64(largeBuf.Len())); err != nil {
+			a.discardObject(a.objects, prefix.key(workFile{small, true}))
+			a.discardObject(a.objects, prefix.key(workFile{large, true}))
+			return "", "", err
+		}
+		return small, large, nil
+	}
+	file, err := a.files.Open(key)
 	if os.IsNotExist(err) {
 		return "", "", nil
 	}
@@ -130,11 +209,24 @@ func (a *App) processPreview(ctx context.Context, j jobs.Job) error {
 	}
 	const syncPublished = `UPDATE session_publish_items SET preview_filename=?
 		WHERE campaign_id=? AND source_asset_id=? AND filename=? AND preview_filename<>?`
-	if validPreviewName(oldPreview) && a.previewFileExists(prefix, collaborativePreviewLargeName(oldPreview)) && a.previewFileExists(prefix, oldPreview) {
-		if j.Scope == "collaborative" {
-			_, err = a.db.ExecContext(ctx, syncPublished, oldPreview, j.ActivityID, j.ResourceID, filename, oldPreview)
+	if validPreviewName(oldPreview) {
+		largeOK, err := a.previewExists(ctx, prefix, collaborativePreviewLargeName(oldPreview))
+		if err != nil {
+			return err
 		}
-		return err
+		smallOK := false
+		if largeOK {
+			smallOK, err = a.previewExists(ctx, prefix, oldPreview)
+			if err != nil {
+				return err
+			}
+		}
+		if largeOK && smallOK {
+			if j.Scope == "collaborative" {
+				_, err = a.db.ExecContext(ctx, syncPublished, oldPreview, j.ActivityID, j.ResourceID, filename, oldPreview)
+			}
+			return err
+		}
 	}
 	small, large, err := a.generatePreviewVariants(ctx, prefix, filename)
 	if err != nil || small == "" {
@@ -146,9 +238,11 @@ func (a *App) processPreview(ctx context.Context, j jobs.Job) error {
 			a.removeWorkFilesIfUnreferenced(j.Scope, j.ActivityID, [2]string{"", small})
 		}
 	}()
-	for _, name := range []string{small, large} {
-		if err := a.mirrorWork(ctx, prefix.key(workFile{name, true})); err != nil {
-			return err
+	if a.objects == nil {
+		for _, name := range []string{small, large} {
+			if err := a.mirrorWork(ctx, prefix.key(workFile{name, true})); err != nil {
+				return err
+			}
 		}
 	}
 	tx, err := a.db.BeginTx(ctx, nil)

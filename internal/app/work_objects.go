@@ -76,19 +76,28 @@ func (p workPrefix) key(file workFile) string {
 // Publish without replacing an existing file. The request owns the staging
 // link until it exits; after a crash the journal distinguishes committed work.
 func (a *App) publishStagedWork(ctx context.Context, prefix workPrefix, name, path string) error {
+	key := prefix.key(workFile{name: name})
+	if a.objects != nil {
+		f, err := os.Open(path)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		st, err := f.Stat()
+		if err != nil {
+			return err
+		}
+		if err := a.objects.Put(ctx, key, f, st.Size()); err != nil {
+			a.discardObject(a.objects, key)
+			return err
+		}
+		return nil
+	}
 	src, err := filepath.Rel(a.files.Name(), path)
 	if err != nil {
 		return err
 	}
-	key := prefix.key(workFile{name: name})
-	if err := a.files.Link(src, key); err != nil {
-		return err
-	}
-	if err := a.mirrorWork(ctx, key); err != nil {
-		a.discardWork(key)
-		return err
-	}
-	return nil
+	return a.files.Link(src, key)
 }
 
 func (a *App) discardWork(key string) bool {

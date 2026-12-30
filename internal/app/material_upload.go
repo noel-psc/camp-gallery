@@ -94,23 +94,47 @@ func (a *App) uploadProjectMaterial(w http.ResponseWriter, r *http.Request, proj
 	}
 	defer release()
 	key := sharedMaterialKey(project, filename)
-	if err := a.files.MkdirAll(filepath.Dir(key), 0700); err != nil {
-		a.internal(w, r, err)
-		return
-	}
-	file, err := a.files.OpenFile(key, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
-	if err != nil {
-		a.internal(w, r, err)
-		return
-	}
-	// Only a committed row makes the random name reachable through a download.
+	var file *os.File
+	var validatePath string
 	committed := false
-	defer func() {
-		file.Close()
-		if !committed {
-			a.files.Remove(key)
+	if a.materials != nil {
+		stageRoot := filepath.Join(a.cfg.DataDir, "uploads", ".staging")
+		if err := os.MkdirAll(stageRoot, 0700); err != nil {
+			a.internal(w, r, err)
+			return
 		}
-	}()
+		stageDir, err := os.MkdirTemp(stageRoot, "material-*")
+		if err != nil {
+			a.internal(w, r, err)
+			return
+		}
+		defer os.RemoveAll(stageDir)
+		validatePath = filepath.Join(stageDir, filename)
+		file, err = os.OpenFile(validatePath, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
+		if err != nil {
+			a.internal(w, r, err)
+			return
+		}
+		defer file.Close()
+	} else {
+		if err := a.files.MkdirAll(filepath.Dir(key), 0700); err != nil {
+			a.internal(w, r, err)
+			return
+		}
+		file, err = a.files.OpenFile(key, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
+		if err != nil {
+			a.internal(w, r, err)
+			return
+		}
+		validatePath = filepath.Join(a.cfg.DataDir, "uploads", key)
+		// Only a committed row makes the random name reachable through a download.
+		defer func() {
+			file.Close()
+			if !committed {
+				a.files.Remove(key)
+			}
+		}()
+	}
 	size, err := io.Copy(file, io.LimitReader(part, limit+1))
 	var maxErr *http.MaxBytesError
 	if size > limit || errors.As(err, &maxErr) {
@@ -129,7 +153,7 @@ func (a *App) uploadProjectMaterial(w http.ResponseWriter, r *http.Request, proj
 		a.fail(w, r, 413, "GeoJSON 文件不能超过 8 MB，请精简地图数据后重试")
 		return
 	}
-	if !validMaterialContent(file, filepath.Join(a.cfg.DataDir, "uploads", key), size) {
+	if !validMaterialContent(file, validatePath, size) {
 		a.fail(w, r, 400, "资料内容与格式不符，请检查文件后重新上传")
 		return
 	}
