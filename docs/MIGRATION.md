@@ -1,34 +1,16 @@
 # Go 版迁移与部署
 
-本版本将运行时改为 Go，保留 `data/camp.sqlite3`、`data/uploads/`、学生 token 和 `/s/<token>` 路径。服务名继续使用 `camp`。示例新镜像标签为 `v2.0.0-go`，需要先完成构建推送，服务器才能拉取。
+本版本将运行时改为 Go，保留 `data/camp.sqlite3`、`data/uploads/`、学生 token 和 `/s/<token>` 路径。服务名继续使用 `camp`。
 
 升级后总管理员需重新登录，账号默认 `admin`，原密码不变，不再支持留空账号。可在 `.env` 设置 `ADMIN_USERNAME` 和 `ADMIN_DISPLAY_NAME`，并同步新版 Compose 后重建服务。账号不能与已有教师（含停用账号）重复。教师账号和分工不变。
 
-## 1. 在开发机发布镜像
+## 1. 核对更新条件
 
-先运行本地检查，再登录并构建推送。此操作会向仓库发布镜像，请自行选择发布时机：
+普通发布按 [README 的正式站点更新步骤](../README.md#更新正式站点)准备构建工具、Workbench 和镜像仓库登录。服务器保留 `/opt/camp-gallery` 的原 Compose 项目、`.env` 和已挂载的命名卷。部署目录及配置文件仅允许运维人员修改。服务器需要 Python 3.8 以上版本、Docker Compose v2 和 systemd。Workbench 非 root 账号须能进入部署目录，并获准通过 `sudo -n` 执行受信任的发布程序，该权限等同于主机管理权限。
 
-```bash
-pnpm install --frozen-lockfile
-pnpm typecheck
-pnpm build
-go test -race ./...
-node --test tests/js/test_*.js
-export ACR_REGISTRY=crpi-krl99lxt28fuqfvk.cn-shanghai.personal.cr.aliyuncs.com
-export ACR_NAMESPACE=noel-dev
-# 按安装的工具二选一；交互输入仓库凭证。
-podman login "$ACR_REGISTRY"
-# docker login "$ACR_REGISTRY"
-./deploy/push-acr.sh v2.0.0-go
-```
+现网须只有一个 `camp` 容器，镜像在 `noel-dev/camp-gallery` 仓库中有可核实的摘要。Compose 的 `IMAGE` 必须可由 `.env` 设置，`/data` 必须指向现用卷，应用端口保持原有回环绑定。核对 `PUBLIC_BASE_URL` 与本机 `CAMP_PUBLIC_URL` 一致。共享 Caddy 负责 HTTPS 和旧码跳转，不启用 Compose 的 `tls` profile。不要在同一台服务器另起反向代理。
 
-脚本支持 Docker buildx 或 Podman，默认目标架构 `linux/amd64`。如果已在本机验证镜像，可设置 `SOURCE_IMAGE=localhost/camp-gallery:v2.0.0-go` 后执行脚本，复用它来推送。镜像是否发布，以命令成功结果为准。
-
-在原部署目录更新 `docker-compose.yml`，保持 Compose 项目名和数据卷不变。保留原 `.env`，不要用示例文件覆盖。
-
-正式站点在 `/opt/camp-gallery`，使用 `PUBLIC_BASE_URL=https://camp.noel-psc.cn`、`BIND_ADDR=127.0.0.1`、`PORT=18081`。`TRUSTED_PROXIES` 只填容器实际看到的代理网关地址（单个 IPv4 用 `/32`）。共享 Caddy 负责 HTTPS 和 HTTP 8000 的 308 跳转（私有缓存 24 小时），不启用 Compose 的 `tls` profile。保留旧码期间不启用主域 HSTS。
-
-更新后检查 `curl -fsS http://127.0.0.1:18081/healthz` 和 `curl -fsS https://camp.noel-psc.cn/healthz`，确认旧码的路径与查询参数完整。域名切换回退时先恢复共享代理中活动站点的切换前规则并重载，释放 8000，再恢复同一份备份中的 `.env` 和 Compose 配置，只重建 `camp`。不要覆盖其他站点的新改动。
+原 Python 站点首次迁移、数据库结构变更、存储迁移和代理配置变更，应先在隔离副本验证兼容性。普通更新不会替换服务器 Compose 文件或代理配置。先准备好独立备份，确认保留空间，再安排维护窗口。
 
 ## 2. 切换前完整备份
 
@@ -75,15 +57,15 @@ docker compose run --rm --no-deps camp works-oss verify
 
 核验一致后才用相同配置启动单实例。用隔离活动验证浏览器跨域上传、签名视频拖动、图片显示和导出，再开放入口。若默认域名限制浏览器预览，须先绑定独立域名并启用 HTTPS，将域名（不含协议和路径）分别填入 `WORK_OSS_DOMAIN` 和 `ASSET_OSS_DOMAIN`。不能通过开放公共读绕过。切回本地模式时清空对应桶名、域名及不再使用的角色变量，保留当前数据卷和兼容的应用版本；远端 ZIP 需要重新生成。恢复更早的数据库前须单独保护切换后新收到的作品。
 
-以下命令在服务器原部署目录执行。备份前先拉取用于打包的工具镜像，减少停机时间。请先结束正在进行的上传，选择活动低峰操作。
+以下手动归档用于首次迁移前的独立备份。普通发布已包含停写备份，无需重复执行。请先确认没有更新或备份任务，结束正在进行的上传，在服务器原部署目录操作。
 
 ```bash
-cd ~/camp-gallery
+cd /opt/camp-gallery
 mkdir -p backups
 chmod 700 backups
 docker pull docker.io/library/alpine:3.23
 container_id=$(docker compose ps -aq camp)
-OLD_IMAGE=$(docker inspect "$container_id" --format '{{.Config.Image}}')
+OLD_IMAGE=$(docker inspect "$container_id" --format '{{.Image}}')
 volume_name=$(docker inspect "$container_id" --format '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Name}}{{end}}{{end}}')
 test -n "$volume_name" || { echo '未找到原 /data 数据卷，请先核对挂载'; exit 1; }
 printf '%s\n' "$OLD_IMAGE" > backups/old-image.txt
@@ -102,34 +84,16 @@ test -s "backups/$backup_file"
 
 最后一条成功后，再更新镜像。备份包含 SQLite、WAL/SHM（如存在）、作品原文件及原有子目录。请将备份复制到另一台设备或独立存储。若打包失败，保留数据卷，先恢复旧服务并排查，暂缓切换。
 
-## 3. 启动 Go 版
+## 3. 切换与中断处理
 
-编辑服务器 `.env`，将 `IMAGE` 改为已成功推送的标签，其余原有设置保留：
+服务器接收任务后，在 `.camp-release/` 记录任务号、目标、前一版本和阶段。目录权限为 `0700`，发布记录权限为 `0600`。systemd 独立执行任务，与现有备份脚本共用 `.camp-update.lock`。不要删除锁或任务记录来强行重试。
 
-```dotenv
-IMAGE=crpi-krl99lxt28fuqfvk.cn-shanghai.personal.cr.aliyuncs.com/noel-dev/camp-gallery:v2.0.0-go
-PUBLIC_BASE_URL=http://noel-psc.cn:8000
-MAX_CONCURRENT_UPLOADS=8
-MAX_QUEUED_UPLOADS=128
-MIN_FREE_DISK_MB=512
-UPLOAD_TIMEOUT_SECONDS=7200
-UPLOAD_BANDWIDTH_MBPS=90
-DOWNLOAD_BANDWIDTH_MBPS=80
-```
+1. `queued`、`pulling`、`backup`、`switching` 表示任务正在排队、拉取、备份或切换。此时只用 `just status` 查看。拉取后会核准仓库摘要、镜像 ID、Git 提交和健康检查，确认 Compose 仍使用原卷和回环端口，才暂停 `camp`。
+2. `backups/update-时间戳-任务编号/` 保存停写后的完整 `/data`、原配置和旧容器信息。备份可能含密钥和私人作品，仅供授权人员使用。复制失败或 SQLite 快速检查不通过时只尝试启动原容器。`failed` 表示切换前失败，先核对原容器是否恢复健康并排除故障。
+3. `switching` 后新应用可能已有写入。`manual`、`interrupted`、`drift` 或回执不明时，保留现卷、现有镜像和所有备份。由运维核对对应的 `camp-release-<任务号>.service`、实际容器、仓库摘要、挂载和数据库。若目标镜像已在原卷上恢复健康，状态会变为 `recheck`。此时对同一提交执行 `just deploy <提交号>` 可在锁内复验，不再次停服。其余异常需先人工核对并恢复一致状态。
+4. `healthy` 后，核对 `https=ok`，再进行业务验收。公网失败时仍保留已切换的容器和所有新写入。若 `retention=check`，检查备份目录与可用空间。只有数据库版本未变且已通过健康检查的普通发布备份会标记 `.ordinary-release`，保留最近三份。迁移前、失败和无标记的备份保留，放置 `.keep` 可额外保护指定备份。
 
-然后执行：
-
-```bash
-docker compose pull camp
-docker compose up -d camp
-docker compose ps
-docker compose logs --tail=100 camp
-curl -fsS http://127.0.0.1:8000/healthz
-```
-
-如需 HTTPS，可改用 Caddy（`--profile tls`，设置 `PUBLIC_BASE_URL=https://...`、`SITE_ADDRESS`；`TRUSTED_PROXIES` 可选，填 Caddy 容器 IP/CIDR 才启用应用层强制跳转和真实客户端 IP）或已有 nginx；旧二维码要保留 8000 时设 `BIND_ADDR=0.0.0.0`，否则可设 `127.0.0.1`。HSTS 默认关闭。
-
-原卷由 UID 1000 写入，本版本延续同一 UID。若之前使用自定义宿主目录挂载，需要确认该目录可由 `1000:1000` 读写。避免同时启动两个程序进程访问同一个数据目录。
+原卷由 UID 1000 写入，本版本延续同一 UID。避免同时启动两个程序进程访问同一个数据目录。
 
 首次检测旧表结构时，程序先在 `/data/backups/` 写入 `camp-before-go-*.sqlite3`，再用事务补充活动表、活动关联、上传批次表和索引。**此自动备份只有数据库，不能替代上一节的完整备份。** 原学生统一归入默认活动；原文件路径与 token 保持不变。迁移失败会停止启动并打印原因，不要删除数据后重试。
 
@@ -147,7 +111,7 @@ curl -fsS http://127.0.0.1:8000/healthz
 
 ## 5. 回退
 
-保留 `backups/old-image.txt` 中的旧镜像和完整数据备份。Go 版增加了多活动数据，旧 Python 程序不会按活动隔离，因此回退时应使用迁移前的完整备份。回退到该备份会丢失备份之后新增的操作；先另存当前数据，再决定。
+以下示例仅供人工处理首次迁移失败。保留 `backups/old-image.txt` 对应的旧镜像和完整数据备份。旧 Python 程序不会按活动隔离。只要新版本可能接收过写入，就不能直接用旧快照恢复对外服务。先保护现卷和远端新增作品，在隔离环境核对并合并新增数据，确认数据库、作品和版本一致后再由负责人决定是否回退。
 
 建议将迁移前备份恢复到一个**新数据卷**，保留当前 Go 数据卷便于核对。下面的 `camp-rollback-YYYYMMDD`、备份文件路径需替换为实际值：
 
@@ -183,6 +147,4 @@ IMAGE="$OLD_IMAGE" docker compose -f docker-compose.yml -f docker-compose.rollba
 
 从项目根目录运行 `go build -o camp ./cmd/camp`。代码分包不改变数据库版本、数据目录、对象键和已印发链接。前端资源位于 `web/`，对外仍使用 `/static/`。
 
-移除：`app.py`、`requirements.txt`、`tests/test_export.py`。原实现仍可从 Git 历史检出，服务器旧镜像需要另外保留。
-
-`docker-compose.build.yml` 和 `deploy/push-acr.sh` 沿用原文件。此次开发不自动推送镜像、不访问生产数据、不修改服务器、不创建 Git 提交。
+原 Python 实现可从 Git 历史检出，服务器旧镜像需要另外保留。

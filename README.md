@@ -127,44 +127,32 @@ docker compose -f docker-compose.yml -f docker-compose.build.yml --profile tls u
 
 镜像采用多阶段构建，运行时为静态 Go 二进制，UID/GID 为 `1000:1000`。Compose 默认只读根文件系统、可写 `/data` 卷，限制为 1.5 CPU、768 MiB 内存，给 2 核 2 GB 主机上的系统留出空间，并设置 Go 运行时内存软上限 `GOMEMLIMIT=512MiB`。实际峰值应结合文件大小、网络与部署压测观察。默认服务名 `camp`、容器内端口 `8000` 和数据卷键 `camp-data` 保持一致。
 
-**已有 Python 站点请先按 [迁移与部署说明](docs/MIGRATION.md) 备份，再切换镜像。** 保持服务器的部署目录、Compose 项目名和数据卷不变。现有 `.env` 可直接沿用，默认 HTTP 8000 和旧二维码继续有效，`update.sh` 不需要改配置。要启用 HTTPS 时再单独配置反向代理。请勿执行 `docker compose down -v`。
+**已有 Python 站点请先按 [迁移与部署说明](docs/MIGRATION.md) 备份，再切换镜像。** 保持服务器的部署目录、Compose 项目名和数据卷不变。请勿执行 `docker compose down -v`。
 
 正式站点保留 TCP 80/443 和旧二维码所需的 8000。共享代理的请求体读取超时为 60 秒，弱网上传大视频可能中断。
 
-## 一条命令发布与更新
+## 更新正式站点
 
-在笔记本项目目录运行：
-
-```bash
-./deploy/release.sh
-```
-
-脚本从当前源码重新构建镜像，发布到现有阿里云 `noel-dev/camp-gallery` 仓库，同时推送时间戳版本与 `latest`。需要本机已有有效的容器仓库登录。也可指定版本：`./deploy/release.sh v2.1.0-go`。
-
-首次将服务器更新脚本复制过去，在笔记本执行（服务器账号按实际填写）：
+在仓库根目录使用 just、Git 和 Python 3.12 以上版本。把命令里的 `<提交号>` 换成本地唯一的 7–40 位十六进制 Git 提交号。分支名、`HEAD` 和版本标签均不能作为目标。
 
 ```bash
-ssh ecs-user@139.196.79.195 'sudo tee /opt/camp-gallery/update.sh >/dev/null' < deploy/update.sh
+just test-deploy
+just deploy-check <提交号>
+just status
+just deploy <提交号>
 ```
 
-之后每次发布成功，在服务器原部署目录执行：
+- `test-deploy` 在临时目录模拟镜像仓库、Workbench、systemd、Compose 和 HTTPS。无需联网、容器服务或账号。
+- `deploy-check` 只从目标提交提取构建和测试文件，使用本机 Podman 或 Docker Buildx 在 Linux amd64 容器中做前端类型检查、JS 测试、Go 静态检查与短测试，并构建带提交号的镜像。可下载公开依赖，无需业务凭据，不推送镜像，也不连接服务器。
+- 使用 Podman 时优先复用当前用户的本机套接字。发布前另备 Skopeo 和同一仓库的读取权限；推送后按仓库清单核实实际镜像 ID，推送命令没有返回摘要时也不重复推送。
+- `status` 只读查询服务器最近一次任务、实际镜像和健康状态，并从当前机器检查公网 HTTPS。断线后先用这条命令。另一台配置了 Workbench 的电脑也能查任务。若未设置公网地址，命令仍显示服务器回执，标明 `https=pending` 并返回非零状态。
+- **只有获得发布授权后才执行 `deploy`。** 选择无人上传的维护窗口。脚本重新检查指定提交，只推送本次检查生成的镜像。服务器按仓库摘要拉取和切换。若该提交已在运行，只复验现网，不重建或停服。
 
-```bash
-cd /opt/camp-gallery
-sudo bash ./update.sh
-```
+`status` 和 `deploy` 使用本机已有的 Workbench 登录。`~/.config/shell/aliases` 或 `~/.bashrc.d/aliases.sh` 中应有唯一的静态 `sshali` 别名，命令格式为 `workbench connect --instance-id <实例> --region <地域> -u <非 root 用户>`。当前终端设置 `CAMP_PUBLIC_URL` 为正式 HTTPS 根地址。发布时另设 `ACR_REGISTRY` 为现有镜像仓库主机名，并让本机所用容器工具和服务器的 root Docker 分别登录已有仓库。不要把本机别名、登录信息或服务器 `.env` 放进 Git。
 
-可指定某次已发布版本：`sudo bash ./update.sh v2.1.0-go`。服务器需安装 Docker Compose、Python 3 和 `flock`，并通过 `sudo docker login` 登录仓库。脚本先拉取镜像，成功后暂停服务、完整备份 `/data`，再更新容器并等待健康检查。密码、密钥、网站地址和持久化数据沿用原部署配置，现有 HTTP 配置不需要改动。默认健康检查最多等待 120 秒，可通过 `UPDATE_TIMEOUT_SECONDS` 调整。`caddy` 属于 `tls` profile，`update.sh` 只重建 `camp`，不会停止或重建代理。
+`job` 是本次任务号，`target` 和 `digest` 是目标提交与镜像摘要，`current` 和 `current_digest` 来自实际容器。首次接入时旧镜像没有提交标记，显示 `current=unknown`，以现有仓库摘要核对。`phase=healthy` 表示服务器已核准镜像和容器健康，`https=ok` 表示本次公网探测通过。`business=manual` 提醒负责人按[上线验收](docs/MIGRATION.md#4-上线验收)核对二维码、上传和导出。自动检查不代替业务签收。
 
-备份位于部署目录 `backups/update-时间戳/`，包含数据库、作品、原配置和容器信息。备份失败会尝试重启原容器；更新失败会把备份恢复到新数据卷并启动旧镜像，同时保留失败版本的数据卷供核对。恢复配置通过 `.env` 的 `COMPOSE_FILE` 持续生效。备份可能包含密码和私人作品，请妥善保存；完整备份会占用额外磁盘空间，健康检查通过后，脚本仅保留最近三份带 `.ordinary-release` 标记的普通发布备份。升级前、迁移前、失败及旧版无标记备份不自动删除；在备份目录放置 `.keep` 可长期保留且不占名额。脚本不删除数据卷。
-
-如果笔记本已能 SSH 登录服务器，且服务器账号有免密 sudo Docker 和写入更新脚本的权限，也可以一次完成发布和更新：
-
-```bash
-./deploy/release.sh --deploy ecs-user@139.196.79.195
-```
-
-此命令先验证 SSH 和权限，再构建推送、复制更新脚本并触发服务器更新。更新时会有备份和启动所需的维护窗口，建议在无学生上传时执行。本地脚本已通过模拟 Docker/SSH 的成功、失败恢复及并发锁测试；真实部署结果以服务器健康检查为准。
+服务器切换开始后，即使控制端关机，任务也由服务器继续执行。公网验收失败时保留现网，可复验同一提交。看不到唯一回执、任务仍在执行或版本不一致时，先查看[备份与中断处理](docs/MIGRATION.md#3-切换与中断处理)，不要另起发布或直接还原数据卷。
 
 ## 配置
 
