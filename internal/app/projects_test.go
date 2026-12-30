@@ -71,8 +71,8 @@ func TestProjectOpeningWithoutCapacity(t *testing.T) {
 			t.Fatalf("opening %s sent teacher to %s, want %s", kind, next, roster)
 		}
 		entry := fmt.Sprintf("/admin/sessions/%s/%d", kind, id)
-		if detail := s.get(t, path, 200); !strings.Contains(detail, `href="`+entry+`"`) || strings.Contains(detail, `href="`+roster+`"`) || strings.Contains(detail, `id="session-form"`) || strings.Contains(detail, `id="project-form"`) {
-			t.Fatalf("browsing %s should open the activity", kind)
+		if detail := s.get(t, path, 200); !strings.Contains(detail, `href="`+entry+`"`) || !strings.Contains(detail, `href="`+roster+`"`) || strings.Contains(detail, `id="session-form"`) || strings.Contains(detail, `id="project-form"`) {
+			t.Fatalf("browsing %s should expose both classroom and management links", kind)
 		}
 		if i > 0 {
 			entry = path

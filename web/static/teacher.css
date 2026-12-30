@@ -1,91 +1,578 @@
-body.teacher-site {
-  --ink: #28312d; --muted: #625e56; --line: #e5dcd0; --surface: #fff; --sage: #dde7d9;
-  --teacher-red: #bc3834; --teacher-deep: #7f2526; --teacher-edge: #a18e80;
-  --green: var(--teacher-red); --danger: var(--teacher-deep);
-  --collaborative-crimson: var(--teacher-red); --collaborative-crimson-deep: var(--teacher-deep);
-  --collaborative-cream: #fbf6ee; --collaborative-border: var(--line); --collaborative-border-soft: #efe7db;
-  --collaborative-ink: var(--ink); --collaborative-muted: var(--muted); --collaborative-radius: 12px;
-  background: var(--collaborative-cream); color: var(--ink);
-  font-family: 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif;
-}
-.teacher-site [hidden] { display: none !important; }
-.teacher-site .flash-success { background: var(--sage); color: #3f5947; }
-.teacher-site :is(.collaborative-main, .admin-page) { max-width: 1184px; padding: 24px 32px 72px; margin-inline: auto; }
-.teacher-site :is(a, button, summary, input, select, textarea):focus-visible,
-.teacher-login :is(a, button, input):focus-visible { outline: 3px solid #7f2526; outline-offset: 3px; }
+/* ===== Crisp Daylight (Plan B) Design System for Teacher Admin ===== */
+body.teacher-site,
+body.teacher-login {
+  --bg: #f8fafc;
+  --surface: #ffffff;
+  --surface-subtle: #f1f5f9;
+  --ink: #0f172a;
+  --ink-2: #475569;
+  --ink-3: #64748b;
+  --line: #e2e8f0;
+  --line-strong: #cbd5e1;
+  --accent: #1d4ed8;
+  --accent-hover: #1e40af;
+  --accent-soft: #eff6ff;
+  --danger: #dc2626;
+  --danger-soft: #fef2f2;
+  --ok-ink: #0f766e;
+  --ok-bg: #f0fdfa;
+  --warn-ink: #b45309;
+  --warn-bg: #fffbeb;
+  --radius-sm: 6px;
+  --radius: 8px;
+  --radius-lg: 10px;
 
-/* Navigation, disclosure controls and secondary actions have the same hit area. */
-body.teacher-site :where(
-  .teacher-action, .teacher-back, .period-tabs a, .teacher-more button, .teacher-more summary, .group-settings summary, .locked-group button,
-  .roster button, .roster summary, .roster-row > a, .roster-filters > a, .student-actions a,
-  .editor summary, .editor .collaborative-text-btn, .editor .collaborative-btn-soft,
-  .editor-asset > div > a, .editor :where(a[download]:not(.editor-share-qr)),
-  .course-book summary, .course-book .collaborative-btn-soft, .course-book .button-soft,
-  .course-links a, .settings-revert, :where(#station-selector) a,
-  .workbench .button-soft, .workbench .text-button, .workbench summary,
-  .team-period .wb-period a, .wb-filters a, .ops .wb-heading a, .ops > a, :where(#download-refresh)
-) {
-  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
-  max-width: 100%; min-width: 44px; min-height: 44px; padding: 9px 12px;
-  color: var(--teacher-deep); background: white; border: 1px solid var(--teacher-edge); border-radius: 7px;
-  font-size: 14px; font-weight: 600; line-height: 1.45; text-decoration: none; text-align: center;
-  overflow-wrap: anywhere; cursor: pointer;
-}
-.teacher-site :where(.teacher-more, .group-settings, .roster details, .editor details, .workbench details, .course-book details) > summary {
-  display: list-item; width: fit-content; text-align: left; padding-block: 10px;
-}
-.teacher-site :where(.teacher-more, .group-settings, .roster details, .editor details, .workbench details, .course-book details)[open] > summary {
-  border-color: var(--teacher-deep); color: var(--teacher-deep);
-}
-.teacher-site :is(.roster, .materials) input::file-selector-button {
-  min-height: 44px; padding: 8px 12px; margin-right: 10px; font: inherit; font-weight: 600;
-  background: white; border: 1px solid var(--teacher-edge); border-radius: 7px; color: var(--teacher-deep); cursor: pointer;
-}
-.teacher-site :is(.roster, .materials) input:active::file-selector-button { background: var(--collaborative-cream); border-color: var(--teacher-deep); }
-.teacher-site :is(.button, .collaborative-btn, .roster button):disabled { cursor: not-allowed; opacity: .6; }
-.teacher-site :is(.roster .roster-primary, .roster button[aria-pressed=true], .period-tabs a[aria-current], .wb-filters a[aria-current]) {
-  color: white; background: var(--teacher-red); border-color: var(--teacher-red); font-weight: 700;
-}
-.teacher-site :is(.roster .roster-primary, .roster button[aria-pressed=true], .period-tabs a[aria-current], .wb-filters a[aria-current]):hover {
-  background: var(--teacher-deep); border-color: var(--teacher-deep);
-}
-.teacher-site :is(.roster button.roster-error, .editor .editor-danger, .workbench .danger.text-button, .materials-shelf .text-button) {
-  color: var(--teacher-red); border-color: #cb8982;
-}
-.teacher-site :where(.teacher-header, .period-tabs, .roster, .editor, .course-book, .workbench, .exports) :is(button:enabled, summary, a:not(.period-course)):hover,
-.teacher-site :is(.teacher-action, .teacher-back):hover { border-color: var(--teacher-deep); text-underline-offset: 4px; }
-.teacher-site :is(button:enabled, a, summary):active, .teacher-login button:enabled:active {
-  translate: 0 1px; box-shadow: inset 0 0 0 2px currentColor;
+  /* Map legacy CSS custom properties to Plan B tokens to eliminate clashes */
+  --paper: var(--bg);
+  --card: var(--surface);
+  --muted: var(--ink-2);
+  --border: var(--line);
+  --sage: var(--surface-subtle);
+  --green: var(--accent);
+  --green-soft: var(--accent-soft);
+  --teacher-red: var(--accent);
+  --teacher-deep: var(--accent-hover);
+  --teacher-edge: var(--line-strong);
+  --collaborative-crimson: var(--accent);
+  --collaborative-crimson-deep: var(--accent-hover);
+  --collaborative-green: var(--ok-bg);
+  --collaborative-green-deep: var(--ok-ink);
+  --collaborative-cream: var(--bg);
+  --collaborative-card: var(--surface);
+  --collaborative-border: var(--line);
+  --collaborative-border-soft: var(--line);
+  --collaborative-ink: var(--ink);
+  --collaborative-muted: var(--ink-2);
+  --collaborative-radius: var(--radius);
+  --wb-text: var(--ink-2);
+  --wb-small: 14px;
+
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  font-size: 14.5px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
 }
 
-.teacher-header { background: white; border-bottom: 1px solid var(--line); font-size: 15px; }
-.teacher-bar, #teacher-menu form { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.teacher-bar { max-width: 1184px; margin: auto; padding-inline: 32px; min-height: 64px; }
-.teacher-home { display: inline-flex; align-items: center; min-height: 44px; color: var(--teacher-deep); text-decoration: none; font-size: 18px; font-weight: 700; }
-.teacher-more { position: relative; font-size: 14px; }
-#teacher-menu { position: absolute; z-index: 20; top: calc(100% + 6px); right: 0; width: min(260px, 85vw); padding: 12px; background: white; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 4px 12px #493a2614; }
-#teacher-menu form { margin: 0; overflow-wrap: anywhere; }
-#teacher-menu button { flex: none; }
-.teacher-back { margin-bottom: 12px; }
-.teacher-back::before { content: '‹'; }
-.period-context { color: var(--muted); overflow-wrap: anywhere; font-size: 14px; }
-.period-links { display: flex; align-items: center; gap: 8px 18px; margin-bottom: 4px; }
-.period-course { display: flex; align-items: center; min-height: 44px; min-width: 0; padding-block: 6px; color: var(--ink); font-size: clamp(18px, 2vw, 23px); line-height: 1.35; font-weight: 650; text-underline-offset: 5px; text-decoration-color: var(--teacher-edge); }
-.period-project { flex: none; }
-.period-tabs { display: flex; gap: 8px; margin-block: 16px 24px; flex-wrap: wrap; }
-.teacher-site .period-tabs a { padding-inline: 22px; font-size: 15px; }
-.group-settings, .locked-group { color: var(--muted); font-size: 14px; margin-bottom: 10px; }
-#group-preference-picker, .locked-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-#group-preference-picker select { max-width: 100%; min-height: 44px; }
-.teacher-login { max-width: 360px; margin: 8vh auto; }
-.teacher-login h1 { font-size: 28px; margin-bottom: 32px; }
-.teacher-login label, .teacher-login button { font-size: 16px; }
-.teacher-login p { padding-top: 20px; font-size: 14px; }
+.teacher-site [hidden],
+.teacher-login [hidden] { display: none !important; }
+
+/* Override gallery.css giant base font/serif when loaded inside admin inbox/publish */
+body.teacher-site { font-size: 14.5px; }
+body.teacher-site :is(h1, h2, h3, h4) {
+  font-family: inherit;
+  color: var(--ink);
+  letter-spacing: -0.015em;
+}
+body.teacher-site :is(a, button, summary, input, select, textarea):focus-visible,
+body.teacher-login :is(a, button, input):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ===== 3-Tier Action Hierarchy ===== */
+body.teacher-site :is(.button, .collaborative-btn, .roster-primary, .btn-primary) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+body.teacher-site :is(.button, .collaborative-btn, .roster-primary, .btn-primary):hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+body.teacher-site :is(.button-soft, .collaborative-btn-soft, .btn-secondary, .settings-revert) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 13px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+body.teacher-site :is(.button-soft, .collaborative-btn-soft, .btn-secondary, .settings-revert):hover:not(:disabled) {
+  background: var(--surface-subtle);
+  border-color: #94a3b8;
+  color: var(--ink);
+}
+body.teacher-site :is(.teacher-action, .teacher-back, .text-link, .text-button, .collaborative-text-btn, .btn-link) {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+body.teacher-site :is(.teacher-action, .teacher-back, .text-link, .text-button, .collaborative-text-btn, .btn-link):hover:not(:disabled) {
+  color: var(--ink);
+  background: var(--surface-subtle);
+}
+body.teacher-site :is(.editor-danger, .danger.text-button, .roster-error.text-button, .materials-shelf .text-button) {
+  color: var(--danger);
+}
+body.teacher-site :is(.editor-danger, .danger.text-button, .roster-error.text-button, .materials-shelf .text-button):hover:not(:disabled) {
+  background: var(--danger-soft);
+  color: #b91c1c;
+}
+body.teacher-site :is(.button, .collaborative-btn, button):disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+body.teacher-site .teacher-back { margin-bottom: 12px; color: var(--ink-2); }
+body.teacher-site .teacher-back::before { content: "‹"; font-size: 16px; line-height: 1; }
+
+/* File input buttons */
+body.teacher-site input::file-selector-button {
+  min-height: 34px;
+  padding: 0 12px;
+  margin-right: 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+body.teacher-site input::file-selector-button:hover { background: var(--surface-subtle); }
+
+/* Clean native disclosure summary without wireframe box spam */
+body.teacher-site summary {
+  cursor: pointer;
+  color: var(--ink-2);
+  font-size: 14px;
+  font-weight: 500;
+  padding: 6px 2px;
+  width: fit-content;
+}
+body.teacher-site summary:hover { color: var(--ink); }
+
+/* ===== Status Pills ===== */
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.status-ok { color: var(--ok-ink); background: var(--ok-bg); }
+.status-warn { color: var(--warn-ink); background: var(--warn-bg); }
+.status-muted { color: var(--ink-2); background: var(--surface-subtle); }
+
+/* ===== Flashes ===== */
+body.teacher-site :is(.flash, .collaborative-flash) {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  font-size: 14px;
+  line-height: 1.5;
+}
+body.teacher-site :is(.flash-success, .collaborative-flash-success) {
+  background: var(--ok-bg);
+  border-color: #99f6e4;
+  color: var(--ok-ink);
+}
+body.teacher-site :is(.flash-error, .collaborative-flash-error) {
+  background: var(--danger-soft);
+  border-color: #fecaca;
+  color: var(--danger);
+}
+body.teacher-site .collaborative-flash-warn {
+  background: var(--warn-bg);
+  border-color: #fde68a;
+  color: var(--warn-ink);
+}
+
+/* ===== Admin Shell: Fixed 236px Left Sidebar + 54px Topbar ===== */
+.admin-shell {
+  display: grid;
+  grid-template-columns: 236px minmax(0, 1fr);
+  min-height: 100vh;
+}
+.admin-sidebar {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  background: var(--surface);
+  border-right: 1px solid var(--line);
+  padding: 16px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  overflow-y: auto;
+  z-index: 40;
+}
+.admin-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 4px 10px;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-decoration: none;
+}
+.admin-brand-mark {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  background: var(--accent);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 700;
+  flex: none;
+}
+.admin-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.admin-period-head {
+  padding: 10px 10px 6px;
+  border-top: 1px solid var(--line);
+}
+.admin-period-title {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.35;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.admin-period-title:hover { color: var(--accent); }
+.admin-period-sub {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--ink-3);
+  overflow-wrap: anywhere;
+}
+.admin-side-link,
+.teacher-site .period-tabs a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  color: var(--ink-2);
+  font-size: 13.5px;
+  font-weight: 500;
+  text-decoration: none;
+  background: transparent;
+  border: 0;
+}
+.admin-side-link:hover,
+.teacher-site .period-tabs a:hover {
+  background: var(--surface-subtle);
+  color: var(--ink);
+}
+.admin-side-link[aria-current="page"],
+.teacher-site .period-tabs a[aria-current="page"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+.teacher-site .period-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+}
+.admin-side-aux {
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.admin-side-aux .admin-side-link {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+.admin-side-foot {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.admin-account-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px 2px;
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.admin-account-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.admin-logout-btn {
+  flex: none;
+  min-height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ink-3);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.admin-logout-btn:hover { background: var(--surface-subtle); color: var(--ink); }
+
+.admin-workspace {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.admin-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 25;
+  min-height: 54px;
+  padding: 0 28px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.admin-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.admin-topbar-title {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.admin-menu-toggle {
+  display: none;
+  min-height: 36px;
+  padding: 0 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.admin-backdrop {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  background: rgba(15, 23, 42, 0.36);
+}
+.admin-backdrop.open { display: block; }
+
+body.teacher-site :is(.admin-page, .collaborative-main) {
+  width: 100%;
+  max-width: 1240px;
+  margin: 0;
+  padding: 24px 28px 56px;
+  min-width: 0;
+}
+.group-settings,
+.locked-group {
+  color: var(--ink-2);
+  font-size: 13.5px;
+  margin-bottom: 12px;
+}
+#group-preference-picker,
+.locked-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#group-preference-picker select {
+  min-height: 36px;
+  max-width: 100%;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+/* ===== Login Page ===== */
+body.teacher-login .admin-login-main {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+}
+.teacher-login-card {
+  width: 100%;
+  max-width: 392px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 32px 28px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(15, 23, 42, 0.05);
+}
+.teacher-login-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 20px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+  text-decoration: none;
+}
+.teacher-login-card h1 {
+  margin: 0 0 22px;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+.teacher-login-card label {
+  display: block;
+  margin: 14px 0 6px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.teacher-login-card input[type="text"],
+.teacher-login-card input[type="password"],
+.teacher-login-card input:not([type="hidden"]):not([type="checkbox"]) {
+  display: block;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 15px;
+}
+.teacher-login-card .button {
+  width: 100%;
+  min-height: 42px;
+  margin-top: 22px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.teacher-login-card .button:hover { background: var(--accent-hover); }
+.teacher-login-note {
+  margin: 18px 0 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--ink-3);
+}
+.teacher-login-note a {
+  color: var(--accent);
+  text-decoration: none;
+  margin-left: 4px;
+}
+.teacher-login-note a:hover { text-decoration: underline; }
+.teacher-login-card .flash {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 13.5px;
+}
+.teacher-login-card .flash-error {
+  background: var(--danger-soft);
+  border: 1px solid #fecaca;
+  color: var(--danger);
+}
+
+/* ===== Responsive ===== */
 @media (max-width: 820px) {
-  .teacher-bar { padding-inline: 16px; min-height: 60px; }
-  .teacher-site :is(.collaborative-main, .admin-page) { padding: 14px 16px 48px; }
-  .period-links { justify-content: space-between; column-gap: 12px; }
-  .period-tabs { margin-block: 12px 20px; gap: 6px; }
-  .teacher-site .period-tabs a { padding-inline: 6px; flex: 1; }
+  .admin-shell { grid-template-columns: minmax(0, 1fr); }
+  .admin-sidebar {
+    display: none;
+    position: fixed;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 260px;
+    max-width: 84vw;
+    box-shadow: 12px 0 36px rgba(15, 23, 42, 0.18);
+  }
+  .admin-sidebar.open { display: flex; }
+  .admin-menu-toggle { display: inline-flex; align-items: center; flex: none; }
+  .admin-topbar { padding: 0 16px; }
+  .admin-topbar .teacher-action { display: none; }
+  body.teacher-site :is(.admin-page, .collaborative-main) { padding: 16px 16px 48px; }
+  body.teacher-site :is(.button, .collaborative-btn, .button-soft, .collaborative-btn-soft, .roster-primary) {
+    min-height: 40px;
+  }
 }
-@media print { .teacher-header, .teacher-site .teacher-back, .period-context, .period-tabs, .group-settings { display: none !important; } }
+
+@media print {
+  .admin-sidebar, .admin-topbar, .admin-backdrop, .group-settings, .teacher-back {
+    display: none !important;
+  }
+  .admin-shell { display: block; }
+  body.teacher-site :is(.admin-page, .collaborative-main) { max-width: none; padding: 0; }
+}

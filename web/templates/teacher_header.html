@@ -1,20 +1,66 @@
-{{define "teacher-header"}}
+{{define "admin-shell-start"}}
 <script type="module" src="{{asset "dist/teacher.js"}}"></script>
-<header class="teacher-header">
-  <nav class="teacher-bar" aria-label="教师导航">
-    {{$home := and (eq .ActiveNav "projects") (not .Projects.Current)}}
-    <a class="teacher-home{{if not $home}} teacher-action{{end}}" href="/admin/projects">{{if $home}}SWEET少年{{else}}研学项目{{end}}</a>
-    <details class="teacher-more">
-      <summary id="teacher-menu-toggle">我的账号</summary>
-      <div id="teacher-menu">
-        <form method="post" action="/admin/logout">
-          <span>{{if .Staff}}{{or .Staff.DisplayName .Staff.Username}}{{else}}{{administrator.DisplayName}} · 总管理员{{end}}</span>
-          <input type="hidden" name="csrf" value="{{.CSRF}}"><button>退出</button>
-        </form>
+<div class="admin-shell">
+  <div class="admin-backdrop" id="admin-backdrop" hidden></div>
+  <aside class="admin-sidebar" id="admin-sidebar" aria-label="后台导航">
+    <a class="admin-brand" href="/admin/projects"><span class="admin-brand-mark" aria-hidden="true">S</span><span>SWEET少年</span></a>
+    <div class="admin-nav-group">
+      <a class="admin-side-link" href="/admin/projects"{{if eq .ActiveNav "projects"}} aria-current="page"{{end}}>研学项目</a>
+    </div>
+    {{with .Period}}
+    <div class="admin-nav-group admin-period-head">
+      <a class="admin-period-title" href="{{courseURL .Kind .ID}}">{{.Project}}</a>
+      <div class="admin-period-sub">{{with .Title}}{{.}} · {{end}}{{with .School}}{{.}} · {{end}}第{{.Number}}期{{with .HeldOn}} · {{.}}{{end}}</div>
+    </div>
+    {{$group := eq .Kind "collaborative"}}
+    <nav class="period-tabs" aria-label="本期导航">
+      {{if .Historical}}
+      <a href="/admin/collaborative/inbox?campaign={{.ID}}&amp;view=stations"{{if eq $.ActiveNav "stations_submit"}} aria-current="page"{{end}}>站点提交</a>
+      <a href="/admin/collaborative/inbox?campaign={{.ID}}"{{if eq $.ActiveNav "inbox" "upload" "exports"}} aria-current="page"{{end}}>全部作品</a>
+      {{else}}
+      <a href="{{rosterURL .Kind .ID}}"{{if eq $.ActiveNav "students"}} aria-current="page"{{end}}>学生</a>
+      <a href="{{if $group}}/admin/collaborative/inbox?campaign={{.ID}}{{else}}/admin?activity={{.ID}}&amp;view=works{{end}}"{{if eq $.ActiveNav "works" "inbox" "upload" "exports"}} aria-current="page"{{end}}>作品</a>
+      {{end}}
+      {{if $group}}<a href="/admin/collaborative/publish?campaign={{.ID}}"{{if eq $.ActiveNav "publish"}} aria-current="page"{{end}}>展示</a>{{end}}
+      {{if .Historical}}<a href="{{rosterURL .Kind .ID}}"{{if eq $.ActiveNav "students"}} aria-current="page"{{end}}>小组成员</a>{{end}}
+      {{if $.CanManage}}
+      <a href="{{if $.Staff}}/admin/team?kind={{.Kind}}&amp;activity_id={{.ID}}{{else if $group}}/admin/collaborative/campaigns?campaign={{.ID}}{{else}}/admin/activities?activity={{.ID}}{{end}}"{{if eq $.ActiveNav "activities" "team" "campaigns" "stations" "groups"}} aria-current="page"{{end}}>设置</a>
+      {{end}}
+    </nav>
+    <div class="admin-side-aux">
+      <a class="admin-side-link" href="/admin/projects/{{.ProjectID}}">期次与资料</a>
+      <a class="admin-side-link" href="{{courseURL .Kind .ID}}">{{if $group}}公开页 / 投屏{{else}}课堂投屏页{{end}}</a>
+    </div>
+    {{end}}
+    <div class="admin-side-foot">
+      {{if not .Staff}}
+      <a class="admin-side-link" href="/admin/team"{{if and (not .Period) (eq .ActiveNav "team")}} aria-current="page"{{end}}>教师团队</a>
+      <a class="admin-side-link" href="/admin/operations"{{if eq .ActiveNav "operations"}} aria-current="page"{{end}}>系统运维</a>
+      {{end}}
+      <form class="admin-account-row" method="post" action="/admin/logout">
+        <span class="admin-account-name">{{if .Staff}}{{or .Staff.DisplayName .Staff.Username}}{{else}}{{administrator.DisplayName}} · 总管理员{{end}}</span>
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <button class="admin-logout-btn" type="submit">退出</button>
+      </form>
+    </div>
+  </aside>
+  <div class="admin-workspace">
+    <header class="admin-topbar">
+      <div class="admin-topbar-left">
+        <button class="admin-menu-toggle" type="button" id="admin-menu-toggle" aria-controls="admin-sidebar" aria-expanded="false">菜单</button>
+        <span class="admin-topbar-title">{{if .Period}}{{.Period.Project}}{{else}}{{.Title}}{{end}}</span>
       </div>
-    </details>
-  </nav>
-</header>
+      {{with .Period}}<a class="teacher-action" href="{{courseURL .Kind .ID}}">{{if eq .Kind "collaborative"}}公开页 / 投屏{{else}}课堂投屏{{end}}</a>{{end}}
+    </header>
+{{end}}
+
+{{define "admin-shell-end"}}
+  </div>
+</div>
+{{end}}
+
+{{define "teacher-header"}}
+{{template "admin-shell-start" .}}
 {{end}}
 
 {{define "roster-downloads"}}
@@ -40,28 +86,4 @@
   <p class="course-info">{{with .School}}{{.}} · {{end}}第{{.Number}}期{{with .HeldOn}} · {{.}}{{end}}</p>
 {{end}}
 
-{{define "period-nav"}}
-{{with .Period}}
-  <div class="period-context">
-    <div class="period-links">
-      <a class="period-course" href="{{courseURL .Kind .ID}}">{{.Project}}</a>
-      <a class="period-project teacher-action" href="/admin/projects/{{.ProjectID}}">期次与资料</a>
-    </div>
-    <div>{{with .Title}}{{.}} · {{end}}{{with .School}}{{.}} · {{end}}第{{.Number}}期{{with .HeldOn}} · {{.}}{{end}}</div>
-  </div>
-  {{$group := eq .Kind "collaborative"}}
-  <nav class="period-tabs" aria-label="本期导航">
-    {{if .Historical}}
-    <a href="{{.ManagementURL}}" {{if eq $.ActiveNav "inbox" "upload" "exports"}}aria-current="page"{{end}}>站点提交</a>
-    {{else}}
-    <a href="{{rosterURL .Kind .ID}}" {{if eq $.ActiveNav "students"}}aria-current="page"{{end}}>学生</a>
-    <a href="{{if $group}}/admin/collaborative/inbox?campaign={{.ID}}{{else}}/admin?activity={{.ID}}&amp;view=works{{end}}" {{if eq $.ActiveNav "works" "inbox" "upload" "exports"}}aria-current="page"{{end}}>作品</a>
-    {{end}}
-    {{if $group}}<a href="/admin/collaborative/publish?campaign={{.ID}}" {{if eq $.ActiveNav "publish"}}aria-current="page"{{end}}>展示</a>{{end}}
-    {{if .Historical}}<a href="{{rosterURL .Kind .ID}}" {{if eq $.ActiveNav "students"}}aria-current="page"{{end}}>小组成员</a>{{end}}
-    {{if $.CanManage}}
-    <a href="{{if $.Staff}}/admin/team?kind={{.Kind}}&amp;activity_id={{.ID}}{{else if $group}}/admin/collaborative/campaigns?campaign={{.ID}}{{else}}/admin/activities?activity={{.ID}}{{end}}" {{if eq $.ActiveNav "activities" "team" "campaigns" "stations" "groups"}}aria-current="page"{{end}}>设置</a>
-    {{end}}
-  </nav>
-{{end}}
-{{end}}
+{{define "period-nav"}}{{end}}

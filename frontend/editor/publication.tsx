@@ -114,7 +114,7 @@ export function PublishButton({ action, pending, withdraw = false, disabled = fa
 }) {
   const value = withdraw ? 'withdraw' : 'publish';
   return <button type="submit" name="action" value={value} data-confirm={action.confirm} disabled={disabled || action.disabled || !!pending}
-    className={withdraw ? 'collaborative-text-btn editor-danger' : 'collaborative-btn collaborative-btn-soft'}>
+    className={withdraw ? 'collaborative-text-btn editor-danger' : 'collaborative-btn'}>
     {pending === value ? (withdraw ? '正在撤回…' : '正在发布…') : action.label}
   </button>;
 }

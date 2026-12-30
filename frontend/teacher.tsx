@@ -3,9 +3,32 @@ import { createPortal } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { dismissMenu } from './menu';
 
-const menu = document.querySelector<HTMLDetailsElement>('.teacher-more')!;
-dismissMenu(menu);
-window.addEventListener('pageshow', () => { menu.open = false; });
+const legacyMenu = document.querySelector<HTMLDetailsElement>('.teacher-more');
+if (legacyMenu) {
+  dismissMenu(legacyMenu);
+  window.addEventListener('pageshow', () => { legacyMenu.open = false; });
+}
+
+const sidebar = document.getElementById('admin-sidebar');
+const backdrop = document.getElementById('admin-backdrop');
+const toggle = document.getElementById('admin-menu-toggle');
+if (sidebar && backdrop && toggle) {
+  const setOpen = (open: boolean) => {
+    sidebar.classList.toggle('open', open);
+    backdrop.classList.toggle('open', open);
+    backdrop.hidden = !open;
+    toggle.setAttribute('aria-expanded', String(open));
+  };
+  toggle.addEventListener('click', () => setOpen(!sidebar.classList.contains('open')));
+  backdrop.addEventListener('click', () => setOpen(false));
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && sidebar.classList.contains('open')) {
+      setOpen(false);
+      toggle.focus();
+    }
+  });
+  window.addEventListener('pageshow', () => setOpen(false));
+}
 
 type Group = { number: string; label: string };
 function GroupPreference({ groups, storageKey }: { groups: Group[]; storageKey: string }) {

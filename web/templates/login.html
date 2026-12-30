@@ -1,6 +1,9 @@
 {{define "content"}}
-<section class="teacher-login">
+<section class="teacher-login-card">
+  <a class="teacher-login-brand" href="/"><span class="admin-brand-mark" aria-hidden="true">S</span><span>SWEET少年</span></a>
   <h1>教师登录</h1>
+  {{if .Notice}}<div class="flash flash-success" role="status">{{.Notice}}</div>{{end}}
+  {{if .Error}}<div class="flash flash-error" role="alert">{{.Error}}</div>{{end}}
   <form method="post">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     <input type="hidden" name="next" value="{{.Next}}">
@@ -8,9 +11,9 @@
     <input id="username" name="username" required autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="48">
     <label for="password">密码</label>
     <input id="password" type="password" name="password" required autocomplete="current-password">
-    <div id="login-submit"><button class="button full-width">登录</button></div>
+    <div id="login-submit"><button class="button">登录</button></div>
   </form>
-  <p>学生和家长不用登录。<a href="/">查看扫码说明</a></p>
+  <p class="teacher-login-note">学生和家长不用登录。<a href="/">查看扫码说明</a></p>
 </section>
 <script type="module" src="{{asset "dist/login.js"}}"></script>
 {{end}}

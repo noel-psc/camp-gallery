@@ -19,24 +19,26 @@
 {{.FormNames}}</textarea>
     <div data-review-actions><div class="roster-row">
       {{if not .Preview.ErrorCount}}<button class="roster-primary" name="action" value="commit">确认导入名单</button>{{end}}
-      <button name="action" value="edit">返回修改</button>
-      <a href="{{activityURL "/admin" .Activity.ID}}">放弃草稿</a>
+      <button class="button-soft" name="action" value="edit">返回修改</button>
+      <a class="teacher-action" href="{{activityURL "/admin" .Activity.ID}}">放弃草稿</a>
     </div></div>
   </form>
   {{else}}
   <header class="roster-heading">
-    <h1>{{if $works}}学生作品{{else}}学生名单{{end}}</h1>
-    <div class="roster-status">
-      {{if $works}}
-      <span>本期收到 <strong data-live-works>{{.Activity.Works}}</strong> 件作品</span>
-      {{else}}
-      <span>本期 <strong data-live-students>{{.Activity.Students}}</strong> 人，<strong data-live-submitted>{{.Activity.Submitted}}</strong> 人已交</span>
-      <small>{{if .Activity.Archived}}已归档{{else if isOpen .Activity}}{{.Activity.DeadlineLabel}} 截止（北京时间）{{else}}已截止{{end}}</small>
-      {{end}}
-      <span id="live-status" role="status" data-live-activity="{{.Activity.ID}}" data-students="{{.Activity.Students}}" data-submitted="{{.Activity.Submitted}}" data-works="{{.Activity.Works}}"{{if not $works}} data-roster-revision="{{.RosterRevision}}"{{end}}>刷新查看进度</span>
-      <button class="roster-refresh" form="students" formaction="/admin">{{if $works}}更新作品{{else}}更新名单{{end}}</button>
+    <div class="roster-title-wrap">
+      <h1>{{if $works}}学生作品{{else}}学生名单{{end}}</h1>
+      <div class="roster-status">
+        {{if $works}}
+        <span>收到 <strong data-live-works>{{.Activity.Works}}</strong> 件作品</span>
+        {{else}}
+        <span><strong data-live-students>{{.Activity.Students}}</strong> 人，<strong data-live-submitted>{{.Activity.Submitted}}</strong> 人已交</span>
+        <span class="status-pill {{if .Activity.Archived}}status-muted{{else if isOpen .Activity}}status-ok{{else}}status-warn{{end}}">{{if .Activity.Archived}}已归档{{else if isOpen .Activity}}{{.Activity.DeadlineLabel}} 截止{{else}}已截止{{end}}</span>
+        {{end}}
+        <span id="live-status" role="status" data-live-activity="{{.Activity.ID}}" data-students="{{.Activity.Students}}" data-submitted="{{.Activity.Submitted}}" data-works="{{.Activity.Works}}"{{if not $works}} data-roster-revision="{{.RosterRevision}}"{{end}}>刷新查看进度</span>
+        <button class="button-soft roster-refresh" form="students" formaction="/admin">{{if $works}}更新作品{{else}}更新名单{{end}}</button>
+      </div>
     </div>
-    {{if and $works .CanManage}}<a class="teacher-action" href="{{activityURL "/admin/exports" .Activity.ID}}">下载记录</a>{{end}}
+    {{if and $works .CanManage}}<a class="button-soft" href="{{activityURL "/admin/exports" .Activity.ID}}">下载记录</a>{{end}}
   </header>
   {{if and (not $works) .CanManage (not .Activity.Archived)}}
     <details class="roster-import" {{if or (not .Activity.Students) .FormNames .Error}}open{{end}}>
@@ -51,7 +53,7 @@
 {{.FormNames}}</textarea>
         <div data-draft-actions><div class="roster-row">
           <button class="roster-primary" name="action" value="preview">预览名单</button>
-          {{if .FormNames}}<a href="{{activityURL "/admin" .Activity.ID}}">放弃草稿</a>{{end}}
+          {{if .FormNames}}<a class="teacher-action" href="{{activityURL "/admin" .Activity.ID}}">放弃草稿</a>{{end}}
         </div></div>
       </form>
     </details>
@@ -74,8 +76,8 @@
           <option value="submitted" {{if eq .Submission "submitted"}}selected{{end}}>已交</option>
         </select>
         {{end}}
-        <button class="roster-primary">筛选</button>
-        {{if or .Search .ClassFilter (and (not $works) .Submission)}}<a href="/admin?activity={{.Activity.ID}}{{if $works}}&amp;view=works{{end}}#students">清除筛选</a>{{end}}
+        <button class="button-soft">筛选</button>
+        {{if or .Search .ClassFilter (and (not $works) .Submission)}}<a class="teacher-action" href="/admin?activity={{.Activity.ID}}{{if $works}}&amp;view=works{{end}}#students">清除筛选</a>{{end}}
       </div>
       {{if not $works}}
       <div class="roster-row roster-results">
@@ -88,48 +90,70 @@
   </form>
   {{if $works}}
     {{if .Submissions}}
-    <table class="roster-table individual-works" aria-label="学生作品">
-      <thead><tr><th>学生 / 学号</th><th>班级</th><th>作品</th></tr></thead>
-      <tbody>{{range .Submissions}}{{$student := .Student}}
-        <tr>
-          <td><a href="{{spaceURL $student}}#gallery" target="_blank" rel="noopener" aria-label="查看{{$student.Name}}的全部作品"><strong>{{$student.Name}}</strong></a> <small>{{or $student.StudentNumber "学号待补充"}}</small></td>
-          <td>{{$student.ClassName}}</td>
-          <td class="submitted-works">
-            {{range .Works}}
-            <a href="{{mediaURL $student.Token .}}" target="_blank" rel="noopener">
-              <span>{{or .Title .OriginalName}}</span>
-              <small>{{if .IsDocument}}下载 Word{{else if .IsArticle}}文章{{else if .IsVideo}}视频{{else}}图片{{end}} · {{dateLabel .CreatedAt}}</small>
+    <div class="personal-works-grid collaborative-media-grid" aria-label="学生作品">
+      {{range .Submissions}}{{$student := .Student}}{{range .Works}}
+      {{$url := mediaURL $student.Token .}}
+      <article class="personal-work-card">
+        <div class="personal-card-media">
+          {{if .IsDocument}}
+            <a class="personal-text-thumb" href="{{$url}}" target="_blank" rel="noopener">
+              <span class="inbox-thumb-kind">Word 文档</span>
+              <span class="inbox-thumb-excerpt">{{.OriginalName}}</span>
             </a>
-            {{end}}
-          </td>
-        </tr>
-      {{end}}</tbody>
-    </table>
-    {{else if .Activity.Works}}<p>没有符合条件的作品，请调整筛选条件。</p>
-    {{else}}<p>本期还没有学生交作品。</p>{{end}}
+          {{else if .IsArticle}}
+            <a class="personal-text-thumb" href="{{$url}}" target="_blank" rel="noopener">
+              <span class="inbox-thumb-kind">文章</span>
+              <span class="inbox-thumb-excerpt">{{or .Title .OriginalName}}</span>
+            </a>
+          {{else if .IsVideo}}
+            <a class="personal-text-thumb personal-video-thumb" href="{{$url}}" target="_blank" rel="noopener">
+              <span class="inbox-thumb-kind">视频</span>
+              <span class="inbox-thumb-excerpt">{{.OriginalName}}</span>
+            </a>
+          {{else}}
+            <a class="personal-media-link" href="{{$url}}" target="_blank" rel="noopener" data-lightbox-src="{{$url}}" data-lightbox-caption="{{or .Title .OriginalName}} · {{$student.Name}}">
+              <img src="{{$url}}&amp;size=preview" alt="{{or .Title .OriginalName}}" loading="lazy">
+            </a>
+          {{end}}
+        </div>
+        <div class="personal-card-body">
+          <a class="personal-card-title" href="{{$url}}" target="_blank" rel="noopener">{{or .Title .OriginalName}}</a>
+          <div class="personal-card-meta">
+            <a href="{{spaceURL $student}}#gallery" target="_blank" rel="noopener">{{$student.Name}}</a>
+            <span>{{or $student.StudentNumber "学号待补充"}} · {{$student.ClassName}}</span>
+          </div>
+          <div class="personal-card-time">{{if .IsDocument}}Word{{else if .IsArticle}}文章{{else if .IsVideo}}视频{{else}}图片{{end}} · {{dateLabel .CreatedAt}}</div>
+        </div>
+      </article>
+      {{end}}{{end}}
+    </div>
+    {{else if .Activity.Works}}<div class="roster-empty"><p>没有符合条件的作品，请调整筛选条件。</p></div>
+    {{else}}<div class="roster-empty"><p>本期还没有学生交作品。</p></div>{{end}}
   {{else if .Students}}
   {{$open := isOpen .Activity}}
+  <div class="roster-table-wrap">
   <table class="roster-table students-table" aria-label="学生名单">
     <thead><tr><th>学生 / 学号</th><th>班级</th><th>提交情况</th>{{if or $open .CanManage}}<th>操作</th>{{end}}</tr></thead>
     <tbody>{{range .Students}}
       <tr>
         <td><a href="{{spaceURL .}}" target="_blank" rel="noopener" aria-label="查看{{.Name}}的个人空间"><strong>{{.Name}}</strong></a> <small>{{or .StudentNumber "学号待补充"}}</small></td>
         <td>{{.ClassName}}</td>
-        <td {{if not .Count}}class="outstanding"{{end}}>{{if .Count}}已交 {{.Count}} 件{{else}}未交{{end}}</td>
+        <td>{{if .Count}}<span class="status-pill status-ok">已交 {{.Count}} 件</span>{{else}}<span class="status-pill status-warn">未交</span>{{end}}</td>
         {{if or $open $.CanManage}}
         <td class="roster-controls"><div class="roster-row">
-          {{if $open}}<a href="{{spaceURL .}}?edit=1" target="_blank" rel="noopener">代传</a>{{end}}
+          {{if $open}}<a class="teacher-action" href="{{spaceURL .}}?edit=1" target="_blank" rel="noopener">代传</a>{{end}}
           {{if $.CanManage}}
-          <a href="/admin/qr-zip?activity={{$.Activity.ID}}&amp;student={{.ID}}">下载二维码</a>
-          {{if not $.Activity.Archived}}<a href="/admin/students/{{.Token}}">修改信息</a>{{end}}
+          <a class="teacher-action" href="/admin/qr-zip?activity={{$.Activity.ID}}&amp;student={{.ID}}">下载二维码</a>
+          {{if not $.Activity.Archived}}<a class="teacher-action" href="/admin/students/{{.Token}}">修改信息</a>{{end}}
           {{end}}
         </div></td>
         {{end}}
       </tr>
     {{end}}</tbody>
   </table>
-  {{else if .Activity.Students}}<p>没有符合条件的学生。请核对姓名、学号或清除筛选。</p>
-  {{else}}<p>本期还没有学生。{{if not .CanManage}}请联系本期负责人添加学生。{{end}}</p>{{end}}
+  </div>
+  {{else if .Activity.Students}}<div class="roster-empty"><p>没有符合条件的学生。请核对姓名、学号或清除筛选。</p></div>
+  {{else}}<div class="roster-empty"><p>本期还没有学生。{{if not .CanManage}}请联系本期负责人添加学生。{{end}}</p></div>{{end}}
   {{end}}
 </div>
 {{if not $works}}<script type="module" src="{{asset "dist/roster.js"}}"></script>{{end}}

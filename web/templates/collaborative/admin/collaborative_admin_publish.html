@@ -179,23 +179,23 @@
             {{if not $num}}<p>还没选素材，也可以只写文字。</p>{{end}}
           </div>
           <div class="editor-actions">
-            <button type="submit" class="collaborative-btn" name="action" value="save_draft">保存草稿</button>
-            <button type="submit" class="collaborative-btn collaborative-btn-soft" name="action" value="save_and_preview">保存并预览</button>
-            {{if .CanManage}}<button type="submit" class="collaborative-btn collaborative-btn-soft" name="action" value="publish" {{if $missing}}disabled{{end}} data-confirm="确认将{{template "scope" .}}的这份草稿公开发布？拿到分享链接的家长将看到本次修改和所选素材。{{if .Current.Published}}公开第{{.Current.Version.VersionNo}}版将被替换。{{end}}">{{if .Current.Published}}更新发布{{else}}公开发布{{end}}</button>{{end}}
+            {{if .CanManage}}<button type="submit" class="collaborative-btn" name="action" value="publish" {{if $missing}}disabled{{end}} data-confirm="确认将{{template "scope" .}}的这份草稿公开发布？拿到分享链接的家长将看到本次修改和所选素材。{{if .Current.Published}}公开第{{.Current.Version.VersionNo}}版将被替换。{{end}}">{{if .Current.Published}}更新发布{{else}}公开发布{{end}}</button>{{end}}
+            <button type="submit" class="collaborative-btn-soft" name="action" value="save_draft">保存草稿</button>
+            <button type="submit" class="collaborative-btn-soft" name="action" value="save_and_preview">保存并预览</button>
           </div>
         </div>
       </form>
     </section>
     <aside class="editor-options" aria-labelledby="editor-candidates-title">
-      <div class="editor-line">
+      <div class="editor-line editor-options-head">
         <h2 id="editor-candidates-title">{{if .Showcase.IsFinale}}全营{{else}}本组{{end}}作品</h2>
         <a class="teacher-action" href="/admin/collaborative/inbox?campaign={{.Campaign.ID}}{{if not .Showcase.IsFinale}}&amp;station={{.Showcase.StationID}}{{end}}" target="_blank" rel="noopener">{{if .Showcase.IsFinale}}从各组选作品{{else}}查看本组作品{{end}}</a>
       </div>
-      <fieldset id="editor-candidates" {{if $missing}}disabled{{end}}>
+      <fieldset id="editor-candidates" class="editor-options-body" {{if $missing}}disabled{{end}}>
         {{range .Assets}}
         <div class="editor-item">
           {{template "editorAsset" (dict "Asset" . "Campaign" $.Campaign.ID)}}
-          <button type="submit" form="collaborative-draft-form" formnovalidate class="collaborative-btn collaborative-btn-soft" name="add_asset_id" value="{{.ID}}" {{if $missing}}disabled{{end}}>加入草稿并保存</button>
+          <button type="submit" form="collaborative-draft-form" formnovalidate class="collaborative-btn-soft" name="add_asset_id" value="{{.ID}}" {{if $missing}}disabled{{end}}>加入草稿并保存</button>
         </div>
         {{else}}<p class="editor-detail">还没有收到作品。</p>{{end}}
       </fieldset>

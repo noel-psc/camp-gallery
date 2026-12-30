@@ -105,6 +105,12 @@ func (a *App) collaborativeAdminInbox(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
+	if camp.Historical && q.Get("view") == "stations" {
+		page.ActiveNav = "stations_submit"
+		page.Title = "站点提交 · " + camp.Title
+		a.collaborativeRender(w, r, "collaborative_admin_inbox", page, 200)
+		return
+	}
 	page.StationIDFilter, _ = parseID(q.Get("station"))
 	page.GroupIDFilter, _ = parseID(q.Get("group"))
 	page.KindFilter = q.Get("kind")

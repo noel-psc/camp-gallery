@@ -18,8 +18,7 @@
   <title>{{.Title}}</title>
   <link rel="stylesheet" href="{{asset "collaborative.css"}}">
   <script type="module" src="{{asset "dist/common.js"}}"></script>
-  <link rel="stylesheet" href="{{asset "teacher.css"}}">
-  {{if or (eq .ActiveNav "publish") (eq .ActiveNav "inbox")}}
+  {{if or (eq .ActiveNav "publish") (eq .ActiveNav "inbox") (eq .ActiveNav "stations_submit")}}
   <link rel="stylesheet" href="{{asset "gallery.css"}}">
   <script type="module" src="{{asset "dist/gallery.js"}}"></script>
   {{end}}
@@ -27,12 +26,12 @@
   <link rel="stylesheet" href="{{asset "roster.css"}}">
   <link rel="stylesheet" href="{{asset "classroom.css"}}">
   {{end}}
+  <link rel="stylesheet" href="{{asset "teacher.css"}}">
 </head>
 <body class="collaborative-body teacher-site"{{if .Campaign.Archived}} data-collaborative-archived="1"{{end}}{{if useWorkOSS}} data-oss-upload="1"{{end}}>
-{{template "teacher-header" .}}
+{{template "admin-shell-start" .}}
 <main class="collaborative-main{{if eq .ActiveNav "students"}} classroom{{end}}">
   <div class="collaborative-no-print">
-    {{template "period-nav" .}}
     {{if and (eq .ActiveNav "upload") (not .Campaign.Historical)}}
     <details class="group-settings">
       <summary>代传偏好</summary>
@@ -52,6 +51,7 @@
   {{if .Error}}<div class="collaborative-flash collaborative-flash-error collaborative-no-print" role="alert">{{.Error}}</div>{{end}}
   {{template "content" .}}
 </main>
-{{if or (eq .ActiveNav "publish") (eq .ActiveNav "inbox")}}<div id="gallery-lightbox"></div>{{end}}
+{{if or (eq .ActiveNav "publish") (eq .ActiveNav "inbox") (eq .ActiveNav "stations_submit")}}<div id="gallery-lightbox"></div>{{end}}
+{{template "admin-shell-end" .}}
 </body>
 </html>{{end}}

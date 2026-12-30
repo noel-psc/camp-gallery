@@ -127,7 +127,7 @@ type studentWorks struct {
 // release the sole database connection before opening any originals.
 func (a *App) individualExportData(ctx context.Context, activityID int64) ([]studentWorks, error) {
 	rows, err := a.db.QueryContext(ctx, `SELECT s.id,s.class_name,s.student_number,s.name,s.token,
- COALESCE(w.id,0),COALESCE(w.filename,''),COALESCE(w.original_name,''),COALESCE(w.title,''),COALESCE(w.created_at,'')
+ COALESCE(w.id,0),COALESCE(w.filename,''),COALESCE(w.preview_filename,''),COALESCE(w.original_name,''),COALESCE(w.title,''),COALESCE(w.created_at,'')
  FROM students s LEFT JOIN works w ON w.student_id=s.id WHERE s.activity_id=?
  ORDER BY s.class_name,s.student_number,s.id,w.id DESC`, activityID)
 	if err != nil {
@@ -138,7 +138,7 @@ func (a *App) individualExportData(ctx context.Context, activityID int64) ([]stu
 	for rows.Next() {
 		var s individual.Student
 		var w individual.Work
-		if err := rows.Scan(&s.ID, &s.ClassName, &s.StudentNumber, &s.Name, &s.Token, &w.ID, &w.Filename, &w.OriginalName, &w.Title, &w.CreatedAt); err != nil {
+		if err := rows.Scan(&s.ID, &s.ClassName, &s.StudentNumber, &s.Name, &s.Token, &w.ID, &w.Filename, &w.PreviewFilename, &w.OriginalName, &w.Title, &w.CreatedAt); err != nil {
 			return nil, err
 		}
 		if len(data) == 0 || data[len(data)-1].Student.ID != s.ID {

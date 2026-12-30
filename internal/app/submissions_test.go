@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -32,7 +33,11 @@ func TestIndividualWorksStayPrivateToTheSelectedPeriod(t *testing.T) {
 			t.Errorf("archived submissions missing %q", want)
 		}
 	}
-	if strings.Count(body, "/s/token-0/file/") != 2 || strings.Contains(body, "token-1") || strings.Contains(body, "other-period") || strings.Contains(body, "其他期作品") {
+	token0Files := map[string]bool{}
+	for _, match := range regexp.MustCompile(`/s/token-0/file/\d+`).FindAllString(body, -1) {
+		token0Files[match] = true
+	}
+	if len(token0Files) != 2 || strings.Contains(body, "token-1") || strings.Contains(body, "other-period") || strings.Contains(body, "其他期作品") {
 		t.Fatal("expected both private works from the same student, without missing students or another period's links")
 	}
 	request := staffRequest(httptest.NewRequest("GET", path+"&class=一班&q=000", nil), "individual", 1, "assistant")

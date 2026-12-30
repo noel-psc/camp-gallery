@@ -20,6 +20,24 @@ type Session struct {
 	ID, Number, Capacity, Students, Works int64
 	Kind, School, HeldOn, Title, Task     string
 	Archived, StoryPrompts, CanManage     bool
+	Historical                            bool
+}
+
+func (s Session) ManagementURL() string {
+	if s.Kind == "collaborative" {
+		if s.Historical {
+			return fmt.Sprintf("/admin/collaborative/inbox?campaign=%d", s.ID)
+		}
+		return fmt.Sprintf("/admin/collaborative/students?campaign=%d", s.ID)
+	}
+	return fmt.Sprintf("/admin?activity=%d", s.ID)
+}
+
+func (s Session) WorksURL() string {
+	if s.Kind == "collaborative" {
+		return fmt.Sprintf("/admin/collaborative/inbox?campaign=%d", s.ID)
+	}
+	return fmt.Sprintf("/admin?activity=%d&view=works", s.ID)
 }
 type Index struct {
 	Collaborative bool
@@ -41,7 +59,7 @@ func Browse(ctx context.Context, db *sql.DB, selected int64, form string) (*Inde
 func list(ctx context.Context, db *sql.DB, selected int64, form string, inventory bool) (*Index, error) {
 	rows, err := db.QueryContext(ctx, `SELECT p.id,p.kind,p.title,p.description,p.task,coalesce(d.groups_count,4),coalesce(d.stations_count,5),coalesce(d.map_enabled,0),coalesce(d.historical,0),s.activity_id,s.session_no,s.school,s.held_on,s.capacity,s.task,
  coalesce(d.groups_only,1),coalesce(d.no_finale,1),coalesce(s.kind,''),coalesce(s.story_prompts,0),
- coalesce(i.title,h.title,''),coalesce(i.archived,h.archived,0),
+ coalesce(i.title,h.title,''),coalesce(i.archived,h.archived,0),coalesce(h.historical,0),
  CASE WHEN NOT ? THEN 0 WHEN s.kind='individual' THEN (SELECT count(*) FROM students WHERE activity_id=i.id) ELSE (SELECT count(*) FROM session_students WHERE campaign_id=h.id) END,
  CASE WHEN NOT ? THEN 0 WHEN s.kind='individual' THEN (SELECT count(*) FROM works w JOIN students st ON st.id=w.student_id WHERE st.activity_id=i.id) ELSE (SELECT count(*) FROM group_assets WHERE campaign_id=h.id AND deleted_by_student=0) END
  FROM projects p LEFT JOIN project_sessions s ON s.project_id=p.id LEFT JOIN activities i ON s.kind='individual' AND i.id=s.activity_id LEFT JOIN collaborative_sessions h ON s.kind='collaborative' AND h.id=s.activity_id
@@ -57,7 +75,7 @@ func list(ctx context.Context, db *sql.DB, selected int64, form string, inventor
 		var s Session
 		var id, no, capacity sql.NullInt64
 		var school, date, task sql.NullString
-		if err := rows.Scan(&p.ID, &p.Kind, &p.Title, &p.Description, &p.Task, &p.Course.Groups, &p.Course.Stations, &p.Course.Map, &p.Course.Historical, &id, &no, &school, &date, &capacity, &task, &p.Course.GroupsOnly, &p.Course.NoFinale, &s.Kind, &s.StoryPrompts, &s.Title, &s.Archived, &s.Students, &s.Works); err != nil {
+		if err := rows.Scan(&p.ID, &p.Kind, &p.Title, &p.Description, &p.Task, &p.Course.Groups, &p.Course.Stations, &p.Course.Map, &p.Course.Historical, &id, &no, &school, &date, &capacity, &task, &p.Course.GroupsOnly, &p.Course.NoFinale, &s.Kind, &s.StoryPrompts, &s.Title, &s.Archived, &s.Historical, &s.Students, &s.Works); err != nil {
 			return nil, err
 		}
 		if access.Role(ctx, s.Kind, id.Int64) == "" {

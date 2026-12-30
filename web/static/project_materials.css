@@ -1,48 +1,53 @@
-.materials { font-size: var(--wb-small); }
-.materials p, .materials li span { color: var(--wb-text); margin: 0; }
+.materials { font-size: 14px; }
+.materials p, .materials li span { color: var(--ink-2); margin: 0; }
 .materials h1, .materials strong { overflow-wrap: anywhere; }
 .materials-upload {
   display: grid;
   grid-template-columns: 10rem minmax(0, 1fr) auto;
   align-items: end;
-  gap: 14px 24px;
-  padding: 20px;
+  gap: 12px 20px;
+  padding: 18px 20px;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   margin-top: 12px;
 }
-.materials-upload p { grid-column: 1 / -1; }
+.materials-upload p { grid-column: 1 / -1; font-size: 13px; }
 .materials-upload p:first-of-type { color: var(--ink); }
-.materials-upload label { font-size: inherit; }
-.materials-upload select, .materials-upload input, #materials-filter input[type=search] { min-height: 44px; border-color: var(--teacher-edge); font-size: 16px; }
+.materials-upload label { font-size: 13.5px; font-weight: 500; }
+.materials-upload select, .materials-upload input, #materials-filter input[type=search] {
+  min-height: 36px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm);
+  background: var(--surface); font-size: 14px; padding: 6px 10px;
+}
 .material-transfer { display: contents; }
-.material-transfer p { overflow-wrap: anywhere; color: var(--green); }
+.material-transfer p { overflow-wrap: anywhere; color: var(--ok-ink); }
 .material-transfer p.danger { color: var(--danger); }
 .materials [hidden], .materials-shelf:has(li):not(:has(li:not([hidden]))) { display: none; }
-#materials-filter:not(:empty) { margin-top: 24px; }
-#materials-filter input[type=search] { margin: 0; max-width: 30rem; }
-#materials-filter span { display: block; margin-top: 6px; }
-.materials-upload select { margin: 0; }
-.materials-upload input[type=file] { width: 100%; min-width: 0; }
+#materials-filter:not(:empty) { margin-top: 20px; }
+#materials-filter input[type=search] { margin: 0; max-width: 28rem; width: 100%; }
+#materials-filter span { display: block; margin-top: 6px; font-size: 13px; color: var(--ink-3); }
+.materials-upload select { margin: 0; width: 100%; }
+.materials-upload input[type=file] { width: 100%; min-width: 0; padding: 4px; border: 0; }
 .materials-upload > div { min-width: 0; }
-.materials-shelf { margin-top: 24px; }
-.materials-shelf h2 { font-size: 21px; }
-.materials-shelf ul { padding: 0; margin: 0; border-top: 1px solid var(--line); }
+.materials-shelf { margin-top: 22px; }
+.materials-shelf h2 { font-size: 16px; font-weight: 600; margin: 0 0 10px; }
+.materials-shelf ul {
+  list-style: none; padding: 0; margin: 0;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); overflow: hidden;
+}
 .materials-shelf li {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: 0 20px;
-  padding: 14px 8px;
+  gap: 0 18px;
+  padding: 13px 16px;
   border-bottom: 1px solid var(--line);
 }
-.materials-shelf li:target { background: var(--sage); scroll-margin-top: 24px; }
-.materials-shelf strong { display: block; font-size: 17px; margin-bottom: 4px; }
-.materials .button, .materials-shelf .text-button { min-height: 44px; font-size: inherit; }
-@media (prefers-reduced-motion: reduce) { .materials .button { transition: none; } }
+.materials-shelf li:last-child { border-bottom: 0; }
+.materials-shelf li:target { background: var(--accent-soft); scroll-margin-top: 72px; }
+.materials-shelf strong { display: block; font-size: 14.5px; margin-bottom: 2px; color: var(--ink); }
 @container workbench (max-width: 40rem) {
-  .materials-upload { grid-template-columns: minmax(0, 1fr); padding: 16px; }
-  .materials-shelf li { grid-template-columns: auto 1fr; gap: 8px 20px; padding-inline: 4px; }
+  .materials-upload { grid-template-columns: minmax(0, 1fr); padding: 14px; }
+  .materials-shelf li { grid-template-columns: auto 1fr; gap: 8px 16px; padding-inline: 12px; }
   .materials-shelf li > div { grid-column: 1 / -1; }
 }
