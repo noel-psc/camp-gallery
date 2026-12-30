@@ -19,25 +19,25 @@
 }
 .project-search input[type=search] {
   width: 100%;
-  min-height: 36px;
-  padding: 6px 11px;
-  border: 1px solid var(--line-strong);
+  min-height: 38px;
+  padding: 6px 12px;
+  border: 1px solid var(--control-edge);
   border-radius: var(--radius-sm);
-  background: var(--surface);
+  background: var(--input-bg);
   font-size: 14px;
 }
 .project-table-card {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  overflow: hidden;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
 }
 .project-table-head {
   display: grid;
-  grid-template-columns: minmax(0, 1.8fr) minmax(0, 0.9fr) minmax(0, 0.9fr) 21.5rem;
+  grid-template-columns: minmax(0, 1.85fr) minmax(0, 0.85fr) minmax(0, 0.85fr) 21.5rem;
   gap: 16px;
-  padding: 11px 18px;
-  background: var(--surface-subtle);
+  padding: 10px 8px;
+  background: transparent;
   border-bottom: 1px solid var(--line);
   font-size: 12.5px;
   font-weight: 600;
@@ -45,23 +45,79 @@
 }
 .project-link {
   display: grid;
-  grid-template-columns: minmax(0, 1.8fr) minmax(0, 0.9fr) minmax(0, 0.9fr) 21.5rem;
+  grid-template-columns: minmax(0, 1.85fr) minmax(0, 0.85fr) minmax(0, 0.85fr) 21.5rem;
   align-items: center;
   gap: 16px;
-  padding: 16px 18px;
+  padding: 18px 8px;
   border-bottom: 1px solid var(--line);
+  background: transparent;
+  transition: background-color var(--motion-effects);
+}
+.project-link:hover { background: var(--surface); }
+.project-cell-name {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+.project-cell-title {
+  min-width: 0;
+}
+.project-detail-title {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+.project-detail-title h1 {
+  margin: 0;
+  font-size: clamp(26px, 2.4vw, 32px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+.project-emblem {
+  flex: none;
+  width: 56px;
+  height: 40px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  overflow: hidden;
+  display: grid;
+  place-items: center;
   background: var(--surface);
 }
-.project-link:last-child { border-bottom: 0; }
-.project-link:hover { background: var(--bg); }
+.project-emblem.is-detail {
+  width: 48px;
+  height: 36px;
+}
+.project-emblem img {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.project-emblem.is-paper {
+  background: #e1eae1;
+  padding: 2px;
+}
+.project-emblem.is-paper img { object-fit: contain; }
+.project-emblem.is-march { background: #ecebe6; }
+.project-emblem.is-march img { object-fit: cover; }
+.project-emblem.is-stamp {
+  background: var(--surface-subtle);
+  color: var(--accent);
+  font-family: "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", "STSong", serif;
+  font-size: 18px;
+  font-weight: 700;
+}
 .project-name-link {
   text-decoration: none;
   color: var(--ink);
 }
 .project-name-link h2 {
   margin: 0;
-  font-size: 16px;
-  font-weight: 600;
+  font-size: 16.5px;
+  font-weight: 650;
   line-height: 1.35;
 }
 .project-name-link:hover h2 { color: var(--accent); }
@@ -89,10 +145,9 @@
   flex-wrap: wrap;
 }
 .project-empty-card {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  padding: 36px 24px;
+  background: transparent;
+  border-block: 1px solid var(--line);
+  padding: 40px 16px;
   text-align: center;
   color: var(--ink-2);
 }
@@ -116,11 +171,12 @@
   font-weight: 600;
 }
 .period-line {
-  padding: 16px 18px;
+  padding: 18px 8px;
   border-bottom: 1px solid var(--line);
   scroll-margin-top: 72px;
+  transition: background-color var(--motion-effects);
 }
-.period-line:last-child { border-bottom: 0; }
+.period-line:hover { background: var(--surface); }
 .period-line:target { background: var(--accent-soft); }
 .period-row-main {
   display: grid;
@@ -186,8 +242,9 @@
 }
 .project-sheet h1 {
   margin: 4px 0 20px;
-  font-size: 22px;
-  font-weight: 600;
+  font-size: clamp(24px, 2.2vw, 28px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
 }
 .project-sheet details { margin-bottom: 16px; }
 .project-book form :is(label, legend) {
@@ -206,9 +263,9 @@
   font-weight: 400;
   line-height: 1.5;
   max-width: 100%;
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--control-edge);
   border-radius: var(--radius-sm);
-  background: var(--surface);
+  background: var(--input-bg);
   color: var(--ink);
 }
 .project-book input[type=checkbox]:not([type=hidden]) {

@@ -2,19 +2,21 @@
 .ops p { color: var(--ink-2); margin-top: 12px; font-size: 13.5px; }
 .ops ol {
   list-style: none; margin: 12px 0; padding: 0;
-  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); overflow: hidden;
+  background: transparent; border-top: 1px solid var(--line);
 }
-.ops li + li { border-top: 1px solid var(--line); }
 .ops li {
   display: grid;
   grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr);
   align-items: center;
   gap: 12px;
-  padding: 13px 16px;
+  padding: 14px 8px;
+  border-bottom: 1px solid var(--line);
   overflow-wrap: anywhere;
   font-size: 13.5px;
   line-height: 1.6;
+  transition: background-color var(--motion-effects);
 }
+.ops li:hover { background: var(--surface); }
 .ops li strong { font-size: 14.5px; color: var(--ink); }
 .ops li div div, .ops li strong + span { color: var(--ink-2); }
 .ops li > div:nth-child(2):last-child { grid-column: 2 / -1; text-align: right; }

@@ -1,7 +1,7 @@
-/* ===== Cobalt Daylight Design System (adapted from noel-psc.cn) for Teacher Admin ===== */
+/* ===== Paper-Brick Platform Design System (aligned with noel-psc.cn) for Teacher Admin ===== */
 html:has(body.teacher-site),
 html:has(body.teacher-login) {
-  background: #f4f7fc;
+  background: #ecebe6;
 }
 @media (min-width: 821px) {
   html:has(body.teacher-site) { scrollbar-gutter: stable; }
@@ -9,29 +9,30 @@ html:has(body.teacher-login) {
 
 body.teacher-site,
 body.teacher-login {
-  --bg: #f4f7fc;
-  --surface: #ffffff;
-  --surface-subtle: #e8effa;
-  --surface-hover: #dde6f7;
-  --ink: #151b28;
-  --ink-2: #4e586c;
-  --ink-3: #647087;
-  --line: #dce4f2;
-  --line-strong: #b6c3da;
-  --control-edge: color-mix(in srgb, var(--ink) 45%, var(--surface));
-  --accent: #2f4c8f;
-  --accent-hover: #243b70;
-  --accent-soft: #dce6ff;
+  --bg: #ecebe6;
+  --surface: #f9f9f5;
+  --input-bg: #ffffff;
+  --surface-subtle: #e3e1da;
+  --surface-hover: #dad7ce;
+  --ink: #222222;
+  --ink-2: #5c5953;
+  --ink-3: #6e6a62;
+  --line: #cbc9c1;
+  --line-strong: #aba89f;
+  --control-edge: color-mix(in srgb, var(--ink) 48%, var(--bg));
+  --accent: #b4370a;
+  --accent-hover: #8f2d0a;
+  --accent-soft: #f3dbd0;
   --danger: #a32720;
-  --danger-hover: #8c1f19;
+  --danger-hover: #821d17;
   --danger-soft: #f6dedd;
-  --danger-border: #e5b7b4;
+  --danger-border: #dfb3b0;
   --ok-ink: #1d5137;
   --ok-bg: #ddece3;
-  --ok-border: #b8d8c5;
+  --ok-border: #b4d4c1;
   --warn-ink: #6b4910;
   --warn-bg: #f6ecd4;
-  --warn-border: #e3d0a0;
+  --warn-border: #e1cc99;
   --radius-sm: 8px;
   --radius: 10px;
   --radius-lg: 14px;
@@ -39,7 +40,7 @@ body.teacher-login {
   --motion-effects: 150ms var(--ease-standard);
   --motion-fast: 200ms var(--ease-standard);
 
-  /* Map legacy CSS custom properties to Cobalt tokens to eliminate clashes */
+  /* Map legacy CSS custom properties to platform paper-brick tokens */
   --paper: var(--bg);
   --card: var(--surface);
   --muted: var(--ink-2);
@@ -271,9 +272,9 @@ body.teacher-site .collaborative-flash-warn {
   position: sticky;
   top: 0;
   height: 100vh;
-  background: var(--surface);
+  background: var(--bg);
   border-right: 1px solid var(--line);
-  padding: 16px 12px;
+  padding: 20px 14px;
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -421,9 +422,9 @@ body.teacher-site .collaborative-flash-warn {
   position: sticky;
   top: 0;
   z-index: 25;
-  min-height: 54px;
-  padding: 0 28px;
-  background: var(--surface);
+  min-height: 56px;
+  padding: 0 36px;
+  background: var(--bg);
   border-bottom: 1px solid var(--line);
   display: flex;
   align-items: center;
@@ -461,7 +462,7 @@ body.teacher-site .collaborative-flash-warn {
   position: fixed;
   inset: 0;
   z-index: 35;
-  background: rgba(15, 23, 42, 0.36);
+  background: rgba(15, 14, 12, 0.42);
 }
 .admin-backdrop.open { display: block; }
 
@@ -469,7 +470,7 @@ body.teacher-site :is(.admin-page, .collaborative-main) {
   width: 100%;
   max-width: 1240px;
   margin: 0;
-  padding: 24px 28px 56px;
+  padding: 32px 36px 64px;
   min-width: 0;
 }
 .group-settings,
@@ -507,9 +508,8 @@ body.teacher-login .admin-login-main {
   max-width: 392px;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   padding: 32px 28px;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(15, 23, 42, 0.05);
 }
 .teacher-login-brand {
   display: inline-flex;
@@ -544,7 +544,7 @@ body.teacher-login .admin-login-main {
   padding: 8px 12px;
   border: 1px solid var(--control-edge);
   border-radius: var(--radius-sm);
-  background: var(--surface);
+  background: var(--input-bg);
   color: var(--ink);
   font-size: 15px;
 }
@@ -590,10 +590,10 @@ body.teacher-login .admin-login-main {
 @media (prefers-contrast: more) {
   body.teacher-site,
   body.teacher-login {
-    --line: #8f9db8;
+    --line: #6e6b63;
     --control-edge: var(--ink-2);
-    --ink: #0b1019;
-    --ink-2: #2f3848;
+    --ink: #111111;
+    --ink-2: #3d3b36;
   }
   body.teacher-site :is(a, button, summary, input, select, textarea):focus-visible,
   body.teacher-login :is(a, button, input):focus-visible {
@@ -641,7 +641,8 @@ body.teacher-login .admin-login-main {
     bottom: 0;
     width: 260px;
     max-width: 84vw;
-    box-shadow: 12px 0 36px rgba(15, 23, 42, 0.18);
+    background: var(--surface);
+    box-shadow: 12px 0 36px rgba(15, 14, 12, 0.18);
   }
   .admin-sidebar.open { display: flex; }
   .admin-menu-toggle { display: inline-flex; align-items: center; flex: none; }

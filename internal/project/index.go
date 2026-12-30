@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 
 	"sweet-camp/internal/access"
 	"sweet-camp/internal/collaborative"
@@ -112,6 +113,27 @@ func (p Project) SessionTitle(number int64) string {
 		return p.Title
 	}
 	return textutil.Truncate(p.Title, 60) + fmt.Sprintf(" · 第%d期", number)
+}
+
+func (p Project) IconAsset() string {
+	if p.Title == "一纸千年" {
+		return "paper-lesson.svg"
+	}
+	if p.Course.Historical || p.Title == collaborative.MarchTitle {
+		return "march-hills.svg"
+	}
+	return ""
+}
+
+func (p Project) IconMonogram() string {
+	trimmed := strings.TrimSpace(p.Title)
+	if trimmed == "" {
+		return "研"
+	}
+	for _, r := range trimmed {
+		return string(r)
+	}
+	return "研"
 }
 
 func (p Project) Next() int64 {

@@ -13,7 +13,7 @@
 .team-inline:has(.account-action) { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
 .team input:not([type=hidden]):not([type=file]), .team select {
   min-width: 0; min-height: 36px; font-size: 14px; font-weight: 400; margin: 0; padding: 6px 10px;
-  border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink);
+  border: 1px solid var(--control-edge); border-radius: var(--radius-sm); background: var(--input-bg); color: var(--ink);
 }
 .team-accounts {
   background: var(--surface);
@@ -28,14 +28,15 @@
 .team-create { align-items: end; margin-top: 12px; }
 .team-account { align-items: start; border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; }
 .team-period {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  padding: 18px 20px;
-  margin-bottom: 14px;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  padding: 18px 0;
+  margin-bottom: 0;
   scroll-margin-top: 72px;
 }
-.team-period:target { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.team-period:target { background: var(--accent-soft); padding-inline: 12px; }
 .team-period > *, .team-account > * { min-width: 0; }
 .team-period .wb-period a { margin: 0 4px 6px 0; }
 .team-member, .team-inline { display: flex; align-items: center; gap: 10px; }

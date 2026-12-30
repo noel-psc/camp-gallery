@@ -43,10 +43,11 @@
   grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1.4fr) auto;
   gap: 8px;
   align-items: center;
-  padding: 12px 14px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
+  padding: 0 0 14px;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
 }
 .classroom .search-box { display: flex; gap: 8px; }
 .classroom .search-box button { flex: none; }
@@ -63,27 +64,27 @@
   width: 100%;
   text-align: left;
   border-collapse: collapse;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  overflow: hidden;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
 }
 .classroom .students-table th {
   color: var(--ink-3);
   font-weight: 600;
   font-size: 12.5px;
-  background: var(--surface-subtle);
-  padding: 11px 16px;
+  background: transparent;
+  padding: 11px 10px;
   border-bottom: 1px solid var(--line);
 }
 .classroom .students-table td {
   border-bottom: 1px solid var(--line);
-  padding: 11px 16px;
+  padding: 13px 10px;
   font-size: 14px;
   vertical-align: middle;
 }
-.classroom .students-table tbody tr:last-child td { border-bottom: 0; }
-.classroom .students-table tbody tr:hover { background: var(--bg); }
+.classroom .students-table tbody tr { transition: background-color var(--motion-effects); }
+.classroom .students-table tbody tr:hover { background: var(--surface); }
 .classroom .pupil strong { font-size: 14.5px; color: var(--ink); }
 .classroom .pupil small { margin-left: 8px; color: var(--ink-3); }
 .classroom .received { color: var(--ok-ink); font-weight: 500; }

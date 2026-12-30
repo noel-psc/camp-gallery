@@ -31,14 +31,21 @@
         {{$single := eq (len .Sessions) 1}}
         <article class="project-link" data-search-text>
           <div class="project-cell-name">
-            <a class="project-name-link" href="{{if $single}}{{with index .Sessions 0}}{{.ManagementURL}}{{end}}{{else}}/admin/projects/{{.ID}}{{end}}">
-              <h2>{{.Title}}</h2>
-            </a>
-            {{if .Sessions}}
-              {{with index .Sessions 0}}
-                {{if and $single (ne .Title $project.Title) (ne .Title ($project.SessionTitle .Number))}}<span class="period-name">{{.Title}}</span>{{end}}
-              {{end}}
+            {{if .IconAsset}}
+            <span class="project-emblem {{if eq .IconAsset "paper-lesson.svg"}}is-paper{{else}}is-march{{end}}" aria-hidden="true"><img src="{{asset .IconAsset}}" alt=""></span>
+            {{else}}
+            <span class="project-emblem is-stamp" aria-hidden="true">{{.IconMonogram}}</span>
             {{end}}
+            <div class="project-cell-title">
+              <a class="project-name-link" href="{{if $single}}{{with index .Sessions 0}}{{.ManagementURL}}{{end}}{{else}}/admin/projects/{{.ID}}{{end}}">
+                <h2>{{.Title}}</h2>
+              </a>
+              {{if .Sessions}}
+                {{with index .Sessions 0}}
+                  {{if and $single (ne .Title $project.Title) (ne .Title ($project.SessionTitle .Number))}}<span class="period-name">{{.Title}}</span>{{end}}
+                {{end}}
+              {{end}}
+            </div>
           </div>
           <div class="project-cell-meta">
             {{if .Sessions}}
@@ -100,7 +107,14 @@
   <div class="wb-heading">
     <div>
       <a class="teacher-back" href="/admin/projects">研学项目</a>
-      <h1>{{.Title}}</h1>
+      <div class="project-detail-title">
+        {{if .IconAsset}}
+        <span class="project-emblem is-detail {{if eq .IconAsset "paper-lesson.svg"}}is-paper{{else}}is-march{{end}}" aria-hidden="true"><img src="{{asset .IconAsset}}" alt=""></span>
+        {{else}}
+        <span class="project-emblem is-detail is-stamp" aria-hidden="true">{{.IconMonogram}}</span>
+        {{end}}
+        <h1>{{.Title}}</h1>
+      </div>
     </div>
     <div class="project-head-actions">
       <a class="button-soft" href="/admin/projects/{{.ID}}/materials">项目资料</a>

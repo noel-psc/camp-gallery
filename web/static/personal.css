@@ -1,3 +1,42 @@
+/* Keep 《一纸千年》 student spaces in their own pine-paper palette, separate from platform paper-brick chrome. */
+html:has(.student-space),
+body:has(.student-space) {
+  --paper: #edf2ed;
+  --surface: #f7faf7;
+  --surface-card: #ffffff;
+  --surface-high: #e1eae1;
+  --surface-hover: #d6e2d6;
+  --ink: #19241d;
+  --muted: #4c5d51;
+  --line: #c5d3c5;
+  --green: #246649;
+  --green-hover: #1b4f38;
+  --sage: #d4e8dd;
+  --accent: #246649;
+  --accent-hover: #1b4f38;
+  --accent-soft: #d4e8dd;
+  --control-edge: color-mix(in srgb, #19241d 45%, #edf2ed);
+  background: #edf2ed;
+  color: #19241d;
+}
+body:has(.student-space) .site-header {
+  background: var(--surface);
+  border-bottom-color: var(--line);
+}
+body:has(.student-space) .brand-mark {
+  background: var(--green);
+}
+body:has(.student-space) .nav-secondary:hover,
+body:has(.student-space) .nav-secondary:active {
+  border-color: var(--green);
+  color: var(--green);
+  background: var(--sage);
+}
+body:has(.student-space) ::selection {
+  background: var(--green);
+  color: #ffffff;
+}
+
 .student-space {
   --personal-action: var(--green);
   --personal-deep: #1a4d36;
