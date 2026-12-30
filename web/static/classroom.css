@@ -83,7 +83,7 @@
   vertical-align: middle;
 }
 .classroom .students-table tbody tr:last-child td { border-bottom: 0; }
-.classroom .students-table tbody tr:hover { background: #f8fafc; }
+.classroom .students-table tbody tr:hover { background: var(--bg); }
 .classroom .pupil strong { font-size: 14.5px; color: var(--ink); }
 .classroom .pupil small { margin-left: 8px; color: var(--ink-3); }
 .classroom .received { color: var(--ok-ink); font-weight: 500; }

@@ -53,7 +53,7 @@
   background: var(--surface);
 }
 .project-link:last-child { border-bottom: 0; }
-.project-link:hover { background: #f8fafc; }
+.project-link:hover { background: var(--bg); }
 .project-name-link {
   text-decoration: none;
   color: var(--ink);

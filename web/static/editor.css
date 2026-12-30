@@ -120,7 +120,7 @@
   border-bottom: 1px solid var(--line);
 }
 .station-collection li:last-child { border-bottom: 0; }
-.station-collection li:hover { background: #f8fafc; }
+.station-collection li:hover { background: var(--bg); }
 .station-destination { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
 .station-destination strong { font-size: 15px; font-weight: 600; color: var(--ink); }
 .station-destination span { font-size: 13px; color: var(--ink-3); }
@@ -206,7 +206,7 @@
 .inbox-media-link { display: block; width: 100%; height: 100%; }
 .inbox-card-media img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .inbox-video-wrap { width: 100%; height: 100%; display: flex; flex-direction: column; }
-.inbox-video-wrap video { width: 100%; height: 100%; object-fit: cover; background: #0f172a; }
+.inbox-video-wrap video { width: 100%; height: 100%; object-fit: cover; background: var(--ink); }
 .inbox-text-thumb {
   display: flex;
   flex-direction: column;
@@ -347,7 +347,7 @@
   background: var(--warn-bg);
   padding: 10px 12px;
   margin-block: 8px;
-  border: 1px solid #fde68a;
+  border: 1px solid var(--warn-border);
   border-radius: var(--radius-sm);
   font-size: 13.5px;
 }

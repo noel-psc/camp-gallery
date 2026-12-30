@@ -1,6 +1,6 @@
 .student-space {
-  --personal-action: #bc3834;
-  --personal-deep: #7f2526;
+  --personal-action: var(--green);
+  --personal-deep: #1a4d36;
   max-width: 65rem;
   margin-inline: auto;
   overflow-wrap: anywhere;
@@ -11,26 +11,52 @@
 .student-space p { margin-bottom: .5rem; }
 .student-space :is(button, label, .button) { font-size: 1rem; }
 .student-space :is(button, .button, summary) { min-height: 44px; }
-.student-space .button { background: var(--personal-action); color: white; border: 1px solid var(--personal-action); border-radius: 8px; }
+.student-space .button {
+  background: var(--personal-action); color: #ffffff;
+  border: 1px solid var(--personal-action); border-radius: var(--radius-sm, 10px);
+  transition: background-color var(--motion-effects, 150ms ease), border-color var(--motion-effects, 150ms ease), transform 120ms ease;
+}
 .student-space .button:hover { background: var(--personal-deep); border-color: var(--personal-deep); }
-.student-space :is(.button-soft, .text-button, .personal-editor summary, :where(#prompt-heading)),
+.student-space :is(.button-soft, .text-button),
 .student-space [data-enhanced] .file-drop label,
 .student-space input[type=file]::file-selector-button {
   padding: .6rem .85rem;
-  border-radius: 8px;
-  border: 1px solid var(--personal-action);
-  background: white;
-  color: var(--personal-deep);
+  border-radius: var(--radius-sm, 10px);
+  border: 1px solid var(--control-edge);
+  background: #ffffff;
+  color: var(--ink);
   text-decoration: none;
   line-height: 1.4;
+  font-weight: 550;
+  cursor: pointer;
+  transition: background-color var(--motion-effects, 150ms ease), border-color var(--motion-effects, 150ms ease), color var(--motion-effects, 150ms ease);
+}
+.student-space :is(.button-soft, .text-button):hover,
+.student-space [data-enhanced] .file-drop label:hover,
+.student-space input[type=file]::file-selector-button:hover {
+  color: var(--personal-deep);
+  border-color: var(--personal-action);
+  background: var(--sage);
+}
+.student-space :is(.personal-editor summary, #prompt-heading) {
+  display: inline-flex;
+  align-items: center;
+  padding: .5rem .25rem;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--personal-deep);
   font-weight: 600;
   cursor: pointer;
 }
-.student-space :is(.button-soft, .text-button, .personal-editor summary, :where(#prompt-heading)):hover,
-.student-space [data-enhanced] .file-drop label:hover { color: var(--personal-deep); background: var(--paper); }
-.student-space .text-button.danger { border-color: currentColor; color: var(--danger); }
-.student-space :focus-visible { outline: 3px solid var(--personal-action); outline-offset: 3px; }
-.student-space :is(button:enabled, .button, summary, [data-enhanced] .file-drop label):active { box-shadow: inset 0 0 0 2px currentColor; transform: translateY(1px); }
+.student-space :is(.personal-editor summary, #prompt-heading):hover {
+  background: var(--surface-high);
+  color: var(--ink);
+}
+.student-space .text-button.danger { border-color: color-mix(in srgb, var(--danger) 50%, transparent); color: var(--danger); }
+.student-space .text-button.danger:hover { border-color: var(--danger); background: var(--danger-soft); color: var(--danger); }
+.student-space :focus-visible { outline: 2px solid var(--personal-action); outline-offset: 2px; }
+.student-space :is(button:enabled, .button, summary, [data-enhanced] .file-drop label):active { transform: translateY(1px); }
 .student-space :is(input:not([type=hidden],[type=file]), textarea) { font-size: 1rem; min-width: 0; }
 .student-space input[type=file] { width: 100%; display: block; margin: .375rem 0 1rem; }
 .student-space input[type=file]::file-selector-button { min-height: 44px; }
@@ -38,7 +64,7 @@
 .student-space fieldset { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
 .student-space summary { width: fit-content; padding-block: .55rem; color: var(--green); font-weight: 600; }
 .student-space :is(#upload-area, #gallery, #article-text) { scroll-margin-block-start: 1rem; }
-.student-space :is(.personal-desk, .work) { padding: clamp(1rem, 2.5vw, 1.75rem); background: white; border: 1px solid var(--line); border-radius: 12px; }
+.student-space :is(.personal-desk, .work) { padding: clamp(1rem, 2.5vw, 1.75rem); background: #ffffff; border: 1px solid var(--line); border-radius: var(--radius-md, 14px); }
 .student-space .personal-brief { min-width: 0; }
 .student-space .personal-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem .8rem; color: var(--ink); }
 .student-space .personal-brief h2 { margin: 1rem 0 .5rem; color: var(--green); }

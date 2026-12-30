@@ -7,33 +7,61 @@
   min-height: 44px; font-size: 16px; padding-inline: 14px;
 }
 :is(.camp-proxy, .collaborative-space, .collaborative-space-works) .collaborative-btn-soft,
-.camp-proxy nav a, .camp-upload[data-enhanced] .camp-pickers :is(label, button),
+.camp-upload[data-enhanced] .camp-pickers :is(label, button),
 .collaborative-space-works :is(.collaborative-text-btn, .collaborative-inline-details summary),
 .camp-upload input[type=file]::file-selector-button {
-  min-height: 44px; padding: 9px 12px; border: 1px solid var(--collaborative-crimson);
-  border-radius: 8px; color: var(--collaborative-crimson-deep); background: white;
-  line-height: 1.4; font-size: 16px; font-weight: 600; text-decoration: none; cursor: pointer;
+  min-height: 44px; padding: 9px 12px;
+  border: 1px solid var(--collaborative-control-edge, var(--control-edge));
+  border-radius: var(--collaborative-radius-sm, 10px);
+  color: var(--collaborative-ink, var(--ink));
+  background: var(--collaborative-card, #ffffff);
+  line-height: 1.4; font-size: 16px; font-weight: 550; text-decoration: none; cursor: pointer;
+  transition: background-color 150ms cubic-bezier(0.2, 0, 0, 1), border-color 150ms cubic-bezier(0.2, 0, 0, 1), color 150ms cubic-bezier(0.2, 0, 0, 1);
 }
 :is(.camp-proxy, .collaborative-space, .collaborative-space-works) .collaborative-btn-soft:hover,
-.camp-proxy nav a:hover, .camp-upload[data-enhanced] .camp-pickers :is(label, button):hover,
-.collaborative-space-works :is(.collaborative-text-btn, .collaborative-inline-details summary):hover { background: var(--collaborative-cream); }
+.camp-upload[data-enhanced] .camp-pickers :is(label, button):hover,
+.collaborative-space-works :is(.collaborative-text-btn, .collaborative-inline-details summary):hover,
+.camp-upload input[type=file]::file-selector-button:hover {
+  background: var(--collaborative-hover, var(--collaborative-paper-map));
+  border-color: var(--collaborative-crimson);
+  color: var(--collaborative-crimson-deep);
+}
 :is(.camp-proxy, .collaborative-space, .collaborative-space-works) :focus-visible,
-.camp-upload .camp-pickers label:focus-within { outline: 3px solid var(--collaborative-crimson); outline-offset: 3px; }
+.camp-upload .camp-pickers label:focus-within { outline: 2px solid var(--collaborative-crimson); outline-offset: 2px; }
 :is(.camp-proxy, .collaborative-space, .collaborative-space-works) :is(button:enabled, .collaborative-btn, summary, nav a, .camp-pickers label):active {
-  box-shadow: inset 0 0 0 2px currentColor; transform: translateY(1px);
+  transform: scale(0.98);
 }
 
-.camp-proxy { --collaborative-crimson: #bc3834; --collaborative-crimson-deep: #7f2526; }
 .camp-proxy header, .camp-submit-heading, .collaborative-space-works header, .camp-work-meta {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
 }
 .camp-proxy h1 { font-size: clamp(22px, 3vw, 28px); margin: 0; }
-.camp-proxy nav { display: flex; gap: 8px; margin: 16px 0; }
-.camp-proxy nav a { min-width: 0; flex: 1 1 0; text-align: center; padding-inline: 3px; }
-.camp-proxy nav small { display: block; font-weight: 400; font-size: 14px; }
-.camp-proxy nav a[aria-current] { background: var(--collaborative-crimson); color: white; }
+.camp-proxy nav {
+  display: inline-flex; flex-wrap: wrap; gap: 4px; margin: 16px 0; padding: 4px;
+  background: var(--surface-subtle, var(--collaborative-paper-map));
+  border-radius: 12px;
+}
+.camp-proxy nav a {
+  display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
+  min-width: 0; min-height: 44px; flex: 1 1 0; padding: 8px 14px;
+  border: 1px solid transparent; border-radius: 8px;
+  background: transparent; color: var(--ink-2, var(--collaborative-muted));
+  font-size: 15px; font-weight: 550; text-align: center; text-decoration: none;
+  transition: background-color 150ms cubic-bezier(0.2, 0, 0, 1), border-color 150ms cubic-bezier(0.2, 0, 0, 1), color 150ms cubic-bezier(0.2, 0, 0, 1);
+}
+.camp-proxy nav a:hover {
+  background: var(--collaborative-hover, var(--collaborative-paper-map));
+  color: var(--collaborative-ink, var(--ink));
+}
+.camp-proxy nav small { display: block; font-weight: 400; font-size: 13px; }
+.camp-proxy nav a[aria-current] {
+  background: var(--collaborative-crimson-soft, #f3dbd0);
+  border-color: var(--collaborative-crimson);
+  color: var(--collaborative-crimson);
+  font-weight: 650;
+}
 .camp-proxy > section {
-  scroll-margin-top: 120px; padding: clamp(14px, 2vw, 24px); background: white;
+  scroll-margin-top: 120px; padding: clamp(14px, 2vw, 24px); background: var(--collaborative-card, #ffffff);
   border: 1px solid var(--collaborative-border); border-radius: var(--collaborative-radius);
 }
 /* An obsolete fragment falls back to the first available form, even without JS. */
@@ -43,7 +71,12 @@
   .camp-proxy:has(#teacher-student:target) [href="#teacher-student"],
   .camp-proxy:has(#teacher-group:target) [href="#teacher-group"],
   .camp-proxy:has(#teacher-camp:target) [href="#teacher-camp"],
-  .camp-proxy:not(:has(> section:target)) nav a:first-child { background: var(--collaborative-crimson); color: white; }
+  .camp-proxy:not(:has(> section:target)) nav a:first-child {
+    background: var(--collaborative-crimson-soft, #f3dbd0);
+    border-color: var(--collaborative-crimson);
+    color: var(--collaborative-crimson);
+    font-weight: 650;
+  }
 }
 .camp-proxy header + section { margin-top: 16px; }
 [data-station-upload] .camp-destination select {
@@ -98,7 +131,7 @@
 .camp-upload .collaborative-progress-box p { margin: 4px 0 0; }
 .camp-upload .collaborative-progress-box :empty:not(progress) { display: none; }
 .camp-upload [data-collaborative-percent] { margin-left: 10px; font-variant-numeric: tabular-nums; }
-.camp-upload [data-state=error], .camp-upload [data-state=failed], .collaborative-space-works [role=alert] { color: #7f2526; }
+.camp-upload [data-state=error], .camp-upload [data-state=failed], .collaborative-space-works [role=alert] { color: var(--danger, #a32720); }
 .camp-upload [data-state=saved], .camp-upload [data-state=done] { color: var(--collaborative-green-deep); }
 .camp-upload [data-upload-actions] .collaborative-btn { font-size: 18px; min-height: 52px; }
 .camp-upload .collaborative-char-count, .collaborative-space-works .collaborative-char-count { font-size: 14px; }
@@ -131,8 +164,8 @@
 .collaborative-space-works :is(.collaborative-char-count, [role=alert]) { flex-basis: 100%; }
 .collaborative-space-works .collaborative-form { grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 780px) {
-  .camp-proxy nav a { flex: 0 1 11em; }
-  .camp-proxy nav small { display: inline; margin-left: 6px; }
+  .camp-proxy nav a { flex: 0 0 auto; flex-direction: row; gap: 6px; padding-inline: 16px; }
+  .camp-proxy nav small { display: inline; margin-left: 0; }
   .camp-proxy .camp-upload fieldset, .collaborative-space-editable { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); align-items: start; gap: 32px; }
   .camp-proxy .camp-upload fieldset { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
   .camp-envelope, .collaborative-space-editable .camp-upload { padding: 0 0 0 32px; border-top: none; border-left: 1px solid var(--collaborative-border); }
