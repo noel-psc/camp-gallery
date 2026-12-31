@@ -8,6 +8,7 @@ from jsonschema import validate
 from playwright.sync_api import expect
 
 from browser_exhibit import fits, picture
+from teacher_nav import period_nav, sidebar
 
 
 def check_editor(page, base, admin_key):
@@ -22,16 +23,23 @@ def check_editor(page, base, admin_key):
     root = base + '/admin/collaborative/'
     upload = root + 'upload?campaign=1'
     page.goto(root + 'inbox?campaign=1')
+    expect(period_nav(page).locator('[aria-current]')).to_have_text('全部作品')
+    expect(page.get_by_role('combobox', name='按站点筛选')).to_be_visible()
+    expect(page.locator('#editor-scope [name=student]')).to_have_count(0)
+    period_nav(page).get_by_role('link', name='站点提交').click()
+    page.wait_for_url(root + 'inbox?campaign=1&view=stations')
     expect(page.locator('[data-live-received]')).to_have_text('0')
     expect(page.locator('[data-live-pending]')).to_have_text('9')
     expect(page.locator('.station-collection li')).to_have_count(10)
-    expect(page.locator('#editor-scope [name=student]')).to_have_count(0)
     # A second teacher submits without a roster. Only the selected station
     # updates, with no publication until an owner approves the draft.
     sender = page.context.new_page()
     sender.set_viewport_size({'width': 320, 'height': 760})
     sender.goto(page.url)
     fits(sender)
+    sender.get_by_role('link', name='提交到六盘山', exact=True).click()
+    sender.get_by_role('link', name='返回站点列表').click()
+    expect(sender.locator('.station-collection li')).to_have_count(10)
     sender.get_by_role('link', name='提交到六盘山', exact=True).click()
     form = sender.locator('#teacher-group form[data-enhanced]')
     expect(form.locator('option:checked')).to_have_text('第6站 六盘山 · 第6组')
@@ -136,7 +144,7 @@ def check_editor(page, base, admin_key):
     # the tab, which disables interception of subsequent requests.
     page.once('dialog', lambda dialog: dialog.dismiss())
     with page.expect_event('dialog') as warning:
-        page.locator('.teacher-home').click()
+        sidebar(page).get_by_role('link', name='研学项目', exact=True).click()
     assert warning.value.type == 'beforeunload'
     assert page.url == editor
     expect(rows).to_have_count(1)
@@ -157,7 +165,7 @@ def check_editor(page, base, admin_key):
     page.route(editor, verify_receipt, times=1)
     page.click('[value=save_and_preview]')
     expect(page.locator('main h1')).to_have_text('静宁的课堂记录')
-    expect(page.locator('.period-context')).to_contain_text('第1期')
+    expect(sidebar(page)).to_contain_text('第1期')
     expect(page.locator('.editor-preview header')).to_contain_text('静宁')
     expect(page.locator('#preview-form [name=item_asset_id]')).to_have_count(1)
     page.once('dialog', lambda dialog: dialog.dismiss())

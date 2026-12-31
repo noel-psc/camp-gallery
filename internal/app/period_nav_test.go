@@ -68,7 +68,7 @@ func TestPeriodNavigationAndBookmarks(t *testing.T) {
 	s.login(t)
 	for old, want := range map[string]string{
 		"/admin/workbench?status=archived": "/admin/projects",
-		"/admin/collaborative?campaign=1":  "/admin/collaborative/inbox?campaign=1",
+		"/admin/collaborative?campaign=1":  "/admin/collaborative/inbox?campaign=1&view=stations",
 	} {
 		resp, err := s.client.Get(s.server.URL + old)
 		if err != nil {
@@ -84,7 +84,10 @@ func TestPeriodNavigationAndBookmarks(t *testing.T) {
 		paths := []string{"/admin?activity=1", "/admin?activity=1&view=works", "/admin/activities?activity=1"}
 		if group {
 			kind = "collaborative"
-			paths = []string{"/admin/collaborative/students?campaign=1", "/admin/collaborative/inbox?campaign=1", "/admin/collaborative/publish?campaign=1", "/admin/collaborative/campaigns?campaign=1"}
+			paths = []string{
+				"/admin/collaborative/students?campaign=1", "/admin/collaborative/inbox?campaign=1&view=stations",
+				"/admin/collaborative/inbox?campaign=1", "/admin/collaborative/publish?campaign=1", "/admin/collaborative/campaigns?campaign=1",
+			}
 		}
 		var projectID int64
 		if err := s.app.db.QueryRow(`SELECT project_id FROM project_sessions WHERE kind=? AND activity_id=1`, kind).Scan(&projectID); err != nil {
@@ -124,7 +127,7 @@ func TestCourseHomeVisibility(t *testing.T) {
 	}
 	for _, suffix := range []string{"", "/about", "/works", "/station/6"} {
 		lesson := s.get(t, teaching+suffix, 200)
-		for _, want := range []string{`href="` + teaching + `/about"`, `href="` + teaching + `/works"`, `href="` + share + `/book"`, `href="` + share + `/present`, `href="/admin/collaborative/inbox?campaign=1"`} {
+		for _, want := range []string{`href="` + teaching + `/about"`, `href="` + teaching + `/works"`, `href="` + share + `/book"`, `href="` + share + `/present`, `href="/admin/collaborative/inbox?campaign=1&amp;view=stations"`} {
 			if !strings.Contains(lesson, want) {
 				t.Errorf("missing same-period course navigation on %q", suffix)
 			}

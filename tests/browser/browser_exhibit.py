@@ -15,6 +15,8 @@ from zipfile import ZipFile
 from PIL import Image
 from playwright.sync_api import expect, sync_playwright
 
+from teacher_nav import period_nav, project_row, sidebar
+
 
 THEME = '追寻长征烽火迹，AI激扬少年志'
 BACKGROUND = f'“{THEME}”以红二十五军等红色长征足迹为主线，结合四年级学生认知特点，用 10 个代表性节点串联起历史故事与线下科创挑战。'
@@ -70,8 +72,7 @@ def publish(page, base, station, files):
         expect(items).to_have_count(len(files))
         for name, _, _ in files:
             item = items.filter(has_text=name)
-            expect(item).to_contain_text(f'第{number}站 {place}')
-            expect(item).to_contain_text(f'小组：第{number}组')
+            expect(item.locator('.editor-detail')).to_contain_text(f'第{number}站 {place} · 第{number}组')
     page.goto(base + f'/admin/collaborative/publish?campaign=1&station={station}')
     rows = page.locator('[data-draft-row]')
     expect(rows).to_have_count(len(files))
@@ -357,7 +358,10 @@ def check_route_fallback(browser, share):
 
 def check_teaching_route(page, base, share):
     page.goto(base + '/admin/projects')
-    page.locator('.project-link').filter(has_text=THEME).click()
+    row = project_row(page, THEME)
+    expect(row.get_by_role('link', name='作品', exact=True)).to_have_attribute('href', '/admin/collaborative/inbox?campaign=1')
+    expect(row.get_by_role('link', name='进入管理')).to_have_attribute('href', '/admin/collaborative/inbox?campaign=1&view=stations')
+    row.get_by_role('link', name='公开页 / 投屏', exact=True).click()
     course = base + '/admin/sessions/collaborative/1'
     page.wait_for_url(course)
     expect(page.locator('main h1')).to_have_text(THEME)
@@ -408,10 +412,11 @@ def check_teaching_route(page, base, share):
     nav.get_by_text('全营成果').click()
     page.wait_for_url(course + '/station/10')
     page.locator('.course-manage').click()
-    page.wait_for_url(base + '/admin/collaborative/inbox?campaign=1')
+    page.wait_for_url(base + '/admin/collaborative/inbox?campaign=1&view=stations')
     expect(page.locator('[data-live-received]')).to_have_text('2')
     expect(page.locator('[data-live-groups]')).to_have_text('3 / 9 组已发布')
-    page.locator('.period-course').click()
+    expect(period_nav(page).locator('[aria-current]')).to_have_text('站点提交')
+    sidebar(page).get_by_role('link', name='公开页 / 投屏', exact=True).click()
     page.wait_for_url(course)
     expect(page.locator('.course-intro')).to_be_in_viewport()
 
@@ -432,7 +437,7 @@ def check_group_projector(page, base):
     form.locator('[name=capacity]').fill('24')
     form.locator('[name=deadline]').fill('2099-04-01T12:00')
     form.locator('button').click()
-    page.locator('.period-tabs').get_by_text('展示', exact=True).click()
+    period_nav(page).get_by_role('link', name='展示', exact=True).click()
     share = base + page.get_by_text('公开页', exact=True).get_attribute('href')
     page.locator('.editor-switch select').select_option(index=1)
     page.locator('.editor-switch button').click()

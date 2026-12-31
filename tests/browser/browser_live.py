@@ -1,6 +1,8 @@
 """Live counts, stable forms and access changes across teacher and student tabs."""
 from playwright.sync_api import expect
 
+from teacher_nav import sidebar
+
 
 def check_live(browser, base, password):
     context = browser.new_context()
@@ -95,8 +97,7 @@ def check_live(browser, base, password):
     totals.get_by_text('各组发布进度', exact=True).click()
     first_group = totals.locator('[data-live-station="11"]')
     second_group = totals.locator('[data-live-station="12"]')
-    expect(stations).to_be_hidden()
-    inbox.get_by_text('筛选作品', exact=True).click()
+    expect(stations).to_be_visible()
     stations.select_option('11')
     expect(stations.locator('option:checked')).to_contain_text('0 件')
     editor.fill('#d-title', '尚未保存的标题')
@@ -183,8 +184,7 @@ def check_live(browser, base, password):
     offline.route(stream, lambda route: held.append(route), times=1)
     offline.goto(base + '/admin?activity=1', wait_until='domcontentloaded')
     expect(offline.locator('.students-table tbody')).to_contain_text('小禾')
-    teacher.click('#teacher-menu-toggle')
-    teacher.get_by_role('button', name='退出', exact=True).click()
+    sidebar(teacher).get_by_role('button', name='退出', exact=True).click()
     teacher.wait_for_url(base + '/admin/login')
     assert len(held) == 1
     held[0].abort()

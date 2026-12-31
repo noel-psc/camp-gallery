@@ -10,11 +10,9 @@
 
 {{define "content"}}
 <link rel="stylesheet" href="{{asset "editor.css"}}">
-<script type="module" src="{{asset "dist/editor.js"}}"></script>
 <script type="module" src="{{asset "dist/live.js"}}"></script>
-{{$filtered := or .StationIDFilter .GroupIDFilter .StudentIDFilter .KindFilter .SourceFilter}}
-<section class="editor" id="editor-inbox">
-  {{if eq .ActiveNav "stations_submit"}}
+{{if eq .ActiveNav "stations_submit"}}
+<section class="editor">
   <header class="editor-line editor-page-head">
     <div>
       <h1>站点提交</h1>
@@ -43,7 +41,11 @@
     </li>
     {{end}}
   </ol>
-  {{else}}
+</section>
+{{else}}
+<script type="module" src="{{asset "dist/editor.js"}}"></script>
+{{$filtered := or .StationIDFilter .GroupIDFilter .StudentIDFilter .KindFilter .SourceFilter}}
+<section class="editor" id="editor-inbox">
   <header class="editor-line editor-page-head" id="received">
     <div class="collaborative-flex-row">
       <h1>{{if .StationIDFilter}}{{range .Stations}}{{if eq $.StationIDFilter .Station.ID}}{{.Station.Name}}{{end}}{{end}}{{else if $filtered}}筛选结果{{else}}全部作品{{end}} <span class="editor-count">{{.Inbox.Total}} 件</span></h1>
@@ -203,6 +205,6 @@
     {{end}}
   </div>
   {{template "inboxPager" .Inbox}}
-  {{end}}
 </section>
+{{end}}
 {{end}}

@@ -5,6 +5,8 @@ from zipfile import ZipFile
 
 from playwright.sync_api import expect
 
+from teacher_nav import back_to_projects, period_nav
+
 
 def check_exports(browser, base, password):
     page = browser.new_page(viewport={'width': 360, 'height': 800})
@@ -30,17 +32,17 @@ def check_exports(browser, base, password):
         ('campaign', '素材与成果关联清单.csv', '全营课堂笔记'),
     ]:
         if scope == 'campaign':
-            page.click('.teacher-home')
+            back_to_projects(page)
             page.click('a[href="/admin/sessions/collaborative/1"]')
             page.get_by_role('link', name='教师管理').click()
-        works = page.locator('.period-tabs').get_by_role('link', name='站点提交' if scope == 'campaign' else '作品')
-        works.click()
-        if scope == 'campaign':
+            page.wait_for_url(base + '/admin/collaborative/inbox?campaign=1&view=stations')
             page.get_by_role('link', name='提交到永坪').click()
             page.fill('#teacher-camp [name=title]', text)
             page.fill('#teacher-camp textarea', '共同记录这次研学。')
             page.click('#teacher-camp button[type=submit]')
             expect(page.locator('.collaborative-media-item')).to_contain_text(text)
+        else:
+            period_nav(page).get_by_role('link', name='作品', exact=True).click()
         history.click()
         path = f'/admin/exports?{scope}=1'
         page.wait_for_url(base + path)
@@ -59,7 +61,7 @@ def check_exports(browser, base, password):
             assert archive.testzip() is None
             assert text in archive.read(manifest).decode('utf-8-sig')
             assert ('学生名单.csv' in archive.namelist()) == (scope == 'campaign')
-        works.click()
+        period_nav(page).get_by_role('link', name='全部作品' if scope == 'campaign' else '作品', exact=True).click()
         history.click()
         expect(rows).to_have_count(1)
         expect(link).to_have_attribute('href', file_url)

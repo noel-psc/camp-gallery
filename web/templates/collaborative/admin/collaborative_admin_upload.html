@@ -11,7 +11,11 @@
          data-max-submit-videos="{{.Campaign.MaxSubmitVideos}}" data-max-submit-mb="{{.Campaign.MaxSubmitMB}}" data-timeout-ms="{{.UploadTimeoutMS}}">
   <header>
     <h1>{{if $station}}按站点提交{{else if .Campaign.Archived}}补录素材{{else}}教师代传{{end}}</h1>
-    <a class="collaborative-btn collaborative-btn-soft" href="/admin/collaborative/inbox?campaign={{.Campaign.ID}}">{{if $station}}返回站点列表{{else}}返回作品{{end}}</a>
+    {{if $station}}
+    <a class="collaborative-btn collaborative-btn-soft" href="{{.Period.ManagementURL}}">返回站点列表</a>
+    {{else}}
+    <a class="collaborative-btn collaborative-btn-soft" href="/admin/collaborative/inbox?campaign={{.Campaign.ID}}">返回作品</a>
+    {{end}}
   </header>
   {{if .Campaign.Archived}}<p>补录的作品不会自动加入草稿，也不会公开发布。</p>{{end}}
   {{if or (not $station) (not .Campaign.NoFinale)}}
