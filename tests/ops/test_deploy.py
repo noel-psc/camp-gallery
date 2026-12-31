@@ -13,20 +13,53 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 
+ORIGIN = 'git@github.com:noel-psc/camp-gallery.git'
 REGISTRY = 'registry.invalid'
 REPOSITORY = REGISTRY + '/noel-dev/camp-gallery'
 OLD = 'sha256:' + '1' * 64
-NEW = 'sha256:' + hashlib.sha256(json.dumps({'schemaVersion': 2, 'config': {'digest': 'sha256:' + 'a'*64}}).encode()).hexdigest()
+SPECIAL = ('.env.example', 'docker-compose.yml', 'docker-compose.build.yml', 'internal/database/open.go')
 
 
 class DeployTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        def git(*args):
-            return subprocess.check_output(['git', *args], cwd=ROOT).strip().decode()
-        cls.revision = git('rev-parse', 'HEAD')
-        cls.gitdir = git('rev-parse', '--absolute-git-dir')
-        cls.committed = subprocess.check_output(['git', 'show', 'HEAD:go.mod'], cwd=ROOT)
+    def git(self, *args):
+        return subprocess.check_output(['git', *args], cwd=self.root, text=True, env=dict(
+            PATH=self.env['PATH'], HOME=str(self.root), GIT_CONFIG_NOSYSTEM='1',
+            GIT_AUTHOR_NAME='Test', GIT_AUTHOR_EMAIL='test@example.invalid',
+            GIT_COMMITTER_NAME='Test', GIT_COMMITTER_EMAIL='test@example.invalid')).strip()
+
+    def remote(self, *args):
+        return self.git('-C', 'source', '--git-dir=../remote.git', '--work-tree=.', *args)
+
+    def commit(self, title, *parents, path='go.mod', advance=True):
+        if parents:
+            self.remote('read-tree', parents[0])
+        (self.source / path).write_text(title + '\n')
+        self.remote('update-index', '--add', '--', path)
+        links = [arg for parent in parents for arg in ('-p', parent)]
+        revision = self.remote('commit-tree', self.remote('write-tree'), *links, '-m', title)
+        if advance:
+            self.remote('update-ref', 'refs/heads/main', revision)
+        return revision
+
+    def setup_history(self):
+        self.git('init', '-q', '--bare', '--template=', '--initial-branch=main', 'remote.git')
+        self.source = self.root / 'source'
+        tools = ('justfile', 'deploy/release.py', 'deploy/host.py')
+        files = ('Dockerfile', '.dockerignore', 'go.sum', 'package.json', 'pnpm-lock.yaml',
+                 'pnpm-workspace.yaml', 'tsconfig.json', 'frontend/index.ts', 'web/index.html',
+                 'cmd/main.go', 'internal/app.go', *SPECIAL)
+        for path in (*tools, *files):
+            dest = self.source / path
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes((ROOT / path).read_bytes() if path in tools else b'fixture\n')
+        self.remote('update-index', '--add', '--', *tools, *files)
+        self.base = self.commit('local-base')
+        self.git('clone', '-q', '--no-hardlinks', '--template=', 'remote.git', 'client')
+        self.git('-C', 'client', 'remote', 'set-url', 'origin', ORIGIN)
+        self.revision = self.commit('remote-tip', self.base)
+        image = 'sha256:' + hashlib.sha256(self.revision.encode()).hexdigest()
+        manifest = json.dumps({'schemaVersion': 2, 'config': {'digest': image}})
+        self.digest = 'sha256:' + hashlib.sha256(manifest.encode()).hexdigest()
 
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -34,21 +67,17 @@ class DeployTests(unittest.TestCase):
         self.root = Path(temp.name)
         self.bin = self.root / 'bin'
         self.bin.mkdir()
-        for name in ('podman', 'docker', 'workbench', 'curl', 'systemd-run', 'systemctl', 'skopeo'):
+        for name in ('ssh', 'podman', 'docker', 'workbench', 'curl', 'systemd-run', 'systemctl', 'skopeo'):
             tool = self.bin / name
             shutil.copyfile(ROOT / 'tests/ops/deploy_tool.py', tool)
             tool.chmod(0o755)
-        self.client = self.root / 'client'
-        self.client.mkdir()
-        (self.client / '.git').write_text(f'gitdir: {self.gitdir}\n')
-        shutil.copytree(ROOT / 'deploy', self.client / 'deploy')
-        shutil.copyfile(ROOT / 'justfile', self.client / 'justfile')
-        (self.root / 'committed').write_bytes(self.committed)
-        for path in ('.env', 'go.mod', 'extra', 'data', 'backups'):
-            (self.client / path).write_text('sensitive-output')
         self.env = dict(HOME=str(self.root), PATH=f'{self.bin}:{os.environ["PATH"]}',
                         TMPDIR=str(self.root), XDG_RUNTIME_DIR=str(self.root),
                         ADMIN_PASSWORD='sensitive-output', SECRET_KEY='sensitive-output')
+        self.client = self.root / 'client'
+        self.setup_history()
+        for path in ('.env', 'go.mod', 'extra', 'data', 'backups'):
+            (self.client / path).write_text('sensitive-output')
         aliases = self.root / '.config/shell/aliases'
         aliases.parent.mkdir(parents=True)
         aliases.write_text("alias sshali='workbench connect --instance-id i-test --region cn-test -u operator'\n")
@@ -77,12 +106,132 @@ class DeployTests(unittest.TestCase):
         path = self.root / 'calls'
         return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
 
+    def adopt(self):
+        result = self.command('deploy')
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertIn('current=' + self.revision, result.stdout)
+
+    def assert_refused_before_build(self, *args):
+        start = len(self.calls())
+        result = self.command('deploy', *args)
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertFalse(any(c[0] in ('podman', 'systemd-run') or ' submit ' in c[-1]
+                             for c in self.calls()[start:]))
+
     def test_check_uses_only_committed_sources_and_no_business_credentials(self):
-        result = self.command('deploy-check', self.revision[:7])
+        result = self.command('deploy-check', self.base[:7])
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn(self.revision, result.stdout)
-        self.assertTrue(self.calls())
-        self.assertTrue(all(c[:2] == ['podman', 'build'] for c in self.calls()))
+        self.assertIn(self.base, result.stdout)
+        self.assertEqual([c[:2] for c in self.calls()],
+                         [['podman', op] for op in ('build', 'run', 'exec', 'rm')])
+
+    def test_default_deploy_uses_remote_tip_without_updating_local_branches(self):
+        self.adopt()
+        for ref in ('HEAD', 'refs/remotes/origin/main'):
+            self.assertEqual(self.git('-C', 'client', 'rev-parse', ref), self.base)
+        self.assertEqual((self.client / 'go.mod').read_text(), 'sensitive-output')
+        self.assertEqual((self.root / 'revision').read_text(), self.revision)
+
+    def test_status_reports_tip_without_fetching_then_summarizes_available_history(self):
+        self.adopt()
+        tip = self.commit('gallery-history-proof', self.revision)
+        for available in (False, True):
+            if available:
+                self.git('-C', 'client', 'fetch', '-q', '../remote.git', 'refs/heads/main')
+            status = self.command('status')
+            self.assertEqual(status.returncode, 0, status.stderr)
+            self.assertIn('current=' + self.revision, status.stdout)
+            self.assertIn(tip, status.stdout)
+            self.assertEqual('gallery-history-proof' in status.stdout, available)
+            self.assertEqual(self.git('-C', 'client', 'rev-parse', '--disambiguate=' + tip[:12]),
+                             tip if available else '')
+        self.assertEqual(sum('up' in c for c in self.calls()), 1)
+
+    def test_status_keeps_host_and_https_result_if_origin_is_unreachable(self):
+        (self.root / 'fail-ssh').touch()
+        status = self.command('status')
+        self.assertIn('current=unknown', status.stdout)
+        self.assertIn(OLD, status.stdout)
+        self.assertIn('https=ok', status.stdout)
+        self.assertTrue(any(c[0] == 'ssh' for c in self.calls()))
+
+    def test_changed_local_host_program_cannot_be_sent_to_the_server(self):
+        (self.client / 'deploy/host.py').write_text('unpublished-code')
+        self.assert_refused_before_build()
+        self.assertFalse(any(c[0] == 'workbench' for c in self.calls()))
+
+    def test_offline_or_missing_remote_never_falls_back_to_local_head(self):
+        (self.root / 'fail-ssh').touch()
+        self.assert_refused_before_build()
+        self.assert_refused_before_build(self.base)
+        self.assertFalse(any(c[0] == 'workbench' for c in self.calls()))
+
+    def test_legacy_refuses_earlier_main_commit(self):
+        self.assert_refused_before_build(self.base)
+
+    def test_select_earlier_main_update_backs_up_new_work_and_prevents_rollback(self):
+        self.adopt()
+        first, = (self.site / 'backups').glob('update-*')
+        (self.data / 'uploads/second-photo').write_bytes(b'after-first-deploy')
+        selected = self.commit('second', self.revision)
+        tip = self.commit('third', selected)
+        result = self.command('deploy', selected[:9])
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertIn('current=' + selected, result.stdout)
+        self.assertNotIn('current=' + tip, result.stdout)
+        second, = set((self.site / 'backups').glob('update-*')) - {first}
+        self.assertEqual((second / 'data/uploads/second-photo').read_bytes(), b'after-first-deploy')
+        self.assertEqual((second / 'data/uploads/photo').read_bytes(), b'original-photo')
+        self.assertTrue((second / 'data/camp.sqlite3').is_file())
+        self.assertIn(REPOSITORY + '@' + self.digest, (second / 'env-before').read_text())
+        self.assert_refused_before_build(self.revision)
+        self.assertEqual(sum('up' in c for c in self.calls()), 2)
+
+    def test_rejects_unmerged_commit_and_second_parent_of_merge(self):
+        self.adopt()
+        side = self.commit('side', self.revision, advance=False)
+        self.remote('update-ref', 'refs/heads/feature', side)
+        self.git('-C', 'client', 'fetch', '-q', '../remote.git', 'refs/heads/feature')
+        self.assert_refused_before_build(side)
+        trunk = self.commit('trunk', self.revision)
+        self.commit('merge', trunk, side)
+        self.assert_refused_before_build(side)
+
+    def test_diverged_remote_main_cannot_replace_existing_release(self):
+        self.adopt()
+        self.commit('diverged', self.base)
+        self.assert_refused_before_build()
+        self.assertIn(REPOSITORY + '@' + self.digest, self.config.read_text())
+
+    def test_special_upgrades_require_separate_handling(self):
+        self.adopt()
+        for path in SPECIAL:
+            with self.subTest(path=path):
+                self.commit('changed', self.revision, path=path)
+                self.assert_refused_before_build()
+
+    def test_wrong_and_rewritten_origin_are_rejected_before_transport(self):
+        wrong = 'git@github.com:other/camp-gallery.git'
+        self.git('-C', 'client', 'remote', 'set-url', 'origin', wrong)
+        self.assert_refused_before_build()
+        self.git('-C', 'client', 'remote', 'set-url', 'origin', ORIGIN)
+        self.git('-C', 'client', 'config', f'url.{wrong}.insteadOf', ORIGIN)
+        self.assert_refused_before_build()
+        self.assertFalse(any(c[0] == 'ssh' for c in self.calls()))
+
+    def test_main_advancing_during_build_prevents_push(self):
+        tip = self.commit('advance', self.revision, advance=False)
+        (self.root / 'advance-build').write_text(tip)
+        self.assertNotEqual(self.command('deploy').returncode, 0)
+        self.assertEqual(self.remote('rev-parse', 'main'), tip)
+        self.assertFalse(any('push' in c or ' submit ' in c[-1] for c in self.calls()))
+
+    def test_main_advancing_during_push_prevents_submit(self):
+        tip = self.commit('advance', self.revision, advance=False)
+        (self.root / 'advance-push').write_text(tip)
+        self.assertNotEqual(self.command('deploy').returncode, 0)
+        self.assertEqual(self.remote('rev-parse', 'main'), tip)
+        self.assertFalse(any(c[0] == 'systemd-run' or ' submit ' in c[-1] for c in self.calls()))
 
     def test_adopt_legacy_digest_then_reverify_without_restarting(self):
         status = self.command('status')
@@ -95,7 +244,7 @@ class DeployTests(unittest.TestCase):
         self.assertIn('current=' + self.revision, result.stdout)
         self.assertIn('https=ok', result.stdout)
         self.assertIn('business=manual', result.stdout)
-        self.assertIn(REPOSITORY + '@' + NEW, self.config.read_text())
+        self.assertIn(REPOSITORY + '@' + self.digest, self.config.read_text())
         self.assertIn(self.settings, self.config.read_text())
         backup, = (self.site / 'backups').glob('update-*')
         self.assertEqual((backup / 'data/uploads/photo').read_bytes(), b'original-photo')
@@ -107,7 +256,7 @@ class DeployTests(unittest.TestCase):
         pushes = [c for c in ops if c[:2] == ['podman', 'push']]
         self.assertEqual(len(pushes), 1)
         self.assertIn(self.revision, pushes[0][-1])
-        self.assertEqual([c[2] for c in ops if c[1] == 'pull'], [REPOSITORY + '@' + NEW])
+        self.assertEqual([c[2] for c in ops if c[1] == 'pull'], [REPOSITORY + '@' + self.digest])
         self.assertEqual(len([c for c in ops if 'stop' in c]), 1)
         self.assertEqual(len([c for c in ops if 'up' in c]), 1)
         self.assertFalse(any('caddy' in c or 'down' in c or 'prune' in c for c in ops))
@@ -123,7 +272,7 @@ class DeployTests(unittest.TestCase):
         calls = self.calls()
         self.assertEqual(len([c for c in calls if c[:2] == ['podman', '--remote'] and 'push' in c]), 1)
         self.assertTrue(any(c[0] == 'skopeo' for c in calls))
-        self.assertIn(REPOSITORY + '@' + NEW, self.config.read_text())
+        self.assertIn(REPOSITORY + '@' + self.digest, self.config.read_text())
 
     def test_registry_returning_another_config_does_not_start_the_host(self):
         (self.root / 'bad-manifest').touch()
@@ -143,12 +292,15 @@ class DeployTests(unittest.TestCase):
             (self.bin / name).symlink_to(shutil.which(name))
         result = self.command('deploy', self.revision, PATH=str(self.bin))
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn(REPOSITORY + '@' + NEW, self.config.read_text())
+        self.assertIn(REPOSITORY + '@' + self.digest, self.config.read_text())
         self.assertEqual(len([c for c in self.calls() if c[:2] == ['docker', 'push']]), 1)
+        self.assertEqual([c[1] for c in self.calls() if c[0] == 'docker' and c[1] in ('buildx', 'run', 'exec', 'rm')],
+                         ['buildx', 'run', 'exec', 'rm'])
 
-    def test_failed_gate_cannot_publish(self):
+    def test_failed_candidate_start_cannot_publish(self):
         (self.root / 'fail-check').touch()
         self.assertNotEqual(self.command('deploy', self.revision).returncode, 0)
+        self.assertTrue(any(c[:2] == ['podman', 'run'] for c in self.calls()))
         self.assertFalse(any(c[1] in ('pull', 'push') or 'stop' in c for c in self.calls()))
 
     def test_duplicate_receipt_blocks_publication(self):
@@ -252,7 +404,7 @@ class DeployTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('phase=manual', result.stdout)
         self.assertNotEqual(self.command('deploy', self.revision).returncode, 0)
-        self.assertIn(NEW, self.config.read_text())
+        self.assertIn(self.digest, self.config.read_text())
         self.assertEqual((self.data / 'uploads/new').read_bytes(), b'new-write')
         failing.unlink()
         repeated = self.command('deploy', self.revision)
@@ -317,6 +469,7 @@ class DeployTests(unittest.TestCase):
         for value in ('HEAD', 'main', 'abc123', '0'*41, '--help', '$(touch injected)', "';touch injected;#"):
             self.assertNotEqual(self.command('deploy-check', value).returncode, 0, value)
             self.assertNotEqual(self.command('deploy', value).returncode, 0, value)
+        self.assertNotEqual(self.command('deploy', self.base, self.revision).returncode, 0)
         self.assertFalse((self.client / 'injected').exists())
         self.assertEqual(self.calls(), [])
 
