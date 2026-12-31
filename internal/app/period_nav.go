@@ -46,10 +46,7 @@ func courseURL(kind string, id int64) string {
 }
 
 func (p periodNav) ManagementURL() string {
-	if p.Historical {
-		return fmt.Sprintf("/admin/collaborative/inbox?campaign=%d", p.ID)
-	}
-	return rosterURL(p.Kind, p.ID)
+	return project.Session{Kind: p.Kind, ID: p.ID, Historical: p.Historical}.ManagementURL()
 }
 
 func rosterURL(kind string, id int64) string {

@@ -27,7 +27,7 @@ type Session struct {
 func (s Session) ManagementURL() string {
 	if s.Kind == "collaborative" {
 		if s.Historical {
-			return fmt.Sprintf("/admin/collaborative/inbox?campaign=%d", s.ID)
+			return s.WorksURL() + "&view=stations"
 		}
 		return fmt.Sprintf("/admin/collaborative/students?campaign=%d", s.ID)
 	}

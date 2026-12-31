@@ -8,9 +8,9 @@
 
 普通发布按 [README 的正式站点更新步骤](../README.md#更新正式站点)准备构建工具、Workbench 和镜像仓库登录。服务器保留 `/opt/camp-gallery` 的原 Compose 项目、`.env` 和已挂载的命名卷。部署目录及配置文件仅允许运维人员修改。服务器需要 Python 3.8 以上版本、Docker Compose v2 和 systemd。Workbench 非 root 账号须能进入部署目录，并获准通过 `sudo -n` 执行受信任的发布程序，该权限等同于主机管理权限。
 
-现网须只有一个 `camp` 容器，镜像在 `noel-dev/camp-gallery` 仓库中有可核实的摘要。Compose 的 `IMAGE` 必须可由 `.env` 设置，`/data` 必须指向现用卷，应用端口保持原有回环绑定。核对 `PUBLIC_BASE_URL` 与本机 `CAMP_PUBLIC_URL` 一致。共享 Caddy 负责 HTTPS 和旧码跳转，不启用 Compose 的 `tls` profile。不要在同一台服务器另起反向代理。
+现网须只有一个 `camp` 容器，镜像在 `noel-dev/camp-gallery` 仓库中有可核实的摘要。Compose 的 `IMAGE` 必须可由 `.env` 设置，`/data` 必须指向现用卷，应用端口保持原有回环绑定。核对 `PUBLIC_BASE_URL` 与本机使用的正式地址一致（默认 `https://camp.noel-psc.cn`，可通过 `CAMP_PUBLIC_URL` 指定）。共享 Caddy 负责 HTTPS 和旧码跳转，不启用 Compose 的 `tls` profile。不要在同一台服务器另起反向代理。
 
-原 Python 站点首次迁移、数据库结构变更、存储迁移和代理配置变更，应先在隔离副本验证兼容性。普通更新不会替换服务器 Compose 文件或代理配置。先准备好独立备份，确认保留空间，再安排维护窗口。
+原 Python 站点首次迁移、数据库结构变更、存储迁移和代理配置变更，应先在隔离副本验证兼容性。普通更新不会替换服务器 Compose 文件或代理配置。`just deploy` 比较现网与目标提交的 `internal/database/`、Compose 清单和 `.env.example`，发现变化会停止。专项升级先准备好独立备份，确认保留空间，再安排维护窗口。
 
 ## 2. 切换前完整备份
 

@@ -15,7 +15,7 @@
     {{$group := eq .Kind "collaborative"}}
     <nav class="period-tabs" aria-label="本期导航">
       {{if .Historical}}
-      <a href="/admin/collaborative/inbox?campaign={{.ID}}&amp;view=stations"{{if eq $.ActiveNav "stations_submit"}} aria-current="page"{{end}}>站点提交</a>
+      <a href="{{.ManagementURL}}"{{if eq $.ActiveNav "stations_submit"}} aria-current="page"{{end}}>站点提交</a>
       <a href="/admin/collaborative/inbox?campaign={{.ID}}"{{if eq $.ActiveNav "inbox" "upload" "exports"}} aria-current="page"{{end}}>全部作品</a>
       {{else}}
       <a href="{{rosterURL .Kind .ID}}"{{if eq $.ActiveNav "students"}} aria-current="page"{{end}}>学生</a>

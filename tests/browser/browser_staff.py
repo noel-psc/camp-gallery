@@ -4,6 +4,8 @@ from pathlib import Path
 import secrets
 from playwright.sync_api import expect
 
+from teacher_nav import period_nav, sidebar
+
 
 def check_staff(browser, base, password):
     def login(name, secret):
@@ -30,7 +32,7 @@ def check_staff(browser, base, password):
     team = base + '/admin/team?kind=collaborative&activity_id=1'
     admin = login('admin', password)
     admin.goto(roster)
-    admin.locator('nav.period-tabs').get_by_role('link', name='设置').click()
+    period_nav(admin).get_by_role('link', name='设置').click()
     admin.wait_for_url(settings)
     admin.get_by_role('link', name='教师分工').click()
     admin.wait_for_url(team)
@@ -61,7 +63,7 @@ def check_staff(browser, base, password):
     owner = login('lead', accounts.pop('lead'))
     owner.click('a[href="/admin/sessions/collaborative/1"]')
     owner.get_by_role('link', name='教师管理').click()
-    owner.locator('nav.period-tabs').get_by_role('link', name='设置').click()
+    period_nav(owner).get_by_role('link', name='设置').click()
     owner.wait_for_url(team)
     expect(owner.get_by_role('link', name='管理教师账号')).to_have_count(0)
     expect(owner.locator('#teacher-names option[value=east]')).to_have_count(0)
@@ -108,9 +110,14 @@ def check_staff(browser, base, password):
     owner.on('dialog', lambda dialog: dialog.accept())
     owner.click('[value=withdraw]')
     expect(owner.locator('[value=withdraw]')).to_have_count(0)
-    owner.locator('nav.period-tabs').get_by_role('link', name='设置').click()
+    period_nav(owner).get_by_role('link', name='设置').click()
     first.goto(roster)
-    expect(first.locator('nav.period-tabs').get_by_role('link', name='设置')).to_have_count(0)
+    tabs = period_nav(first)
+    expect(tabs.get_by_role('link', name='小组成员')).to_be_visible()
+    expect(tabs.get_by_role('link', name='设置')).to_have_count(0)
+    expect(sidebar(first).get_by_role('link', name='教师团队')).to_have_count(0)
+    expect(sidebar(first).get_by_role('link', name='系统运维')).to_have_count(0)
+    first.keyboard.press('Escape')
     for url in [team, settings, base + '/admin/collaborative/groups?campaign=1', base + '/admin/collaborative/stations?campaign=1']:
         assert first.request.get(url, max_redirects=0).status == 403
     expect(first.locator('#live-status')).to_have_text('实时更新')
